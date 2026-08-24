@@ -260,6 +260,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       type: 'spaceFlex',
       direction: 'col',
       ratio: [0.7, 0.3],
+      // 关闭自动图例：dir/shape 通道会产生 buy、triangle-down 等无意义的英文图例
+      legend: false,
       children: [
         {
           type: 'view',

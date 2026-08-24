@@ -3,7 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Modal, Form, InputNumber, Select, Checkbox } from 'antd';
 import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
-import { genKLine, genSignals, aggregateKLine, genFundFlow, type Period } from '../mock/data';
+import IntradayChart from '../components/IntradayChart';
+import { genKLine, genIntraday, genSignals, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period } from '../mock/data';
+import { fetchDailyKLine, fetchIntraday, fetchQuotes, type LiveQuote } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, type RefLine } from '../mock/indicators';
 import { getSector, getChain, getStockNews } from '../mock/sector';
 import { useAlerts } from '../stores/alerts';
@@ -12,7 +14,10 @@ import { lookupName } from '../mock/dict';
 import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 
-const PERIODS: { key: Period; label: string }[] = [
+type TabKey = Period | 'intraday';
+
+const PERIODS: { key: TabKey; label: string }[] = [
+  { key: 'intraday', label: '分时' },
   { key: 'day', label: '日K' },
   { key: 'week', label: '周K' },
   { key: 'month', label: '月K' },
@@ -24,16 +29,41 @@ export default function StockDetail() {
   const { code = '' } = useParams();
   const navigate = useNavigate();
   const { addRule } = useAlerts();
-  const [period, setPeriod] = useState<Period>('day');
+  const [period, setPeriod] = useState<TabKey>('day');
   const [alertOpen, setAlertOpen] = useState(false);
   const [form] = Form.useForm();
 
   const { stocks } = useWatchlist();
   const info = stocks.find((s) => s.code === code);
   const name = info?.name ?? lookupName(code) ?? code;
-  // K 线以现价为基准生成，保证参考线/现价在同一量纲（260 天约 186 个交易日，够 MA120 季线）
-  const daily = useMemo(() => genKLine(code || '000000', 260, info?.price ?? 50), [code, info?.price]);
-  const kline = useMemo(() => aggregateKLine(daily, period), [daily, period]);
+  // K 线/分时/现价：优先真实行情（腾讯前复权日K + 当日分钟线 + 东财实时快照），失败回退确定性模拟
+  const mockDaily = useMemo(() => genKLine(code || '000000', 260, info?.price ?? 50), [code, info?.price]);
+  const mockIntraday = useMemo(() => genIntraday(code || '000000', info?.price ?? 50), [code, info?.price]);
+  const [realDaily, setRealDaily] = useState<KLineItem[] | null>(null);
+  const [realIntraday, setRealIntraday] = useState<IntradayItem[] | null>(null);
+  const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
+  const [srcState, setSrcState] = useState<'loading' | 'ok' | 'fail'>('loading');
+  const validCode = /^\d{6}$/.test(code);
+  useEffect(() => {
+    if (!validCode) return;
+    let alive = true;
+    let anyOk = false;
+    const p1 = fetchDailyKLine(code, 320)
+      .then((d) => { if (alive) { setRealDaily(d); anyOk = true; setSrcState('ok'); } })
+      .catch(() => {});
+    const p2 = fetchIntraday(code)
+      .then((d) => { if (alive) { setRealIntraday(d); anyOk = true; setSrcState('ok'); } })
+      .catch(() => {});
+    const p3 = fetchQuotes([code])
+      .then((q) => { if (alive && q[code]) { setLiveQuote(q[code]); anyOk = true; setSrcState('ok'); } })
+      .catch(() => {});
+    void Promise.all([p1, p2, p3]).then(() => { if (alive && !anyOk) setSrcState('fail'); });
+    return () => { alive = false; };
+  }, [code, validCode]);
+  const daily = realDaily ?? mockDaily;
+  const intraday = realIntraday ?? mockIntraday;
+  // 分时 tab 下不聚合，退回日 K 数据（此时 kline 不参与渲染）
+  const kline = useMemo(() => aggregateKLine(daily, period === 'intraday' ? 'day' : period), [daily, period]);
   const signals = useMemo(() => genSignals(daily), [daily]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
   const sector = getSector(code);
@@ -49,9 +79,10 @@ export default function StockDetail() {
     () => allLines.filter((l) => checkedLines.includes(l.key)),
     [allLines, checkedLines],
   );
-  // 动态判断最接近的压力线
-  const curPrice = info?.price ?? daily[daily.length - 1]?.close ?? 0;
+  // 动态判断最接近的压力线（真实现价优先）
+  const curPrice = liveQuote?.price ?? daily[daily.length - 1]?.close ?? 0;
   const nearest = nearestRefLine(allLines, curPrice);
+  const headQuote = liveQuote ?? (info ? { price: info.price, changePct: info.changePct } : null);
 
   // 金叉信号
   const crosses = useMemo(() => crossSignals(daily), [daily]);
@@ -104,11 +135,11 @@ export default function StockDetail() {
         <div>
           <div className="detail-title">
             {name} <span className="num detail-code">{code}</span>
-            {info && (
-              <span className={`num detail-price ${info.changePct >= 0 ? 'up' : 'down'}`}>
-                {info.price.toFixed(2)}
+            {headQuote && (
+              <span className={`num detail-price ${headQuote.changePct >= 0 ? 'up' : 'down'}`}>
+                {headQuote.price.toFixed(2)}
                 {' '}
-                {info.changePct >= 0 ? '+' : ''}{info.changePct.toFixed(2)}%
+                {headQuote.changePct >= 0 ? '+' : ''}{headQuote.changePct.toFixed(2)}%
               </span>
             )}
           </div>
@@ -133,7 +164,15 @@ export default function StockDetail() {
       {/* K 线区 + 周期切换 + 参考线勾选 */}
       <section className="panel sec" style={{ marginBottom: 16 }}>
         <div className="kline-head">
-          <div className="sec-title" style={{ marginBottom: 0 }}>K 线走势 · B/S 信号</div>
+          <div className="sec-title" style={{ marginBottom: 0 }}>
+            {period === 'intraday' ? '分时走势' : 'K 线走势 · B/S 信号'}
+            <span
+              className={`tag ${srcState === 'ok' ? 'tag-accent' : srcState === 'loading' ? '' : 'tag-warn'}`}
+              style={{ marginLeft: 8 }}
+            >
+              {srcState === 'ok' ? '实时数据' : srcState === 'loading' ? '加载中' : '模拟数据'}
+            </span>
+          </div>
           <div className="period-tabs">
             {PERIODS.map((p) => (
               <button
@@ -146,7 +185,8 @@ export default function StockDetail() {
             ))}
           </div>
         </div>
-        {/* 压力/支撑线勾选叠加 */}
+        {/* 压力/支撑线勾选叠加（仅对 K 线周期生效） */}
+        {period !== 'intraday' && (
         <div className="line-checks">
           <span className="line-checks-label">压力/支撑线：</span>
           {allLines.map((l) => (
@@ -166,8 +206,11 @@ export default function StockDetail() {
             </span>
           )}
         </div>
+        )}
         <div style={{ marginTop: 8 }}>
-          <KLineChart key={period} period={period} data={kline} signals={signals} lines={overlayLines} height={420} />
+          {period === 'intraday'
+            ? <IntradayChart data={intraday} height={420} />
+            : <KLineChart key={period} period={period} data={kline} signals={signals} lines={overlayLines} height={420} />}
         </div>
       </section>
 

@@ -2,7 +2,21 @@
 
 本地运行的个人炒股看盘终端：预警监控、K 线买卖点信号、隔夜数据汇总、多账户资金与交易管理。
 
-> 当前为 **P0 阶段**：全部使用本地模拟数据，未接同花顺/金十等真实接口（P1 计划接入）。
+> 数据说明：**真实行情已于 2026-08-24 接入**（免费公开接口，详见下方「真实数据接入」），接口不可达时自动回退模拟数据。
+
+## 真实数据接入（2026-08-24）
+
+- **数据源**（均为免鉴权公开接口，浏览器直连，无 CORS 问题，实测可用）：
+  - 日 K（前复权）：腾讯 `web.ifzq.gtimg.cn/appstock/app/fqkline/get`，约 320 根日 K；周/月/年由前端沿用既有 `aggregateKLine` 聚合
+  - 当日分时：腾讯 `web.ifzq.gtimg.cn/appstock/app/minute/query`（分钟价 + 累计量/额，均价线 = 累计额/累计量，昨收取 `qt[sym][4]`）
+  - 批量实时行情：东方财富 `push2.eastmoney.com/api/qt/ulist.np/get`（现价/涨跌幅/量比/换手率）
+  - 注：东财历史 K 线域名 `push2his` 在本机网络不可达，故日 K/分时改用腾讯源
+- **接入范围**：
+  - 个股中心 `/stock`：列表行情 30s 轮询刷新；行展开分时为真实数据，标签区分「实时分时/模拟分时」
+  - 个股详情 `/stock/:code`：真实日 K + 真实分时 tab + 头部实时价；压力/支撑线、技术指标、金叉信号基于真实日 K 计算
+  - 资金流向、消息面、产业链仍为模拟（页面已标注）
+- **实现**：`app/src/api/market.ts` 统一封装（`fetchQuotes` / `fetchDailyKLine` / `fetchIntraday`），失败静默回退 mock，UI 用标签提示当前数据源
+- 其余修复：K 线图关闭 G2 自动图例（此前会渲染出 `buy`、`triangle-down` 等无意义英文图例；B/S 三角标注本身保留）
 
 ## 功能说明（P0 已交付）
 
@@ -68,13 +82,15 @@ Stock-Market-Analysis/
 - 每完成一项功能须勾选 `docs/验收检查清单.md` 对应条目，并以 `tsc --noEmit` + lint + 浏览器实测三重验收
 - 数据文件、密钥、临时产物不入库，统一放入 `.gitignore` 管理的目录
 
-## 当前已知问题（2026-08-24 记录）
+## 当前已知问题（2026-08-24 复查后更新）
 
-本轮已完成：K 线图与分时图的 tooltip 全中文化（开盘/收盘/最高/最低/涨跌额/涨跌幅/成交量、价格/均价）、十字星辅助线（浅灰虚线横竖两线，主副图联动）、成交量"万手"单位格式化、B/S 信号随 tooltip 随行展示（修复双日期标题）。以下是遗留待排查项：
+本轮已完成：K 线图与分时图的 tooltip 全中文化（开盘/收盘/最高/最低/涨跌额/涨跌幅/成交量、价格/均价）、十字星辅助线（浅灰虚线横竖两线，主副图联动）、成交量"万手"单位格式化、B/S 信号随 tooltip 随行展示（修复双日期标题）。
 
-1. **分时图副图（成交量区域）tooltip 内容为空**：K 线图主副图 tooltip 均正常；分时图主图（价格/均价/涨跌幅）正常，但悬停成交量子图时 tooltip 弹出但无内容。怀疑透明 line 载体在 interval 柱体上方未正确命中 series 元素，或副图 `series` 交互与 interval mark 命中逻辑冲突。排查入口：`app/src/components/IntradayChart.tsx` 副图 view 的 `interaction.tooltip` 配置。
-2. **控制台偶发 `Unknown Component: interaction.seriesTooltip` 报错**：源码中已全部移除 mark 级 `interaction` 配置（仅剩注释提及），刷新后仍出现该报错，疑似 Vite 依赖缓存 / HMR 旧模块残留。验证方式：删除 `app/node_modules/.vite` 后重启 `npm run dev`，或浏览器硬刷新观察是否复现。
-3. **低优先级优化**（不影响功能）：
+原遗留两问题已于 2026-08-24 晚间复查**关闭**，结论均为开发环境残留、非代码 bug（`tsc --noEmit` + oxlint + 浏览器冷加载实测三重验证通过）：
+
+1. ~~分时图副图（成交量区域）tooltip 内容为空~~ **已关闭**。全新安装依赖并完整加载页面后，副图 tooltip 正常显示（时间 + 成交量/现价）。空内容仅在 Vite 依赖预构建（optimizer bundling）进行中的首次会话复现：dev server 冷启动后立刻打开页面，页面混用了优化前后的模块产物，series tooltip 的元素收集失效，只剩空壳弹层。**处理方式**：等 dev server 就绪日志稳定后再打开页面，或删 `app/node_modules/.vite` 重启 + 浏览器硬刷新。源码中透明线载体方案（interval `tooltip:false` + 透明 line 承载 `seriesItems`）经 G2 5.4.8 源码核对与运行时验证，机制正确，无需改动。
+2. ~~控制台偶发 `Unknown Component: interaction.seriesTooltip` 报错~~ **已关闭**。已在 G2 源码中定位根因：`runtime/plot.js` 的 `bubbleOptions` 会把 **mark 级 `interaction` 配置冒泡合并进视图级 `interaction`**，而组件库（`lib/lib/core.js`）只注册了 `interaction.tooltip`，没有 `interaction.seriesTooltip`，一旦 mark 上写过 `interaction: { seriesTooltip: ... }` 就会抛该错。当前源码已无任何 mark 级 `interaction` 配置（G2 5.4.8 中开启联动 tooltip 的正确写法就是现有的视图级 `interaction.tooltip: { series: true, crosshairs: true }`），冷加载实测控制台零报错。此前"移除配置后仍报错"即 Vite 缓存/HMR 旧模块残留所致。
+3. **低优先级优化**（不影响功能，待后续迭代）：
    - tooltip 中涨跌额/涨跌幅为中性白色，未按"红涨绿跌"着色；
    - tooltip 靠近图表右边缘时未做智能避让，可能遮挡右上角周期切换按钮；
    - 十字光标纵线与 B/S 信号圆标重叠处有轻微视觉干扰，可考虑避让间隙。

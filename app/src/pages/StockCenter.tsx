@@ -1,11 +1,12 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal, Form, Input, Select, Popconfirm, Button } from 'antd';
 import { PlusOutlined, RightOutlined } from '@ant-design/icons';
 import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 import { lookupName } from '../mock/dict';
-import { genIntraday } from '../mock/data';
+import { genIntraday, type IntradayItem, type StockInfo } from '../mock/data';
+import { fetchIntraday, fetchQuotes, type LiveQuote } from '../api/market';
 import IntradayChart from '../components/IntradayChart';
 
 /** 个股中心 · 自选股列表入口 */
@@ -18,6 +19,53 @@ export default function StockCenter() {
   const [form] = Form.useForm();
   // 行内展开分时图的股票代码集合（可同时展开多个，点击行切换）
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // 实时行情快照（30s 轮询；拉取失败保持模拟数据）
+  const [live, setLive] = useState<Record<string, LiveQuote>>({});
+  const [liveOk, setLiveOk] = useState(false);
+  // 已展开股票的真实分时（null = 拉取失败，回退模拟）
+  const [intraday, setIntraday] = useState<Record<string, IntradayItem[] | null>>({});
+
+  const codes = useMemo(() => stocks.map((s) => s.code), [stocks]);
+
+  useEffect(() => {
+    if (codes.length === 0) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const q = await fetchQuotes(codes);
+        if (alive) {
+          setLive(q);
+          setLiveOk(true);
+        }
+      } catch {
+        if (alive) setLiveOk(false);
+      }
+    };
+    load();
+    const id = setInterval(load, 30_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [codes]);
+
+  // 展开行懒加载真实分时（收起后再展开用缓存）
+  useEffect(() => {
+    const missing = [...expanded].filter((c) => !(c in intraday));
+    if (missing.length === 0) return;
+    let alive = true;
+    missing.forEach(async (c) => {
+      try {
+        const d = await fetchIntraday(c);
+        if (alive) setIntraday((prev) => ({ ...prev, [c]: d }));
+      } catch {
+        if (alive) setIntraday((prev) => ({ ...prev, [c]: null }));
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [expanded, intraday]);
 
   const toggle = (c: string) => {
     setExpanded((prev) => {
@@ -26,6 +74,14 @@ export default function StockCenter() {
       else next.add(c);
       return next;
     });
+  };
+
+  /** 实时行情覆盖展示字段（名称/分组等保留用户配置） */
+  const rowOf = (s: StockInfo): StockInfo => {
+    const q = live[s.code];
+    return q
+      ? { ...s, price: q.price, changePct: q.changePct, volumeRatio: q.volumeRatio, turnover: q.turnover }
+      : s;
   };
 
   const groups = useMemo(
@@ -62,7 +118,12 @@ export default function StockCenter() {
       <div className="dash-head">
         <div>
           <div className="page-title">个股中心 · 自选股</div>
-          <div className="page-sub">共 {stocks.length} 只 · 点击行展开/收起分时图，可多只同时展开</div>
+          <div className="page-sub">
+            共 {stocks.length} 只 · 点击行展开/收起分时图，可多只同时展开
+            <span className={`tag ${liveOk ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
+              {liveOk ? '实时行情 · 30s 自动刷新' : '模拟数据（行情接口不可达）'}
+            </span>
+          </div>
         </div>
         <button className="ghost-btn" onClick={() => setOpen(true)}>
           <PlusOutlined /> 添加自选
@@ -96,7 +157,9 @@ export default function StockCenter() {
             </tr>
           </thead>
           <tbody>
-            {list.map((s) => (
+            {list.map((raw) => {
+              const s = rowOf(raw);
+              return (
               <Fragment key={s.code}>
                 <tr
                   className={`row-click ${expanded.has(s.code) ? 'row-active' : ''}`}
@@ -141,9 +204,14 @@ export default function StockCenter() {
                             {s.signal === 'B' ? 'B 买入信号' : 'S 卖出信号'}
                           </span>
                         )}
+                        {intraday[s.code] ? (
+                          <span className="tag tag-accent">实时分时</span>
+                        ) : (
+                          <span className="tag">模拟分时</span>
+                        )}
                         <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>今日分时</span>
                       </div>
-                      <IntradayChart data={genIntraday(s.code, s.price)} height={280} />
+                      <IntradayChart data={intraday[s.code] ?? genIntraday(s.code, s.price)} height={280} />
                       <div className="peek-foot">
                         <Button type="primary" icon={<RightOutlined />} onClick={() => navigate(`/stock/${s.code}`)}>
                           查看完整详情（K 线 / 指标 / 资金 / 消息面）
@@ -153,7 +221,8 @@ export default function StockCenter() {
                   </tr>
                 )}
               </Fragment>
-            ))}
+              );
+            })}
             {list.length === 0 && (
               <tr><td colSpan={9} className="empty-cell">该分组暂无股票，点击右上角添加</td></tr>
             )}
