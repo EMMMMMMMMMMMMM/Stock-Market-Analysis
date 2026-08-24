@@ -5,7 +5,7 @@ import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
 import { genKLine, genIntraday, genSignals, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period } from '../mock/data';
-import { fetchDailyKLine, fetchIntraday, fetchQuotes, type LiveQuote } from '../api/market';
+import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, type LiveQuote, type KPeriod } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, type RefLine } from '../mock/indicators';
 import { getSector, getChain, getStockNews } from '../mock/sector';
 import { useAlerts } from '../stores/alerts';
@@ -43,6 +43,12 @@ export default function StockDetail() {
   const [realIntraday, setRealIntraday] = useState<IntradayItem[] | null>(null);
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
   const [srcState, setSrcState] = useState<'loading' | 'ok' | 'fail'>('loading');
+  // 周/月 K 由腾讯接口拉取，缓存与代码绑定（渲染期派生，切换股票不串台）：
+  // undefined 未加载 / null 失败回退聚合 / 数组成功
+  const [weekCache, setWeekCache] = useState<{ code: string; data: KLineItem[] | null } | null>(null);
+  const [monthCache, setMonthCache] = useState<{ code: string; data: KLineItem[] | null } | null>(null);
+  const realWeek = weekCache?.code === code ? weekCache.data : undefined;
+  const realMonth = monthCache?.code === code ? monthCache.data : undefined;
   const validCode = /^\d{6}$/.test(code);
   useEffect(() => {
     if (!validCode) return;
@@ -62,8 +68,26 @@ export default function StockDetail() {
   }, [code, validCode]);
   const daily = realDaily ?? mockDaily;
   const intraday = realIntraday ?? mockIntraday;
-  // 分时 tab 下不聚合，退回日 K 数据（此时 kline 不参与渲染）
-  const kline = useMemo(() => aggregateKLine(daily, period === 'intraday' ? 'day' : period), [daily, period]);
+  // 周/月 K 懒加载：切到对应周期（年K 依赖月K）时才向腾讯接口拉取，失败置 null 回退本地聚合
+  useEffect(() => {
+    const p: KPeriod | null =
+      period === 'week' ? 'week' : (period === 'month' || period === 'year') ? 'month' : null;
+    if (!validCode || !p) return;
+    if ((p === 'week' ? realWeek : realMonth) !== undefined) return;
+    let alive = true;
+    fetchKLine(code, p, 320)
+      .then((d) => { if (alive) (p === 'week' ? setWeekCache : setMonthCache)({ code, data: d }); })
+      .catch(() => { if (alive) (p === 'week' ? setWeekCache : setMonthCache)({ code, data: null }); });
+    return () => { alive = false; };
+  }, [period, code, validCode, realWeek, realMonth]);
+  // 日/周/月直接用对应周期真实 K 线，年 K 由真实月 K 聚合；分时 tab 下 kline 不参与渲染
+  const kline = useMemo(() => {
+    if (period === 'day') return daily;
+    if (period === 'week') return realWeek ?? aggregateKLine(daily, 'week');
+    if (period === 'month') return realMonth ?? aggregateKLine(daily, 'month');
+    if (period === 'year') return aggregateKLine(realMonth ?? daily, 'year');
+    return aggregateKLine(daily, 'day');
+  }, [period, daily, realWeek, realMonth]);
   const signals = useMemo(() => genSignals(daily), [daily]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
   const sector = getSector(code);
@@ -86,6 +110,13 @@ export default function StockDetail() {
 
   // 金叉信号
   const crosses = useMemo(() => crossSignals(daily), [daily]);
+
+  // 当前周期数据源状态：周/月看各自拉取结果，未完成时沿用日线状态
+  const klineState: 'loading' | 'ok' | 'fail' = useMemo(() => {
+    if (period === 'week' && realWeek !== undefined) return realWeek ? 'ok' : 'fail';
+    if ((period === 'month' || period === 'year') && realMonth !== undefined) return realMonth ? 'ok' : 'fail';
+    return srcState;
+  }, [period, realWeek, realMonth, srcState]);
 
   // 买入资金信息（近 5 日主力净流入，模拟）
   const fundFlow = useMemo(() => genFundFlow(code), [code]);
@@ -167,10 +198,10 @@ export default function StockDetail() {
           <div className="sec-title" style={{ marginBottom: 0 }}>
             {period === 'intraday' ? '分时走势' : 'K 线走势 · B/S 信号'}
             <span
-              className={`tag ${srcState === 'ok' ? 'tag-accent' : srcState === 'loading' ? '' : 'tag-warn'}`}
+              className={`tag ${klineState === 'ok' ? 'tag-accent' : klineState === 'fail' && srcState !== 'ok' ? 'tag-warn' : ''}`}
               style={{ marginLeft: 8 }}
             >
-              {srcState === 'ok' ? '实时数据' : srcState === 'loading' ? '加载中' : '模拟数据'}
+              {klineState === 'ok' ? '实时数据' : klineState === 'loading' ? '加载中' : srcState === 'ok' ? '日线聚合' : '模拟数据'}
             </span>
           </div>
           <div className="period-tabs">

@@ -242,6 +242,9 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       .filter((sg) => sg.date >= first && sg.date <= lastDate)
       .map((sg) => ({ ...sg, dir: sg.type === 'B' ? 'buy' : 'sell' }));
     const UPDOWN_SCALE = { domain: ['up', 'down'], range: [UP_COLOR, DOWN_COLOR] };
+    // K 线 box 五通道 y~y4 运行时有效但 G2 类型定义未收录 y2/y3/y4，
+    // 提为常量传入以绕过字面量的多余属性检查
+    const boxEncode = { x: 'date', y: 'low', y1: 'open', y2: 'close', y3: 'close', y4: 'high', color: 'dir' };
     // tooltip 用的前收盘价：窗口首根取窗口外一根，再无则退化为开盘价
     const prevCloseOf = (i: number, d: KLineItem) =>
       i > 0 ? candles[i - 1].close : view.start > 0 ? data[view.start - 1].close : d.open;
@@ -282,15 +285,7 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
             {
               // K 线：y=low y1=open y2/y3=close y4=high（box 五通道）
               type: 'box',
-              encode: {
-                x: 'date',
-                y: 'low',
-                y1: 'open',
-                y2: 'close',
-                y3: 'close',
-                y4: 'high',
-                color: 'dir',
-              },
+              encode: boxEncode,
               scale: { color: UPDOWN_SCALE },
               style: { shape: 'candle' },
               // 主图不显示时间标签，时间轴统一在底部副图（同花顺布局）
@@ -325,12 +320,13 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
                   },
                   (d: KLineItem) => ({ name: '成交量', value: fmtVol(d.volume) }),
                   // B/S 信号随行展示：与行情同一标题，避免多 mark 标题拼接出现双日期
-                  (d: KLineItem) => {
+                  // 无信号日运行时返回 undefined 并由 tooltip.filter 过滤，G2 类型未收录该约定故断言
+                  ((d: KLineItem) => {
                     const sg = signalOf(d.date);
                     return sg
                       ? { name: sg.type === 'B' ? '买入信号' : '卖出信号', value: sg.reason }
-                      : null;
-                  },
+                      : undefined;
+                  }) as (d: KLineItem) => { name: string; value: string },
                 ],
               },
             },

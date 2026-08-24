@@ -6,8 +6,14 @@ import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 import { lookupName } from '../mock/dict';
 import { genIntraday, type IntradayItem, type StockInfo } from '../mock/data';
-import { fetchIntraday, fetchQuotes, type LiveQuote } from '../api/market';
+import { emDelayed, fetchIntraday, fetchQuotes, queryStock, type LiveQuote } from '../api/market';
 import IntradayChart from '../components/IntradayChart';
+
+/** 代码查询结果：ok 已识别 / notfound 接口未收录 / offline 接口不可达 */
+type QueryResult = { status: 'ok'; quote: LiveQuote } | { status: 'notfound' } | { status: 'offline' };
+
+/** 代码查询状态：idle 未满 6 位 / loading 查询中 / 其余为接口结果 */
+type QueryState = { status: 'idle' } | { status: 'loading' } | QueryResult;
 
 /** 个股中心 · 自选股列表入口 */
 export default function StockCenter() {
@@ -22,6 +28,8 @@ export default function StockCenter() {
   // 实时行情快照（30s 轮询；拉取失败保持模拟数据）
   const [live, setLive] = useState<Record<string, LiveQuote>>({});
   const [liveOk, setLiveOk] = useState(false);
+  // 实时源被网络拦截时自动回退 15 分钟延迟源，标签如实标注
+  const [delayed, setDelayed] = useState(false);
   // 已展开股票的真实分时（null = 拉取失败，回退模拟）
   const [intraday, setIntraday] = useState<Record<string, IntradayItem[] | null>>({});
 
@@ -36,6 +44,7 @@ export default function StockCenter() {
         if (alive) {
           setLive(q);
           setLiveOk(true);
+          setDelayed(emDelayed());
         }
       } catch {
         if (alive) setLiveOk(false);
@@ -90,20 +99,40 @@ export default function StockCenter() {
   );
   const list = group === '全部' ? stocks : stocks.filter((s) => s.group === group);
 
-  /** 代码输入时自动解析名称 */
-  const resolvedName = code.length === 6 ? lookupName(code) : undefined;
-  const known = Boolean(resolvedName);
+  /** 代码输满 6 位后自动联网查询；结果与代码绑定，渲染期派生当前状态（alive 防竞态） */
+  const [lookup, setLookup] = useState<{ code: string; result: QueryResult | null }>({ code: '', result: null });
+  useEffect(() => {
+    if (code.length !== 6) return;
+    let alive = true;
+    queryStock(code)
+      .then((q) => { if (alive) setLookup({ code, result: q ? { status: 'ok', quote: q } : { status: 'notfound' } }); })
+      .catch(() => { if (alive) setLookup({ code, result: { status: 'offline' } }); });
+    return () => { alive = false; };
+  }, [code]);
+
+  const query: QueryState =
+    code.length !== 6 ? { status: 'idle' }
+    : lookup.code === code && lookup.result ? lookup.result
+    : { status: 'loading' };
+
+  /** 离线兜底：接口不可达时按内置字典识别 */
+  const fallbackName = query.status === 'offline' ? lookupName(code) : undefined;
+  const resolvedName = query.status === 'ok' ? query.quote.name : fallbackName;
+  const needManualName = (code.length === 6 && query.status === 'notfound') || (query.status === 'offline' && !fallbackName);
+  const canSubmit = code.length === 6 && (query.status === 'ok' || query.status === 'notfound' || query.status === 'offline');
 
   const onSubmit = async () => {
     const v = await form.validateFields();
-    const name = (known ? resolvedName : v.name) as string;
+    const name = (resolvedName ?? v.name) as string;
+    // 行情优先取接口查询结果；接口失败才用占位值（列表 30s 轮询会随即覆盖为真实行情）
+    const q = query.status === 'ok' ? query.quote : null;
     addStock({
       code: v.code,
       name,
-      price: 10 + Math.random() * 90,
-      changePct: +(Math.random() * 6 - 3).toFixed(2),
-      volumeRatio: +(0.5 + Math.random() * 2).toFixed(2),
-      turnover: +(Math.random() * 5).toFixed(2),
+      price: q?.price ?? 10,
+      changePct: q?.changePct ?? 0,
+      volumeRatio: q?.volumeRatio ?? 0,
+      turnover: q?.turnover ?? 0,
       group: v.group,
       signal: null,
     });
@@ -121,7 +150,7 @@ export default function StockCenter() {
           <div className="page-sub">
             共 {stocks.length} 只 · 点击行展开/收起分时图，可多只同时展开
             <span className={`tag ${liveOk ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
-              {liveOk ? '实时行情 · 30s 自动刷新' : '模拟数据（行情接口不可达）'}
+              {liveOk ? (delayed ? '延迟行情 L15 · 30s 自动刷新' : '实时行情 · 30s 自动刷新') : '模拟数据（行情接口不可达）'}
             </span>
           </div>
         </div>
@@ -237,13 +266,20 @@ export default function StockCenter() {
         onCancel={() => setOpen(false)}
         okText="添加"
         cancelText="取消"
+        okButtonProps={{ disabled: !canSubmit }}
       >
         <Form form={form} layout="vertical" initialValues={{ group: '观察仓' }}>
           <Form.Item
             name="code"
             label="股票代码"
             rules={[{ required: true, message: '请输入 6 位代码' }, { pattern: /^\d{6}$/, message: '代码为 6 位数字' }]}
-            extra={code.length === 6 ? (known ? `✓ 已识别：${resolvedName}` : '未收录代码，请在下方填写名称') : '输入代码自动识别名称'}
+            extra={
+              query.status === 'loading' ? '正在联网查询行情接口…'
+              : query.status === 'ok' ? `✓ 已识别：${query.quote.name} · 现价 ${query.quote.price.toFixed(2)}（${query.quote.changePct >= 0 ? '+' : ''}${query.quote.changePct.toFixed(2)}%）`
+              : query.status === 'notfound' ? '行情接口未收录该代码，请核对是否输入正确'
+              : query.status === 'offline' && fallbackName ? `行情接口不可达，已按内置字典识别：${fallbackName}`
+              : '输入 6 位代码自动联网识别名称与行情'
+            }
           >
             <Input
               placeholder="如 600519"
@@ -252,9 +288,14 @@ export default function StockCenter() {
               onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); form.setFieldValue('code', e.target.value.replace(/\D/g, '')); }}
             />
           </Form.Item>
-          {code.length === 6 && !known && (
-            <Form.Item name="name" label="股票名称（未收录代码需手填）" rules={[{ required: true, message: '请输入名称' }]}>
+          {needManualName && (
+            <Form.Item name="name" label="股票名称（接口未能识别，需手填）" rules={[{ required: true, message: '请输入名称' }]}>
               <Input placeholder="如 贵州茅台" />
+            </Form.Item>
+          )}
+          {query.status === 'ok' && (
+            <Form.Item label="股票名称">
+              <Input value={query.quote.name} disabled />
             </Form.Item>
           )}
           <Form.Item name="group" label="分组">

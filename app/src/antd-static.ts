@@ -1,5 +1,8 @@
+import type { App } from 'antd';
 import type { MessageInstance } from 'antd/es/message/interface';
-import type { HookAPI as NotificationAPI } from 'antd/es/notification/useNotification';
+
+/** antd 6 起 useNotification 不再导出 HookAPI，直接从 useApp 推导注入类型 */
+type NotificationAPI = ReturnType<typeof App.useApp>['notification'];
 
 /**
  * antd 静态方法桥：App.useApp() 实例由 StaticBridge 组件注入

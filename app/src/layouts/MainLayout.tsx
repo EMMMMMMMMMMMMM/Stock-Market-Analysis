@@ -64,7 +64,7 @@ export default function MainLayout() {
           style={{ flex: 1, minWidth: 0, background: 'transparent', borderBottom: 'none' }}
         />
         <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>
-          模拟数据 · P0
+          行情源：腾讯/东财公开接口
         </span>
       </Header>
       <Content>

@@ -6,17 +6,18 @@
  */
 import type { IntradayItem, KLineItem } from '../mock/data';
 
-/** 6 位代码转腾讯/东财市场前缀（沪：6/9 开头，深：0/2/3，其余按北交所处理） */
-const mktOf = (code: string) => (/^(6|9)/.test(code) ? 'sh' : /^(0|2|3)/.test(code) ? 'sz' : 'bj');
+/** 6 位代码转市场前缀：92 北交所 / 900 沪B / 6、9 沪 / 0、2、3 深 / 其余(8、4开头老北交所)按北交所处理 */
+const mktOf = (code: string) =>
+  /^92/.test(code) ? 'bj' : /^(6|9)/.test(code) ? 'sh' : /^(0|2|3)/.test(code) ? 'sz' : 'bj';
 
 /** 东财批量行情响应（f2/f3/f8/f10 为放大 100 倍的定点数，停牌时为字符串占位） */
 interface EmUlistResp {
   data?: { diff?: Record<string, number | string>[] };
 }
 
-/** 腾讯日 K 响应（qfqday/day 元素为 [date, open, close, high, low, volume(手)]） */
+/** 腾讯 K 线响应（qfqday/qfqweek/qfqmonth 及不复权字段，元素为 [date, open, close, high, low, volume(手)]） */
 interface TxKlineResp {
-  data?: Record<string, { qfqday?: string[][]; day?: string[][] }>;
+  data?: Record<string, Record<string, string[][] | undefined>>;
 }
 
 /** 腾讯分时响应（data.data 元素为 "HHmm price cumVolume(手) cumAmount(元)"，qt[sym][4] 为昨收） */
@@ -28,6 +29,33 @@ async function getJSON<T>(url: string): Promise<T> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return (await r.json()) as T;
+}
+
+/**
+ * 东财行情主机：实时版 push2 在部分网络下对浏览器直连返回 ERR_EMPTY_RESPONSE，
+ * 自动回退到 15 分钟延迟版 push2delay（字段结构相同，盘后数据一致）
+ */
+const EM_HOSTS = ['https://push2.eastmoney.com', 'https://push2delay.eastmoney.com'];
+let emHostIdx = 0;
+
+async function emGet<T>(path: string): Promise<T> {
+  let firstErr: unknown;
+  for (let i = 0; i < EM_HOSTS.length; i++) {
+    try {
+      const r = await fetch(EM_HOSTS[i] + path);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      emHostIdx = i;
+      return (await r.json()) as T;
+    } catch (e) {
+      if (i === 0) firstErr = e;
+    }
+  }
+  throw firstErr ?? new Error('行情接口不可达');
+}
+
+/** 当前行情是否来自延迟源（滞后约 15 分钟） */
+export function emDelayed(): boolean {
+  return emHostIdx === 1;
 }
 
 /** 实时行情快照（东财批量接口，f2/f3/f8/f10 为放大 100 倍的定点数） */
@@ -44,12 +72,11 @@ export async function fetchQuotes(codes: string[]): Promise<Record<string, LiveQ
   const secids = codes
     .map((c) => (mktOf(c) === 'sh' ? `1.${c}` : `0.${c}`))
     .join(',');
-  const url = `https://push2.eastmoney.com/api/qt/ulist.np/get?secids=${secids}&fields=f2,f3,f8,f10,f12,f14`;
-  const j = await getJSON<EmUlistResp>(url);
+  const j = await emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${secids}&fields=f2,f3,f8,f10,f12,f14`);
   const out: Record<string, LiveQuote> = {};
   for (const d of j.data?.diff ?? []) {
     const code = String(d.f12 ?? '');
-    if (!code || typeof d.f2 !== 'number') continue; // 停牌/退市等无有效报价
+    if (!code || typeof d.f2 !== 'number' || d.f2 <= 0) continue; // 停牌/退市/已切换代码无有效报价
     out[code] = {
       name: String(d.f14 ?? code),
       price: d.f2 / 100,
@@ -62,13 +89,17 @@ export async function fetchQuotes(codes: string[]): Promise<Record<string, LiveQ
   return out;
 }
 
-/** 日 K（前复权，元素为 [date, open, close, high, low, volume(手)]） */
-export async function fetchDailyKLine(code: string, count = 320): Promise<KLineItem[]> {
+/** K 线周期（腾讯接口原生支持 day/week/month） */
+export type KPeriod = 'day' | 'week' | 'month';
+
+/** K 线（前复权，元素为 [date, open, close, high, low, volume(手)]） */
+export async function fetchKLine(code: string, period: KPeriod = 'day', count = 320): Promise<KLineItem[]> {
   const sym = mktOf(code) + code;
-  const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},day,,,${count},qfq`;
+  const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count},qfq`;
   const j = await getJSON<TxKlineResp>(url);
-  const rows = j.data?.[sym]?.qfqday ?? j.data?.[sym]?.day;
-  if (!Array.isArray(rows) || rows.length === 0) throw new Error('日K数据为空');
+  const node = j.data?.[sym] ?? {};
+  const rows = node[`qfq${period}`] ?? node[period];
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error(`${period}K数据为空`);
   return rows.map((r) => ({
     date: r[0],
     open: +r[1],
@@ -77,6 +108,69 @@ export async function fetchDailyKLine(code: string, count = 320): Promise<KLineI
     low: +r[4],
     volume: +r[5],
   }));
+}
+
+/** 日 K（前复权，元素为 [date, open, close, high, low, volume(手)]） */
+export async function fetchDailyKLine(code: string, count = 320): Promise<KLineItem[]> {
+  return fetchKLine(code, 'day', count);
+}
+
+/** 按代码实时查询单只股票（添加自选用）：东财优先，查无/停牌/不可达均回退腾讯；
+ *  两源都无有效报价返回 null；两源都不可达抛错 */
+export async function queryStock(code: string): Promise<LiveQuote | null> {
+  let emQuote: LiveQuote | null = null;
+  let emOk = true;
+  try {
+    emQuote = await queryStockByEm(code);
+  } catch {
+    emOk = false;
+  }
+  if (emQuote) return emQuote;
+  try {
+    const txQuote = await queryStockByTx(code);
+    if (txQuote) return txQuote;
+  } catch {
+    /* 腾讯不可达，落到下方结论 */
+  }
+  if (emOk) return null; // 东财可达且腾讯无数据：确属未收录/已失效代码
+  throw new Error('行情接口不可达');
+}
+
+/** 东财查询单只：接口可达但未收录/停牌（f2 非正数）时返回 null */
+async function queryStockByEm(code: string): Promise<LiveQuote | null> {
+  const secid = (mktOf(code) === 'sh' ? '1.' : '0.') + code;
+  const j = await emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${secid}&fields=f2,f3,f8,f10,f12,f14`);
+  const d = (j.data?.diff ?? [])[0];
+  if (!d || String(d.f12 ?? '') !== code || typeof d.f2 !== 'number' || d.f2 <= 0) return null;
+  return {
+    name: String(d.f14 ?? code),
+    price: d.f2 / 100,
+    changePct: (d.f3 as number) / 100,
+    volumeRatio: (d.f10 as number) / 100,
+    turnover: (d.f8 as number) / 100,
+  };
+}
+
+/**
+ * 腾讯单只兜底（GBK 文本协议）：字段序号 1 名称 / 3 现价 / 32 涨跌幅% / 38 换手率% / 49 量比
+ * 停牌股现价沿用停牌前收盘价，名称为空(已切换/退市代码)视为无效
+ */
+async function queryStockByTx(code: string): Promise<LiveQuote | null> {
+  const sym = mktOf(code) + code;
+  const r = await fetch(`https://qt.gtimg.cn/q=${sym}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const buf = await r.arrayBuffer();
+  const txt = new TextDecoder('gbk').decode(buf);
+  const f = (txt.split('=')[1] ?? '').replace(/[";\s]/g, '').split('~');
+  const price = +f[3];
+  if (!f[1] || !(price > 0)) return null;
+  return {
+    name: f[1],
+    price,
+    changePct: +f[32] || 0,
+    volumeRatio: +f[49] || 0,
+    turnover: +f[38] || 0,
+  };
 }
 
 /** 当日分时（"HHmm price cumVolume(手) cumAmount(元)"，均价线 = 累计额/累计量） */
