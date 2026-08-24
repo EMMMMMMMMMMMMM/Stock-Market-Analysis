@@ -3,7 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Modal, Form, InputNumber, Select } from 'antd';
 import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
-import { WATCHLIST, genKLine, genSignals, aggregateKLine, type Period } from '../mock/data';
+import { genKLine, genSignals, aggregateKLine, type Period } from '../mock/data';
+import { lookupName } from '../mock/dict';
+import { useWatchlist } from '../stores/watchlist';
 import { indicatorReadouts } from '../mock/indicators';
 import { getSector, getChain, getStockNews } from '../mock/sector';
 import { useAlerts } from '../stores/alerts';
@@ -25,8 +27,9 @@ export default function StockDetail() {
   const [alertOpen, setAlertOpen] = useState(false);
   const [form] = Form.useForm();
 
-  const info = WATCHLIST.find((s) => s.code === code);
-  const name = info?.name ?? code;
+  const { stocks } = useWatchlist();
+  const info = stocks.find((s) => s.code === code);
+  const name = info?.name ?? lookupName(code) ?? code;
   const daily = useMemo(() => genKLine(code || '000000', 160, 50), [code]);
   const kline = useMemo(() => aggregateKLine(daily, period), [daily, period]);
   const signals = useMemo(() => genSignals(daily), [daily]);

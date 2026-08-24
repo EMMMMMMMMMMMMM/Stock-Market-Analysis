@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react';
 import { Modal, Form, Input, InputNumber, Select, Popconfirm, Tabs } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useAccount, calcFees, type TradeRecord } from '../stores/account';
-import { WATCHLIST } from '../mock/data';
+import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 
 /** 账户与交易管理 */
 export default function Account() {
   const { accounts, trades, addAccount, removeAccount, addTrade, removeTrade } = useAccount();
+  const { stocks } = useWatchlist();
   const [accOpen, setAccOpen] = useState(false);
   const [tradeOpen, setTradeOpen] = useState(false);
   const [accForm] = Form.useForm();
@@ -36,13 +37,13 @@ export default function Account() {
     return [...map.values()]
       .filter((p) => p.qty > 0)
       .map((p) => {
-        const mock = WATCHLIST.find((w) => w.code === p.code);
+        const mock = stocks.find((w) => w.code === p.code);
         const price = mock?.price ?? 10;
         const avgCost = p.cost / p.qty;
         const pnl = (price - avgCost) * p.qty;
         return { ...p, avgCost: +avgCost.toFixed(3), price, pnl: +pnl.toFixed(2), market: +(price * p.qty).toFixed(2) };
       });
-  }, [trades]);
+  }, [trades, stocks]);
 
   const totalMarket = positions.reduce((a, p) => a + p.market, 0);
   const totalPnl = positions.reduce((a, p) => a + p.pnl, 0);
@@ -231,9 +232,9 @@ export default function Account() {
           <Form.Item name="code" label="选择股票" rules={[{ required: true, message: '请选择股票' }]}>
             <Select
               showSearch optionFilterProp="label"
-              options={WATCHLIST.map((s) => ({ value: s.code, label: `${s.name} (${s.code})` }))}
+              options={stocks.map((s) => ({ value: s.code, label: `${s.name} (${s.code})` }))}
               onSelect={(_, opt) => {
-                const stock = WATCHLIST.find((s) => s.code === opt.value);
+                const stock = stocks.find((s) => s.code === opt.value);
                 if (stock) tradeForm.setFieldsValue({ name: stock.name, price: stock.price });
               }}
             />
