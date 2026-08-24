@@ -214,6 +214,12 @@ a:hover { opacity: .85; }
 
 /* ============ 个股中心操作列与分时弹窗 ============ */
 .op-cell { white-space: nowrap; display: flex; gap: 10px; align-items: center; }
+
+/* 行内展开的分时图行（个股中心） */
+.stock-table tr.row-active td { background: var(--panel-2); }
+.peek-row > td { background: var(--panel-2); border-bottom: 1px solid var(--border-soft); padding: 14px 16px 16px; }
+.peek-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
+.k-chart-tip { font-size: 11px; color: var(--text-faint); text-align: right; margin-top: 2px; }
 .link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; }
 .link-btn:hover { opacity: .8; }
 .peek-quote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }

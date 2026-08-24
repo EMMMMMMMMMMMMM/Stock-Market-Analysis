@@ -4,8 +4,12 @@ import type { IntradayItem } from '../mock/data';
 import { UP_COLOR, DOWN_COLOR } from './KLineChart';
 
 const AVG_COLOR = '#f5c518'; // 均价线（黄）
-const axisCommon = {
-  x: { title: false, labelFill: '#8b93a7', line: true, lineStroke: '#232b3d' },
+
+/** 固定三个时间刻度（同花顺分时布局）：开盘 / 午休分界 / 收盘 */
+const FIXED_TICKS = ['09:30', '13:00', '14:59'];
+const fmtTick = (t: string) => (t === '13:00' ? '11:30/13:00' : t === '14:59' ? '15:00' : t);
+
+const AXIS_BASE = {
   y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
 };
 
@@ -16,7 +20,7 @@ interface Props {
 
 /**
  * 分时图（AntV G2）：分时价格线 + 均价线 + 昨收基准虚线，副图分钟成交量
- * 分时线颜色按收盘相对昨收红涨绿跌，成交量按分钟涨跌着色
+ * 时间轴只在最底部显示一次，固定 09:30 / 11:30/13:00 / 15:00 三个刻度
  */
 export default function IntradayChart({ data, height = 360 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -43,7 +47,7 @@ export default function IntradayChart({ data, height = 360 }: Props) {
       ratio: [0.68, 0.32],
       children: [
         {
-          // 主图：分时线 + 均价线 + 昨收虚线
+          // 主图：分时线 + 均价线 + 昨收虚线（不显示时间标签，时间轴统一在底部）
           type: 'view',
           data,
           children: [
@@ -51,7 +55,10 @@ export default function IntradayChart({ data, height = 360 }: Props) {
               type: 'line',
               encode: { x: 'time', y: 'price' },
               style: { stroke: lineColor, lineWidth: 1.4 },
-              axis: axisCommon,
+              axis: {
+                x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
+                ...AXIS_BASE,
+              },
             },
             {
               type: 'line',
@@ -68,9 +75,10 @@ export default function IntradayChart({ data, height = 360 }: Props) {
           ],
         },
         {
-          // 副图：分钟成交量（红涨绿跌）
+          // 副图：分钟成交量（红涨绿跌），底部固定三刻度时间轴
           type: 'view',
           data: volData,
+          scale: { x: { tickMethod: () => FIXED_TICKS } },
           children: [
             {
               type: 'interval',
@@ -80,7 +88,10 @@ export default function IntradayChart({ data, height = 360 }: Props) {
                 color: (d: { up: boolean }) => (d.up ? UP_COLOR : DOWN_COLOR),
               },
               style: { fillOpacity: 0.75 },
-              axis: { ...axisCommon, x: { ...axisCommon.x, labelAutoHide: true } },
+              axis: {
+                x: { title: false, labelFill: '#8b93a7', line: true, lineStroke: '#232b3d', labelFormatter: fmtTick },
+                ...AXIS_BASE,
+              },
             },
           ],
         },

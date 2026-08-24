@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal, Form, Input, Select, Popconfirm, Button } from 'antd';
 import { PlusOutlined, RightOutlined } from '@ant-design/icons';
 import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 import { lookupName } from '../mock/dict';
-import { genIntraday, type StockInfo } from '../mock/data';
+import { genIntraday } from '../mock/data';
 import IntradayChart from '../components/IntradayChart';
 
 /** 个股中心 · 自选股列表入口 */
@@ -16,8 +16,17 @@ export default function StockCenter() {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
   const [form] = Form.useForm();
-  // 当前分时预览的股票（点击行打开）
-  const [peek, setPeek] = useState<StockInfo | null>(null);
+  // 行内展开分时图的股票代码集合（可同时展开多个，点击行切换）
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+  const toggle = (c: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(c)) next.delete(c);
+      else next.add(c);
+      return next;
+    });
+  };
 
   const groups = useMemo(
     () => ['全部', ...new Set(stocks.map((s) => s.group))],
@@ -53,7 +62,7 @@ export default function StockCenter() {
       <div className="dash-head">
         <div>
           <div className="page-title">个股中心 · 自选股</div>
-          <div className="page-sub">共 {stocks.length} 只 · 点击行进入个股详情</div>
+          <div className="page-sub">共 {stocks.length} 只 · 点击行展开/收起分时图，可多只同时展开</div>
         </div>
         <button className="ghost-btn" onClick={() => setOpen(true)}>
           <PlusOutlined /> 添加自选
@@ -88,31 +97,62 @@ export default function StockCenter() {
           </thead>
           <tbody>
             {list.map((s) => (
-              <tr key={s.code} className="row-click" onClick={() => setPeek(s)}>
-                <td className="num">{s.code}</td>
-                <td>{s.name}</td>
-                <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</td>
-                <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>
-                  {s.changePct >= 0 ? '+' : ''}{s.changePct.toFixed(2)}%
-                </td>
-                <td className="num">{s.volumeRatio.toFixed(2)}</td>
-                <td className="num">{s.turnover.toFixed(2)}%</td>
-                <td>
-                  {s.signal === 'B' && <span className="tag tag-down">B 买入</span>}
-                  {s.signal === 'S' && <span className="tag tag-up">S 卖出</span>}
-                  {!s.signal && <span style={{ color: 'var(--text-faint)' }}>—</span>}
-                </td>
-                <td><span className="tag tag-accent">{s.group}</span></td>
-                <td className="op-cell" onClick={(e) => e.stopPropagation()}>
-                  <button className="link-btn" onClick={() => navigate(`/stock/${s.code}`)}>详情</button>
-                  <Popconfirm
-                    title={`移除 ${s.name}？`}
-                    onConfirm={() => { removeStock(s.code); antd.message.success('已移除'); }}
-                  >
-                    <button className="link-danger">移除</button>
-                  </Popconfirm>
-                </td>
-              </tr>
+              <Fragment key={s.code}>
+                <tr
+                  className={`row-click ${expanded.has(s.code) ? 'row-active' : ''}`}
+                  onClick={() => toggle(s.code)}
+                >
+                  <td className="num">{s.code}</td>
+                  <td>{s.name}</td>
+                  <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</td>
+                  <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>
+                    {s.changePct >= 0 ? '+' : ''}{s.changePct.toFixed(2)}%
+                  </td>
+                  <td className="num">{s.volumeRatio.toFixed(2)}</td>
+                  <td className="num">{s.turnover.toFixed(2)}%</td>
+                  <td>
+                    {s.signal === 'B' && <span className="tag tag-down">B 买入</span>}
+                    {s.signal === 'S' && <span className="tag tag-up">S 卖出</span>}
+                    {!s.signal && <span style={{ color: 'var(--text-faint)' }}>—</span>}
+                  </td>
+                  <td><span className="tag tag-accent">{s.group}</span></td>
+                  <td className="op-cell" onClick={(e) => e.stopPropagation()}>
+                    <button className="link-btn" onClick={() => navigate(`/stock/${s.code}`)}>详情</button>
+                    <Popconfirm
+                      title={`移除 ${s.name}？`}
+                      onConfirm={() => { removeStock(s.code); antd.message.success('已移除'); }}
+                    >
+                      <button className="link-danger">移除</button>
+                    </Popconfirm>
+                  </td>
+                </tr>
+                {/* 行内分时图：点击行展开（可多只同时展开），再点收起 */}
+                {expanded.has(s.code) && (
+                  <tr className="peek-row">
+                    <td colSpan={9}>
+                      <div className="peek-quote">
+                        <span className={`num peek-price ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</span>
+                        <span className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>
+                          {s.changePct >= 0 ? '+' : ''}{s.changePct.toFixed(2)}%
+                        </span>
+                        <span className="tag tag-accent">{s.group}</span>
+                        {s.signal && (
+                          <span className={`tag ${s.signal === 'B' ? 'tag-down' : 'tag-up'}`}>
+                            {s.signal === 'B' ? 'B 买入信号' : 'S 卖出信号'}
+                          </span>
+                        )}
+                        <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>今日分时</span>
+                      </div>
+                      <IntradayChart data={genIntraday(s.code, s.price)} height={280} />
+                      <div className="peek-foot">
+                        <Button type="primary" icon={<RightOutlined />} onClick={() => navigate(`/stock/${s.code}`)}>
+                          查看完整详情（K 线 / 指标 / 资金 / 消息面）
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
             {list.length === 0 && (
               <tr><td colSpan={9} className="empty-cell">该分组暂无股票，点击右上角添加</td></tr>
@@ -120,38 +160,6 @@ export default function StockCenter() {
           </tbody>
         </table>
       </div>
-
-      {/* 分时预览弹窗：点击行打开，从这里再进入完整详情 */}
-      <Modal
-        title={peek ? `${peek.name}（${peek.code}）· 分时` : '分时'}
-        open={!!peek}
-        onCancel={() => setPeek(null)}
-        width={760}
-        footer={null}
-      >
-        {peek && (
-          <div>
-            <div className="peek-quote">
-              <span className={`num peek-price ${peek.changePct >= 0 ? 'up' : 'down'}`}>{peek.price.toFixed(2)}</span>
-              <span className={`num ${peek.changePct >= 0 ? 'up' : 'down'}`}>
-                {peek.changePct >= 0 ? '+' : ''}{peek.changePct.toFixed(2)}%
-              </span>
-              <span className="tag tag-accent">{peek.group}</span>
-              {peek.signal && (
-                <span className={`tag ${peek.signal === 'B' ? 'tag-down' : 'tag-up'}`}>
-                  {peek.signal === 'B' ? 'B 买入信号' : 'S 卖出信号'}
-                </span>
-              )}
-            </div>
-            <IntradayChart key={peek.code} data={genIntraday(peek.code, peek.price)} height={320} />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
-              <Button type="primary" icon={<RightOutlined />} onClick={() => { navigate(`/stock/${peek.code}`); setPeek(null); }}>
-                查看完整详情（K 线 / 指标 / 资金 / 消息面）
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
 
       <Modal
         title="添加自选股"

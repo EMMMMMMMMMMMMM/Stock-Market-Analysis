@@ -145,9 +145,9 @@ export function genIntraday(code: string, base = 50): IntradayItem[] {
   let amtSum = 0;   // 累计成交额
   let volSum = 0;   // 累计成交量
   for (let i = 0; i < 240; i++) {
-    // 交易时段：9:30-11:30 / 13:00-15:00
+    // 交易时段：9:30-11:30 / 13:00-15:00（上午从 9:00 起偏移 30 分，下午从 13:00 起算）
     const h = i < 120 ? 9 + Math.floor((i + 30) / 60) : 13 + Math.floor((i - 120) / 60);
-    const m = (i + 30) % 60;
+    const m = i < 120 ? (i + 30) % 60 : (i - 120) % 60;
     const drift = (rand() - 0.48) * base * 0.0016;
     price = Math.max(base * 0.95, Math.min(base * 1.05, price + drift));
     const vol = Math.round((0.3 + rand() * 2.2) * 1000);

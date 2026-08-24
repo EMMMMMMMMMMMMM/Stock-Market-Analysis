@@ -99,10 +99,10 @@ export interface RefLine {
   color: string;
 }
 
-/** 参考线配色（按周期由短到长） */
+/** 参考线配色：全部高亮高饱和，深底虚线上清晰可辨（high20 用白色避免与阳线红色撞色） */
 const LINE_COLORS: Record<string, string> = {
-  ma5: '#f5c518', ma10: '#e6a23c', ma20: '#b37feb', ma30: '#409eff',
-  ma60: '#36cfc9', ma120: '#ff85c0', high20: '#f6465d', high60: '#ff7a45',
+  ma5: '#ffd54d', ma10: '#ff9f43', ma20: '#c084fc', ma30: '#5aa9ff',
+  ma60: '#2ee6c8', ma120: '#ff7eb3', high20: '#ffffff', high60: '#ffe14d',
 };
 
 /**

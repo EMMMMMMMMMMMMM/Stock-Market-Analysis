@@ -167,7 +167,7 @@ export default function StockDetail() {
           )}
         </div>
         <div style={{ marginTop: 8 }}>
-          <KLineChart key={period + checkedLines.join()} data={kline} signals={signals} lines={overlayLines} height={420} />
+          <KLineChart key={period} period={period} data={kline} signals={signals} lines={overlayLines} height={420} />
         </div>
       </section>
 

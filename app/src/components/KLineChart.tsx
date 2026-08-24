@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Chart, register } from '@antv/g2';
 import { path as d3path } from 'd3-path';
-import type { KLineItem, SignalPoint } from '../mock/data';
+import type { KLineItem, Period, SignalPoint } from '../mock/data';
 
 /** G 引擎 shape 上下文（G2 5 未导出官方类型，按实际用到的字段声明） */
 interface ShapeContext {
@@ -58,10 +58,38 @@ if (!(register as unknown as { __candle?: boolean }).__candle) {
 export const UP_COLOR = '#f6465d';
 export const DOWN_COLOR = '#0ecb81';
 
-const axisCommon = {
-  x: { title: false, labelFill: '#8b93a7', line: true, lineStroke: '#232b3d' },
-  y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
-};
+/** 可见窗口：数据切片索引 [start, end) */
+interface Win {
+  start: number;
+  end: number;
+}
+
+const MIN_BARS = 20; // 缩放下限：最少同时显示根数
+const INIT_BARS = 90; // 初始只显示最近根数（约一个季度，避免过密）
+
+/** 同花顺风格时间刻度：日K/周K 按月、月K/年K 按年；过密时均匀抽样 */
+function computeTicks(items: KLineItem[], period: Period): string[] {
+  if (items.length === 0) return [];
+  const out = [items[0].date];
+  let last = items[0].date;
+  const byYear = period === 'month' || period === 'year';
+  for (let i = 1; i < items.length; i++) {
+    const d = items[i].date;
+    if (d.slice(0, byYear ? 4 : 7) !== last.slice(0, byYear ? 4 : 7)) {
+      out.push(d);
+      last = d;
+    }
+  }
+  if (out.length > 12) {
+    const step = Math.ceil(out.length / 12);
+    return out.filter((_, i) => i % step === 0);
+  }
+  return out;
+}
+
+/** 刻度文案：日K/周K → YY/MM；月K/年K → YYYY */
+const fmtTick = (d: string, period: Period) =>
+  period === 'month' || period === 'year' ? d.slice(0, 4) : d.slice(2, 7).replace('-', '/');
 
 interface Props {
   data: KLineItem[];
@@ -69,17 +97,116 @@ interface Props {
   height?: number;
   /** 叠加的水平参考线（均线/压力线等） */
   lines?: { name: string; value: number; color: string }[];
+  /** K 线周期，决定底部时间刻度粒度 */
+  period?: Period;
 }
 
 /**
  * K 线蜡烛图（AntV G2 · box mark + 自定义 candle shape）
- * 主图蜡烛 + B/S 信号标注 + 可选压力/支撑参考线，副图成交量
+ * 同花顺式交互：初始最近 90 根，滚轮缩放可见数量、按住左右拖动平移
+ * 时间轴仅在底部副图显示一次（日K/周K按月、月K/年K按年刻度）
  */
-export default function KLineChart({ data, signals = [], height = 420, lines = [] }: Props) {
+export default function KLineChart({ data, signals = [], height = 420, lines = [], period = 'day' }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  // 窗口状态与其归属的 data 绑定存储；data 变化（周期切换）时在渲染阶段重置（derived-state 模式）
+  const [state, setState] = useState<{ data: KLineItem[]; win: Win }>(() => ({
+    data,
+    win: { start: Math.max(0, data.length - INIT_BARS), end: data.length },
+  }));
+  if (state.data !== data) {
+    setState({ data, win: { start: Math.max(0, data.length - INIT_BARS), end: data.length } });
+  }
+  const view = state.win;
+
+  // 窗口镜像 ref：仅事件回调内读写（render 期不访问）
+  const winRef = useRef(view);
+  const pendingRef = useRef(view);
+  const rafRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    winRef.current = view;
+  }, [view]);
+
+  // 滚轮缩放 + 拖拽平移（rAF 节流，每帧最多重绘一次）
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || data.length === 0) return;
+
+    const applyWin = (w: Win) => {
+      pendingRef.current = w;
+      if (rafRef.current === undefined) {
+        rafRef.current = requestAnimationFrame(() => {
+          rafRef.current = undefined;
+          setState((s) => ({ ...s, win: pendingRef.current }));
+        });
+      }
+    };
+    const clamp = (start: number, size: number): Win => {
+      const s = Math.max(0, Math.min(data.length - size, Math.round(start)));
+      return { start: s, end: s + size };
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const cur = winRef.current;
+      // 滚轮向下 = 缩小（显示更多根数），向上 = 放大（显示更少）
+      const factor = e.deltaY > 0 ? 1.2 : 1 / 1.2;
+      const size = Math.max(MIN_BARS, Math.min(data.length, Math.round((cur.end - cur.start) * factor)));
+      const center = (cur.start + cur.end) / 2;
+      applyWin(clamp(center - size / 2, size));
+    };
+
+    let dragging = false;
+    let lastX = 0;
+    const onDown = (e: PointerEvent) => {
+      dragging = true;
+      lastX = e.clientX;
+      el.setPointerCapture?.(e.pointerId);
+      el.style.cursor = 'grabbing';
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      lastX = e.clientX;
+      if (dx === 0) return;
+      const cur = winRef.current;
+      const pxPerBar = el.clientWidth / (cur.end - cur.start);
+      const dIdx = Math.round(dx / pxPerBar);
+      if (dIdx === 0) return;
+      // 向右拖 → 查看更早历史
+      applyWin(clamp(cur.start - dIdx, cur.end - cur.start));
+    };
+    const onUp = () => {
+      dragging = false;
+      el.style.cursor = 'grab';
+    };
+
+    el.style.cursor = 'grab';
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      if (rafRef.current !== undefined) cancelAnimationFrame(rafRef.current);
+      rafRef.current = undefined;
+      el.style.cursor = '';
+    };
+  }, [data]);
 
   useEffect(() => {
     if (!ref.current) return;
+    const winData = data.slice(view.start, view.end);
+    if (winData.length === 0) return;
+    const first = winData[0].date;
+    const lastDate = winData[winData.length - 1].date;
+    const winSignals = signals.filter((sg) => sg.date >= first && sg.date <= lastDate);
+    const ticks = computeTicks(winData, period);
+
     const chart = new Chart({ container: ref.current, autoFit: true, height });
 
     chart.options({
@@ -89,7 +216,7 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       children: [
         {
           type: 'view',
-          data,
+          data: winData,
           children: [
             {
               // K 线：y=low y1=open y2/y3=close y4=high（box 五通道）
@@ -104,12 +231,16 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
                 color: (d: KLineItem) => (d.close >= d.open ? UP_COLOR : DOWN_COLOR),
               },
               style: { shape: 'candle' },
-              axis: axisCommon,
+              // 主图不显示时间标签，时间轴统一在底部副图（同花顺布局）
+              axis: {
+                x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
+                y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
+              },
             },
             {
               // B/S 信号点
               type: 'point',
-              data: signals,
+              data: winSignals,
               encode: {
                 x: 'date',
                 y: 'price',
@@ -126,24 +257,32 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
                 },
               ],
             },
-            // 叠加的压力/支撑参考线（每条一条 lineY，带名称标签）
+            // 叠加的压力/支撑参考线：加粗虚线 + 右端名称/数值小标签（深色描边保证叠图可读）
             ...lines.map((ln) => ({
               type: 'lineY',
               data: [ln.value],
               encode: { y: (d: number) => d },
-              style: {
-                stroke: ln.color,
-                lineWidth: 1,
-                lineDash: [5, 4],
-                label: { text: `${ln.name} ${ln.value}`, fill: ln.color, fontSize: 10, position: 'right', textAlign: 'end' },
-              },
+              style: { stroke: ln.color, lineWidth: 1.6, lineDash: [6, 4] },
+              labels: [
+                {
+                  text: () => `${ln.name} ${ln.value}`,
+                  fill: ln.color,
+                  fontSize: 10,
+                  fontWeight: 600,
+                  position: 'right',
+                  dx: 4,
+                  stroke: '#0b0e14',
+                  lineWidth: 3,
+                },
+              ],
             })),
           ],
         },
         {
-          // 成交量副图
+          // 成交量副图：底部时间轴（按月/年刻度，同花顺风格）
           type: 'view',
-          data,
+          data: winData,
+          scale: { x: { tickMethod: () => ticks } },
           children: [
             {
               type: 'interval',
@@ -153,7 +292,16 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
                 color: (d: KLineItem) => (d.close >= d.open ? UP_COLOR : DOWN_COLOR),
               },
               style: { fillOpacity: 0.75 },
-              axis: { ...axisCommon, x: { ...axisCommon.x, labelAutoHide: true } },
+              axis: {
+                x: {
+                  title: false,
+                  labelFill: '#8b93a7',
+                  line: true,
+                  lineStroke: '#232b3d',
+                  labelFormatter: (d: string) => fmtTick(d, period),
+                },
+                y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
+              },
             },
           ],
         },
@@ -167,7 +315,12 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       window.removeEventListener('resize', onResize);
       chart.destroy();
     };
-  }, [data, signals, height, lines]);
+  }, [data, signals, lines, height, period, view.start, view.end]);
 
-  return <div ref={ref} style={{ width: '100%', height }} />;
+  return (
+    <div>
+      <div ref={ref} style={{ width: '100%', height }} />
+      <div className="k-chart-tip">滚轮缩放 · 按住拖动查看历史 · 默认最近 {INIT_BARS} 根</div>
+    </div>
+  );
 }
