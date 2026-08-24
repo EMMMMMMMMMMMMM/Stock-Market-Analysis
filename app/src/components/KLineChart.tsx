@@ -99,6 +99,9 @@ function computeTicks(items: KLineItem[], period: Period): string[] {
 const fmtTick = (d: string, period: Period) =>
   period === 'month' || period === 'year' ? d.slice(0, 4) : d.slice(2, 7).replace('-', '/');
 
+/** 成交量格式：大手数折算为万手 */
+const fmtVol = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(2)}万手` : `${v}手`);
+
 interface Props {
   data: KLineItem[];
   signals?: SignalPoint[];
@@ -239,6 +242,17 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       .filter((sg) => sg.date >= first && sg.date <= lastDate)
       .map((sg) => ({ ...sg, dir: sg.type === 'B' ? 'buy' : 'sell' }));
     const UPDOWN_SCALE = { domain: ['up', 'down'], range: [UP_COLOR, DOWN_COLOR] };
+    // tooltip 用的前收盘价：窗口首根取窗口外一根，再无则退化为开盘价
+    const prevCloseOf = (i: number, d: KLineItem) =>
+      i > 0 ? candles[i - 1].close : view.start > 0 ? data[view.start - 1].close : d.open;
+    // 按日期查 B/S 信号（无信号返回 null，G2 会过滤掉该 tooltip 行）
+    const signalOf = (date: string) => winSignals.find((s) => s.date === date);
+    // 十字星样式：浅灰虚线，深色背景下清晰可见（默认主题白色 25% 透明度太淡）
+    const CROSSHAIR_STYLE = {
+      crosshairsStroke: 'rgba(170,180,200,0.85)',
+      crosshairsLineWidth: 1,
+      crosshairsLineDash: [4, 4],
+    };
 
     const chart = new Chart({ container: ref.current, autoFit: true, height });
 
@@ -250,6 +264,18 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
         {
           type: 'view',
           data: candles,
+          theme: 'dark',
+          // 十字星辅助：series 模式贴近最近 K 线，绘制横竖两条辅助线
+          // filter：item 回调返回 null（如无信号日）时 G2 会包装成 {value:null} 行，需过滤
+          interaction: {
+            tooltip: {
+              series: true,
+              crosshairs: true,
+              marker: false,
+              ...CROSSHAIR_STYLE,
+              filter: (d) => d.value !== null && d.value !== undefined,
+            },
+          },
           children: [
             {
               // K 线：y=low y1=open y2/y3=close y4=high（box 五通道）
@@ -269,6 +295,41 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               axis: {
                 x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
                 y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
+              },
+              // 行情信息由下方透明线承载（box 无 series 交互标志，tooltip 关闭避免重复）
+              tooltip: false,
+            },
+            {
+              // 透明收盘价线：仅作十字星与中文行情 tooltip 的载体
+              // G2 的 seriesTooltip/crosshairs 标志固化在 line mark 上，box mark 不支持
+              type: 'line',
+              data: candles,
+              encode: { x: 'date', y: 'close' },
+              style: { stroke: 'transparent', lineWidth: 0.1 },
+              tooltip: {
+                title: (d: KLineItem) => d.date,
+                items: [
+                  (d: KLineItem) => ({ name: '开盘', value: d.open.toFixed(2) }),
+                  (d: KLineItem) => ({ name: '收盘', value: d.close.toFixed(2) }),
+                  (d: KLineItem) => ({ name: '最高', value: d.high.toFixed(2) }),
+                  (d: KLineItem) => ({ name: '最低', value: d.low.toFixed(2) }),
+                  (d: KLineItem, i?: number) => {
+                    const diff = d.close - prevCloseOf(i ?? 0, d);
+                    return { name: '涨跌额', value: `${diff >= 0 ? '+' : ''}${diff.toFixed(2)}` };
+                  },
+                  (d: KLineItem, i?: number) => {
+                    const pct = ((d.close - prevCloseOf(i ?? 0, d)) / prevCloseOf(i ?? 0, d)) * 100;
+                    return { name: '涨跌幅', value: `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` };
+                  },
+                  (d: KLineItem) => ({ name: '成交量', value: fmtVol(d.volume) }),
+                  // B/S 信号随行展示：与行情同一标题，避免多 mark 标题拼接出现双日期
+                  (d: KLineItem) => {
+                    const sg = signalOf(d.date);
+                    return sg
+                      ? { name: sg.type === 'B' ? '买入信号' : '卖出信号', value: sg.reason }
+                      : null;
+                  },
+                ],
               },
             },
             {
@@ -291,12 +352,16 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
                   dy: (d: SignalPoint) => (d.type === 'B' ? 14 : -14),
                 },
               ],
+              // 信号说明已并入主 tooltip（随行展示），此处关闭避免标题拼接出双日期
+              tooltip: false,
             },
             // 叠加的压力/支撑参考线：加粗虚线 + 右端名称/数值小标签（深色描边保证叠图可读）
             ...lines.map((ln) => ({
               type: 'lineY',
               data: [ln.value],
               encode: { y: (d: number) => d },
+              // 参考线已有右端标签，tooltip 不再重复展示
+              tooltip: false,
               style: { stroke: ln.color, lineWidth: 1.6, lineDash: [6, 4] },
               labels: [
                 {
@@ -317,6 +382,11 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
           // 成交量副图；时间刻度由组件底部 HTML 层渲染（同花顺风格月/年刻度）
           type: 'view',
           data: candles,
+          theme: 'dark',
+          // 副图同样开启十字星辅助，与主图行为一致
+          interaction: {
+            tooltip: { series: true, crosshairs: true, marker: false, ...CROSSHAIR_STYLE },
+          },
           children: [
             {
               type: 'interval',
@@ -330,6 +400,22 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               axis: {
                 x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
                 y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
+              },
+              // 量能信息由下方透明线承载
+              tooltip: false,
+            },
+            {
+              // 透明成交量线：仅作副图十字星与中文 tooltip 的载体
+              type: 'line',
+              data: candles,
+              encode: { x: 'date', y: 'volume' },
+              style: { stroke: 'transparent', lineWidth: 0.1 },
+              tooltip: {
+                title: (d: KLineItem) => d.date,
+                items: [
+                  (d: KLineItem) => ({ name: '成交量', value: fmtVol(d.volume) }),
+                  (d: KLineItem) => ({ name: '收盘', value: d.close.toFixed(2) }),
+                ],
               },
             },
           ],

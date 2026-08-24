@@ -39,10 +39,18 @@ export default function IntradayChart({ data, height = 360 }: Props) {
     const volData = data.map((d) => ({
       time: d.time,
       volume: d.volume,
+      price: d.price,
       dir: d.price >= prevClose ? 'up' : 'down',
     }));
 
     const chart = new Chart({ container: ref.current, autoFit: true, height });
+
+    // 十字星样式：浅灰虚线，深色背景下清晰可见（默认主题白色 25% 透明度太淡）
+    const CROSSHAIR_STYLE = {
+      crosshairsStroke: 'rgba(170,180,200,0.85)',
+      crosshairsLineWidth: 1,
+      crosshairsLineDash: [4, 4],
+    };
 
     chart.options({
       type: 'spaceFlex',
@@ -53,6 +61,11 @@ export default function IntradayChart({ data, height = 360 }: Props) {
           // 主图：分时线 + 均价线 + 昨收虚线（不显示时间标签，时间轴统一在底部）
           type: 'view',
           data,
+          theme: 'dark',
+          // 十字星辅助：横竖辅助线跟随鼠标，贴近最近一分钟
+          interaction: {
+            tooltip: { series: true, crosshairs: true, ...CROSSHAIR_STYLE },
+          },
           children: [
             {
               type: 'line',
@@ -62,11 +75,25 @@ export default function IntradayChart({ data, height = 360 }: Props) {
                 x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
                 ...AXIS_BASE,
               },
+              // 中文行情 tooltip：时间 + 价格/均价/涨跌幅
+              tooltip: {
+                title: (d: IntradayItem) => d.time,
+                items: [
+                  (d: IntradayItem) => ({ name: '价格', value: d.price.toFixed(2), color: lineColor }),
+                  (d: IntradayItem) => ({ name: '均价', value: d.avg.toFixed(2), color: AVG_COLOR }),
+                  (d: IntradayItem) => {
+                    const pct = ((d.price - d.prevClose) / d.prevClose) * 100;
+                    return { name: '涨跌幅', value: `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` };
+                  },
+                ],
+              },
             },
             {
               type: 'line',
               encode: { x: 'time', y: 'avg' },
               style: { stroke: AVG_COLOR, lineWidth: 1.2 },
+              // 均价信息已并入分时线 tooltip，避免重复条目
+              tooltip: false,
             },
             {
               // 昨收基准虚线
@@ -74,6 +101,7 @@ export default function IntradayChart({ data, height = 360 }: Props) {
               data: [prevClose],
               encode: { y: (d: number) => d },
               style: { stroke: '#8b93a7', lineWidth: 1, lineDash: [4, 4], label: false },
+              tooltip: false,
             },
           ],
         },
@@ -81,6 +109,11 @@ export default function IntradayChart({ data, height = 360 }: Props) {
           // 副图：分钟成交量（红涨绿跌，相对昨收）；时间刻度由组件底部 HTML 层渲染
           type: 'view',
           data: volData,
+          theme: 'dark',
+          // 副图同样开启十字星辅助，与主图行为一致
+          interaction: {
+            tooltip: { series: true, crosshairs: true, marker: false, ...CROSSHAIR_STYLE },
+          },
           children: [
             {
               type: 'interval',
@@ -94,6 +127,21 @@ export default function IntradayChart({ data, height = 360 }: Props) {
               axis: {
                 x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
                 ...AXIS_BASE,
+              },
+              // 量能信息由下方透明线承载（interval 无 series 交互标志，tooltip 关闭避免重复）
+              tooltip: false,
+            },
+            {
+              // 透明成交量线：仅作副图十字星与中文 tooltip 的载体
+              type: 'line',
+              encode: { x: 'time', y: 'volume' },
+              style: { stroke: 'transparent', lineWidth: 0.1 },
+              tooltip: {
+                title: (d: (typeof volData)[number]) => d.time,
+                items: [
+                  (d: (typeof volData)[number]) => ({ name: '成交量', value: `${d.volume}手` }),
+                  (d: (typeof volData)[number]) => ({ name: '现价', value: d.price.toFixed(2) }),
+                ],
               },
             },
           ],

@@ -68,6 +68,17 @@ Stock-Market-Analysis/
 - 每完成一项功能须勾选 `docs/验收检查清单.md` 对应条目，并以 `tsc --noEmit` + lint + 浏览器实测三重验收
 - 数据文件、密钥、临时产物不入库，统一放入 `.gitignore` 管理的目录
 
+## 当前已知问题（2026-08-24 记录）
+
+本轮已完成：K 线图与分时图的 tooltip 全中文化（开盘/收盘/最高/最低/涨跌额/涨跌幅/成交量、价格/均价）、十字星辅助线（浅灰虚线横竖两线，主副图联动）、成交量"万手"单位格式化、B/S 信号随 tooltip 随行展示（修复双日期标题）。以下是遗留待排查项：
+
+1. **分时图副图（成交量区域）tooltip 内容为空**：K 线图主副图 tooltip 均正常；分时图主图（价格/均价/涨跌幅）正常，但悬停成交量子图时 tooltip 弹出但无内容。怀疑透明 line 载体在 interval 柱体上方未正确命中 series 元素，或副图 `series` 交互与 interval mark 命中逻辑冲突。排查入口：`app/src/components/IntradayChart.tsx` 副图 view 的 `interaction.tooltip` 配置。
+2. **控制台偶发 `Unknown Component: interaction.seriesTooltip` 报错**：源码中已全部移除 mark 级 `interaction` 配置（仅剩注释提及），刷新后仍出现该报错，疑似 Vite 依赖缓存 / HMR 旧模块残留。验证方式：删除 `app/node_modules/.vite` 后重启 `npm run dev`，或浏览器硬刷新观察是否复现。
+3. **低优先级优化**（不影响功能）：
+   - tooltip 中涨跌额/涨跌幅为中性白色，未按"红涨绿跌"着色；
+   - tooltip 靠近图表右边缘时未做智能避让，可能遮挡右上角周期切换按钮；
+   - 十字光标纵线与 B/S 信号圆标重叠处有轻微视觉干扰，可考虑避让间隙。
+
 ## 路线图
 
 - **P1**：Node 本地服务 + 新浪/腾讯/东财免费行情接口、金十数据爬虫、板块产业链数据、交易工作台（盘前清单/交易日记/个股笔记）
