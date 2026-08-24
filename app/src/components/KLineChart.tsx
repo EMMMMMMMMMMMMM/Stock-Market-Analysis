@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Chart, register } from '@antv/g2';
 import { path as d3path } from 'd3-path';
 import type { KLineItem, Period, SignalPoint } from '../mock/data';
@@ -67,6 +67,14 @@ interface Win {
 const MIN_BARS = 20; // 缩放下限：最少同时显示根数
 const INIT_BARS = 90; // 初始只显示最近根数（约一个季度，避免过密）
 
+/** 窗口钳制：起点与大小都限制在 [0, len] 内，不越界 */
+const clampWin = (len: number, start: number, size: number): Win => {
+  const s = Math.max(0, Math.min(len - size, Math.round(start)));
+  return { start: s, end: s + size };
+};
+/** 根数钳制：不小于下限、不超过总量 */
+const clampSize = (size: number, len: number) => Math.max(MIN_BARS, Math.min(len, Math.round(size)));
+
 /** 同花顺风格时间刻度：日K/周K 按月、月K/年K 按年；过密时均匀抽样 */
 function computeTicks(items: KLineItem[], period: Period): string[] {
   if (items.length === 0) return [];
@@ -121,23 +129,42 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
   // 窗口镜像 ref：仅事件回调内读写（render 期不访问）
   const winRef = useRef(view);
   const pendingRef = useRef(view);
-  const rafRef = useRef<number | undefined>(undefined);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     winRef.current = view;
   }, [view]);
 
-  // 滚轮缩放 + 拖拽平移（rAF 节流，每帧最多重绘一次）
+  const len = data.length;
+  const curSize = view.end - view.start;
+  /** 控制条按钮：左右平移（每次移动可见根数的 1/4），与拖拽同逻辑 */
+  const shiftBy = (dir: number) => {
+    const step = Math.max(1, Math.round(curSize * 0.25));
+    setState((s) => ({ ...s, win: clampWin(len, view.start + dir * step, curSize) }));
+  };
+  /** 控制条按钮：缩放（与滚轮同系数），+ 放大 - 缩小 */
+  const zoomBy = (factor: number) => {
+    const size = clampSize(curSize * factor, len);
+    const center = (view.start + view.end) / 2;
+    setState((s) => ({ ...s, win: clampWin(len, center - size / 2, size) }));
+  };
+  /** 重置为默认窗口（最近 INIT_BARS 根） */
+  const resetWin = () => {
+    const size = clampSize(INIT_BARS, len);
+    setState((s) => ({ ...s, win: clampWin(len, len - size, size) }));
+  };
+
+  // 滚轮缩放 + 拖拽平移（setTimeout 节流：不依赖 rAF，后台/无头环境同样生效）
   useEffect(() => {
     const el = ref.current;
     if (!el || data.length === 0) return;
 
     const applyWin = (w: Win) => {
       pendingRef.current = w;
-      if (rafRef.current === undefined) {
-        rafRef.current = requestAnimationFrame(() => {
-          rafRef.current = undefined;
+      if (timerRef.current === undefined) {
+        timerRef.current = setTimeout(() => {
+          timerRef.current = undefined;
           setState((s) => ({ ...s, win: pendingRef.current }));
-        });
+        }, 16);
       }
     };
     const clamp = (start: number, size: number): Win => {
@@ -160,7 +187,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
     const onDown = (e: PointerEvent) => {
       dragging = true;
       lastX = e.clientX;
-      el.setPointerCapture?.(e.pointerId);
+      // 合成/异常环境下 setPointerCapture 可能抛错，不影响拖拽主流程
+      try { el.setPointerCapture?.(e.pointerId); } catch { /* 忽略 */ }
       el.style.cursor = 'grabbing';
     };
     const onMove = (e: PointerEvent) => {
@@ -169,7 +197,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       lastX = e.clientX;
       if (dx === 0) return;
       const cur = winRef.current;
-      const pxPerBar = el.clientWidth / (cur.end - cur.start);
+      // 容器宽度为 0 时兜底每像素 0.2 根，避免除零
+      const pxPerBar = el.clientWidth / (cur.end - cur.start) || 5;
       const dIdx = Math.round(dx / pxPerBar);
       if (dIdx === 0) return;
       // 向右拖 → 查看更早历史
@@ -192,8 +221,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointercancel', onUp);
-      if (rafRef.current !== undefined) cancelAnimationFrame(rafRef.current);
-      rafRef.current = undefined;
+      if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+      timerRef.current = undefined;
       el.style.cursor = '';
     };
   }, [data]);
@@ -204,8 +233,12 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
     if (winData.length === 0) return;
     const first = winData[0].date;
     const lastDate = winData[winData.length - 1].date;
-    const winSignals = signals.filter((sg) => sg.date >= first && sg.date <= lastDate);
-    const ticks = computeTicks(winData, period);
+    // 红绿用 dir 字段 + 显式色板映射（color encode 直接返回色串会被 G2 当作分类值套默认调色板）
+    const candles = winData.map((d) => ({ ...d, dir: d.close >= d.open ? 'up' : 'down' }));
+    const winSignals = signals
+      .filter((sg) => sg.date >= first && sg.date <= lastDate)
+      .map((sg) => ({ ...sg, dir: sg.type === 'B' ? 'buy' : 'sell' }));
+    const UPDOWN_SCALE = { domain: ['up', 'down'], range: [UP_COLOR, DOWN_COLOR] };
 
     const chart = new Chart({ container: ref.current, autoFit: true, height });
 
@@ -216,7 +249,7 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       children: [
         {
           type: 'view',
-          data: winData,
+          data: candles,
           children: [
             {
               // K 线：y=low y1=open y2/y3=close y4=high（box 五通道）
@@ -228,8 +261,9 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
                 y2: 'close',
                 y3: 'close',
                 y4: 'high',
-                color: (d: KLineItem) => (d.close >= d.open ? UP_COLOR : DOWN_COLOR),
+                color: 'dir',
               },
+              scale: { color: UPDOWN_SCALE },
               style: { shape: 'candle' },
               // 主图不显示时间标签，时间轴统一在底部副图（同花顺布局）
               axis: {
@@ -244,10 +278,11 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               encode: {
                 x: 'date',
                 y: 'price',
-                color: (d: SignalPoint) => (d.type === 'B' ? DOWN_COLOR : UP_COLOR),
+                color: 'dir',
                 shape: (d: SignalPoint) => (d.type === 'B' ? 'triangle' : 'triangle-down'),
                 size: 8,
               },
+              scale: { color: { domain: ['buy', 'sell'], range: [DOWN_COLOR, UP_COLOR] } },
               labels: [
                 {
                   text: (d: SignalPoint) => d.type,
@@ -279,27 +314,21 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
           ],
         },
         {
-          // 成交量副图：底部时间轴（按月/年刻度，同花顺风格）
+          // 成交量副图；时间刻度由组件底部 HTML 层渲染（同花顺风格月/年刻度）
           type: 'view',
-          data: winData,
-          scale: { x: { tickMethod: () => ticks } },
+          data: candles,
           children: [
             {
               type: 'interval',
               encode: {
                 x: 'date',
                 y: 'volume',
-                color: (d: KLineItem) => (d.close >= d.open ? UP_COLOR : DOWN_COLOR),
+                color: 'dir',
               },
+              scale: { color: UPDOWN_SCALE },
               style: { fillOpacity: 0.75 },
               axis: {
-                x: {
-                  title: false,
-                  labelFill: '#8b93a7',
-                  line: true,
-                  lineStroke: '#232b3d',
-                  labelFormatter: (d: string) => fmtTick(d, period),
-                },
+                x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
                 y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
               },
             },
@@ -317,10 +346,36 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
     };
   }, [data, signals, lines, height, period, view.start, view.end]);
 
+  // HTML 刻度行：窗口内月/年边界刻度及其在绘图区中的位置百分比
+  const winItems = data.slice(view.start, view.end);
+  const tickEls = computeTicks(winItems, period).map((d) => {
+    const idx = winItems.findIndex((it) => it.date === d);
+    return { text: fmtTick(d, period), left: ((idx + 0.5) / winItems.length) * 100 };
+  });
+  const tickStyle = (left: number): CSSProperties =>
+    left < 6 ? { left: 0, transform: 'none' }
+    : left > 94 ? { left: '100%', transform: 'translateX(-100%)' }
+    : { left: `${left}%` };
+
   return (
     <div>
       <div ref={ref} style={{ width: '100%', height }} />
-      <div className="k-chart-tip">滚轮缩放 · 按住拖动查看历史 · 默认最近 {INIT_BARS} 根</div>
+      <div className="chart-ticks">
+        {tickEls.map((t) => (
+          <span key={`${t.text}-${t.left.toFixed(1)}`} className="num" style={tickStyle(t.left)}>{t.text}</span>
+        ))}
+      </div>
+      <div className="k-ctrl-bar">
+        <div className="k-ctrl">
+          <button type="button" title="向左查看更早" aria-label="向左平移" onClick={() => shiftBy(-1)}>◀</button>
+          <button type="button" title="缩小（显示更多）" aria-label="缩小" onClick={() => zoomBy(1.25)}>−</button>
+          <span className="k-ctrl-count num">{curSize}/{len}</span>
+          <button type="button" title="放大（显示更少）" aria-label="放大" onClick={() => zoomBy(0.8)}>＋</button>
+          <button type="button" title="向右查看更新" aria-label="向右平移" onClick={() => shiftBy(1)}>▶</button>
+          <button type="button" className="k-ctrl-reset" title="恢复默认（最近 90 根）" onClick={resetWin}>重置</button>
+        </div>
+        <span className="k-chart-tip">滚轮缩放 · 按住拖动查看历史 · 当前显示 {curSize}/{len} 根</span>
+      </div>
     </div>
   );
 }

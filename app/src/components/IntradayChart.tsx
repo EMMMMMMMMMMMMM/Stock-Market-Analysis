@@ -6,8 +6,11 @@ import { UP_COLOR, DOWN_COLOR } from './KLineChart';
 const AVG_COLOR = '#f5c518'; // 均价线（黄）
 
 /** 固定三个时间刻度（同花顺分时布局）：开盘 / 午休分界 / 收盘 */
-const FIXED_TICKS = ['09:30', '13:00', '14:59'];
-const fmtTick = (t: string) => (t === '13:00' ? '11:30/13:00' : t === '14:59' ? '15:00' : t);
+const FIXED_TICKS = [
+  { text: '09:30', left: 0 },
+  { text: '11:30/13:00', left: 50 },
+  { text: '15:00', left: 100 },
+];
 
 const AXIS_BASE = {
   y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
@@ -32,11 +35,11 @@ export default function IntradayChart({ data, height = 360 }: Props) {
     // 分时线整体颜色：现价相对昨收 红/绿
     const lineColor = last.price >= prevClose ? UP_COLOR : DOWN_COLOR;
 
-    // 成交量涨跌色：与前一分钟比较
-    const volData = data.map((d, i) => ({
+    // 成交量涨跌色：与分时线同基准（相对昨收）；用 dir 字段 + 显式色板映射（color encode 返回色串会被 G2 套默认调色板）
+    const volData = data.map((d) => ({
       time: d.time,
       volume: d.volume,
-      up: i === 0 ? d.price >= prevClose : d.price >= data[i - 1].price,
+      dir: d.price >= prevClose ? 'up' : 'down',
     }));
 
     const chart = new Chart({ container: ref.current, autoFit: true, height });
@@ -75,21 +78,21 @@ export default function IntradayChart({ data, height = 360 }: Props) {
           ],
         },
         {
-          // 副图：分钟成交量（红涨绿跌），底部固定三刻度时间轴
+          // 副图：分钟成交量（红涨绿跌，相对昨收）；时间刻度由组件底部 HTML 层渲染
           type: 'view',
           data: volData,
-          scale: { x: { tickMethod: () => FIXED_TICKS } },
           children: [
             {
               type: 'interval',
               encode: {
                 x: 'time',
                 y: 'volume',
-                color: (d: { up: boolean }) => (d.up ? UP_COLOR : DOWN_COLOR),
+                color: 'dir',
               },
-              style: { fillOpacity: 0.75 },
+              scale: { color: { domain: ['up', 'down'], range: [UP_COLOR, DOWN_COLOR] } },
+              style: { fillOpacity: 0.95 },
               axis: {
-                x: { title: false, labelFill: '#8b93a7', line: true, lineStroke: '#232b3d', labelFormatter: fmtTick },
+                x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
                 ...AXIS_BASE,
               },
             },
@@ -107,5 +110,15 @@ export default function IntradayChart({ data, height = 360 }: Props) {
     };
   }, [data, height]);
 
-  return <div ref={ref} style={{ width: '100%', height }} />;
+  return (
+    <div>
+      <div ref={ref} style={{ width: '100%', height }} />
+      {/* 固定三刻度时间轴（HTML 层渲染，与绘图区左右对齐） */}
+      <div className="chart-ticks">
+        {FIXED_TICKS.map((t) => (
+          <span key={t.text} style={{ left: `${t.left}%` }}>{t.text}</span>
+        ))}
+      </div>
+    </div>
+  );
 }

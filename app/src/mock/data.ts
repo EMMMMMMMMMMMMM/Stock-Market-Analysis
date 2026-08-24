@@ -148,7 +148,8 @@ export function genIntraday(code: string, base = 50): IntradayItem[] {
     // 交易时段：9:30-11:30 / 13:00-15:00（上午从 9:00 起偏移 30 分，下午从 13:00 起算）
     const h = i < 120 ? 9 + Math.floor((i + 30) / 60) : 13 + Math.floor((i - 120) / 60);
     const m = i < 120 ? (i + 30) % 60 : (i - 120) % 60;
-    const drift = (rand() - 0.48) * base * 0.0016;
+    // 对称随机游走（无漂移）：价格围绕昨收上下波动，量柱红绿自然混合
+    const drift = (rand() - 0.5) * base * 0.003;
     price = Math.max(base * 0.95, Math.min(base * 1.05, price + drift));
     const vol = Math.round((0.3 + rand() * 2.2) * 1000);
     amtSum += price * vol * 100;

@@ -220,6 +220,22 @@ a:hover { opacity: .85; }
 .peek-row > td { background: var(--panel-2); border-bottom: 1px solid var(--border-soft); padding: 14px 16px 16px; }
 .peek-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
 .k-chart-tip { font-size: 11px; color: var(--text-faint); text-align: right; margin-top: 2px; }
+
+/* 图表底部 HTML 时间刻度行（分时三刻度 / K线月年刻度） */
+.chart-ticks { position: relative; height: 18px; font-size: 11px; color: var(--text-dim); margin-top: 2px; overflow: visible; }
+.chart-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+
+/* K 线图控制条：平移/缩放按钮（与鼠标拖拽、滚轮同逻辑） */
+.k-ctrl-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 6px; flex-wrap: wrap; }
+.k-ctrl { display: flex; gap: 6px; align-items: center; }
+.k-ctrl button {
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--text-dim);
+  border-radius: var(--radius-sm); min-width: 30px; height: 26px; padding: 0 6px;
+  cursor: pointer; font-size: 13px; line-height: 1; transition: all .15s;
+}
+.k-ctrl button:hover { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+.k-ctrl .k-ctrl-reset { min-width: auto; padding: 0 10px; font-size: 12px; }
+.k-ctrl-count { font-size: 11px; color: var(--text-dim); min-width: 44px; text-align: center; }
 .link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; }
 .link-btn:hover { opacity: .8; }
 .peek-quote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
