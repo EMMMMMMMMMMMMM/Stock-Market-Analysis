@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, Form, Input, InputNumber, Select, Popconfirm, Tabs } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useAccount, calcFees, type TradeRecord } from '../stores/account';
@@ -7,8 +7,15 @@ import { antd } from '../antd-static';
 
 /** 账户与交易管理 */
 export default function Account() {
-  const { accounts, trades, addAccount, removeAccount, addTrade, removeTrade } = useAccount();
+  const { accounts, trades, loaded, loadAll, addAccount, removeAccount, addTrade, removeTrade } = useAccount();
   const { stocks } = useWatchlist();
+
+  // 首次进入从本地数据服务拉取（数据存 data/account.json）
+  useEffect(() => {
+    loadAll().catch(() => {
+      antd.message.error('本地数据服务未启动：请先运行 cd server && npm install && npm start');
+    });
+  }, [loadAll]);
   const [accOpen, setAccOpen] = useState(false);
   const [tradeOpen, setTradeOpen] = useState(false);
   const [accForm] = Form.useForm();
@@ -50,11 +57,15 @@ export default function Account() {
 
   const onAddAccount = async () => {
     const v = await accForm.validateFields();
-    addAccount({
-      id: `a${Date.now()}`, name: v.name,
-      total: v.total ?? 0, available: v.available ?? 0, frozen: v.frozen ?? 0,
-    });
-    antd.message.success(`账户「${v.name}」已创建`);
+    try {
+      await addAccount({
+        id: `a${Date.now()}`, name: v.name,
+        total: v.total ?? 0, available: v.available ?? 0, frozen: v.frozen ?? 0,
+      });
+      antd.message.success(`账户「${v.name}」已创建`);
+    } catch {
+      antd.message.error('保存失败：本地数据服务未启动');
+    }
     accForm.resetFields();
     setAccOpen(false);
   };
@@ -68,9 +79,13 @@ export default function Account() {
       time: v.time || new Date().toISOString().slice(0, 16).replace('T', ' '),
       stampTax: +fees.stampTax.toFixed(2), commission: +fees.commission.toFixed(2), transferFee: +fees.transferFee.toFixed(2),
     };
-    addTrade(t);
-    const feeSum = fees.commission + fees.stampTax + fees.transferFee;
-    antd.message.success(`${v.direction === 'buy' ? '买入' : '卖出'}记录已保存，税费合计 ${feeSum.toFixed(2)} 元`);
+    try {
+      await addTrade(t);
+      const feeSum = fees.commission + fees.stampTax + fees.transferFee;
+      antd.message.success(`${v.direction === 'buy' ? '买入' : '卖出'}记录已保存，税费合计 ${feeSum.toFixed(2)} 元`);
+    } catch {
+      antd.message.error('保存失败：本地数据服务未启动');
+    }
     tradeForm.resetFields();
     setTradeOpen(false);
   };
@@ -85,7 +100,7 @@ export default function Account() {
       <div className="dash-head">
         <div>
           <div className="page-title">账户与交易</div>
-          <div className="page-sub">多账户资金 · 交易记录 · 税费自动计算 · 持仓汇总（本地存储）</div>
+          <div className="page-sub">多账户资金 · 交易记录 · 税费自动计算 · 持仓汇总（本地文件存储 · 自动同步）</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="ghost-btn" onClick={() => setTradeOpen(true)}><PlusOutlined /> 录入交易</button>
@@ -95,7 +110,12 @@ export default function Account() {
 
       {/* 账户卡片 */}
       <div className="account-grid">
-        {accounts.length === 0 && (
+        {!loaded && (
+          <div className="placeholder-box" style={{ gridColumn: '1 / -1', padding: 20 }}>
+            <p>正在连接本地数据服务（server/ · 端口 3210）…</p>
+          </div>
+        )}
+        {loaded && accounts.length === 0 && (
           <div className="placeholder-box" style={{ gridColumn: '1 / -1', padding: 20 }}>
             <p>暂无账户，点击「新增账户」创建你的券商账户</p>
           </div>
@@ -104,7 +124,7 @@ export default function Account() {
           <div className="account-card panel" key={a.id}>
             <div className="account-name">
               {a.name}
-              <Popconfirm title={`删除账户「${a.name}」？`} onConfirm={() => { removeAccount(a.id); antd.message.success('已删除'); }}>
+              <Popconfirm title={`删除账户「${a.name}」？`} onConfirm={async () => { await removeAccount(a.id).catch(() => antd.message.error('删除失败：本地数据服务未启动')); antd.message.success('已删除'); }}>
                 <button className="link-danger">删除</button>
               </Popconfirm>
             </div>
@@ -160,7 +180,7 @@ export default function Account() {
                             </div>
                           </td>
                           <td>
-                            <Popconfirm title="删除该记录？" onConfirm={() => { removeTrade(t.id); antd.message.success('已删除'); }}>
+                            <Popconfirm title="删除该记录？" onConfirm={async () => { await removeTrade(t.id).catch(() => antd.message.error('删除失败：本地数据服务未启动')); antd.message.success('已删除'); }}>
                               <button className="link-danger">删</button>
                             </Popconfirm>
                             {acc && <div style={{ fontSize: 11, color: 'var(--text-faint)' }}>{acc.name}</div>}

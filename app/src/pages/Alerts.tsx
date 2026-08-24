@@ -58,7 +58,7 @@ export default function Alerts() {
     // 直接写入 store 事件流（借 rules 通道外的专用方法）
     useAlerts.setState((s) => ({ events: [ev, ...s.events] }));
     antd.notification.open({
-      message: `预警触发 · ${rule.name}`,
+      title: `预警触发 · ${rule.name}`,
       description: ev.message,
       duration: 4,
     });

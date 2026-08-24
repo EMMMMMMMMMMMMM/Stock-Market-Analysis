@@ -91,6 +91,148 @@ export interface IndicatorReadout {
   tone: 'bull' | 'bear' | 'neutral';
 }
 
+/** 压力/支撑参考线（供 K 线图叠加与勾选） */
+export interface RefLine {
+  key: string;
+  name: string;
+  value: number;
+  color: string;
+}
+
+/** 参考线配色（按周期由短到长） */
+const LINE_COLORS: Record<string, string> = {
+  ma5: '#f5c518', ma10: '#e6a23c', ma20: '#b37feb', ma30: '#409eff',
+  ma60: '#36cfc9', ma120: '#ff85c0', high20: '#f6465d', high60: '#ff7a45',
+};
+
+/**
+ * 计算近期压力/支撑参考线：MA5/10/20/30/60(月)/120(季) + 近20日/近60日高点
+ */
+export function refLines(items: KLineItem[]): RefLine[] {
+  const closes = items.map((i) => i.close);
+  const ma = (n: number) => {
+    const arr = MA(closes, n);
+    return arr.at(-1);
+  };
+  const highOf = (n: number) => Math.max(...items.slice(-n).map((i) => i.high));
+  const defs: [string, string, number | null | undefined][] = [
+    ['ma5', 'MA5', ma(5)],
+    ['ma10', 'MA10', ma(10)],
+    ['ma20', 'MA20', ma(20)],
+    ['ma30', 'MA30', ma(30)],
+    ['ma60', '月线(MA60)', ma(60)],
+    ['ma120', '季线(MA120)', ma(120)],
+    ['high20', '近20日高点', items.length >= 5 ? highOf(20) : null],
+    ['high60', '近60日高点', items.length >= 10 ? highOf(60) : null],
+  ];
+  return defs
+    .filter(([, , v]) => v != null && v > 0)
+    .map(([key, name, v]) => ({ key, name, value: +(v as number).toFixed(2), color: LINE_COLORS[key] }));
+}
+
+/**
+ * 找出与现价最接近的一条压力线（仅统计在现价上方的线，全部在下方则取最近的支撑）
+ */
+export function nearestRefLine(lines: RefLine[], price: number): { line: RefLine; distPct: number; isPressure: boolean } | null {
+  if (lines.length === 0 || !price) return null;
+  const above = lines.filter((l) => l.value >= price);
+  const isPressure = above.length > 0;
+  const pool = isPressure ? above : lines;
+  let best = pool[0];
+  let bestDist = Math.abs(pool[0].value - price);
+  for (const l of pool) {
+    const d = Math.abs(l.value - price);
+    if (d < bestDist) { best = l; bestDist = d; }
+  }
+  return { line: best, distPct: +((bestDist / price) * 100).toFixed(2), isPressure };
+}
+
+/** 金叉信号汇总（MACD / KDJ 最近状态与最近一次金叉日期） */
+export interface CrossSignal {
+  key: string;
+  name: string;
+  state: string;           // 当前状态文案
+  golden: boolean;         // 当前是否金叉后多头
+  lastCrossDate?: string;  // 最近一次金叉日期
+  tone: 'bull' | 'bear' | 'neutral';
+}
+
+/** 检测最近一次 DIF 上穿 DEA 的日期 */
+function lastMacdGoldenCross(items: KLineItem[]): string | undefined {
+  const closes = items.map((i) => i.close);
+  const ema = (n: number) => {
+    const k = 2 / (n + 1);
+    const out: number[] = [];
+    let prev = closes[0];
+    for (let i = 0; i < closes.length; i++) {
+      prev = i === 0 ? closes[0] : closes[i] * k + prev * (1 - k);
+      out.push(prev);
+    }
+    return out;
+  };
+  const dif = ema(12).map((v, i) => v - ema(26)[i]);
+  const dea = (() => {
+    const k = 2 / 10;
+    const out: number[] = [];
+    let prev = dif[0];
+    for (let i = 0; i < dif.length; i++) {
+      prev = i === 0 ? dif[0] : dif[i] * k + prev * (1 - k);
+      out.push(prev);
+    }
+    return out;
+  })();
+  for (let i = items.length - 1; i > 0; i--) {
+    if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) return items[i].date;
+  }
+  return undefined;
+}
+
+/** 检测最近一次 K 上穿 D 的日期 */
+function lastKdjGoldenCross(items: KLineItem[]): string | undefined {
+  let k = 50, d = 50;
+  const ks: number[] = [], ds: number[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const slice = items.slice(Math.max(0, i - 8), i + 1);
+    const hn = Math.max(...slice.map((s) => s.high));
+    const ln = Math.min(...slice.map((s) => s.low));
+    const rsv = hn === ln ? 50 : ((items[i].close - ln) / (hn - ln)) * 100;
+    k = (2 / 3) * k + (1 / 3) * rsv;
+    d = (2 / 3) * d + (1 / 3) * k;
+    ks.push(k); ds.push(d);
+  }
+  for (let i = items.length - 1; i > 0; i--) {
+    if (ks[i] > ds[i] && ks[i - 1] <= ds[i - 1]) return items[i].date;
+  }
+  return undefined;
+}
+
+/** 汇总金叉信号面板数据 */
+export function crossSignals(items: KLineItem[]): CrossSignal[] {
+  const closes = items.map((i) => i.close);
+  const macd = MACD(closes);
+  const macdDate = lastMacdGoldenCross(items);
+  const kdjDate = lastKdjGoldenCross(items);
+  const kdj = KDJ(items);
+  return [
+    {
+      key: 'macd',
+      name: 'MACD 金叉',
+      state: macd.goldenCross ? '今日金叉' : macd.dif > macd.dea ? '金叉后多头运行' : '死叉空头运行',
+      golden: macd.dif > macd.dea,
+      lastCrossDate: macdDate,
+      tone: macd.dif > macd.dea ? 'bull' : 'bear',
+    },
+    {
+      key: 'kdj',
+      name: 'KDJ 金叉',
+      state: kdj.k > kdj.d ? '金叉后多头运行' : '死叉空头运行',
+      golden: kdj.k > kdj.d,
+      lastCrossDate: kdjDate,
+      tone: kdj.k > kdj.d ? 'bull' : 'bear',
+    },
+  ];
+}
+
 /** 汇总指标解读面板数据 */
 export function indicatorReadouts(items: KLineItem[]): IndicatorReadout[] {
   const closes = items.map((i) => i.close);

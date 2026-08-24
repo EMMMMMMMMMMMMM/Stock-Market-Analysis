@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 
 /** 券商账户 */
 export interface AccountInfo {
@@ -43,28 +42,100 @@ export function calcFees(direction: 'buy' | 'sell', price: number, qty: number) 
   return { amount, commission, stampTax, transferFee };
 }
 
+/** 服务不可用时的降级错误 */
+export class ServerUnavailableError extends Error {
+  constructor() {
+    super('本地数据服务未启动（cd server && npm install && npm start）');
+  }
+}
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api/account${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...init,
+  });
+  if (!res.ok) {
+    throw new ServerUnavailableError();
+  }
+  return res.json() as Promise<T>;
+}
+
+/** 旧版 localStorage 数据一次性迁移到本地服务（迁移成功后清空旧键） */
+async function migrateFromLocalStorage(): Promise<void> {
+  const raw = localStorage.getItem('sr-account');
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw) as { state?: { accounts?: AccountInfo[]; trades?: TradeRecord[] } };
+    const oldAccounts = parsed.state?.accounts ?? [];
+    const oldTrades = parsed.state?.trades ?? [];
+    for (const a of oldAccounts) {
+      await api('/accounts', { method: 'POST', body: JSON.stringify(a) });
+    }
+    for (const t of [...oldTrades].reverse()) {
+      await api('/trades', { method: 'POST', body: JSON.stringify(t) });
+    }
+    localStorage.removeItem('sr-account');
+    console.info('[account] 旧 localStorage 数据已迁移至本地服务 data/account.json');
+  } catch {
+    // 服务不可用时保留旧数据，下次再迁移
+  }
+}
+
 /**
- * 账户与交易 store（localStorage 持久化）
+ * 账户与交易 store（数据持久化在本地 Node 服务 data/account.json，写操作动态落盘）
  */
 interface AccountState {
   accounts: AccountInfo[];
   trades: TradeRecord[];
-  addAccount: (a: AccountInfo) => void;
-  removeAccount: (id: string) => void;
-  addTrade: (t: TradeRecord) => void;
-  removeTrade: (id: string) => void;
+  loaded: boolean;              // 是否已完成首次加载
+  loadAll: () => Promise<void>; // 启动时从服务端拉取
+  addAccount: (a: AccountInfo) => Promise<void>;
+  removeAccount: (id: string) => Promise<void>;
+  addTrade: (t: TradeRecord) => Promise<void>;
+  removeTrade: (id: string) => Promise<void>;
 }
 
-export const useAccount = create<AccountState>()(
-  persist(
-    (set) => ({
-      accounts: [],
-      trades: [],
-      addAccount: (a) => set((st) => ({ accounts: [...st.accounts, a] })),
-      removeAccount: (id) => set((st) => ({ accounts: st.accounts.filter((a) => a.id !== id) })),
-      addTrade: (t) => set((st) => ({ trades: [t, ...st.trades] })),
-      removeTrade: (id) => set((st) => ({ trades: st.trades.filter((t) => t.id !== id) })),
-    }),
-    { name: 'sr-account' },
-  ),
-);
+export const useAccount = create<AccountState>()((set) => ({
+  accounts: [],
+  trades: [],
+  loaded: false,
+
+  loadAll: async () => {
+    // 幂等：已加载过则跳过（多页面共用时避免重复请求）
+    if (useAccount.getState().loaded) return;
+    let data = await api<{ accounts: AccountInfo[]; trades: TradeRecord[] }>('');
+    // 服务端无数据时尝试迁移旧 localStorage 数据
+    if (data.accounts.length === 0 && data.trades.length === 0) {
+      await migrateFromLocalStorage();
+      data = await api<{ accounts: AccountInfo[]; trades: TradeRecord[] }>('');
+    }
+    set({ accounts: data.accounts, trades: data.trades, loaded: true });
+  },
+
+  addAccount: async (a) => {
+    const accounts = await api<AccountInfo[]>('/accounts', {
+      method: 'POST',
+      body: JSON.stringify(a),
+    });
+    set({ accounts });
+  },
+
+  removeAccount: async (id) => {
+    const accounts = await api<AccountInfo[]>(`/accounts/${id}`, { method: 'DELETE' });
+    const { trades } = useAccount.getState();
+    set({ accounts, trades: trades.filter((t) => t.accountId !== id) });
+  },
+
+  addTrade: async (t) => {
+    const trades = await api<TradeRecord[]>('/trades', {
+      method: 'POST',
+      body: JSON.stringify(t),
+    });
+    set({ trades });
+  },
+
+  removeTrade: async (id) => {
+    const trades = await api<TradeRecord[]>(`/trades/${id}`, { method: 'DELETE' });
+    set({ trades });
+  },
+}));

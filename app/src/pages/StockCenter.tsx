@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Modal, Form, Input, Select, Popconfirm } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { Modal, Form, Input, Select, Popconfirm, Button } from 'antd';
+import { PlusOutlined, RightOutlined } from '@ant-design/icons';
 import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 import { lookupName } from '../mock/dict';
+import { genIntraday, type StockInfo } from '../mock/data';
+import IntradayChart from '../components/IntradayChart';
 
 /** 个股中心 · 自选股列表入口 */
 export default function StockCenter() {
@@ -14,6 +16,8 @@ export default function StockCenter() {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
   const [form] = Form.useForm();
+  // 当前分时预览的股票（点击行打开）
+  const [peek, setPeek] = useState<StockInfo | null>(null);
 
   const groups = useMemo(
     () => ['全部', ...new Set(stocks.map((s) => s.group))],
@@ -84,7 +88,7 @@ export default function StockCenter() {
           </thead>
           <tbody>
             {list.map((s) => (
-              <tr key={s.code} className="row-click" onClick={() => navigate(`/stock/${s.code}`)}>
+              <tr key={s.code} className="row-click" onClick={() => setPeek(s)}>
                 <td className="num">{s.code}</td>
                 <td>{s.name}</td>
                 <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</td>
@@ -99,7 +103,8 @@ export default function StockCenter() {
                   {!s.signal && <span style={{ color: 'var(--text-faint)' }}>—</span>}
                 </td>
                 <td><span className="tag tag-accent">{s.group}</span></td>
-                <td onClick={(e) => e.stopPropagation()}>
+                <td className="op-cell" onClick={(e) => e.stopPropagation()}>
+                  <button className="link-btn" onClick={() => navigate(`/stock/${s.code}`)}>详情</button>
                   <Popconfirm
                     title={`移除 ${s.name}？`}
                     onConfirm={() => { removeStock(s.code); antd.message.success('已移除'); }}
@@ -115,6 +120,38 @@ export default function StockCenter() {
           </tbody>
         </table>
       </div>
+
+      {/* 分时预览弹窗：点击行打开，从这里再进入完整详情 */}
+      <Modal
+        title={peek ? `${peek.name}（${peek.code}）· 分时` : '分时'}
+        open={!!peek}
+        onCancel={() => setPeek(null)}
+        width={760}
+        footer={null}
+      >
+        {peek && (
+          <div>
+            <div className="peek-quote">
+              <span className={`num peek-price ${peek.changePct >= 0 ? 'up' : 'down'}`}>{peek.price.toFixed(2)}</span>
+              <span className={`num ${peek.changePct >= 0 ? 'up' : 'down'}`}>
+                {peek.changePct >= 0 ? '+' : ''}{peek.changePct.toFixed(2)}%
+              </span>
+              <span className="tag tag-accent">{peek.group}</span>
+              {peek.signal && (
+                <span className={`tag ${peek.signal === 'B' ? 'tag-down' : 'tag-up'}`}>
+                  {peek.signal === 'B' ? 'B 买入信号' : 'S 卖出信号'}
+                </span>
+              )}
+            </div>
+            <IntradayChart key={peek.code} data={genIntraday(peek.code, peek.price)} height={320} />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+              <Button type="primary" icon={<RightOutlined />} onClick={() => { navigate(`/stock/${peek.code}`); setPeek(null); }}>
+                查看完整详情（K 线 / 指标 / 资金 / 消息面）
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         title="添加自选股"

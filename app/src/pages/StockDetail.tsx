@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Modal, Form, InputNumber, Select } from 'antd';
+import { Button, Modal, Form, InputNumber, Select, Checkbox } from 'antd';
 import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
-import { genKLine, genSignals, aggregateKLine, type Period } from '../mock/data';
-import { lookupName } from '../mock/dict';
-import { useWatchlist } from '../stores/watchlist';
-import { indicatorReadouts } from '../mock/indicators';
+import { genKLine, genSignals, aggregateKLine, genFundFlow, type Period } from '../mock/data';
+import { indicatorReadouts, refLines, nearestRefLine, crossSignals, type RefLine } from '../mock/indicators';
 import { getSector, getChain, getStockNews } from '../mock/sector';
 import { useAlerts } from '../stores/alerts';
+import { useAccount, calcFees } from '../stores/account';
+import { lookupName } from '../mock/dict';
+import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 
 const PERIODS: { key: Period; label: string }[] = [
@@ -30,7 +31,8 @@ export default function StockDetail() {
   const { stocks } = useWatchlist();
   const info = stocks.find((s) => s.code === code);
   const name = info?.name ?? lookupName(code) ?? code;
-  const daily = useMemo(() => genKLine(code || '000000', 160, 50), [code]);
+  // K 线以现价为基准生成，保证参考线/现价在同一量纲（260 天约 186 个交易日，够 MA120 季线）
+  const daily = useMemo(() => genKLine(code || '000000', 260, info?.price ?? 50), [code, info?.price]);
   const kline = useMemo(() => aggregateKLine(daily, period), [daily, period]);
   const signals = useMemo(() => genSignals(daily), [daily]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
@@ -39,6 +41,46 @@ export default function StockDetail() {
   const news = getStockNews(code, name);
   const allEvents = useAlerts((s) => s.events);
   const stockEvents = allEvents.filter((e) => e.code === code);
+
+  // 压力/支撑参考线（基于日 K 计算，勾选后叠加到当前周期图上）
+  const allLines = useMemo(() => refLines(daily), [daily]);
+  const [checkedLines, setCheckedLines] = useState<string[]>(['ma20']);
+  const overlayLines = useMemo<RefLine[]>(
+    () => allLines.filter((l) => checkedLines.includes(l.key)),
+    [allLines, checkedLines],
+  );
+  // 动态判断最接近的压力线
+  const curPrice = info?.price ?? daily[daily.length - 1]?.close ?? 0;
+  const nearest = nearestRefLine(allLines, curPrice);
+
+  // 金叉信号
+  const crosses = useMemo(() => crossSignals(daily), [daily]);
+
+  // 买入资金信息（近 5 日主力净流入，模拟）
+  const fundFlow = useMemo(() => genFundFlow(code), [code]);
+  const todayFlow = fundFlow[fundFlow.length - 1];
+  const flowSum5 = fundFlow.reduce((a, d) => a + d.main, 0);
+
+  // 持仓信息（有买入该股才显示）
+  const { trades, loadAll } = useAccount();
+  useEffect(() => {
+    loadAll().catch(() => {/* 服务未启动时静默，账户页会给出提示 */});
+  }, [loadAll]);
+  const position = (() => {
+    let qty = 0, cost = 0;
+    for (const t of trades.filter((x) => x.code === code)) {
+      const fees = calcFees(t.direction, t.price, t.qty);
+      const totalFees = fees.commission + fees.stampTax + fees.transferFee;
+      if (t.direction === 'buy') {
+        cost += fees.amount + totalFees;
+        qty += t.qty;
+      } else if (qty > 0) {
+        cost -= (cost / qty) * t.qty;
+        qty -= t.qty;
+      }
+    }
+    return qty > 0 ? { qty, avgCost: +(cost / qty).toFixed(3), pnl: +((curPrice - cost / qty) * qty).toFixed(2) } : null;
+  })();
 
   const addAlert = async () => {
     const v = await form.validateFields();
@@ -75,7 +117,20 @@ export default function StockDetail() {
         <Button icon={<BellOutlined />} onClick={() => setAlertOpen(true)}>设预警</Button>
       </div>
 
-      {/* K 线区 + 周期切换 */}
+      {/* 持仓信息条（有买入才显示） */}
+      {position && (
+        <div className="panel pos-bar">
+          <span className="tag tag-up">我的持仓</span>
+          <span>持有 <b className="num">{position.qty}</b> 股</span>
+          <span>成本价 <b className="num">{position.avgCost}</b></span>
+          <span>现价 <b className="num">{curPrice.toFixed(2)}</b></span>
+          <span className={`num ${position.pnl >= 0 ? 'up' : 'down'}`}>
+            浮动盈亏 {position.pnl >= 0 ? '+' : ''}{position.pnl.toLocaleString()}
+          </span>
+        </div>
+      )}
+
+      {/* K 线区 + 周期切换 + 参考线勾选 */}
       <section className="panel sec" style={{ marginBottom: 16 }}>
         <div className="kline-head">
           <div className="sec-title" style={{ marginBottom: 0 }}>K 线走势 · B/S 信号</div>
@@ -91,10 +146,82 @@ export default function StockDetail() {
             ))}
           </div>
         </div>
+        {/* 压力/支撑线勾选叠加 */}
+        <div className="line-checks">
+          <span className="line-checks-label">压力/支撑线：</span>
+          {allLines.map((l) => (
+            <Checkbox
+              key={l.key}
+              checked={checkedLines.includes(l.key)}
+              onChange={(e) => {
+                setCheckedLines((prev) => e.target.checked ? [...prev, l.key] : prev.filter((k) => k !== l.key));
+              }}
+            >
+              <span style={{ color: l.color }}>{l.name} {l.value}</span>
+            </Checkbox>
+          ))}
+          {nearest && (
+            <span className="tag tag-accent" style={{ marginLeft: 'auto' }}>
+              {nearest.isPressure ? '临近压力' : '临近支撑'}：{nearest.line.name} {nearest.line.value}（{nearest.isPressure ? '+' : '-'}{nearest.distPct}%）
+            </span>
+          )}
+        </div>
         <div style={{ marginTop: 8 }}>
-          <KLineChart key={period} data={kline} signals={signals} height={420} />
+          <KLineChart key={period + checkedLines.join()} data={kline} signals={signals} lines={overlayLines} height={420} />
         </div>
       </section>
+
+      {/* 金叉信号 + 买入资金 两栏 */}
+      <div className="dash-grid-2">
+        <section className="panel sec">
+          <div className="sec-title">金叉信号</div>
+          <div className="ind-list">
+            {crosses.map((c) => (
+              <div className="ind-row" key={c.key}>
+                <div className="ind-name">{c.name}</div>
+                <div className="num ind-value">{c.lastCrossDate ? `最近金叉 ${c.lastCrossDate}` : '近期无金叉'}</div>
+                <span className={`tag ${c.tone === 'bull' ? 'tag-down' : 'tag-up'}`}>{c.state}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel sec">
+          <div className="sec-title">买入资金信息（模拟）</div>
+          <div className="fund-head">
+            <div className="fund-cell">
+              <div className="stat-label">今日主力净流入</div>
+              <div className={`num stat-value ${todayFlow.main >= 0 ? 'up' : 'down'}`}>
+                {todayFlow.main >= 0 ? '+' : ''}{(todayFlow.main / 10000).toFixed(2)} 亿
+              </div>
+            </div>
+            <div className="fund-cell">
+              <div className="stat-label">近 5 日主力合计</div>
+              <div className={`num stat-value ${flowSum5 >= 0 ? 'up' : 'down'}`}>
+                {flowSum5 >= 0 ? '+' : ''}{(flowSum5 / 10000).toFixed(2)} 亿
+              </div>
+            </div>
+          </div>
+          <table className="mini-table">
+            <thead>
+              <tr><th>日期</th><th>主力</th><th>超大单</th><th>大单</th><th>中单</th><th>小单</th></tr>
+            </thead>
+            <tbody>
+              {fundFlow.slice().reverse().map((d, i) => (
+                <tr key={`${d.date}-${i}`}>
+                  <td className="num">{d.date}</td>
+                  <td className={`num ${d.main >= 0 ? 'up' : 'down'}`}>{d.main >= 0 ? '+' : ''}{d.main}</td>
+                  <td className={`num ${d.superLarge >= 0 ? 'up' : 'down'}`}>{d.superLarge >= 0 ? '+' : ''}{d.superLarge}</td>
+                  <td className={`num ${d.large >= 0 ? 'up' : 'down'}`}>{d.large >= 0 ? '+' : ''}{d.large}</td>
+                  <td className="num">{d.mid >= 0 ? '+' : ''}{d.mid}</td>
+                  <td className="num">{d.small >= 0 ? '+' : ''}{d.small}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="ph-sub" style={{ marginTop: 6 }}>单位：万元 · 红色流入 / 绿色流出</div>
+        </section>
+      </div>
 
       {/* 指标解读 + 板块产业链 两栏 */}
       <div className="dash-grid-2">

@@ -72,10 +72,17 @@ export default function Dashboard() {
           <div className="sec-title">隔夜要闻速览</div>
           <ul className="news-list">
             {OVERNIGHT_NEWS.map((n) => (
-              <li key={n.time} className="news-item">
+              <li key={n.time} className="news-item" style={{ alignItems: 'flex-start' }}>
                 <span className="num news-time">{n.time}</span>
                 <SentimentTag s={n.sentiment} />
-                <span className="news-title">{n.title}</span>
+                <span className="news-body">
+                  {n.link ? (
+                    <a className="news-title news-link" href={n.link} target="_blank" rel="noreferrer">{n.title}</a>
+                  ) : (
+                    <span className="news-title">{n.title}</span>
+                  )}
+                  <span className="tag tag-sector">{n.sector}</span>
+                </span>
               </li>
             ))}
           </ul>
@@ -92,7 +99,10 @@ export default function Dashboard() {
                   <td className="num">{c.time}</td>
                   <td>{c.event}</td>
                   <td className="num">{c.prev}</td>
-                  <td className="num">{c.forecast}</td>
+                  {/* 预期列按利好红/利空绿着色 */}
+                  <td className={`num ${c.impact === 'bull' ? 'up' : c.impact === 'bear' ? 'down' : ''}`}>
+                    {c.forecast}
+                  </td>
                 </tr>
               ))}
             </tbody>

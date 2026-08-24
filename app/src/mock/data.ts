@@ -121,3 +121,83 @@ export function genSignals(k: KLineItem[]): SignalPoint[] {
   }
   return pts;
 }
+
+/** 分时单点数据（9:30~15:00 每分钟一根，共 240 根） */
+export interface IntradayItem {
+  time: string;   // HH:mm
+  price: number;  // 最新价
+  avg: number;    // 均价线（累计成交额/累计量）
+  volume: number; // 该分钟成交量（手）
+  prevClose: number; // 昨收（冗余存储便于渲染）
+}
+
+/**
+ * 生成一段确定性分时数据（seed 与代码绑定，刷新不变）
+ */
+export function genIntraday(code: string, base = 50): IntradayItem[] {
+  let seed = [...code].reduce((s, c) => s + c.charCodeAt(0), 0) + 7;
+  const rand = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+  const items: IntradayItem[] = [];
+  let price = base;
+  let amtSum = 0;   // 累计成交额
+  let volSum = 0;   // 累计成交量
+  for (let i = 0; i < 240; i++) {
+    // 交易时段：9:30-11:30 / 13:00-15:00
+    const h = i < 120 ? 9 + Math.floor((i + 30) / 60) : 13 + Math.floor((i - 120) / 60);
+    const m = (i + 30) % 60;
+    const drift = (rand() - 0.48) * base * 0.0016;
+    price = Math.max(base * 0.95, Math.min(base * 1.05, price + drift));
+    const vol = Math.round((0.3 + rand() * 2.2) * 1000);
+    amtSum += price * vol * 100;
+    volSum += vol * 100;
+    items.push({
+      time: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`,
+      price: +price.toFixed(2),
+      avg: +(amtSum / volSum).toFixed(3),
+      volume: vol,
+      prevClose: base,
+    });
+  }
+  return items;
+}
+
+/** 资金流向（近 5 日主力净流入，单位万元） */
+export interface FundFlowDay {
+  date: string;
+  main: number;      // 主力净流入（超大单+大单）
+  superLarge: number; // 超大单
+  large: number;      // 大单
+  mid: number;        // 中单
+  small: number;      // 小单
+}
+
+/** 生成确定性资金流向模拟数据（今日 + 近 4 日） */
+export function genFundFlow(code: string): FundFlowDay[] {
+  let seed = [...code].reduce((s, c) => s + c.charCodeAt(0), 0) + 31;
+  const rand = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+  const out: FundFlowDay[] = [];
+  // 从今日往回取 5 个交易日（正确跳过周末，避免产生重复日期）
+  const cursor = new Date();
+  while (out.length < 5) {
+    if (cursor.getDay() !== 0 && cursor.getDay() !== 6) {
+      const superLarge = +((rand() - 0.45) * 8000).toFixed(0);
+      const large = +((rand() - 0.45) * 5000).toFixed(0);
+      const mid = +((rand() - 0.5) * 3000).toFixed(0);
+      const small = +((rand() - 0.5) * 2500).toFixed(0);
+      out.push({
+        date: cursor.toISOString().slice(5, 10),
+        superLarge, large, mid, small,
+        main: +(superLarge + large).toFixed(0),
+      });
+    }
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  // 转为旧→新顺序，与原实现保持一致
+  return out.reverse();
+}

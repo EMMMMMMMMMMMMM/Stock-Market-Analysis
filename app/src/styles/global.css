@@ -139,7 +139,7 @@ a:hover { opacity: .85; }
 
 .mini-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mini-table th { text-align: left; color: var(--text-dim); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-.mini-table td { padding: 8px; border-bottom: 1px solid var(--border-soft); color: var(--text); }
+.mini-table td { padding: 8px; border-bottom: 1px solid var(--border-soft); }
 
 .tier-row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 .tier-chip { display: flex; align-items: center; gap: 6px; background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 6px 10px; font-size: 12px; }
@@ -167,7 +167,8 @@ a:hover { opacity: .85; }
 
 .stock-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .stock-table th { text-align: left; color: var(--text-dim); font-weight: 500; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
-.stock-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-soft); color: var(--text); }
+/* 不写 color：让 td 继承默认文字色，避免覆盖 .up/.down 涨跌色 */
+.stock-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-soft); }
 .stock-table tr:last-child td { border-bottom: none; }
 .empty-cell { text-align: center; color: var(--text-faint); padding: 28px 0 !important; }
 .link-danger { background: none; border: none; color: var(--up); cursor: pointer; font-size: 12px; }
@@ -204,6 +205,29 @@ a:hover { opacity: .85; }
 .event-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .event-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .event-time { color: var(--text-faint); font-size: 12px; }
+
+/* ============ 看板要闻与日历增强 ============ */
+.news-body { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.news-link { color: var(--accent); text-decoration: none; }
+.news-link:hover { text-decoration: underline; }
+.tag-sector { background: var(--panel-2); color: var(--text-dim); border: 1px solid var(--border-soft); font-size: 11px; }
+
+/* ============ 个股中心操作列与分时弹窗 ============ */
+.op-cell { white-space: nowrap; display: flex; gap: 10px; align-items: center; }
+.link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; }
+.link-btn:hover { opacity: .8; }
+.peek-quote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.peek-price { font-size: 24px; font-weight: 700; }
+
+/* ============ 详情页持仓条 / 参考线 / 资金面板 ============ */
+.pos-bar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; margin-bottom: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-dim); }
+.pos-bar b { color: var(--text); font-weight: 600; }
+.line-checks { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; }
+.line-checks .ant-checkbox-wrapper { font-size: 12px; margin-inline-start: 0; }
+.line-checks-label { color: var(--text-dim); }
+.fund-head { display: flex; gap: 24px; margin-bottom: 12px; }
+.fund-cell .stat-value { font-size: 18px; }
+
 
 /* ============ 预警中心 ============ */
 .alert-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }

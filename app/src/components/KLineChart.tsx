@@ -67,13 +67,15 @@ interface Props {
   data: KLineItem[];
   signals?: SignalPoint[];
   height?: number;
+  /** 叠加的水平参考线（均线/压力线等） */
+  lines?: { name: string; value: number; color: string }[];
 }
 
 /**
  * K 线蜡烛图（AntV G2 · box mark + 自定义 candle shape）
- * 主图蜡烛 + B/S 信号标注，副图成交量
+ * 主图蜡烛 + B/S 信号标注 + 可选压力/支撑参考线，副图成交量
  */
-export default function KLineChart({ data, signals = [], height = 420 }: Props) {
+export default function KLineChart({ data, signals = [], height = 420, lines = [] }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -124,6 +126,18 @@ export default function KLineChart({ data, signals = [], height = 420 }: Props) 
                 },
               ],
             },
+            // 叠加的压力/支撑参考线（每条一条 lineY，带名称标签）
+            ...lines.map((ln) => ({
+              type: 'lineY',
+              data: [ln.value],
+              encode: { y: (d: number) => d },
+              style: {
+                stroke: ln.color,
+                lineWidth: 1,
+                lineDash: [5, 4],
+                label: { text: `${ln.name} ${ln.value}`, fill: ln.color, fontSize: 10, position: 'right', textAlign: 'end' },
+              },
+            })),
           ],
         },
         {
@@ -153,7 +167,7 @@ export default function KLineChart({ data, signals = [], height = 420 }: Props) 
       window.removeEventListener('resize', onResize);
       chart.destroy();
     };
-  }, [data, signals, height]);
+  }, [data, signals, height, lines]);
 
   return <div ref={ref} style={{ width: '100%', height }} />;
 }
