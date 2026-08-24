@@ -1,9 +1,133 @@
-/** 个股中心 · 自选股列表入口（P0-3 完整实现，当前为骨架占位） */
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Modal, Form, Input, Select, Popconfirm } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
+import { useWatchlist } from '../stores/watchlist';
+import { antd } from '../antd-static';
+
+/** 个股中心 · 自选股列表入口 */
 export default function StockCenter() {
+  const navigate = useNavigate();
+  const { stocks, addStock, removeStock } = useWatchlist();
+  const [group, setGroup] = useState('全部');
+  const [open, setOpen] = useState(false);
+  const [form] = Form.useForm();
+
+  const groups = useMemo(
+    () => ['全部', ...new Set(stocks.map((s) => s.group))],
+    [stocks],
+  );
+  const list = group === '全部' ? stocks : stocks.filter((s) => s.group === group);
+
+  const onSubmit = async () => {
+    const v = await form.validateFields();
+    addStock({
+      code: v.code,
+      name: v.name,
+      price: 10 + Math.random() * 90,
+      changePct: +(Math.random() * 6 - 3).toFixed(2),
+      volumeRatio: +(0.5 + Math.random() * 2).toFixed(2),
+      turnover: +(Math.random() * 5).toFixed(2),
+      group: v.group,
+      signal: null,
+    });
+    antd.message.success(`已添加 ${v.name}(${v.code})`);
+    form.resetFields();
+    setOpen(false);
+  };
+
   return (
     <div className="page-wrap">
-      <div className="page-title">个股中心 · 自选股</div>
-      <div className="page-sub">P0-3 待实现：分组管理 / 动态添加 / 行情列表 / 点击进详情</div>
+      <div className="dash-head">
+        <div>
+          <div className="page-title">个股中心 · 自选股</div>
+          <div className="page-sub">共 {stocks.length} 只 · 点击行进入个股详情</div>
+        </div>
+        <button className="ghost-btn" onClick={() => setOpen(true)}>
+          <PlusOutlined /> 添加自选
+        </button>
+      </div>
+
+      {/* 分组切换 */}
+      <div className="group-tabs">
+        {groups.map((g) => (
+          <button
+            key={g}
+            className={`group-tab ${g === group ? 'active' : ''}`}
+            onClick={() => setGroup(g)}
+          >
+            {g}
+            <span className="tab-count">
+              {g === '全部' ? stocks.length : stocks.filter((s) => s.group === g).length}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* 自选股表 */}
+      <div className="panel">
+        <table className="stock-table">
+          <thead>
+            <tr>
+              <th>代码</th><th>名称</th><th className="num">现价</th>
+              <th className="num">涨跌幅</th><th className="num">量比</th>
+              <th className="num">换手率</th><th>信号</th><th>分组</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((s) => (
+              <tr key={s.code} className="row-click" onClick={() => navigate(`/stock/${s.code}`)}>
+                <td className="num">{s.code}</td>
+                <td>{s.name}</td>
+                <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</td>
+                <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>
+                  {s.changePct >= 0 ? '+' : ''}{s.changePct.toFixed(2)}%
+                </td>
+                <td className="num">{s.volumeRatio.toFixed(2)}</td>
+                <td className="num">{s.turnover.toFixed(2)}%</td>
+                <td>
+                  {s.signal === 'B' && <span className="tag tag-down">B 买入</span>}
+                  {s.signal === 'S' && <span className="tag tag-up">S 卖出</span>}
+                  {!s.signal && <span style={{ color: 'var(--text-faint)' }}>—</span>}
+                </td>
+                <td><span className="tag tag-accent">{s.group}</span></td>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <Popconfirm
+                    title={`移除 ${s.name}？`}
+                    onConfirm={() => { removeStock(s.code); antd.message.success('已移除'); }}
+                  >
+                    <button className="link-danger">移除</button>
+                  </Popconfirm>
+                </td>
+              </tr>
+            ))}
+            {list.length === 0 && (
+              <tr><td colSpan={9} className="empty-cell">该分组暂无股票，点击右上角添加</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <Modal
+        title="添加自选股"
+        open={open}
+        onOk={onSubmit}
+        onCancel={() => setOpen(false)}
+        okText="添加"
+        cancelText="取消"
+      >
+        <Form form={form} layout="vertical" initialValues={{ group: '观察仓' }}>
+          <Form.Item name="code" label="股票代码" rules={[{ required: true, message: '请输入 6 位代码' }, { pattern: /^\d{6}$/, message: '代码为 6 位数字' }]}>
+            <Input placeholder="如 600519" />
+          </Form.Item>
+          <Form.Item name="name" label="股票名称" rules={[{ required: true, message: '请输入名称' }]}>
+            <Input placeholder="如 贵州茅台" />
+          </Form.Item>
+          <Form.Item name="group" label="分组">
+            <Select options={['核心持仓', '观察仓', '打板池'].map((g) => ({ value: g, label: g }))} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 }

@@ -3,14 +3,28 @@ import { Chart, register } from '@antv/g2';
 import { path as d3path } from 'd3-path';
 import type { KLineItem, SignalPoint } from '../mock/data';
 
+/** G 引擎 shape 上下文（G2 5 未导出官方类型，按实际用到的字段声明） */
+interface ShapeContext {
+  document: { createElement: (tag: string, style?: Record<string, unknown>) => GPath };
+}
+/** G 引擎 path 元素（attr 链式设样式） */
+interface GPath {
+  attr: (kv: Record<string, unknown>) => GPath;
+}
+/** shape 渲染入参（点集/取值/默认样式） */
+interface ShapeValue {
+  color?: string;
+  transform?: string;
+}
+
 /**
  * 自定义 K 线蜡烛 shape（注册给 box mark）
  * Box mark 的 14 点布局：p2=上影线顶 p11=下影线底，p4..p7=实体四角
  * 蜡烛图实体 = open~close，影线 = high~low
  */
-const Candle = (options: unknown, context: any) => {
+const Candle = (options: unknown, context: ShapeContext) => {
   const { document } = context;
-  return (points: [number, number][], value: any, defaults: any) => {
+  return (points: [number, number][], value: ShapeValue, defaults: { color?: string }) => {
     const { color, transform } = value;
     const path = d3path();
     path.moveTo(...points[2]);

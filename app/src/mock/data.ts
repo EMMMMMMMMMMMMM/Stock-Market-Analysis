@@ -67,6 +67,39 @@ export function genKLine(code: string, days = 120, base = 50): KLineItem[] {
   return items;
 }
 
+/** K 线周期 */
+export type Period = 'day' | 'week' | 'month' | 'year';
+
+/** 按周期聚合日 K（周/月/年） */
+export function aggregateKLine(items: KLineItem[], period: Period): KLineItem[] {
+  if (period === 'day') return items;
+  const keyOf = (d: string) => {
+    const dt = new Date(d);
+    if (period === 'week') {
+      // ISO 周起始（周一）
+      const day = (dt.getDay() + 6) % 7;
+      dt.setDate(dt.getDate() - day);
+      return dt.toISOString().slice(0, 10);
+    }
+    if (period === 'month') return d.slice(0, 7);
+    return d.slice(0, 4);
+  };
+  const map = new Map<string, KLineItem>();
+  for (const it of items) {
+    const k = keyOf(it.date);
+    const prev = map.get(k);
+    if (!prev) {
+      map.set(k, { ...it });
+    } else {
+      prev.high = Math.max(prev.high, it.high);
+      prev.low = Math.min(prev.low, it.low);
+      prev.close = it.close;
+      prev.volume += it.volume;
+    }
+  }
+  return [...map.values()];
+}
+
 /** B/S 信号点（模拟：随机标注几根 K 线） */
 export interface SignalPoint {
   date: string;

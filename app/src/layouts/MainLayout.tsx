@@ -6,6 +6,7 @@ import {
   WalletOutlined,
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import StaticBridge from '../components/StaticBridge';
 
 const { Header, Content } = Layout;
 
@@ -42,6 +43,7 @@ export default function MainLayout() {
           lineHeight: '56px',
         }}
       >
+        <StaticBridge />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 20 }}>📈</span>
           <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: 0.5 }}>
