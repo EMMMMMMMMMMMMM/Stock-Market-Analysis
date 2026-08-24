@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>自选股 · StockRadar</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ---------- 页头 ---------- */
+  .page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .page-title { font-size: 20px; font-weight: 700; line-height: 1.3; }
+  .page-sub { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+
+  /* ---------- 统计条：四卡横排，窄屏两列换行 ---------- */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .stat-card .k { font-size: 12px; color: var(--text-dim); }
+  .stat-card .v { font-size: 24px; font-weight: 700; line-height: 1.25; margin-top: 4px; }
+  .stat-card .sub { font-size: 11px; color: var(--text-faint); margin-top: 4px; }
+
+  /* ---------- 分组 Tab ---------- */
+  .wl-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .wl-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: var(--radius-sm);
+    padding: 5px 14px;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .wl-tab:hover { color: var(--text); border-color: var(--accent); }
+  .wl-tab.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .wl-tab .cnt { font-size: 11px; color: var(--text-faint); }
+  .wl-tab.active .cnt { color: var(--accent); }
+
+  /* ---------- 自选股表格私有样式 ---------- */
+  .table th.ta-r, .table td.ta-r { text-align: right; }
+  .table .stock-name { font-weight: 600; }
+  .table .stock-code { font-size: 11px; color: var(--text-faint); margin-top: 1px; }
+  /* 量比 > 2 的放量异动提示色 */
+  .warn-txt { color: var(--warn); font-weight: 600; }
+  /* 持仓列：成本小字 + 浮盈百分比 */
+  .hold-cost { font-size: 11px; color: var(--text-dim); }
+  .hold-pct { font-size: 12px; font-weight: 600; margin-top: 2px; }
+  /* 操作列 */
+  .op-btns { display: inline-flex; align-items: center; gap: 10px; }
+  .wl-detail { font-size: 12px; }
+  /* 空态 / 加载态单元格 */
+  .wl-empty { text-align: center; color: var(--text-faint); padding: 32px 0; }
+
+  /* ---------- 响应式：窄屏统计两列、表格横向滚动 ---------- */
+  @media (max-width: 900px) {
+    .stat-grid { grid-template-columns: repeat(2, 1fr); }
+    .table { min-width: 820px; } /* 保证窄屏出横向滚动条（.table-wrap 已 overflow:auto） */
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 17l5-6 4 3 6-8" stroke="#4c8dff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 6h4v4" stroke="#4c8dff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="brand-name">StockRadar<em>个人炒股终端</em></span>
+    </a>
+    <nav class="nav" id="main-nav">
+      <a href="index.html">今日看板</a>
+      <a href="watchlist.html" class="active">自选股</a>
+      <a href="alerts.html">预警中心</a>
+    </nav>
+    <div class="topbar-right">
+      <span class="market-status" id="market-status">···</span>
+      <span class="clock num" id="clock">--:--:--</span>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+
+  <!-- 页头：标题 + 添加自选入口 -->
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">自选股监控</h1>
+      <div class="page-sub">分组管理持仓与观察标的，点击行查看个股详情（模拟数据）</div>
+    </div>
+    <button class="btn primary" id="btn-add" type="button">+ 添加自选</button>
+  </div>
+
+  <!-- 统计条：总数 / 上涨 / 下跌 / 持仓浮盈 -->
+  <div class="stat-grid" id="stat-grid"></div>
+
+  <!-- 自选股表格卡片 -->
+  <section class="card">
+    <div class="card-hd">
+      <div class="wl-tabs" id="wl-tabs"></div>
+      <span class="tag" id="wl-count">--</span>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>名称 / 代码</th>
+            <th class="ta-r">现价</th>
+            <th class="ta-r">涨跌幅</th>
+            <th class="ta-r">涨跌额</th>
+            <th class="ta-r">量比</th>
+            <th class="ta-r">换手率</th>
+            <th>信号</th>
+            <th>持仓</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="wl-body">
+          <tr><td colspan="9" class="wl-empty">数据加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="page-foot">StockRadar 原型 · 当前为模拟数据，交互仅供演示</footer>
+</main>
+
+<!-- 添加自选弹窗 -->
+<div class="modal-mask" id="add-mask">
+  <div class="modal">
+    <div class="modal-hd">
+      <span>添加自选股</span>
+      <span class="close" id="add-close">×</span>
+    </div>
+    <div class="modal-bd">
+      <div class="field">
+        <label>股票代码</label>
+        <input class="input num" id="add-code" placeholder="如 600000" maxlength="6" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label>股票名称</label>
+        <input class="input" id="add-name" placeholder="如 浦发银行" maxlength="12">
+      </div>
+      <div class="field">
+        <label>所属分组</label>
+        <select class="select" id="add-group">
+          <option value="核心持仓">核心持仓</option>
+          <option value="观察仓" selected>观察仓</option>
+          <option value="打板池">打板池</option>
+        </select>
+      </div>
+      <div class="faint" style="font-size:11px">演示原型：添加仅本地生效，刷新页面后恢复初始数据</div>
+    </div>
+    <div class="modal-ft">
+      <button class="btn" id="add-cancel" type="button">取消</button>
+      <button class="btn primary" id="add-confirm" type="button">确认添加</button>
+    </div>
+  </div>
+</div>
+
+<script src="mock.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+<script>
+/* ================= 自选股监控页渲染逻辑 ================= */
+(function () {
+  'use strict';
+
+  /* ---------- 页面状态（数据一律来自 api 层） ---------- */
+  var state = { groups: [], stats: null, stocks: [], current: '全部' };
+
+  var tbody = document.getElementById('wl-body');
+  var tabsBox = document.getElementById('wl-tabs');
+  var mask = document.getElementById('add-mask');
+
+  /* ---------- 工具 ---------- */
+  // 简单 HTML 转义，防止用户输入破坏页面结构
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  // 红涨绿跌着色：正数 up（红）、负数 down（绿）、零或缺失为灰色（不加类）
+  function cls(v) {
+    return v > 0 ? 'up' : (v < 0 ? 'down' : '');
+  }
+
+  /* ---------- 取数并整体渲染 ---------- */
+  function load() {
+    api.getWatchlist().then(function (data) {
+      state.groups = data.groups;
+      state.stats = data.stats;
+      state.stocks = data.stocks;
+      // 当前分组失效时回退到「全部」
+      if (state.groups.indexOf(state.current) === -1) {
+        state.current = state.groups[0] || '全部';
+      }
+      renderStats();
+      renderTabs();
+      renderTable();
+    });
+  }
+
+  /* ---------- 统计条（4 卡） ---------- */
+  function statCard(label, value, valueCls, sub) {
+    return '<div class="card stat-card"><div class="card-bd">' +
+      '<div class="k">' + label + '</div>' +
+      '<div class="v num ' + (valueCls || '') + '">' + value + '</div>' +
+      '<div class="sub">' + sub + '</div>' +
+    '</div></div>';
+  }
+
+  function renderStats() {
+    var s = state.stats;
+    if (!s) return;
+    // 持仓浮盈为带符号字符串，按负号判断着色（红涨绿跌）
+    var profit = String(s.holdProfit == null ? '--' : s.holdProfit);
+    var profitCls = profit.indexOf('-') === 0 ? 'down' : 'up';
+    // 上涨/下跌占比由统计字段推导
+    var upPct = s.total ? Math.round(s.up / s.total * 100) + '%' : '--';
+    var downPct = s.total ? Math.round(s.down / s.total * 100) + '%' : '--';
+
+    document.getElementById('stat-grid').innerHTML =
+      statCard('自选总数', fmt.num(s.total), '', '平盘 ' + fmt.num(s.flat) + ' 家') +
+      statCard('上涨家数', fmt.num(s.up), 'up', '占比 ' + upPct) +
+      statCard('下跌家数', fmt.num(s.down), 'down', '占比 ' + downPct) +
+      statCard('持仓浮盈合计', esc(profit), profitCls, '元 · 模拟持仓');
+  }
+
+  /* ---------- 分组 Tab ---------- */
+  function renderTabs() {
+    tabsBox.innerHTML = state.groups.map(function (g) {
+      // 各分组数量（「全部」为总数）
+      var cnt = g === '全部'
+        ? state.stocks.length
+        : state.stocks.filter(function (s) { return s.group === g; }).length;
+      return '<button type="button" class="wl-tab' + (g === state.current ? ' active' : '') + '" data-group="' + esc(g) + '">' +
+        esc(g) + '<span class="cnt num">' + cnt + '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  // 点击 Tab 切换分组并过滤表格
+  tabsBox.addEventListener('click', function (e) {
+    var btn = e.target.closest('.wl-tab');
+    if (!btn) return;
+    state.current = btn.dataset.group;
+    renderTabs();
+    renderTable();
+  });
+
+  /* ---------- 自选股表格 ---------- */
+  function rowHtml(s) {
+    // 信号徽标：B 红标 / S 绿标 / 无信号灰标
+    var sig = s.signal === 'B' ? '<span class="tag up">B</span>'
+            : s.signal === 'S' ? '<span class="tag down">S</span>'
+            : '<span class="tag">--</span>';
+
+    // 量比 > 2 视为放量异动，warn 色高亮
+    var vr = s.volumeRatio == null ? '--' : fmt.num(s.volumeRatio, 2);
+    var vrCls = 'num ta-r' + (s.volumeRatio > 2 ? ' warn-txt' : '');
+
+    // 换手率（缺失时显示 --）
+    var to = s.turnover == null ? '--' : fmt.num(s.turnover, 2) + '%';
+
+    // 持仓：有持仓显示成本小字 + 浮盈百分比（红涨绿跌）；无持仓显示 --
+    var holdHtml = '<span class="faint">--</span>';
+    if (s.hold && s.hold.cost != null && s.hold.qty != null) {
+      var hpct = s.price != null ? (s.price - s.hold.cost) / s.hold.cost * 100 : null;
+      holdHtml =
+        '<div class="hold-cost">成本 ' + fmt.num(s.hold.cost, 2) + ' × ' + fmt.num(s.hold.qty) + '股</div>' +
+        '<div class="hold-pct num ' + cls(hpct) + '">' + (hpct == null ? '--' : fmt.pct(hpct)) + '</div>';
+    }
+
+    return '<tr class="clickable" data-code="' + esc(s.code) + '">' +
+      '<td>' +
+        '<div class="stock-name">' + esc(s.name) + '</div>' +
+        '<div class="stock-code num">' + esc(s.code) + '</div>' +
+      '</td>' +
+      '<td class="num ta-r">' + fmt.num(s.price, 2) + '</td>' +
+      '<td class="num ta-r ' + cls(s.change) + '">' + fmt.pct(s.change) + '</td>' +
+      '<td class="num ta-r ' + cls(s.changeAmt) + '">' + fmt.signed(s.changeAmt, 2) + '</td>' +
+      '<td class="' + vrCls + '">' + vr + '</td>' +
+      '<td class="num ta-r">' + to + '</td>' +
+      '<td>' + sig + '</td>' +
+      '<td>' + holdHtml + '</td>' +
+      '<td>' +
+        '<span class="op-btns">' +
+          '<button type="button" class="btn sm j-btn-alert">设预警</button>' +
+          '<a class="wl-detail" href="stock.html?code=' + esc(s.code) + '">详情</a>' +
+        '</span>' +
+      '</td>' +
+    '</tr>';
+  }
+
+  function renderTable() {
+    // 按当前分组过滤（「全部」不过滤）
+    var list = state.current === '全部'
+      ? state.stocks
+      : state.stocks.filter(function (s) { return s.group === state.current; });
+
+    document.getElementById('wl-count').textContent = '共 ' + list.length + ' 只';
+
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="wl-empty">该分组暂无自选股</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(rowHtml).join('');
+  }
+
+  // 表格点击（事件委托）：设预警按钮 / 详情链接 / 行点击跳个股详情
+  tbody.addEventListener('click', function (e) {
+    // 1) 「设预警」按钮：弹 toast 演示，并阻止行点击跳转
+    if (e.target.closest('.j-btn-alert')) {
+      e.stopPropagation();
+      showToast('已为你打开预警设置（演示）', 'success');
+      return;
+    }
+    // 2) 「详情」链接：原生 a 标签自行跳转，不再触发行逻辑
+    if (e.target.closest('a')) return;
+    // 3) 点行内其余区域：跳转个股详情页
+    var tr = e.target.closest('tr');
+    if (tr && tr.dataset.code) {
+      location.href = 'stock.html?code=' + tr.dataset.code;
+    }
+  });
+
+  /* ---------- 添加自选弹窗 ---------- */
+  function openModal() {
+    mask.classList.add('open');
+    document.getElementById('add-code').focus();
+  }
+  function closeModal() {
+    mask.classList.remove('open');
+  }
+
+  document.getElementById('btn-add').addEventListener('click', function () {
+    // 打开前清空上次输入，分组恢复默认
+    document.getElementById('add-code').value = '';
+    document.getElementById('add-name').value = '';
+    document.getElementById('add-group').value = '观察仓';
+    openModal();
+  });
+
+  // 关闭途径：右上角 × / 取消按钮 / 点击遮罩空白处
+  document.getElementById('add-close').addEventListener('click', closeModal);
+  document.getElementById('add-cancel').addEventListener('click', closeModal);
+  mask.addEventListener('click', function (e) {
+    if (e.target === mask) closeModal();
+  });
+
+  // 确认添加：校验 → 调 api → 重新渲染 → toast
+  document.getElementById('add-confirm').addEventListener('click', function () {
+    var code = document.getElementById('add-code').value.trim();
+    var name = document.getElementById('add-name').value.trim();
+    var group = document.getElementById('add-group').value;
+
+    if (!code) { showToast('请填写股票代码', 'warn'); return; }
+    if (!name) { showToast('请填写股票名称', 'warn'); return; }
+
+    api.addWatchItem({ code: code, name: name, group: group }).then(function () {
+      closeModal();
+      // 切到新添加股票所在分组，保证新增行立即可见
+      state.current = group;
+      load();
+      showToast('已添加到自选（模拟）', 'success');
+    });
+  });
+
+  /* ---------- 启动 ---------- */
+  load();
+})();
+</script>
+</body>
+</html>

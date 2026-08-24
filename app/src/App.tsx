@@ -1,0 +1,23 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import MainLayout from './layouts/MainLayout';
+import Dashboard from './pages/Dashboard';
+import StockCenter from './pages/StockCenter';
+import StockDetail from './pages/StockDetail';
+import Alerts from './pages/Alerts';
+import Account from './pages/Account';
+
+/** 全站路由：四大板块 */
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<MainLayout />}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/stock" element={<StockCenter />} />
+        <Route path="/stock/:code" element={<StockDetail />} />
+        <Route path="/alerts" element={<Alerts />} />
+        <Route path="/account" element={<Account />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}

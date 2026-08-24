@@ -1,0 +1,90 @@
+/**
+ * 模拟数据源（P0 阶段专用，P1 由 Node 服务 + 爬虫替换）
+ */
+
+/** 单只股票基础信息 */
+export interface StockInfo {
+  code: string;
+  name: string;
+  price: number;
+  changePct: number;   // 涨跌幅 %
+  volumeRatio: number; // 量比
+  turnover: number;    // 换手率 %
+  group: string;       // 分组
+  signal: 'B' | 'S' | null; // B/S 信号
+}
+
+/** K 线单根数据 */
+export interface KLineItem {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+/** 自选股列表（模拟） */
+export const WATCHLIST: StockInfo[] = [
+  { code: '600519', name: '贵州茅台', price: 1486.20, changePct: 1.24, volumeRatio: 0.86, turnover: 0.42, group: '核心持仓', signal: null },
+  { code: '002415', name: '海康威视', price: 29.86, changePct: -0.53, volumeRatio: 1.12, turnover: 0.88, group: '核心持仓', signal: 'S' },
+  { code: '688981', name: '中芯国际', price: 52.34, changePct: 3.67, volumeRatio: 2.35, turnover: 3.21, group: '观察仓', signal: 'B' },
+  { code: '300750', name: '宁德时代', price: 188.60, changePct: 2.15, volumeRatio: 1.67, turnover: 1.54, group: '观察仓', signal: 'B' },
+  { code: '601899', name: '紫金矿业', price: 17.42, changePct: -1.32, volumeRatio: 0.94, turnover: 0.76, group: '打板池', signal: null },
+];
+
+/**
+ * 生成一段确定性伪随机 K 线（seed 固定，刷新页面数据不变）
+ */
+export function genKLine(code: string, days = 120, base = 50): KLineItem[] {
+  let seed = [...code].reduce((s, c) => s + c.charCodeAt(0), 0);
+  const rand = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+  const items: KLineItem[] = [];
+  let close = base;
+  const start = new Date();
+  start.setDate(start.getDate() - days);
+  for (let i = 0; i < days; i++) {
+    start.setDate(start.getDate() + 1);
+    const day = start.getDay();
+    if (day === 0 || day === 6) continue; // 跳过周末
+    const drift = (rand() - 0.48) * base * 0.028;
+    const open = close + (rand() - 0.5) * base * 0.008;
+    close = Math.max(base * 0.6, open + drift);
+    const high = Math.max(open, close) * (1 + rand() * 0.012);
+    const low = Math.min(open, close) * (1 - rand() * 0.012);
+    items.push({
+      date: start.toISOString().slice(0, 10),
+      open: +open.toFixed(2),
+      high: +high.toFixed(2),
+      low: +low.toFixed(2),
+      close: +close.toFixed(2),
+      volume: Math.round((0.6 + rand() * 1.8) * 10000),
+    });
+  }
+  return items;
+}
+
+/** B/S 信号点（模拟：随机标注几根 K 线） */
+export interface SignalPoint {
+  date: string;
+  type: 'B' | 'S';
+  price: number;
+  reason: string;
+}
+
+export function genSignals(k: KLineItem[]): SignalPoint[] {
+  const pts: SignalPoint[] = [];
+  for (let i = 10; i < k.length - 5; i += 18) {
+    const isB = (i / 18) % 2 === 0;
+    pts.push({
+      date: k[i].date,
+      type: isB ? 'B' : 'S',
+      price: isB ? k[i].low * 0.995 : k[i].high * 1.005,
+      reason: isB ? 'MACD 金叉 + 放量突破 MA20' : 'RSI 超买 + 冲高回落',
+    });
+  }
+  return pts;
+}

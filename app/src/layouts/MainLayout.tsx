@@ -1,0 +1,73 @@
+import { Layout, Menu } from 'antd';
+import {
+  DashboardOutlined,
+  StockOutlined,
+  AlertOutlined,
+  WalletOutlined,
+} from '@ant-design/icons';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+const { Header, Content } = Layout;
+
+const NAV_ITEMS = [
+  { key: '/', icon: <DashboardOutlined />, label: '今日看板' },
+  { key: '/stock', icon: <StockOutlined />, label: '个股中心' },
+  { key: '/alerts', icon: <AlertOutlined />, label: '预警中心' },
+  { key: '/account', icon: <WalletOutlined />, label: '账户交易' },
+];
+
+/** 全局布局：顶栏导航 + 内容区 */
+export default function MainLayout() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // 个股详情页高亮「个股中心」
+  const activeKey = pathname.startsWith('/stock')
+    ? '/stock'
+    : pathname;
+
+  return (
+    <Layout style={{ minHeight: '100vh' }}>
+      <Header
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 24,
+          background: 'var(--panel)',
+          borderBottom: '1px solid var(--border-soft)',
+          position: 'sticky',
+          top: 0,
+          zIndex: 100,
+          padding: '0 24px',
+          height: 56,
+          lineHeight: '56px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: 20 }}>📈</span>
+          <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: 0.5 }}>
+            StockRadar
+          </span>
+          <span
+            className="tag tag-accent"
+            style={{ marginLeft: 4, fontSize: 11 }}
+          >
+            个人终端
+          </span>
+        </div>
+        <Menu
+          mode="horizontal"
+          selectedKeys={[activeKey]}
+          items={NAV_ITEMS}
+          onClick={({ key }) => navigate(key)}
+          style={{ flex: 1, minWidth: 0, background: 'transparent', borderBottom: 'none' }}
+        />
+        <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>
+          模拟数据 · P0
+        </span>
+      </Header>
+      <Content>
+        <Outlet />
+      </Content>
+    </Layout>
+  );
+}

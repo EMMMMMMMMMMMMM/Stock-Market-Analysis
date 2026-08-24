@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>今日看板 · StockRadar</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ---------- 页首横幅 ---------- */
+  .hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .hero-date { font-size: 20px; font-weight: 700; }
+  .hero-date .week { font-size: 13px; font-weight: 400; color: var(--text-dim); margin-left: 8px; }
+  .hero-mood {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 14px;
+    font-size: 12px;
+    color: var(--up);
+    background: var(--up-soft);
+    padding: 4px 12px;
+    border-radius: 20px;
+    vertical-align: middle;
+  }
+  .hero-mood .desc { color: var(--text-dim); }
+  .hero-meta { font-size: 12px; color: var(--text-faint); display: flex; align-items: center; gap: 16px; }
+  .hero-meta a { font-size: 12px; }
+
+  /* ---------- 行情行 ---------- */
+  .qrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 0;
+    border-bottom: 1px dashed var(--border-soft);
+  }
+  .qrow:last-child { border-bottom: none; }
+  .qrow .qname { font-size: 13px; color: var(--text-dim); width: 96px; flex-shrink: 0; }
+  .qrow .qval { font-size: 15px; font-weight: 600; flex: 1; }
+  .qrow .qchg { font-size: 13px; width: 62px; text-align: right; }
+  .qrow .qspark { flex-shrink: 0; margin-left: 10px; }
+
+  /* ---------- 昨日回顾统计块 ---------- */
+  .yst .big {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .yst .big .v { font-size: 26px; font-weight: 700; }
+  .yst .big .c { font-size: 14px; font-weight: 600; }
+  .yst-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 16px;
+    margin-top: 14px;
+  }
+  .yst-item .k { font-size: 11px; color: var(--text-faint); margin-bottom: 2px; }
+  .yst-item .v { font-size: 14px; font-weight: 600; }
+  .updn { display: flex; gap: 6px; align-items: center; }
+
+  /* ---------- 要闻列表 ---------- */
+  .news-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px dashed var(--border-soft);
+  }
+  .news-item:last-child { border-bottom: none; }
+  .news-time { font-size: 12px; color: var(--text-faint); flex-shrink: 0; padding-top: 2px; }
+  .news-title { font-size: 13px; line-height: 1.55; }
+
+  /* ---------- 财经日历 ---------- */
+  .cal-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px dashed var(--border-soft);
+  }
+  .cal-item:last-child { border-bottom: none; }
+  .cal-time { font-size: 13px; color: var(--accent); flex-shrink: 0; }
+  .cal-region { flex-shrink: 0; }
+  .cal-event { font-size: 13px; flex: 1; }
+  .cal-forecast { font-size: 11px; color: var(--text-faint); text-align: right; flex-shrink: 0; }
+
+  /* ---------- 预警速览 ---------- */
+  .al-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px dashed var(--border-soft);
+  }
+  .al-item:last-child { border-bottom: none; }
+  .al-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; background: var(--text-faint); }
+  .al-dot.high { background: var(--up); box-shadow: 0 0 6px var(--up); }
+  .al-dot.mid { background: var(--warn); }
+  .al-dot.low { background: var(--accent); }
+  .al-item .t { font-size: 11px; color: var(--text-faint); }
+  .al-item .m { font-size: 12.5px; line-height: 1.5; }
+  .al-item .s { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 17l5-6 4 3 6-8" stroke="#4c8dff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 6h4v4" stroke="#4c8dff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="brand-name">StockRadar<em>个人炒股终端</em></span>
+    </a>
+    <nav class="nav" id="main-nav">
+      <a href="index.html" class="active">今日看板</a>
+      <a href="watchlist.html">自选股</a>
+      <a href="alerts.html">预警中心</a>
+    </nav>
+    <div class="topbar-right">
+      <span class="market-status" id="market-status">···</span>
+      <span class="clock num" id="clock">--:--:--</span>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+
+  <!-- 页首横幅 -->
+  <div class="hero">
+    <div>
+      <span class="hero-date" id="hero-date">--<span class="week"></span></span>
+      <span class="hero-mood" id="hero-mood"></span>
+    </div>
+    <div class="hero-meta">
+      <span>数据更新于 <span id="hero-time" class="num">--</span>（模拟数据）</span>
+      <a href="alerts.html">前往预警中心 →</a>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- 外盘行情 -->
+    <section class="card col-5">
+      <div class="card-hd">
+        <span class="card-title">隔夜外盘行情</span>
+        <span class="tag">收盘</span>
+      </div>
+      <div class="card-bd" id="oversea-list"></div>
+    </section>
+
+    <!-- 汇率与商品 -->
+    <section class="card col-4">
+      <div class="card-hd">
+        <span class="card-title">汇率与大宗商品</span>
+        <span class="tag">最新</span>
+      </div>
+      <div class="card-bd" id="fx-list"></div>
+    </section>
+
+    <!-- 昨日 A 股回顾 -->
+    <section class="card col-3 yst">
+      <div class="card-hd">
+        <span class="card-title">昨日 A 股回顾</span>
+        <span class="tag">08-21 收盘</span>
+      </div>
+      <div class="card-bd" id="yesterday-box"></div>
+    </section>
+
+    <!-- 隔夜要闻 -->
+    <section class="card col-5">
+      <div class="card-hd">
+        <span class="card-title">隔夜要闻速览</span>
+        <span class="tag info">利多 / 利空标注</span>
+      </div>
+      <div class="card-bd" id="news-list"></div>
+    </section>
+
+    <!-- 今日财经日历 -->
+    <section class="card col-4">
+      <div class="card-hd">
+        <span class="card-title">今日财经日历</span>
+        <span class="tag warn">北京时间</span>
+      </div>
+      <div class="card-bd" id="calendar-list"></div>
+    </section>
+
+    <!-- 预警速览 -->
+    <section class="card col-3">
+      <div class="card-hd">
+        <span class="card-title">最新预警</span>
+        <a class="btn ghost sm" href="alerts.html">全部记录</a>
+      </div>
+      <div class="card-bd" id="alert-brief"></div>
+    </section>
+
+  </div>
+
+  <footer class="page-foot">StockRadar 原型 · 当前为模拟数据，交互仅供演示</footer>
+</main>
+
+<script src="mock.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+<script>
+/* ================= 今日看板渲染逻辑 ================= */
+(function () {
+  'use strict';
+
+  Promise.all([api.getOvernight(), api.getAlertTriggers()]).then(function (res) {
+    var od = res[0], triggers = res[1];
+    renderHero(od);
+    renderOversea(od.oversea);
+    renderFx(od.fx);
+    renderYesterday(od.yesterday);
+    renderNews(od.news);
+    renderCalendar(od.calendar);
+    renderAlertBrief(triggers.slice(0, 4));
+  });
+
+  /* ---------- 页首横幅 ---------- */
+  function renderHero(od) {
+    var dateEl = document.getElementById('hero-date');
+    dateEl.childNodes[0].nodeValue = od.date;
+    dateEl.querySelector('.week').textContent = od.week;
+    var moodEl = document.getElementById('hero-mood');
+    moodEl.innerHTML = '<b>' + od.mood.text + '</b><span class="desc">' + od.mood.desc + '</span>';
+    document.getElementById('hero-time').textContent = od.date.slice(5).replace('-', '/') + ' ' + MOCK.updatedAt.slice(-5);
+  }
+
+  /* ---------- 外盘行情（含迷你趋势线） ---------- */
+  function renderOversea(list) {
+    var box = document.getElementById('oversea-list');
+    box.innerHTML = list.map(function (q) {
+      var color = q.change >= 0 ? 'var(--up)' : 'var(--down)';
+      return '<div class="qrow">' +
+        '<span class="qname">' + q.name + '</span>' +
+        '<span class="qval num">' + q.value + '</span>' +
+        '<span class="qchg num ' + (q.change >= 0 ? 'up' : 'down') + '">' + fmt.pct(q.change) + '</span>' +
+        '<span class="qspark">' + sparkline(q.trend, color, 78, 24) + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  /* ---------- 汇率与商品 ---------- */
+  function renderFx(list) {
+    var box = document.getElementById('fx-list');
+    box.innerHTML = list.map(function (q) {
+      var up = q.change >= 0;
+      var chgText = q.changeIsPct ? fmt.pct(q.change) : fmt.signed(q.change) + '%';
+      return '<div class="qrow">' +
+        '<span class="qname">' + q.name + '</span>' +
+        '<span class="qval num">' + q.value + (q.unit ? ' <i style="font-style:normal;font-size:11px;color:var(--text-faint)">' + q.unit + '</i>' : '') + '</span>' +
+        '<span class="qchg num ' + (up ? 'up' : 'down') + '">' + chgText + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  /* ---------- 昨日 A 股回顾 ---------- */
+  function renderYesterday(y) {
+    var box = document.getElementById('yesterday-box');
+    var shUp = y.shChange >= 0;
+    box.innerHTML =
+      '<div class="big">' +
+        '<span class="v num ' + (shUp ? 'up' : 'down') + '">' + fmt.num(y.shClose, 2) + '</span>' +
+        '<span class="c num ' + (shUp ? 'up' : 'down') + '">' + fmt.pct(y.shChange) + '</span>' +
+      '</div>' +
+      '<div class="faint" style="font-size:12px">上证指数收盘</div>' +
+      '<div class="yst-grid">' +
+        '<div class="yst-item"><div class="k">两市成交额</div><div class="v num">' + y.volume + ' <span class="' + (y.volumeDelta >= 0 ? 'up' : 'down') + '" style="font-size:11px">' + fmt.pct(y.volumeDelta) + '</span></div></div>' +
+        '<div class="yst-item"><div class="k">北向资金</div><div class="v num ' + (y.northboundDir === 'in' ? 'up' : 'down') + '">' + y.northbound + '</div></div>' +
+        '<div class="yst-item"><div class="k">涨跌家数</div><div class="v updn"><span class="num up">' + fmt.num(y.upCount) + '</span><span class="faint">/</span><span class="num down">' + fmt.num(y.downCount) + '</span></div></div>' +
+        '<div class="yst-item"><div class="k">涨停 / 跌停</div><div class="v updn"><span class="num up">' + y.limitUp + '</span><span class="faint">/</span><span class="num down">' + y.limitDown + '</span></div></div>' +
+        '<div class="yst-item"><div class="k">两融余额</div><div class="v num">' + y.margin + '</div></div>' +
+        '<div class="yst-item"><div class="k">两融变化</div><div class="v num up">' + y.marginDelta + '</div></div>' +
+      '</div>';
+  }
+
+  /* ---------- 隔夜要闻 ---------- */
+  function renderNews(list) {
+    var box = document.getElementById('news-list');
+    var impactCls = { '利多': 'up', '利空': 'down', '中性': '' };
+    box.innerHTML = list.map(function (n) {
+      return '<div class="news-item">' +
+        '<span class="news-time num">' + n.time + '</span>' +
+        '<span class="tag ' + impactCls[n.impact] + '">' + n.impact + '</span>' +
+        '<span class="news-title">' + n.title + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  /* ---------- 财经日历 ---------- */
+  function renderCalendar(list) {
+    var box = document.getElementById('calendar-list');
+    box.innerHTML = list.map(function (c) {
+      return '<div class="cal-item">' +
+        '<span class="cal-time num">' + c.time + '</span>' +
+        '<span class="cal-region"><span class="tag info">' + c.region + '</span></span>' +
+        '<span class="cal-event">' + c.event + '</span>' +
+        '<span class="cal-forecast num">前值 ' + c.prior + '<br>预期 ' + c.forecast + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  /* ---------- 预警速览（最新 4 条） ---------- */
+  function renderAlertBrief(list) {
+    var box = document.getElementById('alert-brief');
+    if (!list.length) {
+      box.innerHTML = '<div class="faint" style="text-align:center;padding:20px 0">暂无预警记录</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (t) {
+      return '<div class="al-item" data-code="' + t.code + '" style="cursor:pointer">' +
+        '<span class="al-dot ' + t.level + '"></span>' +
+        '<div style="flex:1">' +
+          '<div class="m"><span class="s">' + t.stock + '</span> · ' + t.ruleType + '<span class="tag sm" style="margin-left:6px">' + (t.read ? '已读' : '未读') + '</span></div>' +
+          '<div class="t num">' + t.time + '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    // 点击跳转个股详情
+    box.querySelectorAll('.al-item').forEach(function (el) {
+      el.addEventListener('click', function () {
+        location.href = 'stock.html?code=' + el.dataset.code;
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>
