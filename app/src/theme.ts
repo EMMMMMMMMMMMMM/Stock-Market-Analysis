@@ -1,11 +1,13 @@
+import { theme } from 'antd';
 import type { ThemeConfig } from 'antd';
 
 /**
  * AntD 深色金融终端主题配置
- * 颜色与 global.css 令牌保持一致
+ * 核心必须用 darkAlgorithm：浮层/悬停/选中态等派生色才会按暗色计算，
+ * 否则下拉、气泡确认框等弹出层会出现亮色穿透
  */
 export const darkTheme: ThemeConfig = {
-  algorithm: undefined, // 不用 antd 暗色算法，手动对齐终端令牌
+  algorithm: theme.darkAlgorithm,
   token: {
     colorPrimary: '#4c8dff',
     colorBgContainer: '#141925',
@@ -33,6 +35,14 @@ export const darkTheme: ThemeConfig = {
     Modal: {
       contentBg: '#141925',
       headerBg: '#141925',
+    },
+    Select: {
+      optionSelectedBg: 'rgba(76, 141, 255, .18)',
+      optionActiveBg: '#232b3d',
+    },
+    Tabs: {
+      itemSelectedColor: '#4c8dff',
+      inkBarColor: '#4c8dff',
     },
   },
 };

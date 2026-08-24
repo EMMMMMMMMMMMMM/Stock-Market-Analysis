@@ -4,6 +4,7 @@ import { Modal, Form, Input, Select, Popconfirm } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
+import { lookupName } from '../mock/dict';
 
 /** 个股中心 · 自选股列表入口 */
 export default function StockCenter() {
@@ -11,6 +12,7 @@ export default function StockCenter() {
   const { stocks, addStock, removeStock } = useWatchlist();
   const [group, setGroup] = useState('全部');
   const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
   const [form] = Form.useForm();
 
   const groups = useMemo(
@@ -19,11 +21,16 @@ export default function StockCenter() {
   );
   const list = group === '全部' ? stocks : stocks.filter((s) => s.group === group);
 
+  /** 代码输入时自动解析名称 */
+  const resolvedName = code.length === 6 ? lookupName(code) : undefined;
+  const known = Boolean(resolvedName);
+
   const onSubmit = async () => {
     const v = await form.validateFields();
+    const name = (known ? resolvedName : v.name) as string;
     addStock({
       code: v.code,
-      name: v.name,
+      name,
       price: 10 + Math.random() * 90,
       changePct: +(Math.random() * 6 - 3).toFixed(2),
       volumeRatio: +(0.5 + Math.random() * 2).toFixed(2),
@@ -31,8 +38,9 @@ export default function StockCenter() {
       group: v.group,
       signal: null,
     });
-    antd.message.success(`已添加 ${v.name}(${v.code})`);
+    antd.message.success(`已添加 ${name}(${v.code})`);
     form.resetFields();
+    setCode('');
     setOpen(false);
   };
 
@@ -117,12 +125,24 @@ export default function StockCenter() {
         cancelText="取消"
       >
         <Form form={form} layout="vertical" initialValues={{ group: '观察仓' }}>
-          <Form.Item name="code" label="股票代码" rules={[{ required: true, message: '请输入 6 位代码' }, { pattern: /^\d{6}$/, message: '代码为 6 位数字' }]}>
-            <Input placeholder="如 600519" />
+          <Form.Item
+            name="code"
+            label="股票代码"
+            rules={[{ required: true, message: '请输入 6 位代码' }, { pattern: /^\d{6}$/, message: '代码为 6 位数字' }]}
+            extra={code.length === 6 ? (known ? `✓ 已识别：${resolvedName}` : '未收录代码，请在下方填写名称') : '输入代码自动识别名称'}
+          >
+            <Input
+              placeholder="如 600519"
+              maxLength={6}
+              value={code}
+              onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); form.setFieldValue('code', e.target.value.replace(/\D/g, '')); }}
+            />
           </Form.Item>
-          <Form.Item name="name" label="股票名称" rules={[{ required: true, message: '请输入名称' }]}>
-            <Input placeholder="如 贵州茅台" />
-          </Form.Item>
+          {code.length === 6 && !known && (
+            <Form.Item name="name" label="股票名称（未收录代码需手填）" rules={[{ required: true, message: '请输入名称' }]}>
+              <Input placeholder="如 贵州茅台" />
+            </Form.Item>
+          )}
           <Form.Item name="group" label="分组">
             <Select options={['核心持仓', '观察仓', '打板池'].map((g) => ({ value: g, label: g }))} />
           </Form.Item>
