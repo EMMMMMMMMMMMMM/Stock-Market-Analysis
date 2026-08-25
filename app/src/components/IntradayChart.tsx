@@ -5,11 +5,27 @@ import { UP_COLOR, DOWN_COLOR } from './KLineChart';
 
 const AVG_COLOR = '#f5c518'; // 均价线（黄）
 
-/** 固定三个时间刻度（同花顺分时布局）：开盘 / 午休分界 / 收盘 */
+/** 交易分钟索引：09:30→0、11:30/13:00→120、15:00→240（午休压缩，越界钳制） */
+const tIdx = (time: string): number => {
+  const h = +time.slice(0, 2);
+  const m = +time.slice(3, 5);
+  const v = h * 60 + m;
+  if (v < 750) return Math.max(0, v - 570);        // 上午段（9:30 前 clamp 到 0）
+  return Math.min(240, 120 + (v - 780));           // 下午段（13:00 起，15:00 后 clamp 到 240）
+};
+
+/** 固定全交易日时间轴：x 用 band 比例尺铺满 241 个分钟槽位（09:30~15:00，午休压缩）
+ *  band 比例尺下 G2 的 seriesTooltip 会吸附最近数据点（closest 语义）：
+ *  盘中右侧留白区悬停时，十字星钉在最后一根已成交分钟而非消失；量柱也天然获得柱间隙 */
+const X_SCALE = { type: 'band' as const, domain: Array.from({ length: 241 }, (_, i) => i) };
+
+/** 固定五个时间刻度（同花顺分时布局）：开盘 / 10:30 / 午休分界 / 14:00 / 收盘 */
 const FIXED_TICKS = [
-  { text: '09:30', left: 0 },
-  { text: '11:30/13:00', left: 50 },
-  { text: '15:00', left: 100 },
+  { text: '09:30', left: 0, tf: 'none' },
+  { text: '10:30', left: 25, tf: 'translateX(-50%)' },
+  { text: '11:30/13:00', left: 50, tf: 'translateX(-50%)' },
+  { text: '14:00', left: 75, tf: 'translateX(-50%)' },
+  { text: '15:00', left: 100, tf: 'translateX(-100%)' },
 ];
 
 const AXIS_BASE = {
@@ -23,7 +39,8 @@ interface Props {
 
 /**
  * 分时图（AntV G2）：分时价格线 + 均价线 + 昨收基准虚线，副图分钟成交量
- * 时间轴只在最底部显示一次，固定 09:30 / 11:30/13:00 / 15:00 三个刻度
+ * x 轴固定为整个交易日（09:30~15:00，午休压缩为同一位置）：盘中曲线只画已成交部分，
+ * 右侧留白随时间推进被填满；时间轴只在最底部显示一次，固定五个刻度
  */
 export default function IntradayChart({ data, height = 360 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -35,9 +52,13 @@ export default function IntradayChart({ data, height = 360 }: Props) {
     // 分时线整体颜色：现价相对昨收 红/绿
     const lineColor = last.price >= prevClose ? UP_COLOR : DOWN_COLOR;
 
+    // 数据挂上交易分钟索引 t：x 轴固定 [0,240]，曲线只画到当前时刻
+    const pts = data.map((d) => ({ ...d, t: tIdx(d.time) }));
+
     // 成交量涨跌色：与分时线同基准（相对昨收）；用 dir 字段 + 显式色板映射（color encode 返回色串会被 G2 套默认调色板）
-    const volData = data.map((d) => ({
+    const volData = pts.map((d) => ({
       time: d.time,
+      t: d.t,
       volume: d.volume,
       price: d.price,
       dir: d.price >= prevClose ? 'up' : 'down',
@@ -60,7 +81,7 @@ export default function IntradayChart({ data, height = 360 }: Props) {
         {
           // 主图：分时线 + 均价线 + 昨收虚线（不显示时间标签，时间轴统一在底部）
           type: 'view',
-          data,
+          data: pts,
           theme: 'dark',
           // 十字星辅助：横竖辅助线跟随鼠标，贴近最近一分钟
           interaction: {
@@ -69,7 +90,8 @@ export default function IntradayChart({ data, height = 360 }: Props) {
           children: [
             {
               type: 'line',
-              encode: { x: 'time', y: 'price' },
+              encode: { x: 't', y: 'price' },
+              scale: { x: X_SCALE },
               style: { stroke: lineColor, lineWidth: 1.4 },
               axis: {
                 x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
@@ -90,7 +112,8 @@ export default function IntradayChart({ data, height = 360 }: Props) {
             },
             {
               type: 'line',
-              encode: { x: 'time', y: 'avg' },
+              encode: { x: 't', y: 'avg' },
+              scale: { x: X_SCALE },
               style: { stroke: AVG_COLOR, lineWidth: 1.2 },
               // 均价信息已并入分时线 tooltip，避免重复条目
               tooltip: false,
@@ -118,12 +141,15 @@ export default function IntradayChart({ data, height = 360 }: Props) {
             {
               type: 'interval',
               encode: {
-                x: 'time',
+                x: 't',
                 y: 'volume',
                 color: 'dir',
               },
-              scale: { color: { domain: ['up', 'down'], range: [UP_COLOR, DOWN_COLOR] } },
+              scale: { x: X_SCALE, color: { domain: ['up', 'down'], range: [UP_COLOR, DOWN_COLOR] } },
+              // band 比例尺下柱宽默认为半个带宽，间隙天然存在，无需 inset
               style: { fillOpacity: 0.95 },
+              // 红绿柱自解释，关闭 dir 字段生成的英文图例
+              legend: false,
               axis: {
                 x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
                 ...AXIS_BASE,
@@ -134,7 +160,8 @@ export default function IntradayChart({ data, height = 360 }: Props) {
             {
               // 透明成交量线：仅作副图十字星与中文 tooltip 的载体
               type: 'line',
-              encode: { x: 'time', y: 'volume' },
+              encode: { x: 't', y: 'volume' },
+              scale: { x: X_SCALE },
               style: { stroke: 'transparent', lineWidth: 0.1 },
               tooltip: {
                 title: (d: (typeof volData)[number]) => d.time,
@@ -161,10 +188,10 @@ export default function IntradayChart({ data, height = 360 }: Props) {
   return (
     <div>
       <div ref={ref} style={{ width: '100%', height }} />
-      {/* 固定三刻度时间轴（HTML 层渲染，与绘图区左右对齐） */}
+      {/* 固定五刻度时间轴（HTML 层渲染，与绘图区左右对齐） */}
       <div className="chart-ticks">
         {FIXED_TICKS.map((t) => (
-          <span key={t.text} style={{ left: `${t.left}%` }}>{t.text}</span>
+          <span key={t.text} style={{ left: `${t.left}%`, transform: t.tf }}>{t.text}</span>
         ))}
       </div>
     </div>

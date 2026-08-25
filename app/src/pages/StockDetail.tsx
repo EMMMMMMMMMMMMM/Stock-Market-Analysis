@@ -4,9 +4,9 @@ import { Button, Modal, Form, InputNumber, Select, Checkbox } from 'antd';
 import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
-import { genKLine, genIntraday, genSignals, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period } from '../mock/data';
-import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, type LiveQuote, type KPeriod } from '../api/market';
-import { indicatorReadouts, refLines, nearestRefLine, crossSignals, type RefLine } from '../mock/indicators';
+import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period } from '../mock/data';
+import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, isMarketOpen, type LiveQuote, type KPeriod } from '../api/market';
+import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, type RefLine } from '../mock/indicators';
 import { getSector, getChain, getStockNews } from '../mock/sector';
 import { useAlerts } from '../stores/alerts';
 import { useAccount, calcFees } from '../stores/account';
@@ -66,6 +66,17 @@ export default function StockDetail() {
     void Promise.all([p1, p2, p3]).then(() => { if (alive && !anyOk) setSrcState('fail'); });
     return () => { alive = false; };
   }, [code, validCode]);
+  // 盘中 30s 轮询：头部现价持续刷新；停在分时 tab 时同步刷新分时（休市时段跳过）
+  useEffect(() => {
+    if (!validCode) return;
+    const tick = () => {
+      if (!isMarketOpen()) return;
+      fetchQuotes([code]).then((q) => { if (q[code]) setLiveQuote(q[code]); }).catch(() => {});
+      if (period === 'intraday') fetchIntraday(code).then(setRealIntraday).catch(() => {});
+    };
+    const id = setInterval(tick, 30_000);
+    return () => clearInterval(id);
+  }, [code, validCode, period]);
   const daily = realDaily ?? mockDaily;
   const intraday = realIntraday ?? mockIntraday;
   // 周/月 K 懒加载：切到对应周期（年K 依赖月K）时才向腾讯接口拉取，失败置 null 回退本地聚合
@@ -88,7 +99,8 @@ export default function StockDetail() {
     if (period === 'year') return aggregateKLine(realMonth ?? daily, 'year');
     return aggregateKLine(daily, 'day');
   }, [period, daily, realWeek, realMonth]);
-  const signals = useMemo(() => genSignals(daily), [daily]);
+  // B/S 信号基于当前周期 K 线计算（周/月/年各自算各自周期，位置与蜡烛逐根对齐）
+  const signals = useMemo(() => realSignals(kline), [kline]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
   const sector = getSector(code);
   const chain = getChain(sector.concepts);

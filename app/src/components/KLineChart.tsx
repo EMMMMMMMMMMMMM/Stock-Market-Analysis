@@ -288,6 +288,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               encode: boxEncode,
               scale: { color: UPDOWN_SCALE },
               style: { shape: 'candle' },
+              // 红绿蜡烛自解释，关闭 dir 通道生成的英文图例
+              legend: false,
               // 主图不显示时间标签，时间轴统一在底部副图（同花顺布局）
               axis: {
                 x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
@@ -394,7 +396,9 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
                 color: 'dir',
               },
               scale: { color: UPDOWN_SCALE },
-              style: { fillOpacity: 0.75 },
+              // inset 两侧像素内缩留柱间隙（直角坐标用 inset，n 仅极坐标生效）；红绿柱自解释，关闭英文图例
+              style: { fillOpacity: 0.75, inset: 1 },
+              legend: false,
               axis: {
                 x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
                 y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },

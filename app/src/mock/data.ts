@@ -100,26 +100,12 @@ export function aggregateKLine(items: KLineItem[], period: Period): KLineItem[] 
   return [...map.values()];
 }
 
-/** B/S 信号点（模拟：随机标注几根 K 线） */
+/** B/S 信号点（由 indicators.realSignals 基于真实指标计算得出） */
 export interface SignalPoint {
   date: string;
   type: 'B' | 'S';
   price: number;
   reason: string;
-}
-
-export function genSignals(k: KLineItem[]): SignalPoint[] {
-  const pts: SignalPoint[] = [];
-  for (let i = 10; i < k.length - 5; i += 18) {
-    const isB = (i / 18) % 2 === 0;
-    pts.push({
-      date: k[i].date,
-      type: isB ? 'B' : 'S',
-      price: isB ? k[i].low * 0.995 : k[i].high * 1.005,
-      reason: isB ? 'MACD 金叉 + 放量突破 MA20' : 'RSI 超买 + 冲高回落',
-    });
-  }
-  return pts;
 }
 
 /** 分时单点数据（9:30~15:00 每分钟一根，共 240 根） */

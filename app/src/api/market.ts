@@ -6,9 +6,22 @@
  */
 import type { IntradayItem, KLineItem } from '../mock/data';
 
-/** 6 位代码转市场前缀：92 北交所 / 900 沪B / 6、9 沪 / 0、2、3 深 / 其余(8、4开头老北交所)按北交所处理 */
+/**
+ * 6 位代码转市场前缀：92 北交所 / 5 沪市基金(ETF/LOF) / 6、9 沪股 /
+ * 0、2、3 深股 / 15~18 深市基金(ETF/LOF) / 其余(4、8 开头老北交所)按北交所处理
+ */
 const mktOf = (code: string) =>
-  /^92/.test(code) ? 'bj' : /^(6|9)/.test(code) ? 'sh' : /^(0|2|3)/.test(code) ? 'sz' : 'bj';
+  /^92/.test(code) ? 'bj'
+  : /^[569]/.test(code) ? 'sh'
+  : /^[023]/.test(code) ? 'sz'
+  : /^1[568]/.test(code) ? 'sz'
+  : 'bj';
+
+/** 基金代码（沪市 5 开头 / 深市 15~18 开头的 ETF/LOF）：东财对其 f2 用三位小数定点 */
+const isFundCode = (code: string) => /^5/.test(code) || /^1[568]/.test(code);
+
+/** 东财 f2 定点价换算：股票 ÷100（两位小数），ETF/LOF ÷1000（三位小数） */
+const emPrice = (code: string, f2: number) => (isFundCode(code) ? f2 / 1000 : f2 / 100);
 
 /** 东财批量行情响应（f2/f3/f8/f10 为放大 100 倍的定点数，停牌时为字符串占位） */
 interface EmUlistResp {
@@ -58,6 +71,14 @@ export function emDelayed(): boolean {
   return emHostIdx === 1;
 }
 
+/** 是否处于 A 股交易时段（工作日 9:15~11:30 / 13:00~15:00，含集合竞价；节假日按工作日处理，仅多几次等值请求） */
+export function isMarketOpen(now = new Date()): boolean {
+  const day = now.getDay();
+  if (day === 0 || day === 6) return false;
+  const m = now.getHours() * 60 + now.getMinutes();
+  return (m >= 555 && m <= 690) || (m >= 780 && m <= 900);
+}
+
 /** 实时行情快照（东财批量接口，f2/f3/f8/f10 为放大 100 倍的定点数） */
 export interface LiveQuote {
   name: string;
@@ -79,7 +100,7 @@ export async function fetchQuotes(codes: string[]): Promise<Record<string, LiveQ
     if (!code || typeof d.f2 !== 'number' || d.f2 <= 0) continue; // 停牌/退市/已切换代码无有效报价
     out[code] = {
       name: String(d.f14 ?? code),
-      price: d.f2 / 100,
+      price: emPrice(code, d.f2 as number),
       changePct: (d.f3 as number) / 100,
       volumeRatio: (d.f10 as number) / 100,
       turnover: (d.f8 as number) / 100,
@@ -144,7 +165,7 @@ async function queryStockByEm(code: string): Promise<LiveQuote | null> {
   if (!d || String(d.f12 ?? '') !== code || typeof d.f2 !== 'number' || d.f2 <= 0) return null;
   return {
     name: String(d.f14 ?? code),
-    price: d.f2 / 100,
+    price: emPrice(code, d.f2 as number),
     changePct: (d.f3 as number) / 100,
     volumeRatio: (d.f10 as number) / 100,
     turnover: (d.f8 as number) / 100,

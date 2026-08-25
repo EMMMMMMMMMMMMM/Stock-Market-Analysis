@@ -1,7 +1,7 @@
 /**
  * 技术指标计算（前端纯函数，供个股详情页指标解读）
  */
-import type { KLineItem } from './data';
+import type { KLineItem, SignalPoint } from './data';
 
 /** 简单移动平均：返回最近 n 期均值数组（与输入等长，不足为 null） */
 export function MA(closes: number[], n: number): (number | null)[] {
@@ -159,28 +159,7 @@ export interface CrossSignal {
 
 /** 检测最近一次 DIF 上穿 DEA 的日期 */
 function lastMacdGoldenCross(items: KLineItem[]): string | undefined {
-  const closes = items.map((i) => i.close);
-  const ema = (n: number) => {
-    const k = 2 / (n + 1);
-    const out: number[] = [];
-    let prev = closes[0];
-    for (let i = 0; i < closes.length; i++) {
-      prev = i === 0 ? closes[0] : closes[i] * k + prev * (1 - k);
-      out.push(prev);
-    }
-    return out;
-  };
-  const dif = ema(12).map((v, i) => v - ema(26)[i]);
-  const dea = (() => {
-    const k = 2 / 10;
-    const out: number[] = [];
-    let prev = dif[0];
-    for (let i = 0; i < dif.length; i++) {
-      prev = i === 0 ? dif[0] : dif[i] * k + prev * (1 - k);
-      out.push(prev);
-    }
-    return out;
-  })();
+  const { dif, dea } = macdSeries(items.map((i) => i.close));
   for (let i = items.length - 1; i > 0; i--) {
     if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) return items[i].date;
   }
@@ -189,19 +168,9 @@ function lastMacdGoldenCross(items: KLineItem[]): string | undefined {
 
 /** 检测最近一次 K 上穿 D 的日期 */
 function lastKdjGoldenCross(items: KLineItem[]): string | undefined {
-  let k = 50, d = 50;
-  const ks: number[] = [], ds: number[] = [];
-  for (let i = 0; i < items.length; i++) {
-    const slice = items.slice(Math.max(0, i - 8), i + 1);
-    const hn = Math.max(...slice.map((s) => s.high));
-    const ln = Math.min(...slice.map((s) => s.low));
-    const rsv = hn === ln ? 50 : ((items[i].close - ln) / (hn - ln)) * 100;
-    k = (2 / 3) * k + (1 / 3) * rsv;
-    d = (2 / 3) * d + (1 / 3) * k;
-    ks.push(k); ds.push(d);
-  }
+  const { k, d } = kdjSeries(items);
   for (let i = items.length - 1; i > 0; i--) {
-    if (ks[i] > ds[i] && ks[i - 1] <= ds[i - 1]) return items[i].date;
+    if (k[i] > d[i] && k[i - 1] <= d[i - 1]) return items[i].date;
   }
   return undefined;
 }
@@ -231,6 +200,87 @@ export function crossSignals(items: KLineItem[]): CrossSignal[] {
       tone: kdj.k > kdj.d ? 'bull' : 'bear',
     },
   ];
+}
+
+/** MACD(12,26,9) 全序列（供金叉/死叉逐根检测） */
+function macdSeries(closes: number[]): { dif: number[]; dea: number[] } {
+  const dif = EMA(closes, 12).map((v, i) => v - EMA(closes, 26)[i]);
+  return { dif, dea: EMA(dif, 9) };
+}
+
+/** KDJ(9,3,3) 全序列 */
+function kdjSeries(items: KLineItem[]): { k: number[]; d: number[] } {
+  const k: number[] = [], d: number[] = [];
+  let ck = 50, cd = 50;
+  for (let i = 0; i < items.length; i++) {
+    const slice = items.slice(Math.max(0, i - 8), i + 1);
+    const hn = Math.max(...slice.map((s) => s.high));
+    const ln = Math.min(...slice.map((s) => s.low));
+    const rsv = hn === ln ? 50 : ((items[i].close - ln) / (hn - ln)) * 100;
+    ck = (2 / 3) * ck + (1 / 3) * rsv;
+    cd = (2 / 3) * cd + (1 / 3) * ck;
+    k.push(ck); d.push(cd);
+  }
+  return { k, d };
+}
+
+/** RSI 全序列（n 期简单均值法，暖机段为 null） */
+function rsiSeries(closes: number[], n = 14): (number | null)[] {
+  const out: (number | null)[] = [];
+  for (let i = 0; i < closes.length; i++) {
+    if (i < n) { out.push(null); continue; }
+    let gain = 0, loss = 0;
+    for (let j = i - n + 1; j <= i; j++) {
+      const diff = closes[j] - closes[j - 1];
+      if (diff >= 0) gain += diff; else loss -= diff;
+    }
+    out.push(loss === 0 ? 100 : +(100 - 100 / (1 + gain / loss)).toFixed(2));
+  }
+  return out;
+}
+
+/**
+ * 基于真实指标计算 B/S 信号点（按传入 K 线周期逐根检测）：
+ * B = MACD 金叉 / KDJ 低位金叉 / RSI 超卖回升
+ * S = MACD 死叉 / KDJ 高位死叉 / RSI 超买回落
+ * 同一根 K 线多个同向信号合并文案；同根多空齐现视为中性；
+ * 同向信号设最小间隔冷却，避免趋势中指标反复交叉导致刷屏
+ */
+export function realSignals(items: KLineItem[]): SignalPoint[] {
+  if (items.length < 15) return [];
+  const closes = items.map((i) => i.close);
+  const { dif, dea } = macdSeries(closes);
+  const { k, d } = kdjSeries(items);
+  const rsi = rsiSeries(closes);
+  const COOLDOWN = 10; // 同向信号最小间隔（根）
+  let lastB = -Infinity, lastS = -Infinity;
+  const pts: SignalPoint[] = [];
+  for (let i = 1; i < items.length; i++) {
+    const b: string[] = [], s: string[] = [];
+    // MACD 暖机段（EMA26 尚未收敛）跳过，避免起步期虚假交叉
+    if (i >= 33) {
+      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) b.push('MACD 金叉');
+      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) s.push('MACD 死叉');
+    }
+    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) b.push('KDJ 低位金叉');
+    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) s.push('KDJ 高位死叉');
+    const prev = rsi[i - 1], cur = rsi[i];
+    if (prev != null && cur != null) {
+      if (cur > 30 && prev <= 30) b.push('RSI 超卖回升');
+      if (cur < 70 && prev >= 70) s.push('RSI 超买回落');
+    }
+    if (b.length > 0 && s.length > 0) continue; // 多空同现，中性不标注
+    if (b.length > 0) {
+      if (i - lastB < COOLDOWN) continue;
+      lastB = i;
+      pts.push({ date: items[i].date, type: 'B', price: +(items[i].low * 0.995).toFixed(2), reason: b.join(' + ') });
+    } else if (s.length > 0) {
+      if (i - lastS < COOLDOWN) continue;
+      lastS = i;
+      pts.push({ date: items[i].date, type: 'S', price: +(items[i].high * 1.005).toFixed(2), reason: s.join(' + ') });
+    }
+  }
+  return pts;
 }
 
 /** 汇总指标解读面板数据 */

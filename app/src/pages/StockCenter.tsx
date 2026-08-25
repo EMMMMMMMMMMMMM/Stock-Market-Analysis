@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal, Form, Input, Select, Popconfirm, Button } from 'antd';
 import { PlusOutlined, RightOutlined } from '@ant-design/icons';
@@ -6,7 +6,7 @@ import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 import { lookupName } from '../mock/dict';
 import { genIntraday, type IntradayItem, type StockInfo } from '../mock/data';
-import { emDelayed, fetchIntraday, fetchQuotes, queryStock, type LiveQuote } from '../api/market';
+import { emDelayed, fetchIntraday, fetchQuotes, isMarketOpen, queryStock, type LiveQuote } from '../api/market';
 import IntradayChart from '../components/IntradayChart';
 
 /** 代码查询结果：ok 已识别 / notfound 接口未收录 / offline 接口不可达 */
@@ -58,9 +58,14 @@ export default function StockCenter() {
     };
   }, [codes]);
 
-  // 展开行懒加载真实分时（收起后再展开用缓存）
+  // 展开行懒加载真实分时（失败记 null 回退模拟；收起后再展开用缓存）
+  // intraday 用 ref 镜像读取，避免其进入依赖导致 setState 后重复拉取
+  const intradayRef = useRef(intraday);
   useEffect(() => {
-    const missing = [...expanded].filter((c) => !(c in intraday));
+    intradayRef.current = intraday;
+  }, [intraday]);
+  useEffect(() => {
+    const missing = [...expanded].filter((c) => !(c in intradayRef.current));
     if (missing.length === 0) return;
     let alive = true;
     missing.forEach(async (c) => {
@@ -74,7 +79,27 @@ export default function StockCenter() {
     return () => {
       alive = false;
     };
-  }, [expanded, intraday]);
+  }, [expanded]);
+
+  // 盘中分时实时刷新：展开变化立即取一次，之后每 30s 轮询；
+  // 休市时段 tick 直接跳过（保留缓存），跨午休/收盘无需重建定时器
+  useEffect(() => {
+    if (expanded.size === 0) return;
+    const tick = () => {
+      if (!isMarketOpen()) return;
+      expanded.forEach(async (c) => {
+        try {
+          const d = await fetchIntraday(c);
+          setIntraday((prev) => ({ ...prev, [c]: d }));
+        } catch {
+          /* 盘中偶发失败保留旧数据，下轮重试 */
+        }
+      });
+    };
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => clearInterval(id);
+  }, [expanded]);
 
   const toggle = (c: string) => {
     setExpanded((prev) => {
