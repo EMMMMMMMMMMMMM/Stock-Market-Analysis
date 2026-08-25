@@ -20,6 +20,17 @@ const mktOf = (code: string) =>
 /** 基金代码（沪市 5 开头 / 深市 15~18 开头的 ETF/LOF）：东财对其 f2 用三位小数定点 */
 const isFundCode = (code: string) => /^5/.test(code) || /^1[568]/.test(code);
 
+/**
+ * 代码对应板块的日内涨跌幅限制（%）：科创板 688/689 与创业板 300~302 为 20，
+ * 北交所（92 开头及 4/8 开头老段）为 30，其余（沪深主板、ETF/LOF）为 10；
+ * 分时图 y 轴用它按昨收价定出上下沿，ST（5%）不识别按 10% 处理，超出时由调用方兜底扩域
+ */
+export function limitPctOf(code: string): number {
+  if (/^68[89]/.test(code) || /^30[012]/.test(code)) return 20;
+  if (/^92/.test(code) || /^[48]/.test(code)) return 30;
+  return 10;
+}
+
 /** 东财 f2 定点价换算：股票 ÷100（两位小数），ETF/LOF ÷1000（三位小数） */
 const emPrice = (code: string, f2: number) => (isFundCode(code) ? f2 / 1000 : f2 / 100);
 

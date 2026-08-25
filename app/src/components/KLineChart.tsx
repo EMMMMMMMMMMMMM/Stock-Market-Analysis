@@ -242,6 +242,10 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       .filter((sg) => sg.date >= first && sg.date <= lastDate)
       .map((sg) => ({ ...sg, dir: sg.type === 'B' ? 'buy' : 'sell' }));
     const UPDOWN_SCALE = { domain: ['up', 'down'], range: [UP_COLOR, DOWN_COLOR] };
+
+    // 主/副图绘图区统一左内边距：手动数字 paddingLeft 替代 G2 的 axis 自动占位，
+    // 主图（价格轴）与副图（量柱，无 y 轴）共用同值后绘图区左缘对齐（与分时图一致）
+    const PLOT_PAD_LEFT = 52;
     // K 线 box 五通道 y~y4 运行时有效但 G2 类型定义未收录 y2/y3/y4，
     // 提为常量传入以绕过字面量的多余属性检查
     const boxEncode = { x: 'date', y: 'low', y1: 'open', y2: 'close', y3: 'close', y4: 'high', color: 'dir' };
@@ -270,6 +274,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
           type: 'view',
           data: candles,
           theme: 'dark',
+          // 与副图共用 PLOT_PAD_LEFT，保证上下绘图区左缘对齐
+          paddingLeft: PLOT_PAD_LEFT,
           // 十字星辅助：series 模式贴近最近 K 线，绘制横竖两条辅助线
           // filter：item 回调返回 null（如无信号日）时 G2 会包装成 {value:null} 行，需过滤
           interaction: {
@@ -290,9 +296,10 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               style: { shape: 'candle' },
               // 红绿蜡烛自解释，关闭 dir 通道生成的英文图例
               legend: false,
-              // 主图不显示时间标签，时间轴统一在底部副图（同花顺布局）
+              // 主图不显示时间标签，时间轴统一在底部副图（同花顺布局）；
+              // tick:false 去掉 band 轴默认的刻度小竖线（与分时图一致）
               axis: {
-                x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
+                x: { title: false, label: false, tick: false, line: true, lineStroke: '#232b3d' },
                 y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
               },
               // 行情信息由下方透明线承载（box 无 series 交互标志，tooltip 关闭避免重复）
@@ -305,6 +312,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               data: candles,
               encode: { x: 'date', y: 'close' },
               style: { stroke: 'transparent', lineWidth: 0.1 },
+              // 显式退出轴渲染，避免其默认 x 轴（带刻度线）叠加到主图底部
+              axis: { x: false, y: false },
               tooltip: {
                 title: (d: KLineItem) => d.date,
                 items: [
@@ -344,6 +353,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
                 size: 8,
               },
               scale: { color: { domain: ['buy', 'sell'], range: [DOWN_COLOR, UP_COLOR] } },
+              // 信号点不参与轴渲染，避免默认 x 轴（带刻度线）叠加到主图底部
+              axis: { x: false, y: false },
               labels: [
                 {
                   text: (d: SignalPoint) => d.type,
@@ -383,6 +394,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
           type: 'view',
           data: candles,
           theme: 'dark',
+          // 与主图共用 PLOT_PAD_LEFT：两图 plot 左缘一致，量柱与主图网格线视觉对齐
+          paddingLeft: PLOT_PAD_LEFT,
           // 副图同样开启十字星辅助，与主图行为一致
           interaction: {
             tooltip: { series: true, crosshairs: true, marker: false, ...CROSSHAIR_STYLE },
@@ -400,18 +413,21 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               style: { fillOpacity: 0.75, inset: 1 },
               legend: false,
               axis: {
-                x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
-                y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
+                // tick:false 去掉刻度小竖线；y:false 量柱区整个 y 轴不渲染（无数值、无网格，同花顺纯量柱区）
+                x: { title: false, label: false, tick: false, line: true, lineStroke: '#232b3d' },
+                y: false,
               },
               // 量能信息由下方透明线承载
               tooltip: false,
             },
             {
-              // 透明成交量线：仅作副图十字星与中文 tooltip 的载体
+              // 透明成交量线：仅作副图十字星与中文 tooltip 的载体；显式退出轴渲染，
+              // 避免其默认 y 轴（带数值标签）叠加到量柱区
               type: 'line',
               data: candles,
               encode: { x: 'date', y: 'volume' },
               style: { stroke: 'transparent', lineWidth: 0.1 },
+              axis: { x: false, y: false },
               tooltip: {
                 title: (d: KLineItem) => d.date,
                 items: [

@@ -265,7 +265,7 @@ export default function StockCenter() {
                         )}
                         <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>今日分时</span>
                       </div>
-                      <IntradayChart data={intraday[s.code] ?? genIntraday(s.code, s.price)} height={280} />
+                      <IntradayChart data={intraday[s.code] ?? genIntraday(s.code, s.price)} height={280} code={s.code} />
                       <div className="peek-foot">
                         <Button type="primary" icon={<RightOutlined />} onClick={() => navigate(`/stock/${s.code}`)}>
                           查看完整详情（K 线 / 指标 / 资金 / 消息面）

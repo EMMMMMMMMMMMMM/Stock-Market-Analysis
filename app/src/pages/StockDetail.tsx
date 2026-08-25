@@ -29,7 +29,8 @@ export default function StockDetail() {
   const { code = '' } = useParams();
   const navigate = useNavigate();
   const { addRule } = useAlerts();
-  const [period, setPeriod] = useState<TabKey>('day');
+  // 默认落在分时 tab（盘中场景最常用），日/周/月 K 仍可手动切换
+  const [period, setPeriod] = useState<TabKey>('intraday');
   const [alertOpen, setAlertOpen] = useState(false);
   const [form] = Form.useForm();
 
@@ -252,7 +253,7 @@ export default function StockDetail() {
         )}
         <div style={{ marginTop: 8 }}>
           {period === 'intraday'
-            ? <IntradayChart data={intraday} height={420} />
+            ? <IntradayChart data={intraday} height={420} code={code} />
             : <KLineChart key={period} period={period} data={kline} signals={signals} lines={overlayLines} height={420} />}
         </div>
       </section>

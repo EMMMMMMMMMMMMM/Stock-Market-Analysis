@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Chart } from '@antv/g2';
 import type { IntradayItem } from '../mock/data';
+import { limitPctOf } from '../api/market';
 import { UP_COLOR, DOWN_COLOR } from './KLineChart';
 
 const AVG_COLOR = '#f5c518'; // 均价线（黄）
@@ -28,13 +29,20 @@ const FIXED_TICKS = [
   { text: '15:00', left: 100, tf: 'translateX(-100%)' },
 ];
 
-const AXIS_BASE = {
-  y: { title: false, labelFill: '#8b93a7', grid: true, gridStroke: '#1c2436' },
-};
+/**
+ * 主/副图绘图区统一左内边距（px）：手动数字 paddingLeft 会替代 G2 的 axis 自动占位，
+ * 主图（价格轴）与副图（量柱，无 y 轴）设相同值后绘图区左缘对齐；
+ * 92px 容纳「价格 +百分比」组合标签（如 1305.10 +10%，12px 字体约 84px）
+ * 副图不加补偿：band 量柱左缘（band 中心 - 半柱宽）与主图网格线左缘天然相差约 1px，
+ * 已在视觉对齐容差内；按折线像素调补偿反而会引入数像素偏移
+ */
+const PLOT_PAD_LEFT = 92;
 
 interface Props {
   data: IntradayItem[];
   height?: number;
+  /** 股票代码：按板块取涨跌幅限制定 y 轴上下沿（缺省按 10%） */
+  code?: string;
 }
 
 /** 哨兵 item 名：隐形吸附柱注册交互用，由交互级 filter 从 tooltip 中滤除 */
@@ -49,7 +57,7 @@ const snapFilter = (d: { name?: string }) => d.name !== SNAP_ITEM;
  * 十字星吸附：G2 的 closest 语义要求 band 比例尺 + 存在 itemElement（独立图元），
  * 故主图藏一根零高度柱、副图量柱挂哨兵 item——鼠标移出数据范围时十字星钉在最近分钟而非消失
  */
-export default function IntradayChart({ data, height = 360 }: Props) {
+export default function IntradayChart({ data, height = 360, code }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,6 +66,33 @@ export default function IntradayChart({ data, height = 360 }: Props) {
     const prevClose = data[0].prevClose;
     // 分时线整体颜色：现价相对昨收 红/绿
     const lineColor = last.price >= prevClose ? UP_COLOR : DOWN_COLOR;
+
+    // y 轴动态定域（同花顺行为）：取当日价格/均价偏离昨收的最大幅度 ×1.5 倍余量后向上取整，
+    // 作为以昨收为中心的对称窗口（如当前 -4% → ±6%），波动小则窗口小、曲线始终有起伏可读；
+    // 上限钳制在板块涨跌幅限制内（主板/ETF 10%、科创/创业板 20%、北交所 30%）
+    const cap = limitPctOf(code ?? '');
+    const maxAbsPct = Math.max(...data.map((d) => Math.max(Math.abs(d.price - prevClose), Math.abs(d.avg - prevClose)))) / prevClose * 100;
+    const rangePct = Math.min(cap, Math.max(1, Math.ceil(maxAbsPct * 1.5)));
+    const yLo = prevClose * (1 - rangePct / 100);
+    const yHi = prevClose * (1 + rangePct / 100);
+    // 五档刻度：-R / -R/2 / 0% / +R/2 / +R（R 为动态窗口百分比）
+    const ticks = [yLo, prevClose * (1 - rangePct / 200), prevClose, prevClose * (1 + rangePct / 200), yHi];
+    const Y_DOMAIN = { domain: [yLo, yHi] };
+    const Y_AXIS = {
+      title: false,
+      labelFill: '#8b93a7',
+      grid: true,
+      gridStroke: '#1c2436',
+      // 刻度标签：价格 + 相对昨收的百分比（+10%/-5% 等），涨跌幅一目了然
+      labelFormatter: (v: number) => {
+        const pct = ((v - prevClose) / prevClose) * 100;
+        const sign = pct >= 0 ? '+' : '';
+        const pctText = Number.isInteger(Math.round(pct)) ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`;
+        return `${v.toFixed(2)} ${sign}${pctText}`;
+      },
+      // 固定五档刻度值（tickMethod 覆盖 G2 默认的 d3 取整逻辑，落点正是 0/±半幅/±限制）
+      tickMethod: () => ticks,
+    };
 
     // 数据挂上交易分钟索引 t：x 轴固定 [0,240]，曲线只画到当前时刻
     const pts = data.map((d) => ({ ...d, t: tIdx(d.time) }));
@@ -90,6 +125,8 @@ export default function IntradayChart({ data, height = 360 }: Props) {
           type: 'view',
           data: pts,
           theme: 'dark',
+          // 与副图共用 PLOT_PAD_LEFT，保证上下绘图区左缘对齐
+          paddingLeft: PLOT_PAD_LEFT,
           // 十字星辅助：横竖辅助线跟随鼠标，贴近最近一分钟；filter 滤除隐形吸附柱的哨兵 item
           interaction: {
             tooltip: { series: true, crosshairs: true, filter: snapFilter, ...CROSSHAIR_STYLE },
@@ -98,11 +135,13 @@ export default function IntradayChart({ data, height = 360 }: Props) {
             {
               type: 'line',
               encode: { x: 't', y: 'price' },
-              scale: { x: X_SCALE },
+              scale: { x: X_SCALE, y: Y_DOMAIN },
               style: { stroke: lineColor, lineWidth: 1.4 },
               axis: {
-                x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
-                ...AXIS_BASE,
+                // tick:false 去掉 band 轴默认的刻度小竖线，时间文字由底部 HTML 层渲染
+                x: { title: false, label: false, tick: false, line: true, lineStroke: '#232b3d' },
+                // y 轴按昨收±涨跌幅限制定域，五档刻度带百分比
+                y: Y_AXIS,
               },
               // 中文行情 tooltip：时间 + 价格/均价/涨跌幅
               tooltip: {
@@ -120,7 +159,7 @@ export default function IntradayChart({ data, height = 360 }: Props) {
             {
               type: 'line',
               encode: { x: 't', y: 'avg' },
-              scale: { x: X_SCALE },
+              scale: { x: X_SCALE, y: Y_DOMAIN },
               style: { stroke: AVG_COLOR, lineWidth: 1.2 },
               // 均价信息已并入分时线 tooltip，避免重复条目
               tooltip: false,
@@ -139,7 +178,7 @@ export default function IntradayChart({ data, height = 360 }: Props) {
               // 避免自动推断的 t 索引混入 tooltip 标题），哨兵 item 由 view 级 filter 滤除
               type: 'interval',
               encode: { x: 't', y: 'price', y1: 'price' },
-              scale: { x: X_SCALE },
+              scale: { x: X_SCALE, y: Y_DOMAIN },
               style: { fill: 'transparent', stroke: 'transparent' },
               tooltip: { title: (d: IntradayItem) => d.time, items: [() => ({ name: SNAP_ITEM, value: '' })] },
               legend: false,
@@ -151,6 +190,8 @@ export default function IntradayChart({ data, height = 360 }: Props) {
           type: 'view',
           data: volData,
           theme: 'dark',
+          // 与主图共用 PLOT_PAD_LEFT：两图 plot 左缘一致，量柱与主图网格线视觉对齐
+          paddingLeft: PLOT_PAD_LEFT,
           // 副图同样开启十字星辅助，与主图行为一致；filter 滤除量柱哨兵 item
           interaction: {
             tooltip: { series: true, crosshairs: true, marker: false, filter: snapFilter, ...CROSSHAIR_STYLE },
@@ -169,8 +210,9 @@ export default function IntradayChart({ data, height = 360 }: Props) {
               // 红绿柱自解释，关闭 dir 字段生成的英文图例
               legend: false,
               axis: {
-                x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
-                ...AXIS_BASE,
+                // tick:false 去掉刻度小竖线；y:false 量柱区整个 y 轴不渲染（无数值、无网格，同花顺纯量柱区）
+                x: { title: false, label: false, tick: false, line: true, lineStroke: '#232b3d' },
+                y: false,
               },
               // 挂哨兵 item 注册 itemElement（十字星吸附出界钳制用）；title 与透明线一致避免
               // 自动推断的 t 索引混入 tooltip 标题；真实量能信息仍由下方透明线承载
@@ -180,11 +222,13 @@ export default function IntradayChart({ data, height = 360 }: Props) {
               },
             },
             {
-              // 透明成交量线：仅作副图十字星与中文 tooltip 的载体
+              // 透明成交量线：仅作副图十字星与中文 tooltip 的载体；显式退出轴渲染，
+              // 避免其默认 y 轴（带数值标签）叠加到量柱区
               type: 'line',
               encode: { x: 't', y: 'volume' },
               scale: { x: X_SCALE },
               style: { stroke: 'transparent', lineWidth: 0.1 },
+              axis: { x: false, y: false },
               tooltip: {
                 title: (d: (typeof volData)[number]) => d.time,
                 items: [
