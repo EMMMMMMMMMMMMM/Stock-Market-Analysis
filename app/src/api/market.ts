@@ -273,3 +273,100 @@ export async function fetchIntraday(code: string): Promise<IntradayItem[]> {
     };
   });
 }
+
+/** 资金流向单日数据（单位：元，前端换算万元展示） */
+export interface FundFlowDay {
+  date: string;
+  main: number;       // 主力净流入（超大单+大单）
+  superLarge: number; // 超大单净流入
+  large: number;      // 大单净流入
+  mid: number;        // 中单净流入
+  small: number;      // 小单净流入
+}
+
+/** 东财资金流响应（klines 元素为 "日期,主力,超大单,大单,中单,小单,..." 逗号分隔字符串） */
+interface EmFflowResp {
+  data?: { klines?: string[] };
+}
+
+/**
+ * 拉取个股近 N 日资金流向
+ * 策略：先试 push2his（5 日完整历史，浏览器可能不可达），
+ * 失败则用 push2/push2delay（仅当日），前 4 日由调用方 mock 补齐
+ */
+export async function fetchFundFlow(code: string, lmt = 5): Promise<{ data: FundFlowDay[]; real: boolean }> {
+  const secid = (mktOf(code) === 'sh' ? '1.' : '0.') + code;
+  const fields2 = 'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65';
+  const path = `/api/qt/stock/fflow/daykline/get?secid=${secid}&lmt=${lmt}&klt=101&fields1=f1,f2,f3,f7&fields2=${fields2}`;
+
+  // 尝试 push2his（完整 5 日历史）
+  try {
+    const j = await getJSON<EmFflowResp>('https://push2his.eastmoney.com' + path);
+    const lines = j.data?.klines;
+    if (Array.isArray(lines) && lines.length > 0) {
+      return { data: parseFflowLines(lines), real: true };
+    }
+  } catch { /* 落到降级 */ }
+
+  // 降级：push2/push2delay（仅当日数据）
+  const j = await emGet<EmFflowResp>(path);
+  const lines = j.data?.klines;
+  if (Array.isArray(lines) && lines.length > 0) {
+    return { data: parseFflowLines(lines), real: true };
+  }
+  throw new Error('资金流数据为空');
+}
+
+/** 解析东财资金流 klines 字符串数组为 FundFlowDay[] */
+function parseFflowLines(lines: string[]): FundFlowDay[] {
+  return lines.map((line) => {
+    const [date, main, superLarge, large, mid, small] = line.split(',');
+    return {
+      date: date.slice(5), // MM-DD
+      main: Math.round(+main / 10000),
+      superLarge: Math.round(+superLarge / 10000),
+      large: Math.round(+large / 10000),
+      mid: Math.round(+mid / 10000),
+      small: Math.round(+small / 10000),
+    };
+  });
+}
+
+/** 个股板块归属信息 */
+export interface SectorInfo {
+  code: string;
+  name: string;
+  /** 所属行业 */
+  industry: string;
+  /** 所属地域 */
+  region: string;
+  /** 概念板块列表 */
+  concepts: string[];
+  /** 所属行业今日涨跌幅 % */
+  sectorChangePct: number;
+}
+
+/** 东财个股详情响应（f127 行业, f128 地域, f129 概念, f3 涨跌幅） */
+interface EmStockResp {
+  data?: Record<string, string | number | undefined>;
+}
+
+/**
+ * 拉取个股板块归属（东财 push2 单股接口）
+ * f127=行业, f128=地域, f129=概念（逗号分隔）, f3=涨跌幅%
+ */
+export async function fetchSector(code: string): Promise<SectorInfo> {
+  const secid = (mktOf(code) === 'sh' ? '1.' : '0.') + code;
+  const path = `/api/qt/stock/get?secid=${secid}&fields=f57,f58,f127,f128,f129,f3`;
+  const j = await emGet<EmStockResp>(path);
+  const d = j.data;
+  if (!d) throw new Error('板块数据为空');
+  return {
+    code,
+    name: String(d.f58 ?? code),
+    industry: String(d.f127 ?? ''),
+    region: String(d.f128 ?? ''),
+    concepts: String(d.f129 ?? '').split(',').filter(Boolean),
+    sectorChangePct: typeof d.f3 === 'number' ? d.f3 / 100 : 0,
+  };
+}

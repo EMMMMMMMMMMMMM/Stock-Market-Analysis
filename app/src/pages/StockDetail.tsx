@@ -4,10 +4,10 @@ import { Button, Modal, Form, InputNumber, Select, Checkbox } from 'antd';
 import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
-import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period } from '../mock/data';
-import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, isMarketOpen, type LiveQuote, type KPeriod, type OrderLevel } from '../api/market';
+import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
+import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, isMarketOpen, type LiveQuote, type KPeriod, type OrderLevel, type SectorInfo } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, type RefLine } from '../mock/indicators';
-import { getSector, getChain, getStockNews } from '../mock/sector';
+import { getSector as mockSector, getChain, getStockNews } from '../mock/sector';
 import OrderBook from '../components/OrderBook';
 import { useAlerts } from '../stores/alerts';
 import { useAccount, calcFees } from '../stores/account';
@@ -109,8 +109,6 @@ export default function StockDetail() {
   // B/S 信号基于当前周期 K 线计算（周/月/年各自算各自周期，位置与蜡烛逐根对齐）
   const signals = useMemo(() => realSignals(kline), [kline]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
-  const sector = getSector(code);
-  const chain = getChain(sector.concepts);
   const news = getStockNews(code, name);
   const allEvents = useAlerts((s) => s.events);
   const stockEvents = allEvents.filter((e) => e.code === code);
@@ -137,10 +135,47 @@ export default function StockDetail() {
     return srcState;
   }, [period, realWeek, realMonth, srcState]);
 
-  // 买入资金信息（近 5 日主力净流入，模拟）
-  const fundFlow = useMemo(() => genFundFlow(code), [code]);
+  // 买入资金信息：真实东财资金流，失败回退模拟
+  const [fundFlow, setFundFlow] = useState<FundFlowDay[]>(() => genFundFlow(code));
+  const [fundFlowReal, setFundFlowReal] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetchFundFlow(code, 5)
+      .then(({ data, real }) => {
+        if (cancelled) return;
+        // 真实数据不足 5 天时用 mock 补齐前几日
+        if (data.length < 5) {
+          const mock = genFundFlow(code).slice(0, 5 - data.length);
+          setFundFlow([...mock, ...data]);
+        } else {
+          setFundFlow(data);
+        }
+        setFundFlowReal(real);
+      })
+      .catch(() => { if (!cancelled) { setFundFlow(genFundFlow(code)); setFundFlowReal(false); } });
+    return () => { cancelled = true; };
+  }, [code]);
   const todayFlow = fundFlow[fundFlow.length - 1];
   const flowSum5 = fundFlow.reduce((a, d) => a + d.main, 0);
+
+  // 板块归属：真实东财板块数据，失败回退 mock
+  const [sector, setSector] = useState<SectorInfo | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchSector(code)
+      .then((data) => { if (!cancelled) setSector(data); })
+      .catch(() => { if (!cancelled) setSector(null); });
+    return () => { cancelled = true; };
+  }, [code]);
+  const sectorInfo = sector ?? {
+    code,
+    name: code,
+    industry: mockSector(code).concepts[0] ?? '综合',
+    region: '',
+    concepts: mockSector(code).concepts,
+    sectorChangePct: mockSector(code).sectorChangePct,
+  };
+  const chain = getChain(sectorInfo.concepts);
 
   // 持仓信息（有买入该股才显示）
   const { trades, loadAll } = useAccount();
@@ -193,7 +228,7 @@ export default function StockDetail() {
               </span>
             )}
           </div>
-          <div className="page-sub">{sector.index} · {sector.concepts.join(' / ')}</div>
+          <div className="page-sub">{sectorInfo.industry}{sectorInfo.region ? ` · ${sectorInfo.region}` : ''}</div>
         </div>
         <Button icon={<BellOutlined />} onClick={() => setAlertOpen(true)}>设预警</Button>
       </div>
@@ -298,7 +333,12 @@ export default function StockDetail() {
         </section>
 
         <section className="panel sec">
-          <div className="sec-title">买入资金信息（模拟）</div>
+          <div className="sec-title">
+            买入资金信息
+            <span className={`tag ${fundFlowReal ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
+              {fundFlowReal ? '真实' : '模拟'}
+            </span>
+          </div>
           <div className="fund-head">
             <div className="fund-cell">
               <div className="stat-label">今日主力净流入</div>
@@ -352,13 +392,18 @@ export default function StockDetail() {
         </section>
 
         <section className="panel sec">
-          <div className="sec-title">板块归属与上下游产业链</div>
+          <div className="sec-title">
+            板块归属与上下游产业链
+            <span className={`tag ${sector ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
+              {sector ? '真实' : '模拟'}
+            </span>
+          </div>
           <div className="sector-badges">
-            {sector.concepts.map((c) => (
+            {sectorInfo.concepts.map((c) => (
               <span className="tag tag-accent" key={c}>{c}</span>
             ))}
-            <span className={`num sector-pct ${sector.sectorChangePct >= 0 ? 'up' : 'down'}`}>
-              板块今日 {sector.sectorChangePct >= 0 ? '+' : ''}{sector.sectorChangePct}%
+            <span className={`num sector-pct ${sectorInfo.sectorChangePct >= 0 ? 'up' : 'down'}`}>
+              板块今日 {sectorInfo.sectorChangePct >= 0 ? '+' : ''}{sectorInfo.sectorChangePct}%
             </span>
           </div>
           <div className="chain-flow">
