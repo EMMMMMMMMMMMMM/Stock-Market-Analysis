@@ -37,10 +37,17 @@ interface Props {
   height?: number;
 }
 
+/** 哨兵 item 名：隐形吸附柱注册交互用，由交互级 filter 从 tooltip 中滤除 */
+const SNAP_ITEM = '__snap__';
+/** 交互级 filter：滤掉隐形吸附柱的哨兵 item，保证 tooltip 只显示真实行情 */
+const snapFilter = (d: { name?: string }) => d.name !== SNAP_ITEM;
+
 /**
  * 分时图（AntV G2）：分时价格线 + 均价线 + 昨收基准虚线，副图分钟成交量
  * x 轴固定为整个交易日（09:30~15:00，午休压缩为同一位置）：盘中曲线只画已成交部分，
  * 右侧留白随时间推进被填满；时间轴只在最底部显示一次，固定五个刻度
+ * 十字星吸附：G2 的 closest 语义要求 band 比例尺 + 存在 itemElement（独立图元），
+ * 故主图藏一根零高度柱、副图量柱挂哨兵 item——鼠标移出数据范围时十字星钉在最近分钟而非消失
  */
 export default function IntradayChart({ data, height = 360 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -83,9 +90,9 @@ export default function IntradayChart({ data, height = 360 }: Props) {
           type: 'view',
           data: pts,
           theme: 'dark',
-          // 十字星辅助：横竖辅助线跟随鼠标，贴近最近一分钟
+          // 十字星辅助：横竖辅助线跟随鼠标，贴近最近一分钟；filter 滤除隐形吸附柱的哨兵 item
           interaction: {
-            tooltip: { series: true, crosshairs: true, ...CROSSHAIR_STYLE },
+            tooltip: { series: true, crosshairs: true, filter: snapFilter, ...CROSSHAIR_STYLE },
           },
           children: [
             {
@@ -126,6 +133,17 @@ export default function IntradayChart({ data, height = 360 }: Props) {
               style: { stroke: '#8b93a7', lineWidth: 1, lineDash: [4, 4], label: false },
               tooltip: false,
             },
+            {
+              // 隐形吸附柱（零高度，y=y1）：G2 十字星吸附(closest)要求 itemElement 存在，
+              // 该柱不绘制任何可见像素，仅注册交互图元；title 与分时线一致（G2 按 title 去重拼接，
+              // 避免自动推断的 t 索引混入 tooltip 标题），哨兵 item 由 view 级 filter 滤除
+              type: 'interval',
+              encode: { x: 't', y: 'price', y1: 'price' },
+              scale: { x: X_SCALE },
+              style: { fill: 'transparent', stroke: 'transparent' },
+              tooltip: { title: (d: IntradayItem) => d.time, items: [() => ({ name: SNAP_ITEM, value: '' })] },
+              legend: false,
+            },
           ],
         },
         {
@@ -133,9 +151,9 @@ export default function IntradayChart({ data, height = 360 }: Props) {
           type: 'view',
           data: volData,
           theme: 'dark',
-          // 副图同样开启十字星辅助，与主图行为一致
+          // 副图同样开启十字星辅助，与主图行为一致；filter 滤除量柱哨兵 item
           interaction: {
-            tooltip: { series: true, crosshairs: true, marker: false, ...CROSSHAIR_STYLE },
+            tooltip: { series: true, crosshairs: true, marker: false, filter: snapFilter, ...CROSSHAIR_STYLE },
           },
           children: [
             {
@@ -154,8 +172,12 @@ export default function IntradayChart({ data, height = 360 }: Props) {
                 x: { title: false, label: false, line: true, lineStroke: '#232b3d' },
                 ...AXIS_BASE,
               },
-              // 量能信息由下方透明线承载（interval 无 series 交互标志，tooltip 关闭避免重复）
-              tooltip: false,
+              // 挂哨兵 item 注册 itemElement（十字星吸附出界钳制用）；title 与透明线一致避免
+              // 自动推断的 t 索引混入 tooltip 标题；真实量能信息仍由下方透明线承载
+              tooltip: {
+                title: (d: (typeof volData)[number]) => d.time,
+                items: [() => ({ name: SNAP_ITEM, value: '' })],
+              },
             },
             {
               // 透明成交量线：仅作副图十字星与中文 tooltip 的载体
