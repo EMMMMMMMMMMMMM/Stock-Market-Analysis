@@ -31,6 +31,7 @@ interface AlertsState {
   addRule: (r: AlertRule) => void;
   toggleRule: (id: string) => void;
   removeRule: (id: string) => void;
+  addEvent: (e: AlertEvent) => void;
   markRead: (id: string) => void;
   markAllRead: () => void;
 }
@@ -44,6 +45,7 @@ export const useAlerts = create<AlertsState>()(
       toggleRule: (id) =>
         set((st) => ({ rules: st.rules.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)) })),
       removeRule: (id) => set((st) => ({ rules: st.rules.filter((r) => r.id !== id) })),
+      addEvent: (e) => set((st) => ({ events: [e, ...st.events].slice(0, 500) })),
       markRead: (id) =>
         set((st) => ({ events: st.events.map((e) => (e.id === id ? { ...e, read: true } : e)) })),
       markAllRead: () => set((st) => ({ events: st.events.map((e) => ({ ...e, read: true })) })),

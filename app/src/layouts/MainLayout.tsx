@@ -7,6 +7,7 @@ import {
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import StaticBridge from '../components/StaticBridge';
+import AlertEngine from '../components/AlertEngine';
 
 const { Header, Content } = Layout;
 
@@ -68,6 +69,7 @@ export default function MainLayout() {
         </span>
       </Header>
       <Content>
+        <AlertEngine />
         <Outlet />
       </Content>
     </Layout>

@@ -12,15 +12,16 @@ const CONDITIONS = [
 
 /** 预警中心 · 全局规则 + 触发时间线 */
 export default function Alerts() {
-  const { rules, events, addRule, toggleRule, removeRule, markRead, markAllRead } = useAlerts();
+  const { rules, events, addRule, toggleRule, removeRule, addEvent, markRead, markAllRead } = useAlerts();
   const stocks = useWatchlist((s) => s.stocks);
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm();
 
-  const todayCount = useMemo(
-    () => events.filter((e) => e.time.startsWith('2026-08-24')).length,
-    [events],
-  );
+  const todayCount = useMemo(() => {
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return events.filter((e) => e.time.startsWith(today)).length;
+  }, [events]);
   const unread = events.filter((e) => !e.read).length;
 
   const onSubmit = async () => {
@@ -46,17 +47,18 @@ export default function Alerts() {
       return;
     }
     const rule = rules[Math.floor(Math.random() * rules.length)];
+    const now = new Date();
+    const timeStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${now.toTimeString().slice(0, 5)}`;
     const ev: AlertEvent = {
       id: `e${Date.now()}`,
-      time: '2026-08-24 ' + new Date().toTimeString().slice(0, 5),
+      time: timeStr,
       code: rule.code,
       name: rule.name,
       level: 'warn',
       message: `${rule.name} ${rule.condition}${rule.threshold ?? ''} 条件触发（模拟）`,
       read: false,
     };
-    // 直接写入 store 事件流（借 rules 通道外的专用方法）
-    useAlerts.setState((s) => ({ events: [ev, ...s.events] }));
+    addEvent(ev);
     antd.notification.open({
       title: `预警触发 · ${rule.name}`,
       description: ev.message,

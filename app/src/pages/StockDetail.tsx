@@ -5,9 +5,10 @@ import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
 import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period } from '../mock/data';
-import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, isMarketOpen, type LiveQuote, type KPeriod } from '../api/market';
+import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, isMarketOpen, type LiveQuote, type KPeriod, type OrderLevel } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, type RefLine } from '../mock/indicators';
 import { getSector, getChain, getStockNews } from '../mock/sector';
+import OrderBook from '../components/OrderBook';
 import { useAlerts } from '../stores/alerts';
 import { useAccount, calcFees } from '../stores/account';
 import { lookupName } from '../mock/dict';
@@ -43,6 +44,7 @@ export default function StockDetail() {
   const [realDaily, setRealDaily] = useState<KLineItem[] | null>(null);
   const [realIntraday, setRealIntraday] = useState<IntradayItem[] | null>(null);
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
+  const [orderBook, setOrderBook] = useState<{ bids: OrderLevel[]; asks: OrderLevel[] } | null>(null);
   const [srcState, setSrcState] = useState<'loading' | 'ok' | 'fail'>('loading');
   // 周/月 K 由腾讯接口拉取，缓存与代码绑定（渲染期派生，切换股票不串台）：
   // undefined 未加载 / null 失败回退聚合 / 数组成功
@@ -64,7 +66,10 @@ export default function StockDetail() {
     const p3 = fetchQuotes([code])
       .then((q) => { if (alive && q[code]) { setLiveQuote(q[code]); anyOk = true; setSrcState('ok'); } })
       .catch(() => {});
-    void Promise.all([p1, p2, p3]).then(() => { if (alive && !anyOk) setSrcState('fail'); });
+    const p4 = fetchOrderBook(code)
+      .then((ob) => { if (alive && ob) setOrderBook(ob); })
+      .catch(() => {});
+    void Promise.all([p1, p2, p3, p4]).then(() => { if (alive && !anyOk) setSrcState('fail'); });
     return () => { alive = false; };
   }, [code, validCode]);
   // 盘中 30s 轮询：头部现价持续刷新；停在分时 tab 时同步刷新分时（休市时段跳过）
@@ -73,6 +78,7 @@ export default function StockDetail() {
     const tick = () => {
       if (!isMarketOpen()) return;
       fetchQuotes([code]).then((q) => { if (q[code]) setLiveQuote(q[code]); }).catch(() => {});
+      fetchOrderBook(code).then((ob) => { if (ob) setOrderBook(ob); }).catch(() => {});
       if (period === 'intraday') fetchIntraday(code).then(setRealIntraday).catch(() => {});
     };
     const id = setInterval(tick, 30_000);
@@ -251,10 +257,28 @@ export default function StockDetail() {
           )}
         </div>
         )}
-        <div style={{ marginTop: 8 }}>
-          {period === 'intraday'
-            ? <IntradayChart data={intraday} height={420} code={code} />
-            : <KLineChart key={period} period={period} data={kline} signals={signals} lines={overlayLines} height={420} />}
+        <div className="kline-ob-wrap">
+          <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
+            {period === 'intraday'
+              ? <IntradayChart data={intraday} height={420} code={code} />
+              : <KLineChart key={period} period={period} data={kline} signals={signals} lines={overlayLines} height={420} />}
+          </div>
+          {orderBook && (
+            <div className="kline-ob-side">
+              <div className="ob-side-title">
+                五档买卖盘
+                <span className={`tag ${orderBook ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 6 }}>
+                  {orderBook ? '实时' : '加载中'}
+                </span>
+              </div>
+              <OrderBook
+                bids={orderBook.bids}
+                asks={orderBook.asks}
+                currentPrice={liveQuote?.price}
+                layout="vertical"
+              />
+            </div>
+          )}
         </div>
       </section>
 

@@ -90,6 +90,12 @@ export function isMarketOpen(now = new Date()): boolean {
   return (m >= 555 && m <= 690) || (m >= 780 && m <= 900);
 }
 
+/** 五档买卖盘单档：价格（元）+ 挂单量（手） */
+export interface OrderLevel {
+  price: number;
+  vol: number;
+}
+
 /** 实时行情快照（东财批量接口，f2/f3/f8/f10 为放大 100 倍的定点数） */
 export interface LiveQuote {
   name: string;
@@ -97,6 +103,8 @@ export interface LiveQuote {
   changePct: number;
   volumeRatio: number;
   turnover: number;
+  bids?: OrderLevel[];
+  asks?: OrderLevel[];
 }
 
 export async function fetchQuotes(codes: string[]): Promise<Record<string, LiveQuote>> {
@@ -183,9 +191,24 @@ async function queryStockByEm(code: string): Promise<LiveQuote | null> {
   };
 }
 
+/** 腾讯返回数组解析五档买卖盘（索引 9-18 买一至买五价量，19-28 卖一至卖五价量） */
+function parseOrderBook(f: string[]): { bids: OrderLevel[]; asks: OrderLevel[] } {
+  const bids: OrderLevel[] = [];
+  const asks: OrderLevel[] = [];
+  for (let i = 0; i < 5; i++) {
+    const bp = +(f[9 + i * 2] ?? 0);
+    const bv = +(f[10 + i * 2] ?? 0);
+    const sp = +(f[19 + i * 2] ?? 0);
+    const sv = +(f[20 + i * 2] ?? 0);
+    if (bp > 0) bids.push({ price: bp, vol: bv });
+    if (sp > 0) asks.push({ price: sp, vol: sv });
+  }
+  return { bids, asks };
+}
+
 /**
  * 腾讯单只兜底（GBK 文本协议）：字段序号 1 名称 / 3 现价 / 32 涨跌幅% / 38 换手率% / 49 量比
- * 停牌股现价沿用停牌前收盘价，名称为空(已切换/退市代码)视为无效
+ * 9-28 为五档买卖盘价量。停牌股现价沿用停牌前收盘价，名称为空(已切换/退市代码)视为无效
  */
 async function queryStockByTx(code: string): Promise<LiveQuote | null> {
   const sym = mktOf(code) + code;
@@ -196,13 +219,32 @@ async function queryStockByTx(code: string): Promise<LiveQuote | null> {
   const f = (txt.split('=')[1] ?? '').replace(/[";\s]/g, '').split('~');
   const price = +f[3];
   if (!f[1] || !(price > 0)) return null;
+  const { bids, asks } = parseOrderBook(f);
   return {
     name: f[1],
     price,
     changePct: +f[32] || 0,
     volumeRatio: +f[49] || 0,
     turnover: +f[38] || 0,
+    bids: bids.length > 0 ? bids : undefined,
+    asks: asks.length > 0 ? asks : undefined,
   };
+}
+
+/**
+ * 独立拉取五档买卖盘（腾讯接口，详情页轮询用）
+ * 返回 null 表示接口不可达或停牌无数据
+ */
+export async function fetchOrderBook(code: string): Promise<{ bids: OrderLevel[]; asks: OrderLevel[] } | null> {
+  const sym = mktOf(code) + code;
+  const r = await fetch(`https://qt.gtimg.cn/q=${sym}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const buf = await r.arrayBuffer();
+  const txt = new TextDecoder('gbk').decode(buf);
+  const f = (txt.split('=')[1] ?? '').replace(/[";\s]/g, '').split('~');
+  const price = +f[3];
+  if (!f[1] || !(price > 0)) return null;
+  return parseOrderBook(f);
 }
 
 /** 当日分时（"HHmm price cumVolume(手) cumAmount(元)"，均价线 = 累计额/累计量） */

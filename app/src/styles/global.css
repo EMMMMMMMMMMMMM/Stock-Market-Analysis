@@ -250,6 +250,33 @@ a:hover { opacity: .85; }
 .fund-head { display: flex; gap: 24px; margin-bottom: 12px; }
 .fund-cell .stat-value { font-size: 18px; }
 
+/* ============ 五档买卖盘 ============ */
+.order-book { display: flex; flex-direction: column; gap: 8px; }
+.ob-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ob-col, .ob-section { display: flex; flex-direction: column; gap: 2px; }
+.ob-header { font-size: 11px; color: var(--text-dim); padding: 4px 0; border-bottom: 1px solid var(--border-soft); margin-bottom: 4px; }
+.ob-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; }
+.ob-label { width: 32px; font-size: 11px; flex-shrink: 0; }
+.ob-label.ask { color: var(--up); }
+.ob-label.bid { color: var(--down); }
+.ob-price { width: 60px; font-weight: 600; flex-shrink: 0; }
+.ob-vol-wrap { flex: 1; position: relative; display: flex; align-items: center; justify-content: flex-end; height: 20px; }
+.ob-vol-bar { position: absolute; right: 0; top: 2px; height: 16px; border-radius: 2px; opacity: .25; }
+.ob-vol-bar.ask { background: var(--up); }
+.ob-vol-bar.bid { background: var(--down); }
+.ob-vol { position: relative; z-index: 1; font-size: 12px; color: var(--text-dim); padding-right: 4px; }
+.ob-current { text-align: center; font-size: 20px; font-weight: 700; padding: 8px 0; border-top: 1px solid var(--border-soft); margin-top: 4px; }
+
+/* 垂直布局：卖盘在上、买盘在下，当前价居中分隔 */
+.ob-vertical .ob-current { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 2px 0; background: var(--panel-2); border-radius: var(--radius-sm); }
+
+/* K 线区 + 五档侧栏 横向布局 */
+.kline-ob-wrap { display: flex; gap: 12px; margin-top: 8px; }
+.kline-chart-area { flex: 1; min-width: 0; }
+.kline-ob-side { width: 200px; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; }
+.ob-side-title { font-size: 12px; font-weight: 600; color: var(--text-dim); display: flex; align-items: center; padding: 4px 0; }
+@media (max-width: 960px) { .kline-ob-wrap { flex-direction: column; } .kline-ob-side { width: 100%; } }
+
 
 /* ============ 预警中心 ============ */
 .alert-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
