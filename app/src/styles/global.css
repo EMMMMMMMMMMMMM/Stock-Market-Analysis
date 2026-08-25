@@ -151,6 +151,11 @@ a:hover { opacity: .85; }
 .ph-icon { font-size: 28px; margin-bottom: 8px; }
 .ph-sub { font-size: 12px; color: var(--text-faint); margin-top: 4px; }
 
+/* ============ 看板头部操作区 + 金十快讯流 ============ */
+.dash-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.refresh-info { font-size: 12px; color: var(--text-faint); }
+.jin10-stream { max-height: 340px; overflow-y: auto; padding-right: 4px; }
+
 /* ============ 通用表格行 hover ============ */
 .row-click { cursor: pointer; }
 .row-click:hover { background: var(--panel-2); }

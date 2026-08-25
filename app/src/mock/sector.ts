@@ -27,6 +27,8 @@ export interface StockNews {
   title: string;
   sentiment: 'bull' | 'bear' | 'neutral';
   source: string;
+  id?: string;   // 真实数据的唯一键（Art_Code）
+  url?: string;  // 原文链接（真实数据才有）
 }
 
 /** 各股板块归属（模拟，覆盖自选股默认标的 + 兜底） */

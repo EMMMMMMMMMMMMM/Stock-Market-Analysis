@@ -5,7 +5,8 @@ import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
 import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
-import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, isMarketOpen, type LiveQuote, type KPeriod, type OrderLevel, type SectorInfo } from '../api/market';
+import type { StockNews } from '../mock/sector';
+import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, isMarketOpen, type LiveQuote, type KPeriod, type OrderLevel, type SectorInfo } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, type RefLine } from '../mock/indicators';
 import { getSector as mockSector, getChain, getStockNews } from '../mock/sector';
 import OrderBook from '../components/OrderBook';
@@ -109,7 +110,18 @@ export default function StockDetail() {
   // B/S 信号基于当前周期 K 线计算（周/月/年各自算各自周期，位置与蜡烛逐根对齐）
   const signals = useMemo(() => realSignals(kline), [kline]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
-  const news = getStockNews(code, name);
+  // 个股消息面：真实东财新闻列表（关键词情感分类），失败回退模拟。
+  // 缓存与代码绑定（渲染期派生回退 mock，切换股票不串台），与周/月 K 缓存同款模式
+  const [newsCache, setNewsCache] = useState<{ code: string; data: StockNews[] } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchStockNews(code)
+      .then((items) => { if (!cancelled) setNewsCache({ code, data: items }); })
+      .catch(() => {/* 保留 mock 模拟消息 */});
+    return () => { cancelled = true; };
+  }, [code]);
+  const news = newsCache?.code === code ? newsCache.data : getStockNews(code, name);
+  const newsReal = newsCache?.code === code;
   const allEvents = useAlerts((s) => s.events);
   const stockEvents = allEvents.filter((e) => e.code === code);
 
@@ -424,16 +436,23 @@ export default function StockDetail() {
       {/* 消息面 + 该股预警记录 两栏 */}
       <div className="dash-grid-2" style={{ marginTop: 16 }}>
         <section className="panel sec">
-          <div className="sec-title">个股消息面</div>
+          <div className="sec-title">
+            个股消息面
+            <span className={`tag ${newsReal ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
+              {newsReal ? '真实' : '模拟'}
+            </span>
+          </div>
           <ul className="news-list">
-            {news.map((n) => (
-              <li key={n.time} className="news-item" style={{ alignItems: 'flex-start' }}>
+            {news.map((n, i) => (
+              <li key={n.id ?? `${n.time}-${i}`} className="news-item" style={{ alignItems: 'flex-start' }}>
                 <span className="num news-time" style={{ width: 92 }}>{n.time}</span>
                 <span className={`tag ${n.sentiment === 'bull' ? 'tag-up' : n.sentiment === 'bear' ? 'tag-down' : 'tag-accent'}`}>
                   {n.sentiment === 'bull' ? '利多' : n.sentiment === 'bear' ? '利空' : '中性'}
                 </span>
                 <span className="news-title">
-                  {n.title}
+                  {n.url
+                    ? <a className="news-link" href={n.url} target="_blank" rel="noreferrer">{n.title}</a>
+                    : n.title}
                   <em className="news-src">{n.source}</em>
                 </span>
               </li>

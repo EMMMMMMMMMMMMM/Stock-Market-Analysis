@@ -82,9 +82,90 @@ app.post('/api/account/trades', (req, res) => {
 // 删除交易
 app.delete('/api/account/trades/:id', (req, res) => {
   const db = load();
-  db.trades = db.trades.filter((x) => x.id !== req.params.id);
+  db.trades = db.trades.filter((t) => t.id !== req.params.id);
   save(db);
   res.json(db.trades);
+});
+
+// 个股新闻代理（东财 np-listapi，浏览器直连在部分网络下被拦，经本地服务转发）
+// 5/6/9 开头为沪市前缀 1.，其余（深市/北交所）为 0.
+app.get('/api/news/:code', async (req, res) => {
+  const code = req.params.code;
+  if (!/^\d{6}$/.test(code)) return res.status(400).json({ error: 'code 格式错误' });
+  const m = /^[569]/.test(code) ? '1.' : '0.';
+  const url = `https://np-listapi.eastmoney.com/comm/web/getListInfo?client=web&biz=web_news_list&mTypeAndCode=${m}${code}&pageSize=20&pageNumber=1&type=0`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://quote.eastmoney.com/' },
+    });
+    if (!r.ok) return res.status(502).json({ error: `上游 HTTP ${r.status}` });
+    res.json(await r.json());
+  } catch (err) {
+    res.status(502).json({ error: `新闻接口不可达：${err.message}` });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+// 7×24 财经快讯代理（东财 np-weblist，响应无 CORS 头，浏览器直连被拦，经本地服务转发）
+app.get('/api/fastnews', async (_req, res) => {
+  const url = `https://np-weblist.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=102&sortEnd=&pageSize=30&req_trace=${Date.now()}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://kuaixun.eastmoney.com/' },
+    });
+    if (!r.ok) return res.status(502).json({ error: `上游 HTTP ${r.status}` });
+    res.json(await r.json());
+  } catch (err) {
+    res.status(502).json({ error: `快讯接口不可达：${err.message}` });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+// 金十 7×24 快讯代理（jin10.com/flash_newest.js 为 JSONP 文本；其 CDN 响应含重复 Access-Control-Allow-Origin
+// 头，浏览器会按 CORS 规范直接拒绝，node 侧转发无此问题）
+app.get('/api/jin10', async (_req, res) => {
+  const url = `https://www.jin10.com/flash_newest.js?t=${Date.now()}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.jin10.com/' },
+    });
+    if (!r.ok) return res.status(502).type('text/plain').send(`上游 HTTP ${r.status}`);
+    res.type('text/plain').send(await r.text());
+  } catch (err) {
+    res.status(502).type('text/plain').send(`金十接口不可达：${err.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+// 两融余额代理（东财数据中心 datacenter-web，响应无 CORS 头，经本地服务转发；取最新一条）
+app.get('/api/rzrq', async (_req, res) => {
+  const url = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_RZRQ_LSHJ&columns=ALL&sortColumns=dim_date&sortTypes=-1&pageSize=1&pageNumber=1&source=WEB&client=WEB';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://data.eastmoney.com/' },
+    });
+    if (!r.ok) return res.status(502).json({ error: `上游 HTTP ${r.status}` });
+    res.json(await r.json());
+  } catch (err) {
+    res.status(502).json({ error: `两融接口不可达：${err.message}` });
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 app.listen(PORT, () => {

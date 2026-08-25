@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Chart, register } from '@antv/g2';
 import { path as d3path } from 'd3-path';
 import type { KLineItem, Period, SignalPoint } from '../mock/data';
+import { alignTicksToPlot, markRenderError } from './plotAlign';
 
 /** G 引擎 shape 上下文（G2 5 未导出官方类型，按实际用到的字段声明） */
 interface ShapeContext {
@@ -119,6 +120,7 @@ interface Props {
  */
 export default function KLineChart({ data, signals = [], height = 420, lines = [], period = 'day' }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const ticksRef = useRef<HTMLDivElement>(null);
   // 窗口状态与其归属的 data 绑定存储；data 变化（周期切换）时在渲染阶段重置（derived-state 模式）
   const [state, setState] = useState<{ data: KLineItem[]; win: Win }>(() => ({
     data,
@@ -355,9 +357,12 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               scale: { color: { domain: ['buy', 'sell'], range: [DOWN_COLOR, UP_COLOR] } },
               // 信号点不参与轴渲染，避免默认 x 轴（带刻度线）叠加到主图底部
               axis: { x: false, y: false },
+              // shape/color 通道会生成 triangle、buy 等英文图例，显式关闭
+              legend: false,
               labels: [
                 {
-                  text: (d: SignalPoint) => d.type,
+                  // 信号点文字标签用中文（买/卖），B/S 与类型推断仅内部使用
+                  text: (d: SignalPoint) => (d.type === 'B' ? '买' : '卖'),
                   fill: '#e6eaf2',
                   fontSize: 10,
                   dy: (d: SignalPoint) => (d.type === 'B' ? 14 : -14),
@@ -441,8 +446,11 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
       ],
     });
 
-    chart.render();
-    const onResize = () => chart.forceFit();
+    // render/forceFit 为异步，布局完成后把底部 HTML 刻度层对齐到绘图区左右缘
+    const align = () => alignTicksToPlot(chart, ref.current, ticksRef.current, PLOT_PAD_LEFT);
+    const fail = (e: unknown) => markRenderError(ticksRef.current, e);
+    chart.render().then(align).catch(fail);
+    const onResize = () => { chart.forceFit().then(align).catch(() => {}); };
     window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('resize', onResize);
@@ -464,7 +472,7 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
   return (
     <div>
       <div ref={ref} style={{ width: '100%', height }} />
-      <div className="chart-ticks">
+      <div className="chart-ticks" ref={ticksRef}>
         {tickEls.map((t) => (
           <span key={`${t.text}-${t.left.toFixed(1)}`} className="num" style={tickStyle(t.left)}>{t.text}</span>
         ))}

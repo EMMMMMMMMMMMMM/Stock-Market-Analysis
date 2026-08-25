@@ -49,7 +49,7 @@ interface TxMinuteResp {
   data?: Record<string, { data?: { data?: string[] }; qt?: Record<string, string[]> }>;
 }
 
-async function getJSON<T>(url: string): Promise<T> {
+export async function getJSON<T>(url: string): Promise<T> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return (await r.json()) as T;
@@ -62,7 +62,7 @@ async function getJSON<T>(url: string): Promise<T> {
 const EM_HOSTS = ['https://push2.eastmoney.com', 'https://push2delay.eastmoney.com'];
 let emHostIdx = 0;
 
-async function emGet<T>(path: string): Promise<T> {
+export async function emGet<T>(path: string): Promise<T> {
   let firstErr: unknown;
   for (let i = 0; i < EM_HOSTS.length; i++) {
     try {
@@ -330,6 +330,88 @@ function parseFflowLines(lines: string[]): FundFlowDay[] {
       small: Math.round(+small / 10000),
     };
   });
+}
+
+/** 个股新闻条目（东财个股新闻列表，情感由关键词规则分类） */
+export interface StockNewsItem {
+  id: string;        // Art_Code，唯一键
+  time: string;      // MM-DD HH:mm
+  title: string;
+  sentiment: 'bull' | 'bear' | 'neutral';
+  source: string;
+  url: string;       // 原文链接
+}
+
+/** 东财个股新闻列表响应（list 按发布时间倒序） */
+interface EmNewsResp {
+  data?: {
+    list?: {
+      Art_Code?: string;
+      Art_ShowTime?: string;
+      Art_Title?: string;
+      Art_OriginUrl?: string;
+    }[];
+  };
+}
+
+/** 情感分类关键词规则：仅命中利多→bull，仅命中利空→bear，同时命中或均未命中→中性 */
+const NEWS_BULL_WORDS = ['增持', '回购', '中标', '预增', '净买入', '新高', '增长', '盈利', '超预期', '获批', '涨价', '扩产', '分红', '签约', '订单', '利好', '上调', '突破', '提价'];
+const NEWS_BEAR_WORDS = ['减持', '处罚', '问询', '预亏', '立案', '调查', '违规', '诉讼', '亏损', '退市', '暴跌', '利空', '解禁', '质押', '违约', '下调', '下滑', '警示', '冻结'];
+
+function classifyNewsSentiment(title: string): 'bull' | 'bear' | 'neutral' {
+  const bull = NEWS_BULL_WORDS.some((w) => title.includes(w));
+  const bear = NEWS_BEAR_WORDS.some((w) => title.includes(w));
+  if (bull && !bear) return 'bull';
+  if (bear && !bull) return 'bear';
+  return 'neutral';
+}
+
+/** 新闻来源：由文章 URL 子域名映射东财频道名 */
+function newsSourceOf(url: string): string {
+  const map: Record<string, string> = {
+    stock: '东财·股票', finance: '东财·财经', money: '东财·理财',
+    bank: '东财·银行', biz: '东财·商业', fund: '东财·基金',
+  };
+  try {
+    return map[new URL(url).hostname.split('.')[0]] ?? '东方财富';
+  } catch {
+    return '东方财富';
+  }
+}
+
+/**
+ * 拉取个股新闻列表（东财 np-listapi，直连 CORS 全开）
+ * 降级链路：浏览器直连 → 本地服务代理（vite /api 代理 → server 3210 转发，绕开浏览器网络拦截）
+ * 返回空列表抛错，由调用方回退 mock
+ */
+export async function fetchStockNews(code: string, limit = 8): Promise<StockNewsItem[]> {
+  const mTypeAndCode = (mktOf(code) === 'sh' ? '1.' : '0.') + code;
+  const direct = `https://np-listapi.eastmoney.com/comm/web/getListInfo?client=web&biz=web_news_list&mTypeAndCode=${mTypeAndCode}&pageSize=20&pageNumber=1&type=0`;
+  let j: EmNewsResp;
+  try {
+    j = await getJSON<EmNewsResp>(direct);
+  } catch {
+    j = await getJSON<EmNewsResp>(`/api/news/${code}`);
+  }
+  const seen = new Set<string>();
+  const items: StockNewsItem[] = [];
+  for (const n of j.data?.list ?? []) {
+    if (!n.Art_Title || !n.Art_OriginUrl || !n.Art_Code) continue;
+    if (seen.has(n.Art_Code)) continue;
+    seen.add(n.Art_Code);
+    const t = n.Art_ShowTime ?? '';
+    items.push({
+      id: n.Art_Code,
+      time: t.length >= 16 ? `${t.slice(5, 10)} ${t.slice(11, 16)}` : t,
+      title: n.Art_Title,
+      sentiment: classifyNewsSentiment(n.Art_Title),
+      source: newsSourceOf(n.Art_OriginUrl),
+      url: n.Art_OriginUrl,
+    });
+    if (items.length >= limit) break;
+  }
+  if (items.length === 0) throw new Error('新闻数据为空');
+  return items;
 }
 
 /** 个股板块归属信息 */

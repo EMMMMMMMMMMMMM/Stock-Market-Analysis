@@ -1,5 +1,5 @@
 /**
- * 今日看板模拟数据（隔夜数据汇总）
+ * 今日看板回退数据（2026-08-25 收盘快照，真实接口失败时展示）
  */
 
 /** 外盘行情条目 */
@@ -9,24 +9,24 @@ export interface OverseasItem {
   changePct: number;
 }
 
-/** 隔夜外盘（美股收盘 + 亚太/欧洲 + A50 期货） */
+/** 隔夜外盘（美股收盘 + 沪深300期指 + 亚太/欧洲） */
 export const OVERSEAS: OverseasItem[] = [
-  { name: '道琼斯', value: '41,285.31', changePct: 0.62 },
-  { name: '纳斯达克', value: '17,854.03', changePct: 1.08 },
-  { name: '标普500', value: '5,631.85', changePct: 0.71 },
-  { name: 'A50期货', value: '12,108.0', changePct: -0.35 },
-  { name: '恒生指数', value: '17,651.08', changePct: 0.44 },
-  { name: '日经225', value: '38,204.52', changePct: -0.86 },
-  { name: '德国DAX', value: '18,432.05', changePct: 0.28 },
+  { name: '道琼斯', value: '53,453.12', changePct: 0.07 },
+  { name: '纳斯达克', value: '26,118.31', changePct: 0.53 },
+  { name: '标普500', value: '7,666.60', changePct: 0.18 },
+  { name: '沪深300期指', value: '4,521.8', changePct: 0.20 },
+  { name: '恒生指数', value: '25,511.10', changePct: -0.02 },
+  { name: '日经225', value: '65,856.43', changePct: 0.50 },
+  { name: '德国DAX', value: '26,284.69', changePct: 0.68 },
 ];
 
 /** 汇率与商品 */
 export const FX_COMMODITY: OverseasItem[] = [
-  { name: '离岸人民币', value: '7.1284', changePct: -0.12 },
-  { name: 'COMEX黄金', value: '2,612.4', changePct: 0.58 },
-  { name: 'WTI原油', value: '71.86', changePct: -1.24 },
-  { name: '美元指数', value: '101.42', changePct: 0.15 },
-  { name: '美债10Y收益率', value: '3.842%', changePct: -1.85 },
+  { name: '离岸人民币', value: '6.7174', changePct: -0.07 },
+  { name: 'COMEX黄金', value: '4,682.1', changePct: -0.33 },
+  { name: 'COMEX白银', value: '67.99', changePct: -0.89 },
+  { name: 'WTI原油', value: '82.59', changePct: -2.85 },
+  { name: '美元指数', value: '98.95', changePct: -0.04 },
 ];
 
 /** 昨日 A 股回顾指标 */
@@ -36,13 +36,14 @@ export interface AShareStat {
   trend: 'up' | 'down' | 'flat';
 }
 
+/** A 股市场概览指标（北向资金自 2024-08 起停止披露，以融资净买入替代；两融为 T-1 快照） */
 export const A_SHARE_STATS: AShareStat[] = [
-  { label: '两市成交额', value: '18,540 亿', trend: 'up' },
-  { label: '上涨家数', value: '3,214', trend: 'up' },
-  { label: '下跌家数', value: '1,876', trend: 'down' },
-  { label: '涨停 / 跌停', value: '62 / 8', trend: 'up' },
-  { label: '北向资金', value: '+58.3 亿', trend: 'up' },
-  { label: '两融余额', value: '17,412 亿', trend: 'up' },
+  { label: '两市成交额', value: '18,319 亿', trend: 'up' },
+  { label: '上涨家数', value: '4,089', trend: 'up' },
+  { label: '下跌家数', value: '1,202', trend: 'down' },
+  { label: '涨停 / 跌停', value: '65 / 2', trend: 'up' },
+  { label: '融资净买入', value: '-42.4 亿', trend: 'down' },
+  { label: '两融余额', value: '26,565 亿', trend: 'up' },
 ];
 
 /** 隔夜要闻（含利好利空标注 + 所属板块 + 原文链接） */
@@ -83,7 +84,7 @@ export const CALENDAR: CalendarItem[] = [
   { time: '22:00', event: '美国 7 月成屋销售总数', prev: '395 万户', forecast: '393 万户', importance: 'low', impact: 'bear' },
 ];
 
-/** 涨停梯队（昨日复盘） */
+/** 涨停梯队（最近交易日复盘） */
 export interface LimitTier {
   tier: string;
   count: number;
@@ -91,7 +92,8 @@ export interface LimitTier {
 }
 
 export const LIMIT_TIERS: LimitTier[] = [
-  { tier: '3 连板', count: 5, top: '深圳华强' },
-  { tier: '2 连板', count: 12, top: '共进股份' },
-  { tier: '首板', count: 45, top: '—' },
+  { tier: '3连板+', count: 5, top: '深中华A·4板' },
+  { tier: '2连板', count: 12, top: '海鸥住工' },
+  { tier: '首板', count: 48, top: '—' },
 ];
+

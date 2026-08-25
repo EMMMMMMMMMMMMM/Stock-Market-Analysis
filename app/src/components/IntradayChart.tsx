@@ -3,6 +3,7 @@ import { Chart } from '@antv/g2';
 import type { IntradayItem } from '../mock/data';
 import { limitPctOf } from '../api/market';
 import { UP_COLOR, DOWN_COLOR } from './KLineChart';
+import { alignTicksToPlot, markRenderError } from './plotAlign';
 
 const AVG_COLOR = '#f5c518'; // 均价线（黄）
 
@@ -31,12 +32,12 @@ const FIXED_TICKS = [
 
 /**
  * 主/副图绘图区统一左内边距（px）：手动数字 paddingLeft 会替代 G2 的 axis 自动占位，
- * 主图（价格轴）与副图（量柱，无 y 轴）设相同值后绘图区左缘对齐；
- * 92px 容纳「价格 +百分比」组合标签（如 1305.10 +10%，12px 字体约 84px）
+ * 主图（涨跌幅轴）与副图（量柱，无 y 轴）设相同值后绘图区左缘对齐；
+ * 48px 容纳纯百分比标签（如 +7.5%，12px 字体约 40px）
  * 副图不加补偿：band 量柱左缘（band 中心 - 半柱宽）与主图网格线左缘天然相差约 1px，
  * 已在视觉对齐容差内；按折线像素调补偿反而会引入数像素偏移
  */
-const PLOT_PAD_LEFT = 92;
+const PLOT_PAD_LEFT = 48;
 
 interface Props {
   data: IntradayItem[];
@@ -59,6 +60,7 @@ const snapFilter = (d: { name?: string }) => d.name !== SNAP_ITEM;
  */
 export default function IntradayChart({ data, height = 360, code }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const ticksRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!ref.current || data.length === 0) return;
@@ -67,12 +69,12 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
     // 分时线整体颜色：现价相对昨收 红/绿
     const lineColor = last.price >= prevClose ? UP_COLOR : DOWN_COLOR;
 
-    // y 轴动态定域（同花顺行为）：取当日价格/均价偏离昨收的最大幅度 ×1.5 倍余量后向上取整，
-    // 作为以昨收为中心的对称窗口（如当前 -4% → ±6%），波动小则窗口小、曲线始终有起伏可读；
-    // 上限钳制在板块涨跌幅限制内（主板/ETF 10%、科创/创业板 20%、北交所 30%）
+    // y 轴动态定域（同花顺行为）：取当日价格/均价偏离昨收的最大幅度 ×1.1 倍余量，
+    // 以 0.5% 粒度向上取整（0.5/1/1.5/2...），最小 ±0.5%——低波动日窗口紧凑（如 ±0.5%），
+    // 曲线起伏依然可读；上限钳制在板块涨跌幅限制内（主板/ETF 10%、科创/创业板 20%、北交所 30%）
     const cap = limitPctOf(code ?? '');
     const maxAbsPct = Math.max(...data.map((d) => Math.max(Math.abs(d.price - prevClose), Math.abs(d.avg - prevClose)))) / prevClose * 100;
-    const rangePct = Math.min(cap, Math.max(1, Math.ceil(maxAbsPct * 1.5)));
+    const rangePct = Math.min(cap, Math.max(0.5, Math.ceil(maxAbsPct * 1.1 * 2) / 2));
     const yLo = prevClose * (1 - rangePct / 100);
     const yHi = prevClose * (1 + rangePct / 100);
     // 五档刻度：-R / -R/2 / 0% / +R/2 / +R（R 为动态窗口百分比）
@@ -83,12 +85,13 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
       labelFill: '#8b93a7',
       grid: true,
       gridStroke: '#1c2436',
-      // 刻度标签：价格 + 相对昨收的百分比（+10%/-5% 等），涨跌幅一目了然
+      // 刻度标签：仅显示相对昨收的涨跌幅（1% / 0.5% / 0% / -0.5% / -1%），不显示价格；
+      // 正数不带 +，负数保留 -；末尾多余的 0 去掉（0.50→0.5、0.25 保留两位）
       labelFormatter: (v: number) => {
         const pct = ((v - prevClose) / prevClose) * 100;
-        const sign = pct >= 0 ? '+' : '';
-        const pctText = Number.isInteger(Math.round(pct)) ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`;
-        return `${v.toFixed(2)} ${sign}${pctText}`;
+        if (Math.abs(pct) < 0.05) return '0%';
+        const txt = Math.abs(pct).toFixed(2).replace(/\.?0+$/, '');
+        return `${pct < 0 ? '-' : ''}${txt}%`;
       },
       // 固定五档刻度值（tickMethod 覆盖 G2 默认的 d3 取整逻辑，落点正是 0/±半幅/±限制）
       tickMethod: () => ticks,
@@ -151,7 +154,7 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
                   (d: IntradayItem) => ({ name: '均价', value: d.avg.toFixed(2), color: AVG_COLOR }),
                   (d: IntradayItem) => {
                     const pct = ((d.price - d.prevClose) / d.prevClose) * 100;
-                    return { name: '涨跌幅', value: `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` };
+                    return { name: '涨跌幅', value: `${pct.toFixed(2)}%` };
                   },
                 ],
               },
@@ -242,20 +245,23 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
       ],
     });
 
-    chart.render();
-    const onResize = () => chart.forceFit();
+    // render/forceFit 为异步，布局完成后把底部 HTML 刻度层对齐到绘图区左右缘
+    const align = () => alignTicksToPlot(chart, ref.current, ticksRef.current, PLOT_PAD_LEFT);
+    const fail = (e: unknown) => markRenderError(ticksRef.current, e);
+    chart.render().then(align).catch(fail);
+    const onResize = () => { chart.forceFit().then(align).catch(() => {}); };
     window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('resize', onResize);
       chart.destroy();
     };
-  }, [data, height]);
+  }, [data, height, code]);
 
   return (
     <div>
       <div ref={ref} style={{ width: '100%', height }} />
-      {/* 固定五刻度时间轴（HTML 层渲染，与绘图区左右对齐） */}
-      <div className="chart-ticks">
+      {/* 固定五刻度时间轴（HTML 层渲染，margin 由 G2 布局结果对齐到绘图区） */}
+      <div className="chart-ticks" ref={ticksRef}>
         {FIXED_TICKS.map((t) => (
           <span key={t.text} style={{ left: `${t.left}%`, transform: t.tf }}>{t.text}</span>
         ))}
