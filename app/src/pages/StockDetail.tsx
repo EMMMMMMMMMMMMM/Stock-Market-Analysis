@@ -7,7 +7,7 @@ import IntradayChart from '../components/IntradayChart';
 import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
 import type { StockNews } from '../mock/sector';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, type LiveQuote, type KPeriod, type OrderLevel, type SectorInfo } from '../api/market';
-import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, type RefLine } from '../mock/indicators';
+import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, type RefLine } from '../mock/indicators';
 import { getSector as mockSector, getChain, getChainAsync, hasLocalChain, getStockNews, type ChainResult } from '../mock/sector';
 import { llmChat } from '../api/llm';
 import OrderBook from '../components/OrderBook';
@@ -118,6 +118,8 @@ export default function StockDetail() {
   }, [period, daily, realWeek, realMonth]);
   // B/S 信号基于当前周期 K 线计算（周/月/年各自算各自周期，位置与蜡烛逐根对齐）
   const signals = useMemo(() => realSignals(kline), [kline]);
+  // 分时 B/S 信号：同一套指标逻辑按分钟现价计算（30s 轮询数据更新后自动重算）
+  const intradaySigs = useMemo(() => intradaySignals(intraday), [intraday]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
   // 个股消息面：真实东财新闻列表（关键词情感分类），失败回退模拟。
   // 缓存与代码绑定（渲染期派生回退 mock，切换股票不串台），与周/月 K 缓存同款模式
@@ -372,7 +374,7 @@ export default function StockDetail() {
         <div className="kline-ob-wrap">
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
-              ? <IntradayChart data={intraday} height={420} code={code} />
+              ? <IntradayChart data={intraday} height={420} code={code} signals={intradaySigs} />
               : <KLineChart key={period} period={period} data={kline} signals={signals} lines={overlayLines} height={420} />}
           </div>
           {orderBook && (

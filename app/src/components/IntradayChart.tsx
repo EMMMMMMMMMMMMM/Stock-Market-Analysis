@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Chart } from '@antv/g2';
 import type { IntradayItem } from '../mock/data';
+import type { IntradaySignalPoint } from '../mock/indicators';
 import { limitPctOf } from '../api/market';
 import { UP_COLOR, DOWN_COLOR } from './KLineChart';
 import { alignTicksToPlot, markRenderError } from './plotAlign';
@@ -44,6 +45,8 @@ interface Props {
   height?: number;
   /** 股票代码：按板块取涨跌幅限制定 y 轴上下沿（缺省按 10%） */
   code?: string;
+  /** 分时 B/S 信号点（缺省不渲染；与日 K 信号同一套指标逻辑按分钟计算） */
+  signals?: IntradaySignalPoint[];
 }
 
 /** 哨兵 item 名：隐形吸附柱注册交互用，由交互级 filter 从 tooltip 中滤除 */
@@ -58,7 +61,7 @@ const snapFilter = (d: { name?: string }) => d.name !== SNAP_ITEM;
  * 十字星吸附：G2 的 closest 语义要求 band 比例尺 + 存在 itemElement（独立图元），
  * 故主图藏一根零高度柱、副图量柱挂哨兵 item——鼠标移出数据范围时十字星钉在最近分钟而非消失
  */
-export default function IntradayChart({ data, height = 360, code }: Props) {
+export default function IntradayChart({ data, height = 360, code, signals = [] }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const ticksRef = useRef<HTMLDivElement>(null);
 
@@ -68,6 +71,8 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
     const prevClose = data[0].prevClose;
     // 分时线整体颜色：现价相对昨收 红/绿
     const lineColor = last.price >= prevClose ? UP_COLOR : DOWN_COLOR;
+    // 信号时间 -> 信号点映射（tooltip 随行展示触发原因用）
+    const sigOf = (time: string) => signals.find((s) => s.time === time);
 
     // y 轴动态定域（同花顺行为）：取当日价格/均价偏离昨收的最大幅度 ×1.1 倍余量，
     // 以 0.5% 粒度向上取整（0.5/1/1.5/2...），最小 ±0.5%——低波动日窗口紧凑（如 ±0.5%），
@@ -99,6 +104,16 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
 
     // 数据挂上交易分钟索引 t：x 轴固定 [0,240]，曲线只画到当前时刻
     const pts = data.map((d) => ({ ...d, t: tIdx(d.time) }));
+
+    // B/S 信号点：B 置现价下方 / S 置上方（偏移 5% 窗口高），近上下沿时钳制在域内避免裁切
+    const off = (yHi - yLo) * 0.05;
+    const clampY = (v: number) => Math.min(yHi - (yHi - yLo) * 0.03, Math.max(yLo + (yHi - yLo) * 0.03, v));
+    const sigPts = signals.map((s) => ({
+      ...s,
+      t: tIdx(s.time),
+      y: clampY(s.type === 'B' ? s.price - off : s.price + off),
+      dir: s.type === 'B' ? 'buy' : 'sell',
+    }));
 
     // 成交量涨跌色：与分时线同基准（相对昨收）；用 dir 字段 + 显式色板映射（color encode 返回色串会被 G2 套默认调色板）
     const volData = pts.map((d) => ({
@@ -146,7 +161,7 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
                 // y 轴按昨收±涨跌幅限制定域，五档刻度带百分比
                 y: Y_AXIS,
               },
-              // 中文行情 tooltip：时间 + 价格/均价/涨跌幅
+              // 中文行情 tooltip：时间 + 价格/均价/涨跌幅 + B/S 信号触发原因（随行展示）
               tooltip: {
                 title: (d: IntradayItem) => d.time,
                 items: [
@@ -156,7 +171,13 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
                     const pct = ((d.price - d.prevClose) / d.prevClose) * 100;
                     return { name: '涨跌幅', value: `${pct.toFixed(2)}%` };
                   },
+                  // 无信号分钟返回 null，由下方 filter 过滤（G2 会把 null 包装成空行）
+                  ((d: IntradayItem) => {
+                    const sg = sigOf(d.time);
+                    return sg ? { name: sg.type === 'B' ? '买入信号' : '卖出信号', value: sg.reason } : null;
+                  }) as (d: IntradayItem) => { name: string; value: string } | null,
                 ],
+                filter: (d) => d.value !== null && d.value !== undefined && d.value !== '',
               },
             },
             {
@@ -186,6 +207,38 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
               tooltip: { title: (d: IntradayItem) => d.time, items: [() => ({ name: SNAP_ITEM, value: '' })] },
               legend: false,
             },
+            ...(sigPts.length > 0 ? [{
+              // B/S 信号点：B 上三角（下方）/ S 下三角（上方），中文买/卖标签，同日 K 风格
+              type: 'point' as const,
+              data: sigPts,
+              encode: {
+                x: 't',
+                y: 'y',
+                color: 'dir',
+                shape: (d: (typeof sigPts)[number]) => (d.type === 'B' ? 'triangle' : 'triangle-down'),
+                size: 8,
+              },
+              scale: {
+                x: X_SCALE,
+                y: Y_DOMAIN,
+                color: { domain: ['buy', 'sell'], range: [DOWN_COLOR, UP_COLOR] },
+              },
+              // 信号点不参与轴渲染，避免默认 x 轴（带刻度线）叠加到主图底部
+              axis: { x: false, y: false },
+              // shape/color 通道会生成英文图例，显式关闭
+              legend: false,
+              labels: [
+                {
+                  // 信号点文字标签用中文（买/卖）
+                  text: (d: (typeof sigPts)[number]) => (d.type === 'B' ? '买' : '卖'),
+                  fill: '#e6eaf2',
+                  fontSize: 10,
+                  dy: (d: (typeof sigPts)[number]) => (d.type === 'B' ? 14 : -14),
+                },
+              ],
+              // 信号说明已并入主 tooltip（随行展示），关闭避免标题拼接出双时间
+              tooltip: false,
+            }] : []),
           ],
         },
         {
@@ -255,7 +308,7 @@ export default function IntradayChart({ data, height = 360, code }: Props) {
       window.removeEventListener('resize', onResize);
       chart.destroy();
     };
-  }, [data, height, code]);
+  }, [data, height, code, signals]);
 
   return (
     <div>

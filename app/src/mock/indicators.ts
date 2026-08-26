@@ -1,7 +1,7 @@
 /**
  * 技术指标计算（前端纯函数，供个股详情页指标解读）
  */
-import type { KLineItem, SignalPoint } from './data';
+import type { IntradayItem, KLineItem, SignalPoint } from './data';
 
 /** 简单移动平均：返回最近 n 期均值数组（与输入等长，不足为 null） */
 export function MA(closes: number[], n: number): (number | null)[] {
@@ -344,6 +344,59 @@ export function realSignals(items: KLineItem[]): SignalPoint[] {
       if (i - lastS < COOLDOWN) continue;
       lastS = i;
       pts.push({ date: items[i].date, type: 'S', price: +(items[i].high * 1.005).toFixed(2), reason: s.join(' + ') });
+    }
+  }
+  return pts;
+}
+
+/** 分时 B/S 信号点：time 为分钟字符串（HH:MM），price 为该分钟现价 */
+export interface IntradaySignalPoint {
+  time: string;
+  type: 'B' | 'S';
+  price: number;
+  reason: string;
+}
+
+/**
+ * 分时图 B/S 信号（与日 K realSignals 同一套指标逻辑，作用于分钟级现价序列）：
+ * - MACD：分钟收盘价 EMA12/26/9，金叉 B / 死叉 S（前 33 分钟暖机段跳过）
+ * - KDJ：以每分钟现价同时充当 high/low/close，RSV 即现价在 9 分钟高低区间的位置；
+ *   低位(<35)金叉 B / 高位(>65)死叉 S
+ * - RSI(14)：分钟收盘价 14 期 RSI，上穿 30 超卖回升 B / 跌破 70 超买回落 S
+ * - 同分钟多空齐现视为中性不标注；同向信号 15 分钟冷却（分钟级噪声比日 K 大，冷却略长）
+ */
+export function intradaySignals(items: IntradayItem[]): IntradaySignalPoint[] {
+  if (items.length < 15) return [];
+  const closes = items.map((i) => i.price);
+  const { dif, dea } = macdSeries(closes);
+  const { k, d } = kdjSeries(items.map((i) => ({ date: i.time, open: i.price, close: i.price, high: i.price, low: i.price, volume: i.volume })));
+  const rsi = rsiSeries(closes);
+  const COOLDOWN = 15; // 同向信号最小间隔（分钟）
+  let lastB = -Infinity, lastS = -Infinity;
+  const pts: IntradaySignalPoint[] = [];
+  for (let i = 1; i < items.length; i++) {
+    const b: string[] = [], s: string[] = [];
+    // MACD 暖机段（EMA26 尚未收敛）跳过，避免开盘初虚假交叉
+    if (i >= 33) {
+      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) b.push('MACD 金叉');
+      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) s.push('MACD 死叉');
+    }
+    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) b.push('KDJ 低位金叉');
+    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) s.push('KDJ 高位死叉');
+    const prev = rsi[i - 1], cur = rsi[i];
+    if (prev != null && cur != null) {
+      if (cur > 30 && prev <= 30) b.push('RSI 超卖回升');
+      if (cur < 70 && prev >= 70) s.push('RSI 超买回落');
+    }
+    if (b.length > 0 && s.length > 0) continue; // 多空同现，中性不标注
+    if (b.length > 0) {
+      if (i - lastB < COOLDOWN) continue;
+      lastB = i;
+      pts.push({ time: items[i].time, type: 'B', price: items[i].price, reason: b.join(' + ') });
+    } else if (s.length > 0) {
+      if (i - lastS < COOLDOWN) continue;
+      lastS = i;
+      pts.push({ time: items[i].time, type: 'S', price: items[i].price, reason: s.join(' + ') });
     }
   }
   return pts;
