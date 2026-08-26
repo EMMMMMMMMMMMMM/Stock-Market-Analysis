@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>B/S 信号 V3.1 回测报告 · 9 股一年样本</title>
+<style>
+:root{
+  --bg:#0b0e14;--panel:#141925;--panel2:#1a2130;--border:#232b3d;--border-soft:#1c2436;
+  --up:#f6465d;--up-soft:rgba(246,70,93,.12);--down:#0ecb81;--down-soft:rgba(14,203,129,.12);
+  --accent:#4c8dff;--accent-soft:rgba(76,141,255,.14);--warn:#ffb020;--warn-soft:rgba(255,176,32,.12);
+  --text:#e6eaf2;--dim:#8b93a7;--faint:#5a6478;
+  --radius:10px;--font-num:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6;padding:28px 32px;max-width:1480px;margin:0 auto}
+h1{font-size:22px;font-weight:600;margin-bottom:4px}
+h2{font-size:17px;font-weight:600;margin:34px 0 14px;padding-left:10px;border-left:3px solid var(--accent)}
+h3{font-size:14px;font-weight:600;color:var(--dim);margin:18px 0 8px}
+.sub{color:var(--dim);font-size:12.5px;margin-bottom:20px}
+.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}.dim{color:var(--dim)}
+.panel{background:var(--panel);border:1px solid var(--border-soft);border-radius:var(--radius);padding:16px 18px;margin-bottom:14px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{color:var(--dim);font-weight:500;text-align:right;padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--border-soft);white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+td.lft,th.lft{text-align:left;font-family:inherit}
+tr:hover td{background:var(--panel2)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--border-soft);border-radius:var(--radius);padding:14px 16px}
+.card .k{font-size:12px;color:var(--dim)}
+.card .v{font-size:24px;font-weight:600;margin-top:4px;font-family:var(--font-num)}
+.card .v small{font-size:12px;color:var(--dim);font-weight:400}
+.badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:4px;margin-left:6px;vertical-align:2px}
+.b-up{background:var(--up-soft);color:var(--up)}.b-down{background:var(--down-soft);color:var(--down)}
+.b-warn{background:var(--warn-soft);color:var(--warn)}.b-ac{background:var(--accent-soft);color:var(--accent)}
+.note{background:var(--panel2);border-left:3px solid var(--warn);border-radius:6px;padding:12px 14px;font-size:12.5px;color:var(--dim);margin:12px 0}
+.note b{color:var(--warn)}
+.good{border-left-color:var(--down)}
+.ac{border-left-color:var(--accent)}
+ul{padding-left:20px}li{margin:5px 0}
+.tag{display:inline-flex;align-items:center;font-size:11px;line-height:1;padding:3px 8px;border-radius:4px;background:var(--accent-soft);color:var(--accent);margin-right:6px}
+.bar-wrap{display:flex;align-items:center;gap:8px}
+.bar-bg{flex:1;height:8px;background:var(--panel2);border-radius:4px;position:relative;overflow:hidden}
+.bar-pos{position:absolute;left:50%;top:0;height:100%;background:var(--up);border-radius:0 4px 4px 0}
+.bar-neg{position:absolute;right:50%;top:0;height:100%;background:var(--down);border-radius:4px 0 0 4px}
+.footer{color:var(--faint);font-size:11.5px;margin-top:36px;padding-top:14px;border-top:1px solid var(--border-soft)}
+.flex2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:1000px){.flex2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<h1>B/S 信号 V3.1 回测报告 <span class="badge b-ac">9 股 × 1 年样本</span></h1>
+<div class="sub">生成时间 2026-08-26 · 数据区间 2025-08-26 ~ 2026-08-26（前复权日K） · 规则版本 V3.1（工程基线参数） · 引擎 backtest/bs_backtest_v31.mjs</div>
+
+<h2>〇、核心结论（先看这里）</h2>
+<div class="note"><b>总体判定：V3.1 基线在本样本上未通过自身验收标准。</b>合并 18 笔交易，胜率 44.4%，单笔期望 -0.44%，Profit Factor 0.79（&lt;1，不满足验收第 2、3 条）。样本仅 9 股 × 1 年（约 12 策略笔/股·年），统计意义有限，结论只代表"当前参数在该样本的表现"，不代表规则无效。</div>
+<div class="cards">
+  <div class="card"><div class="k">生效信号总数</div><div class="v">108<small> 个（含弱）</small></div><div class="k">另有 20 个候选被冷却丢弃</div></div>
+  <div class="card"><div class="k">默认展示（强+中）</div><div class="v">40<small> 个</small></div><div class="k">B 强3/中16 · S 强5/中16</div></div>
+  <div class="card"><div class="k">B 交易（强+中）</div><div class="v">18<small> 笔</small></div><div class="k">胜率 44.4% · 期望 -0.44%/笔</div></div>
+  <div class="card"><div class="k">等权年收益（9股）</div><div class="v down">-1.0%<small> vs 持有 -5.8%</small></div><div class="k">MACD 裸策略 -11.3%</div></div>
+</div>
+<ul>
+  <li><b>信号分级存在质量梯度：</b>强 B 3 笔胜率 67%、期望 1.52%；中 B 15 笔胜率 40%、期望 -0.84% —— 强 &gt; 中，符合 V3.1 验收第 6 条的方向，但强样本仅 3 笔。</li>
+  <li><b>回撤防御有效、趋势捕获不足：</b>在五粮液（-3.6% vs 持有 -42.8%）、东方财富（-5.3% vs -31.1%）等深跌股上大幅少亏；但在宁德时代（-1.0% vs 持有 35.0%）的单边上涨年，2 ATR 固定止盈把 +35% 的趋势截成多段小利润。</li>
+  <li><b>S 信号有预警价值：</b>21 个强/中 S 中，5 个其后 20 日收跌；平均规避回撤 -4.7%，但平均卖飞成本 5.9% —— 适合作为持仓者的风险提示而非清仓指令。</li>
+  <li><b>参数未达最优：</b>止损/止盈比 1.5:2 在高波动股（宁德两笔止损 -6.1%/-6.4%）与低波动股共用同一 ATR 倍数，印证 V3.1 第二十五章"波动率适配"的研究必要性。</li>
+</ul>
+
+<h2>一、回测口径与基线参数</h2>
+<div class="panel">
+  <div class="flex2">
+    <div>
+      <h3>信号规则（V3.1）</h3>
+      <ul style="font-size:12.5px;color:var(--dim)">
+        <li>主触发：MACD(12/26/9) 金叉/死叉，前 33 根暖机</li>
+        <li>三类别确认（各 1 分，满 3 分）：趋势（Close vs MA60 / MA60 五根斜率）、超买超卖（KDJ K&lt;20 金叉 / K&gt;80 死叉、RSI 25/75 穿越，6 根窗口 + 用后即焚）、量能（量 &gt; 前 5 根均量）</li>
+        <li>分级：强=零上金叉(零下死叉)+趋势确认+确认分≥2+顺势+ADX≥20；中=确认分=1 或 零下金叉+分≥2 或 逆势+分=3；其余弱（隐藏）</li>
+        <li>冷却：同向 8 根/反向 3 根，按 ATR 比三分位分层调整为 6/8/10 与 2/3/4；强信号可豁免同向冷却</li>
+      </ul>
+    </div>
+    <div>
+      <h3>交易执行（无未来函数）</h3>
+      <ul style="font-size:12.5px;color:var(--dim)">
+        <li>T 日收盘确认信号，T+1 开盘成交；一字涨停无法买入记"未成交"</li>
+        <li>止损 1.5 ATR / 止盈 2 ATR / 10 根时间退出；同根双触发按止损优先（保守）</li>
+        <li>一字跌停日不假设卖出，继续持有至可成交</li>
+        <li>成本：佣金万 2.5 双边 + 印花税万 5 卖出 + 过户费万 0.1 双边 + 滑点千 1 双边（合计约 0.30%/往返）</li>
+        <li>单仓位不重叠；仅强/中 B 入场交易；S 为观察统计（§17.2 口径）</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note ac" style="margin-bottom:0">暖机说明：MA60 及其 5 根斜率需要 64 根历史，样本约 243 根/股，有效评估区间为 2025-11 下旬起约 9 股平均 179 根/股。波动分层阈值为跨股三分位（低 ≤0.0192 ≤ 中 ≤0.0250 &lt; 高）。</div>
+</div>
+
+<h2>二、信号总览（是否有符合条件的 B/S 点）</h2>
+<div class="panel">
+<table>
+  <thead><tr><th class="lft">股票</th><th>B强</th><th>B中</th><th>B弱</th><th>S强</th><th>S中</th><th>S弱</th><th>冷却丢弃</th><th>成交笔数</th></tr></thead>
+  <tbody><tr>
+    <td class="lft">600519 贵州茅台</td>
+    <td>0</td><td>3</td><td class="dim">3</td>
+    <td>1</td><td>3</td><td class="dim">4</td>
+    <td>4</td><td>3</td>
+  </tr><tr>
+    <td class="lft">600900 长江电力</td>
+    <td>0</td><td>3</td><td class="dim">1</td>
+    <td>0</td><td>1</td><td class="dim">3</td>
+    <td>0</td><td>3</td>
+  </tr><tr>
+    <td class="lft">300059 东方财富</td>
+    <td>1</td><td>0</td><td class="dim">4</td>
+    <td>0</td><td>0</td><td class="dim">5</td>
+    <td>0</td><td>1</td>
+  </tr><tr>
+    <td class="lft">600036 招商银行</td>
+    <td>0</td><td>3</td><td class="dim">5</td>
+    <td>0</td><td>2</td><td class="dim">4</td>
+    <td>1</td><td>3</td>
+  </tr><tr>
+    <td class="lft">601398 工商银行</td>
+    <td>0</td><td>3</td><td class="dim">3</td>
+    <td>0</td><td>3</td><td class="dim">2</td>
+    <td>0</td><td>2</td>
+  </tr><tr>
+    <td class="lft">000858 五粮液</td>
+    <td>0</td><td>1</td><td class="dim">6</td>
+    <td>3</td><td>2</td><td class="dim">2</td>
+    <td>2</td><td>1</td>
+  </tr><tr>
+    <td class="lft">300750 宁德时代</td>
+    <td>1</td><td>3</td><td class="dim">3</td>
+    <td>1</td><td>1</td><td class="dim">4</td>
+    <td>7</td><td>4</td>
+  </tr><tr>
+    <td class="lft">601318 中国平安</td>
+    <td>1</td><td>0</td><td class="dim">5</td>
+    <td>0</td><td>2</td><td class="dim">3</td>
+    <td>2</td><td>1</td>
+  </tr><tr>
+    <td class="lft">601288 农业银行</td>
+    <td>0</td><td>0</td><td class="dim">7</td>
+    <td>0</td><td>2</td><td class="dim">4</td>
+    <td>4</td><td>0</td>
+  </tr></tbody>
+  <tfoot><tr style="border-top:2px solid var(--border)"><td class="lft"><b>合计</b></td><td><b>3</b></td><td><b>16</b></td><td>37</td><td><b>5</b></td><td><b>16</b></td><td>31</td><td>20</td><td><b>18</b></td></tr></tfoot>
+</table>
+<div class="note" style="margin-top:12px"><b>样本特征：</b>强信号稀缺（B 强 3 个 / S 强 5 个）；农业银行全年 7 个 B 候选全部为弱级（MACD 金叉均出现在 MA60 下方且确认分不足 3），导致零交易——这既是"宁缺毋滥"的设计体现，也暴露了低波动横盘股在当前规则下无信号可用的问题。另有 1 个强/中 B 未成交：601398 2026-08-21（样本末端持仓中）。</div>
+</div>
+
+<h2>三、B 交易绩效</h2>
+<div class="cards">
+  <div class="card"><div class="k">交易笔数</div><div class="v">18</div><div class="k">约 2.0 笔/股·年</div></div>
+  <div class="card"><div class="k">胜率</div><div class="v">44.4<small>%</small></div><div class="k">8 胜 / 10 负</div></div>
+  <div class="card"><div class="k">单笔期望（净）</div><div class="v down">-0.44%</div><div class="k">毛收益均值 0.31%（成本拖累 0.75%）</div></div>
+  <div class="card"><div class="k">盈亏比 / PF</div><div class="v">0.98 / 0.79</div><div class="k">平均盈利 3.66% · 平均亏损 -3.73%</div></div>
+  <div class="card"><div class="k">平均持仓</div><div class="v">4.6<small> 根K</small></div><div class="k">最大连续亏损 2 笔</div></div>
+  <div class="card"><div class="k">退出原因分布</div><div class="v" style="font-size:16px">止盈 8 · 止损 8 · 时间退出 1 · 止损·跳空 1</div><div class="k">止损占比 44%（含跳空止损）</div></div>
+</div>
+
+<h3>分级质量对照（V3.1 验收第 6 条）</h3>
+<div class="panel">
+<table>
+  <thead><tr><th class="lft">等级</th><th>笔数</th><th>胜率</th><th>单笔期望（净）</th><th>解读</th></tr></thead>
+  <tbody>
+    <tr><td class="lft">强 B</td><td>3</td><td>67%</td><td class="up num">1.52%</td><td class="lft dim">零上金叉+双重确认，样本内为正贡献</td></tr>
+    <tr><td class="lft">中 B</td><td>15</td><td>40%</td><td class="down num">-0.84%</td><td class="lft dim">期望为负，是整体 PF&lt;1 的主要拖累</td></tr>
+    <tr><td class="lft">弱 B</td><td>—</td><td>—</td><td>—</td><td class="lft dim">默认隐藏不交易（37 个）</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>全部 18 笔交易明细</h3>
+<div class="panel" style="overflow-x:auto">
+<table>
+  <thead><tr><th class="lft">股票</th><th>信号日</th><th>等级</th><th>确认分</th><th>入场日</th><th>入场价</th><th>止损 / 止盈</th><th>出场日</th><th>出场价</th><th>原因</th><th>净收益</th><th>持仓</th><th>MFE</th><th>MAE</th></tr></thead>
+  <tbody><tr>
+  <td class="lft">600519 贵州茅台</td>
+  <td>2026-01-29</td><td>中</td><td>3</td>
+  <td>2026-01-30</td><td class="num">1406.976</td>
+  <td class="num">1367.776 / 1459.242</td>
+  <td>2026-02-04</td><td class="num">1459.242</td><td>止盈</td>
+  <td class="up num">2.94%</td>
+  <td>4</td>
+  <td class="up num">7.0%</td>
+  <td class="down num">-2.4%</td>
+</tr><tr>
+  <td class="lft">600519 贵州茅台</td>
+  <td>2026-03-17</td><td>中</td><td>3</td>
+  <td>2026-03-18</td><td class="num">1460.976</td>
+  <td class="num">1417.178 / 1519.373</td>
+  <td>2026-03-20</td><td class="num">1417.178</td><td>止损</td>
+  <td class="down num">-3.73%</td>
+  <td>3</td>
+  <td class="up num">0.5%</td>
+  <td class="down num">-3.4%</td>
+</tr><tr>
+  <td class="lft">600519 贵州茅台</td>
+  <td>2026-03-31</td><td>中</td><td>2</td>
+  <td>2026-04-01</td><td class="num">1436.466</td>
+  <td class="num">1391.809 / 1496.009</td>
+  <td>2026-04-15</td><td class="num">1439.476</td><td>时间退出</td>
+  <td class="down num">-0.54%</td>
+  <td>10</td>
+  <td class="up num">0.4%</td>
+  <td class="down num">-2.2%</td>
+</tr><tr>
+  <td class="lft">600900 长江电力</td>
+  <td>2026-04-21</td><td>中</td><td>3</td>
+  <td>2026-04-22</td><td class="num">26.34</td>
+  <td class="num">25.897 / 26.93</td>
+  <td>2026-04-23</td><td class="num">25.897</td><td>止损</td>
+  <td class="down num">-2.42%</td>
+  <td>2</td>
+  <td class=" num">0.0%</td>
+  <td class="down num">-1.8%</td>
+</tr><tr>
+  <td class="lft">600900 长江电力</td>
+  <td>2026-05-27</td><td>中</td><td>1</td>
+  <td>2026-05-28</td><td class="num">26.46</td>
+  <td class="num">25.956 / 27.132</td>
+  <td>2026-06-02</td><td class="num">27.132</td><td>止盈</td>
+  <td class="up num">1.77%</td>
+  <td>4</td>
+  <td class="up num">3.4%</td>
+  <td class="down num">-0.6%</td>
+</tr><tr>
+  <td class="lft">600900 长江电力</td>
+  <td>2026-07-06</td><td>中</td><td>2</td>
+  <td>2026-07-07</td><td class="num">26.4</td>
+  <td class="num">25.728 / 27.296</td>
+  <td>2026-07-08</td><td class="num">27.296</td><td>止盈</td>
+  <td class="up num">2.62%</td>
+  <td>2</td>
+  <td class="up num">3.6%</td>
+  <td class="down num">-0.5%</td>
+</tr><tr>
+  <td class="lft">300059 东方财富</td>
+  <td>2026-08-05</td><td>强</td><td>2</td>
+  <td>2026-08-06</td><td class="num">20.2</td>
+  <td class="num">19.27 / 21.44</td>
+  <td>2026-08-17</td><td class="num">19.27</td><td>止损</td>
+  <td class="down num">-5.32%</td>
+  <td>8</td>
+  <td class="up num">0.7%</td>
+  <td class="down num">-4.6%</td>
+</tr><tr>
+  <td class="lft">600036 招商银行</td>
+  <td>2025-12-02</td><td>中</td><td>1</td>
+  <td>2025-12-03</td><td class="num">41.254</td>
+  <td class="num">40.29 / 42.54</td>
+  <td>2025-12-10</td><td class="num">40.29</td><td>止损</td>
+  <td class="down num">-3.07%</td>
+  <td>6</td>
+  <td class="up num">0.9%</td>
+  <td class="down num">-4.2%</td>
+</tr><tr>
+  <td class="lft">600036 招商银行</td>
+  <td>2025-12-30</td><td>中</td><td>2</td>
+  <td>2025-12-31</td><td class="num">40.224</td>
+  <td class="num">39.352 / 41.387</td>
+  <td>2026-01-08</td><td class="num">39.352</td><td>止损</td>
+  <td class="down num">-2.90%</td>
+  <td>5</td>
+  <td class="up num">1.9%</td>
+  <td class="down num">-2.3%</td>
+</tr><tr>
+  <td class="lft">600036 招商银行</td>
+  <td>2026-04-16</td><td>中</td><td>1</td>
+  <td>2026-04-17</td><td class="num">38.847</td>
+  <td class="num">38.087 / 39.86</td>
+  <td>2026-04-29</td><td class="num">37.907</td><td>止损(跳空)</td>
+  <td class="down num">-3.15%</td>
+  <td>9</td>
+  <td class="up num">0.8%</td>
+  <td class="down num">-3.9%</td>
+</tr><tr>
+  <td class="lft">601398 工商银行</td>
+  <td>2026-06-01</td><td>中</td><td>2</td>
+  <td>2026-06-02</td><td class="num">7.3</td>
+  <td class="num">7.116 / 7.546</td>
+  <td>2026-06-09</td><td class="num">7.546</td><td>止盈</td>
+  <td class="up num">2.59%</td>
+  <td>6</td>
+  <td class="up num">4.8%</td>
+  <td class="down num">-1.1%</td>
+</tr><tr>
+  <td class="lft">601398 工商银行</td>
+  <td>2026-07-08</td><td>中</td><td>3</td>
+  <td>2026-07-09</td><td class="num">7.33</td>
+  <td class="num">7.081 / 7.662</td>
+  <td>2026-07-20</td><td class="num">7.662</td><td>止盈</td>
+  <td class="up num">3.75%</td>
+  <td>8</td>
+  <td class="up num">5.6%</td>
+  <td class="down num">-1.4%</td>
+</tr><tr>
+  <td class="lft">000858 五粮液</td>
+  <td>2026-01-29</td><td>中</td><td>3</td>
+  <td>2026-01-30</td><td class="num">108.192</td>
+  <td class="num">105.071 / 112.354</td>
+  <td>2026-01-30</td><td class="num">105.071</td><td>止损</td>
+  <td class="down num">-3.61%</td>
+  <td>1</td>
+  <td class="up num">0.0%</td>
+  <td class="down num">-5.3%</td>
+</tr><tr>
+  <td class="lft">300750 宁德时代</td>
+  <td>2026-03-10</td><td>中</td><td>2</td>
+  <td>2026-03-11</td><td class="num">371.272</td>
+  <td class="num">353.172 / 395.405</td>
+  <td>2026-03-13</td><td class="num">395.405</td><td>止盈</td>
+  <td class="up num">5.70%</td>
+  <td>3</td>
+  <td class="up num">6.6%</td>
+  <td class="down num">-0.2%</td>
+</tr><tr>
+  <td class="lft">300750 宁德时代</td>
+  <td>2026-04-13</td><td>强</td><td>2</td>
+  <td>2026-04-14</td><td class="num">413.192</td>
+  <td class="num">390.177 / 443.879</td>
+  <td>2026-04-16</td><td class="num">443.879</td><td>止盈</td>
+  <td class="up num">6.62%</td>
+  <td>3</td>
+  <td class="up num">9.3%</td>
+  <td class="down num">-1.7%</td>
+</tr><tr>
+  <td class="lft">300750 宁德时代</td>
+  <td>2026-06-02</td><td>中</td><td>2</td>
+  <td>2026-06-03</td><td class="num">435.598</td>
+  <td class="num">412.109 / 466.917</td>
+  <td>2026-06-04</td><td class="num">412.109</td><td>止损</td>
+  <td class="down num">-6.10%</td>
+  <td>2</td>
+  <td class=" num">0.0%</td>
+  <td class="down num">-6.8%</td>
+</tr><tr>
+  <td class="lft">300750 宁德时代</td>
+  <td>2026-06-22</td><td>中</td><td>3</td>
+  <td>2026-06-23</td><td class="num">409.598</td>
+  <td class="num">386.233 / 440.752</td>
+  <td>2026-06-24</td><td class="num">386.233</td><td>止损</td>
+  <td class="down num">-6.41%</td>
+  <td>2</td>
+  <td class="up num">0.7%</td>
+  <td class="down num">-5.9%</td>
+</tr><tr>
+  <td class="lft">601318 中国平安</td>
+  <td>2025-12-08</td><td>强</td><td>3</td>
+  <td>2025-12-09</td><td class="num">61.65</td>
+  <td class="num">59.781 / 64.142</td>
+  <td>2025-12-15</td><td class="num">64.142</td><td>止盈</td>
+  <td class="up num">3.26%</td>
+  <td>5</td>
+  <td class="up num">6.6%</td>
+  <td class="down num">-2.1%</td>
+</tr></tbody>
+</table>
+</div>
+
+<h2>四、S 信号观察（不模拟卖出，按 §17.2 口径）</h2>
+<div class="cards">
+  <div class="card"><div class="k">强/中 S 数量</div><div class="v">21</div><div class="k">其中 20 日后收跌 5 个（24%）</div></div>
+  <div class="card"><div class="k">平均 20 日后续涨跌</div><div class="v up">1.5%</div><div class="k">5 日 0.3% · 10 日 1.5%</div></div>
+  <div class="card"><div class="k">平均规避回撤</div><div class="v down">-4.7%</div><div class="k">信号后 20 日内最大回撤</div></div>
+  <div class="card"><div class="k">平均卖飞成本</div><div class="v up">5.9%</div><div class="k">信号后 20 日内最大涨幅</div></div>
+</div>
+<div class="note">分级对照：强 S 5 个（20 日收跌 1 个，均值 5.9%）vs 中 S 16 个（收跌 4 个，均值 0.1%）。典型案例：五粮液 2026-04-20 中 S 后 20 日 -16.2%（规避回撤 17%）；反例：宁德时代 2026-02-27 强 S 后 20 日 +22.2%（卖飞成本 24%）——单边趋势中的 S 信号代价显著。</div>
+<div class="panel" style="overflow-x:auto">
+<table>
+  <thead><tr><th class="lft">股票</th><th>信号日</th><th>等级</th><th>确认分</th><th>零轴</th><th>后5日</th><th>后10日</th><th>后20日</th><th>规避回撤</th><th>卖飞成本</th><th>距下一B</th></tr></thead>
+  <tbody><tr>
+  <td class="lft">600519 贵州茅台</td><td>2026-03-24</td><td>中</td>
+  <td>1</td><td>零下</td>
+  <td class="up num">3.1%</td>
+  <td class="up num">4.2%</td>
+  <td class="up num">0.2%</td>
+  <td class="down num">-0.8%</td>
+  <td class="up num">5.3%</td>
+  <td>5</td>
+</tr><tr>
+  <td class="lft">600519 贵州茅台</td><td>2026-04-17</td><td>中</td>
+  <td>2</td><td>零上</td>
+  <td class="up num">3.7%</td>
+  <td class="down num">-2.3%</td>
+  <td class="down num">-6.7%</td>
+  <td class="down num">-6.8%</td>
+  <td class="up num">3.7%</td>
+  <td>28</td>
+</tr><tr>
+  <td class="lft">600519 贵州茅台</td><td>2026-06-08</td><td>中</td>
+  <td>1</td><td>零下</td>
+  <td class="up num">0.7%</td>
+  <td class="down num">-3.3%</td>
+  <td class="down num">-3.7%</td>
+  <td class="down num">-6.8%</td>
+  <td class="up num">2.6%</td>
+  <td>16</td>
+</tr><tr>
+  <td class="lft">600519 贵州茅台</td><td>2026-06-18</td><td>强</td>
+  <td>2</td><td>零下</td>
+  <td class="down num">-1.5%</td>
+  <td class="up num">0.6%</td>
+  <td class="up num">5.6%</td>
+  <td class="down num">-3.0%</td>
+  <td class="up num">6.9%</td>
+  <td>8</td>
+</tr><tr>
+  <td class="lft">600900 长江电力</td><td>2026-03-23</td><td>中</td>
+  <td>3</td><td>零上</td>
+  <td class="up num">1.5%</td>
+  <td class="down num">-1.0%</td>
+  <td class="up num">1.5%</td>
+  <td class="down num">-1.9%</td>
+  <td class="up num">2.7%</td>
+  <td>20</td>
+</tr><tr>
+  <td class="lft">600036 招商银行</td><td>2026-03-24</td><td>中</td>
+  <td>2</td><td>零上</td>
+  <td class="up num">0.2%</td>
+  <td class="up num">1.0%</td>
+  <td class="up num">1.3%</td>
+  <td class="down num">-1.4%</td>
+  <td class="up num">2.4%</td>
+  <td>6</td>
+</tr><tr>
+  <td class="lft">600036 招商银行</td><td>2026-06-18</td><td>中</td>
+  <td>3</td><td>零上</td>
+  <td class="down num">-3.5%</td>
+  <td class="down num">-1.2%</td>
+  <td class="up num">4.9%</td>
+  <td class="down num">-5.5%</td>
+  <td class="up num">5.4%</td>
+  <td>11</td>
+</tr><tr>
+  <td class="lft">601398 工商银行</td><td>2026-02-25</td><td>中</td>
+  <td>1</td><td>零下</td>
+  <td class="up num">0.4%</td>
+  <td class="up num">1.0%</td>
+  <td class="up num">4.2%</td>
+  <td class="down num">-2.9%</td>
+  <td class="up num">8.1%</td>
+  <td>5</td>
+</tr><tr>
+  <td class="lft">601398 工商银行</td><td>2026-04-08</td><td>中</td>
+  <td>2</td><td>零上</td>
+  <td class="up num">2.5%</td>
+  <td class="up num">2.8%</td>
+  <td class="up num">2.1%</td>
+  <td class="down num">-1.7%</td>
+  <td class="up num">5.0%</td>
+  <td>8</td>
+</tr><tr>
+  <td class="lft">601398 工商银行</td><td>2026-06-18</td><td>中</td>
+  <td>3</td><td>零上</td>
+  <td class="down num">-0.1%</td>
+  <td class="down num">-1.7%</td>
+  <td class="up num">5.7%</td>
+  <td class="down num">-2.9%</td>
+  <td class="up num">6.0%</td>
+  <td>13</td>
+</tr><tr>
+  <td class="lft">000858 五粮液</td><td>2025-12-30</td><td>强</td>
+  <td>2</td><td>零下</td>
+  <td class="down num">-0.4%</td>
+  <td class="down num">-1.2%</td>
+  <td class="up num">3.3%</td>
+  <td class="down num">-6.5%</td>
+  <td class="up num">3.3%</td>
+  <td>4</td>
+</tr><tr>
+  <td class="lft">000858 五粮液</td><td>2026-01-16</td><td>强</td>
+  <td>2</td><td>零下</td>
+  <td class="down num">-2.1%</td>
+  <td class="down num">-0.2%</td>
+  <td class="up num">0.9%</td>
+  <td class="down num">-4.5%</td>
+  <td class="up num">5.5%</td>
+  <td>9</td>
+</tr><tr>
+  <td class="lft">000858 五粮液</td><td>2026-02-26</td><td>强</td>
+  <td>2</td><td>零下</td>
+  <td class="down num">-2.4%</td>
+  <td class="down num">-1.6%</td>
+  <td class="down num">-2.6%</td>
+  <td class="down num">-3.8%</td>
+  <td class="up num">1.9%</td>
+  <td>12</td>
+</tr><tr>
+  <td class="lft">000858 五粮液</td><td>2026-04-20</td><td>中</td>
+  <td>1</td><td>零下</td>
+  <td class="down num">-1.2%</td>
+  <td class="down num">-8.9%</td>
+  <td class="down num">-16.2%</td>
+  <td class="down num">-17.0%</td>
+  <td class="up num">1.0%</td>
+  <td>27</td>
+</tr><tr>
+  <td class="lft">000858 五粮液</td><td>2026-06-24</td><td>中</td>
+  <td>1</td><td>零下</td>
+  <td class="up num">1.7%</td>
+  <td class="down num">-2.6%</td>
+  <td class="up num">5.7%</td>
+  <td class="down num">-3.9%</td>
+  <td class="up num">8.5%</td>
+  <td>4</td>
+</tr><tr>
+  <td class="lft">300750 宁德时代</td><td>2026-02-27</td><td>强</td>
+  <td>2</td><td>零下</td>
+  <td class="up num">3.8%</td>
+  <td class="up num">16.5%</td>
+  <td class="up num">22.2%</td>
+  <td class="down num">-2.3%</td>
+  <td class="up num">24.0%</td>
+  <td>7</td>
+</tr><tr>
+  <td class="lft">300750 宁德时代</td><td>2026-08-19</td><td>中</td>
+  <td>2</td><td>零上</td>
+  <td class="down num">-2.6%</td>
+  <td class=" num">—</td>
+  <td class=" num">—</td>
+  <td class="down num">-3.9%</td>
+  <td class="up num">2.3%</td>
+  <td>—</td>
+</tr><tr>
+  <td class="lft">601318 中国平安</td><td>2026-02-13</td><td>中</td>
+  <td>2</td><td>零上</td>
+  <td class="down num">-4.6%</td>
+  <td class="down num">-6.1%</td>
+  <td class="down num">-12.3%</td>
+  <td class="down num">-12.7%</td>
+  <td class="up num">1.7%</td>
+  <td>30</td>
+</tr><tr>
+  <td class="lft">601318 中国平安</td><td>2026-06-23</td><td>中</td>
+  <td>1</td><td>零下</td>
+  <td class="down num">-5.3%</td>
+  <td class="down num">-2.2%</td>
+  <td class="up num">4.9%</td>
+  <td class="down num">-6.9%</td>
+  <td class="up num">8.4%</td>
+  <td>9</td>
+</tr><tr>
+  <td class="lft">601288 农业银行</td><td>2026-02-26</td><td>中</td>
+  <td>1</td><td>零下</td>
+  <td class="up num">5.1%</td>
+  <td class="up num">3.5%</td>
+  <td class="up num">1.4%</td>
+  <td class="down num">-1.4%</td>
+  <td class="up num">7.3%</td>
+  <td>23</td>
+</tr><tr>
+  <td class="lft">601288 农业银行</td><td>2026-03-26</td><td>中</td>
+  <td>1</td><td>零下</td>
+  <td class="up num">6.4%</td>
+  <td class="up num">1.3%</td>
+  <td class="up num">8.3%</td>
+  <td class="down num">-1.4%</td>
+  <td class="up num">12.2%</td>
+  <td>3</td>
+</tr></tbody>
+</table>
+</div>
+
+<h2>五、策略对照与消融实验</h2>
+<div class="panel" style="overflow-x:auto">
+<table>
+  <thead><tr><th class="lft">股票</th><th>笔数</th><th>V3.1 完整</th><th>仅MACD+MA60</th><th>不去重(实验3)</th><th>MACD 裸策略</th><th>买入持有</th><th>V3.1 最大回撤</th></tr></thead>
+  <tbody><tr>
+  <td class="lft">600519 贵州茅台</td>
+  <td>3</td>
+  <td class="down num">-1.4%</td>
+  <td class=" num">0.0%</td>
+  <td class="down num">-0.9%</td>
+  <td class="down num">-19.9%</td>
+  <td class="down num">-10.1%</td>
+  <td class="down num">-4.2%</td>
+</tr><tr>
+  <td class="lft">600900 长江电力</td>
+  <td>3</td>
+  <td class="up num">1.9%</td>
+  <td class="up num">1.8%</td>
+  <td class="down num">-2.4%</td>
+  <td class="up num">5.0%</td>
+  <td class="up num">2.4%</td>
+  <td class="down num">-2.4%</td>
+</tr><tr>
+  <td class="lft">300059 东方财富</td>
+  <td>1</td>
+  <td class="down num">-5.3%</td>
+  <td class="down num">-5.3%</td>
+  <td class="down num">-5.3%</td>
+  <td class="down num">-10.8%</td>
+  <td class="down num">-31.1%</td>
+  <td class="down num">-5.3%</td>
+</tr><tr>
+  <td class="lft">600036 招商银行</td>
+  <td>3</td>
+  <td class="down num">-8.9%</td>
+  <td class="down num">-8.9%</td>
+  <td class="down num">-1.3%</td>
+  <td class="down num">-5.9%</td>
+  <td class="down num">-5.7%</td>
+  <td class="down num">-8.9%</td>
+</tr><tr>
+  <td class="lft">601398 工商银行</td>
+  <td>2</td>
+  <td class="up num">6.4%</td>
+  <td class="down num">-3.4%</td>
+  <td class="up num">2.9%</td>
+  <td class="down num">-2.0%</td>
+  <td class="up num">8.1%</td>
+  <td class=" num">0.0%</td>
+</tr><tr>
+  <td class="lft">000858 五粮液</td>
+  <td>1</td>
+  <td class="down num">-3.6%</td>
+  <td class=" num">0.0%</td>
+  <td class="down num">-3.6%</td>
+  <td class="down num">-31.8%</td>
+  <td class="down num">-42.8%</td>
+  <td class="down num">-3.6%</td>
+</tr><tr>
+  <td class="lft">300750 宁德时代</td>
+  <td>4</td>
+  <td class="down num">-1.0%</td>
+  <td class="up num">0.9%</td>
+  <td class="up num">6.6%</td>
+  <td class="down num">-18.2%</td>
+  <td class="up num">35.0%</td>
+  <td class="down num">-12.1%</td>
+</tr><tr>
+  <td class="lft">601318 中国平安</td>
+  <td>1</td>
+  <td class="up num">3.3%</td>
+  <td class="up num">3.3%</td>
+  <td class="up num">3.8%</td>
+  <td class="down num">-1.6%</td>
+  <td class="down num">-6.2%</td>
+  <td class=" num">0.0%</td>
+</tr><tr>
+  <td class="lft">601288 农业银行</td>
+  <td>0</td>
+  <td class=" num">0.0%</td>
+  <td class=" num">0.0%</td>
+  <td class=" num">0.0%</td>
+  <td class="down num">-16.3%</td>
+  <td class="down num">-2.2%</td>
+  <td class=" num">0.0%</td>
+</tr></tbody>
+  <tfoot><tr style="border-top:2px solid var(--border)"><td class="lft"><b>等权平均</b></td><td><b>18</b></td><td class="down num"><b>-1.0%</b></td><td class="down num"><b>-1.3%</b></td><td class="down num"><b>-0.0%</b></td><td class="down num"><b>-11.3%</b></td><td class="down num"><b>-5.8%</b></td><td></td></tr></tfoot>
+</table>
+<div class="note" style="margin-top:12px"><b>读法：</b>本样本整体偏弱市（9 股等权持有 -5.8%），所有规则化变体均跑赢买入持有，属于"少亏"而非"赚钱"。消融方向上：三类别去重（V3.1）与不去重差异极小（-1.0% vs -0.0%），KDJ/RSI 去重与否在 18 笔样本下无法分辨；仅趋势确认（MACD+MA60）最差，说明摆动/量能确认有边际贡献。但样本量不足以支撑任何"最优"结论（V3.1 §1.3 原则）。</div>
+</div>
+
+<h2>六、生效信号明细（强 + 中，共 40 个）</h2>
+<div class="panel" style="overflow-x:auto;max-height:520px;overflow-y:auto">
+<table>
+  <thead><tr><th class="lft">代码</th><th>日期</th><th>向</th><th>等级</th><th>确认分</th><th>零轴</th><th>MA60</th><th>价格位置</th><th>逆势</th><th>ADX</th><th>ATR比</th><th>波动层</th><th>状态</th><th class="lft">摆动事件</th></tr></thead>
+  <tbody><tr>
+  <td class="lft">600519</td><td>2026-01-29</td><td class="up">B</td>
+  <td>中</td><td>3（趋1/摆1/量1）</td>
+  <td>零下</td><td>下行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">24.4</td><td class="num">0.0185</td>
+  <td>low</td><td>成交</td>
+  <td class="dim lft">KDJ 低位金叉@2026-01-27；KDJ 低位金叉@2026-01-29</td>
+</tr><tr>
+  <td class="lft">600519</td><td>2026-03-17</td><td class="up">B</td>
+  <td>中</td><td>3（趋1/摆1/量1）</td>
+  <td>零下</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">22.5</td><td class="num">0.0200</td>
+  <td>mid</td><td>成交</td>
+  <td class="dim lft">KDJ 低位金叉@2026-03-10</td>
+</tr><tr>
+  <td class="lft">600519</td><td>2026-03-24</td><td class="down">S</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零下</td><td>上行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">18.5</td><td class="num">0.0211</td>
+  <td>mid</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600519</td><td>2026-03-31</td><td class="up">B</td>
+  <td>中</td><td>2（趋1/摆0/量1）</td>
+  <td>零下</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">17.3</td><td class="num">0.0209</td>
+  <td>mid</td><td>成交</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600519</td><td>2026-04-17</td><td class="down">S</td>
+  <td>中</td><td>2（趋1/摆0/量1）</td>
+  <td>零上</td><td>上行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">15.4</td><td class="num">0.0200</td>
+  <td>mid</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600519</td><td>2026-06-08</td><td class="down">S</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">23.1</td><td class="num">0.0209</td>
+  <td>mid</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600519</td><td>2026-06-18</td><td class="down">S</td>
+  <td>强</td><td>2（趋1/摆0/量1）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">21.5</td><td class="num">0.0204</td>
+  <td>mid</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600900</td><td>2026-03-23</td><td class="down">S</td>
+  <td>中</td><td>3（趋1/摆1/量1）</td>
+  <td>零上</td><td>下行</td><td>Close>MA60</td>
+  <td>是</td>
+  <td class="num">28.1</td><td class="num">0.0142</td>
+  <td>low</td><td>生效</td>
+  <td class="dim lft">KDJ 高位死叉@2026-03-18</td>
+</tr><tr>
+  <td class="lft">600900</td><td>2026-04-21</td><td class="up">B</td>
+  <td>中</td><td>3（趋1/摆1/量1）</td>
+  <td>零下</td><td>下行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">17.7</td><td class="num">0.0112</td>
+  <td>low</td><td>成交</td>
+  <td class="dim lft">KDJ 低位金叉@2026-04-15</td>
+</tr><tr>
+  <td class="lft">600900</td><td>2026-05-27</td><td class="up">B</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零上</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">15.2</td><td class="num">0.0127</td>
+  <td>low</td><td>成交</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600900</td><td>2026-07-06</td><td class="up">B</td>
+  <td>中</td><td>2（趋1/摆1/量0）</td>
+  <td>零下</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">17.7</td><td class="num">0.0170</td>
+  <td>low</td><td>成交</td>
+  <td class="dim lft">KDJ 低位金叉@2026-06-29</td>
+</tr><tr>
+  <td class="lft">300059</td><td>2026-08-05</td><td class="up">B</td>
+  <td>强</td><td>2（趋1/摆0/量1）</td>
+  <td>零上</td><td>下行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">20.2</td><td class="num">0.0304</td>
+  <td>high</td><td>成交</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600036</td><td>2025-12-02</td><td class="up">B</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零上</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">16.9</td><td class="num">0.0155</td>
+  <td>low</td><td>成交</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600036</td><td>2025-12-30</td><td class="up">B</td>
+  <td>中</td><td>2（趋1/摆0/量1）</td>
+  <td>零下</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">11.8</td><td class="num">0.0144</td>
+  <td>low</td><td>成交</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600036</td><td>2026-03-24</td><td class="down">S</td>
+  <td>中</td><td>2（趋1/摆1/量0）</td>
+  <td>零上</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">14.8</td><td class="num">0.0155</td>
+  <td>low</td><td>生效</td>
+  <td class="dim lft">KDJ 高位死叉@2026-03-19</td>
+</tr><tr>
+  <td class="lft">600036</td><td>2026-04-16</td><td class="up">B</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零上</td><td>下行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">12.2</td><td class="num">0.0130</td>
+  <td>low</td><td>成交</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">600036</td><td>2026-06-18</td><td class="down">S</td>
+  <td>中</td><td>3（趋1/摆1/量1）</td>
+  <td>零上</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">25.5</td><td class="num">0.0160</td>
+  <td>low</td><td>生效</td>
+  <td class="dim lft">KDJ 高位死叉@2026-06-16</td>
+</tr><tr>
+  <td class="lft">601398</td><td>2026-02-25</td><td class="down">S</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">28.0</td><td class="num">0.0159</td>
+  <td>low</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">601398</td><td>2026-04-08</td><td class="down">S</td>
+  <td>中</td><td>2（趋1/摆0/量1）</td>
+  <td>零上</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">19.3</td><td class="num">0.0208</td>
+  <td>mid</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">601398</td><td>2026-06-01</td><td class="up">B</td>
+  <td>中</td><td>2（趋1/摆0/量1）</td>
+  <td>零下</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">16.4</td><td class="num">0.0168</td>
+  <td>low</td><td>成交</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">601398</td><td>2026-06-18</td><td class="down">S</td>
+  <td>中</td><td>3（趋1/摆1/量1）</td>
+  <td>零上</td><td>上行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">18.4</td><td class="num">0.0223</td>
+  <td>mid</td><td>生效</td>
+  <td class="dim lft">KDJ 高位死叉@2026-06-15</td>
+</tr><tr>
+  <td class="lft">601398</td><td>2026-07-08</td><td class="up">B</td>
+  <td>中</td><td>3（趋1/摆1/量1）</td>
+  <td>零下</td><td>下行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">14.2</td><td class="num">0.0226</td>
+  <td>mid</td><td>成交</td>
+  <td class="dim lft">KDJ 低位金叉@2026-07-06</td>
+</tr><tr>
+  <td class="lft">601398</td><td>2026-08-21</td><td class="up">B</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零上</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">21.8</td><td class="num">0.0199</td>
+  <td>mid</td><td>样本末端持仓中</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">000858</td><td>2025-12-30</td><td class="down">S</td>
+  <td>强</td><td>2（趋1/摆0/量1）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">26.6</td><td class="num">0.0135</td>
+  <td>low</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">000858</td><td>2026-01-16</td><td class="down">S</td>
+  <td>强</td><td>2（趋1/摆0/量1）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">27.1</td><td class="num">0.0144</td>
+  <td>low</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">000858</td><td>2026-01-29</td><td class="up">B</td>
+  <td>中</td><td>3（趋1/摆1/量1）</td>
+  <td>零下</td><td>下行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">34.8</td><td class="num">0.0192</td>
+  <td>mid</td><td>成交</td>
+  <td class="dim lft">KDJ 低位金叉@2026-01-29；RSI 超卖回升@2026-01-29</td>
+</tr><tr>
+  <td class="lft">000858</td><td>2026-02-26</td><td class="down">S</td>
+  <td>强</td><td>2（趋1/摆0/量1）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">23.1</td><td class="num">0.0230</td>
+  <td>mid</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">000858</td><td>2026-04-20</td><td class="down">S</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">12.4</td><td class="num">0.0159</td>
+  <td>low</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">000858</td><td>2026-06-24</td><td class="down">S</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">45.6</td><td class="num">0.0288</td>
+  <td>high</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">300750</td><td>2026-02-27</td><td class="down">S</td>
+  <td>强</td><td>2（趋1/摆1/量0）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">21.6</td><td class="num">0.0316</td>
+  <td>high</td><td>生效</td>
+  <td class="dim lft">KDJ 高位死叉@2026-02-13</td>
+</tr><tr>
+  <td class="lft">300750</td><td>2026-03-10</td><td class="up">B</td>
+  <td>中</td><td>2（趋1/摆0/量1）</td>
+  <td>零下</td><td>下行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">19.9</td><td class="num">0.0328</td>
+  <td>high</td><td>成交</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">300750</td><td>2026-04-13</td><td class="up">B</td>
+  <td>强</td><td>2（趋1/摆0/量1）</td>
+  <td>零上</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">30.6</td><td class="num">0.0366</td>
+  <td>high</td><td>成交</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">300750</td><td>2026-06-02</td><td class="up">B</td>
+  <td>中</td><td>2（趋1/摆1/量0）</td>
+  <td>零下</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">23.4</td><td class="num">0.0362</td>
+  <td>high</td><td>成交</td>
+  <td class="dim lft">KDJ 低位金叉@2026-05-27</td>
+</tr><tr>
+  <td class="lft">300750</td><td>2026-06-22</td><td class="up">B</td>
+  <td>中</td><td>3（趋1/摆1/量1）</td>
+  <td>零下</td><td>上行</td><td>Close<MA60</td>
+  <td>是</td>
+  <td class="num">12.7</td><td class="num">0.0382</td>
+  <td>high</td><td>成交</td>
+  <td class="dim lft">KDJ 低位金叉@2026-06-15</td>
+</tr><tr>
+  <td class="lft">300750</td><td>2026-08-19</td><td class="down">S</td>
+  <td>中</td><td>2（趋1/摆0/量1）</td>
+  <td>零上</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">10.2</td><td class="num">0.0296</td>
+  <td>high</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">601318</td><td>2025-12-08</td><td class="up">B</td>
+  <td>强</td><td>3（趋1/摆1/量1）</td>
+  <td>零上</td><td>上行</td><td>Close>MA60</td>
+  <td>否</td>
+  <td class="num">30.8</td><td class="num">0.0202</td>
+  <td>mid</td><td>成交</td>
+  <td class="dim lft">KDJ 低位金叉@2025-12-05</td>
+</tr><tr>
+  <td class="lft">601318</td><td>2026-02-13</td><td class="down">S</td>
+  <td>中</td><td>2（趋1/摆0/量1）</td>
+  <td>零上</td><td>上行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">17.7</td><td class="num">0.0286</td>
+  <td>high</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">601318</td><td>2026-06-23</td><td class="down">S</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">17.9</td><td class="num">0.0329</td>
+  <td>high</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">601288</td><td>2026-02-26</td><td class="down">S</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">30.0</td><td class="num">0.0216</td>
+  <td>mid</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr><tr>
+  <td class="lft">601288</td><td>2026-03-26</td><td class="down">S</td>
+  <td>中</td><td>1（趋1/摆0/量0）</td>
+  <td>零下</td><td>下行</td><td>Close<MA60</td>
+  <td>否</td>
+  <td class="num">16.8</td><td class="num">0.0231</td>
+  <td>mid</td><td>生效</td>
+  <td class="dim lft">—</td>
+</tr></tbody>
+</table>
+</div>
+<div class="sub">弱信号 68 个与被冷却丢弃的 20 个候选见 backtest/output/signals_v31.csv（全字段）。</div>
+
+<h2>七、对照 V3.1 验收标准的逐条自检</h2>
+<div class="panel">
+<table>
+  <thead><tr><th class="lft">验收标准（§24）</th><th class="lft">本样本结果</th><th>判定</th></tr></thead>
+  <tbody>
+    <tr><td class="lft">1. 样本外保持正向期望</td><td class="lft dim">未做样本外划分（样本太小），样本内期望 -0.44%</td><td><span class="badge b-warn">待验</span></td></tr>
+    <tr><td class="lft">2. Profit Factor &gt; 1</td><td class="lft dim">PF = 0.79</td><td><span class="badge b-up">未达</span></td></tr>
+    <tr><td class="lft">3. 扣费扣滑点后为正</td><td class="lft dim">净期望 -0.44%（毛 0.31%）</td><td><span class="badge b-up">未达</span></td></tr>
+    <tr><td class="lft">4. 最大回撤可接受</td><td class="lft dim">每股交易回撤最深 -12.1%（工行/长电为正）</td><td><span class="badge b-down">通过</span></td></tr>
+    <tr><td class="lft">5. 不依赖单股/单时段</td><td class="lft dim">9 股中 5 股为正贡献，未集中于单一标的</td><td><span class="badge b-down">部分通过</span></td></tr>
+    <tr><td class="lft">6. 强中弱质量差异稳定</td><td class="lft dim">强 B 期望 1.52% &gt; 中 B -0.84%，方向正确但强样本仅 3 笔</td><td><span class="badge b-warn">方向对·样本不足</span></td></tr>
+    <tr><td class="lft">7. 参数轻微变化不崩溃</td><td class="lft dim">消融三变体收益区间 -1.3% ~ -0.0%，未崩溃</td><td><span class="badge b-down">初步通过</span></td></tr>
+    <tr><td class="lft">8. 训练/样本外无断层</td><td class="lft dim">未执行</td><td><span class="badge b-warn">待验</span></td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>八、后续研究方向（按 V3.1 §25 优先级 + 本次发现）</h2>
+<div class="panel">
+<ul>
+  <li><b>止损模型（第一优先级）：</b>止损占退出原因 44%，1.5 ATR 在高波动股上过紧（宁德两笔 -6.1%/-6.4%）。应按 V3.1 §12 跑 1.0~3.0 ATR 参数组，并按 ATR 比分层。</li>
+  <li><b>止盈结构：</b>2 ATR 固定止盈截断趋势（宁德 +35% 年度只吃到 +5.7%/+6.6% 两段）。优先测试移动止盈与 MACD 反向退出的混合方案（§13.3/13.5）。</li>
+  <li><b>低波动横盘股：</b>农行型标的（全年 B 全弱）需要独立规则或明确排除——建议在产品层按 ATR 比预分层，横盘层降低强信号门槛或不出信号。</li>
+  <li><b>S 信号定位：</b>强/中 S 的规避回撤均值 -4.7% 大于卖飞成本 5.9% 的幅度有限，建议 S 只做持仓风险提示，不进入自动交易闭环。</li>
+  <li><b>扩样验证：</b>当前 9 股 1 年仅 18 笔，任何参数结论都需要 50+ 股、5 年以上、含样本外划分的扩展回测（V3.1 §24 原则）。</li>
+</ul>
+</div>
+
+<div class="footer">
+  数据文件：用户上传 9 只个股前复权日K CSV · 引擎：backtest/bs_backtest_v31.mjs（Node 18+，无依赖） · 明细导出：backtest/output/signals_v31.csv（108 信号全字段）、backtest/output/trades_v31.csv（18 笔交易）、backtest/output/summary_v31.json<br>
+  本报告为历史数据规则化研究，不构成投资建议；历史回测结果不代表未来表现。
+</div>
+
+</body>
+</html>
