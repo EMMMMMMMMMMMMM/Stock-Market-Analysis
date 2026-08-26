@@ -10,16 +10,16 @@
   - 日 K（前复权）：腾讯 `web.ifzq.gtimg.cn/appstock/app/fqkline/get`，约 320 根日 K；周/月/年由前端沿用既有 `aggregateKLine` 聚合
   - 当日分时：腾讯 `web.ifzq.gtimg.cn/appstock/app/minute/query`（分钟价 + 累计量/额，均价线 = 累计额/累计量，昨收取 `qt[sym][4]`）
   - 批量实时行情：东方财富 `push2.eastmoney.com/api/qt/ulist.np/get`（现价/涨跌幅/量比/换手率）
-  - 个股新闻列表：东方财富 `np-listapi.eastmoney.com/comm/web/getListInfo`（浏览器直连被拦时经本地 `server/` 代理转发，路由 `/api/news/:code`）
+  - 个股新闻列表：东方财富 `np-listapi.eastmoney.com/comm/web/getListInfo`（东财 WAF 拦外域 Referer：直连需 `referrerPolicy: 'no-referrer'`，被拦时降级 vite `/emnews` 直连代理（转发时覆盖 Referer），再降级本地 `server/` 代理 `/api/news/:code`，均失败回退 mock）
   - 注：东财历史 K 线域名 `push2his` 在本机网络不可达，故日 K/分时改用腾讯源
 - **接入范围**：
   - 今日看板 `/`（2026-08-25 交付，`app/src/api/dashboard.ts` 六路独立拉取、区块级回退 mock；行情/金十每 60s、东财快讯 120s、涨停梯队 300s 自动轮询，日历当日静态，支持手动刷新与「更新于 HH:mm:ss」提示）：
     - 隔夜外盘 + 汇率商品：东财 push2 批量行情（`fltt=2` 浮点）。美股三大指数、恒指、日经、DAX、沪深300期指；离岸人民币、COMEX 黄金/白银、WTI 原油、美元指数。富时 A50 期货无公开 secid，以 IF 当月连续替代；美债收益率无免费源，以 COMEX 白银替代
     - A 股概览六格：两市成交额（push2 沪深 `f6` 合计）+ 涨跌家数/涨停跌停（push2ex 涨跌分布接口，`-11`/`11` 为跌停/涨停桶）
-    - 两融余额 + 融资净买入：东财数据中心 `datacenter-web`（无 CORS 头，经本地 `server/` 代理 `/api/rzrq`，T-1 快照；北向资金自 2024-08 起停止披露，以融资净买入替代）
+    - 两融余额 + 融资净买入：东财数据中心 `datacenter-web`（浏览器直连，直连失败降级本地 `server/` 代理 `/api/rzrq`，T-1 快照；北向资金自 2024-08 起停止披露，以融资净买入替代）
     - 涨停梯队（3连板+/2连板/首板）：push2ex 涨停池接口，非交易日自动回退最近交易日
-    - 财经快讯 7×24：东财 np-weblist（无 CORS 头，经本地代理 `/api/fastnews`，利多利空关键词规则标注）
-    - 金十数据汇总 · 7×24 快讯流：金十 `flash_newest.js`（JSONP 文本；其 CDN 响应含重复 `Access-Control-Allow-Origin` 头，浏览器直连必被 CORS 拒绝，经本地代理 `/api/jin10` 转发；仅展示标题级信息 + 重要标记，20 条固定高度滚动）
+    - 财经快讯 7×24：东财 np-weblist（WAF 拦外域 Referer：直连需 `referrerPolicy: 'no-referrer'`，被拦时降级本地代理 `/api/fastnews`，利多利空关键词规则标注）
+    - 金十数据汇总 · 7×24 快讯流：金十 `flash_newest.js`（JSONP 文本；其 CDN 响应含重复 `Access-Control-Allow-Origin` 头，浏览器直连必被 CORS 拒绝；降级链路 vite `/jin10` 直连代理 → 本地 `server/` 代理 `/api/jin10`，前者不依赖 3210 服务；仅展示标题级信息 + 重要标记，20 条固定高度滚动）
     - 今日财经日历：华尔街见闻 `api-one-wscn` 宏观日历（Unix 时间戳日区间，importance>=2 过滤，时间/事件/前值/预期/公布五列）
   - 个股中心 `/stock`：列表行情 30s 轮询刷新；行展开分时为真实数据，标签区分「实时分时/模拟分时」
   - 个股详情 `/stock/:code`：真实日 K + 真实分时 tab + 头部实时价；压力/支撑线、技术指标、金叉信号基于真实日 K 计算
@@ -60,7 +60,24 @@ cd app
 npm install
 npm run dev        # 开发模式，默认 http://localhost:5173
 
-# 检查与构建
+# 可选：本地数据服务（默认 http://localhost:3210）
+cd ../server
+npm install
+npm start
+```
+
+### 本地数据服务（server/，端口 3210）说明
+
+| 用途 | 不启动的影响 |
+|------|-------------|
+| 账户/交易数据持久化（`data/account.json` 落盘） | 交易记录刷新后丢失，账户页会给出服务未启动提示 |
+| LLM 代理（AI 研判 / 产业链生成 / 新闻情感分类，需在 `server/.env` 配置 `DEEPSEEK_API_KEY`） | AI 功能静默降级：研判段落隐藏、产业链走本地字典、情感用关键词规则 |
+| 部分东财接口的降级代理（`/api/news`、`/api/fastnews`、`/api/jin10`、`/api/rzrq`） | 无影响——这些接口已支持浏览器直连或 vite dev 代理，仅在直连被网络环境拦截时才需要 |
+
+> 今日看板与个股页的行情、K 线、分时、新闻、快讯、金十、两融等数据**不依赖该服务**，只跑 `npm run dev` 即可显示真实数据。
+
+```bash
+# 检查与构建（app/ 目录下）
 npx tsc --noEmit   # 类型检查
 npm run lint       # oxlint
 npm run build      # 生产构建

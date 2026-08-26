@@ -26,8 +26,10 @@ const CFG = {
   strongAdxMin: 20,        // 强信号要求 ADX >= 20（不属于弱趋势/震荡层）
 };
 
-const DATA_DIR = '/Users/guowei/.trae-cn/attachments/6a8e3cdb1ca580d30ecb88bb';
-const OUT_DIR = path.resolve('backtest/output');
+const DATA_DIR = process.env.BS_DATA_DIR || path.resolve('backtest/data');
+const OUT_DIR = process.env.BS_OUT_DIR || path.resolve('backtest/output');
+// 评估起始日：截取该日期之后的数据再计算指标（复现"仅一年样本"口径）；不设置则用全部历史
+const EVAL_START = process.env.BS_EVAL_START || '';
 
 // ============ 数据读取 ============
 /** 解析单个 CSV：日期,开,高,低,收,成交量(股),成交额(元) */
@@ -478,7 +480,9 @@ function main() {
   const files = fs.readdirSync(DATA_DIR).filter((f) => f.endsWith('.csv'));
   const stocks = files.map((f) => {
     const meta = parseMeta(f);
-    return { ...meta, file: f, bars: readCsv(f) };
+    let bars = readCsv(f);
+    if (EVAL_START) bars = bars.filter((b) => b.date >= EVAL_START);
+    return { ...meta, file: f, bars };
   });
 
   // 第一遍：全部候选（V3.1 完整口径）

@@ -3,7 +3,7 @@
  * - 外盘指数 / 汇率商品 / 沪深成交额：东财批量行情 push2（fltt=2 浮点，自动回退延迟主机）
  * - 涨跌分布 / 涨停池：东财 push2ex 专题接口
  * - 两融余额：东财数据中心 datacenter-web（无 CORS 头，经本地 server /api/rzrq 代理）
- * - 7×24 快讯：东财 np-weblist（无 CORS 头，经本地 server /api/fastnews 代理）
+ * - 7×24 快讯：东财 np-weblist（WAF 拦外域 Referer，直连禁发 Referer 即可，降级本地 server /api/fastnews 代理）
  * 均为按需拉取，失败抛错由调用方展示空态（mock 回退已于 2026-08-26 移除）
  */
 import { emGet, getJSON } from './market';
@@ -230,14 +230,18 @@ const FLASH_BULL_WORDS = ['利好', '利多', '上涨', '大涨', '涨停', '降
 const FLASH_BEAR_WORDS = ['利空', '下跌', '大跌', '暴跌', '跌停', '加息', '收紧', '制裁', '关税', '冲突', '战争', '袭击', '下调', '预亏', '亏损', '下滑', '违约', '危机', '衰退', '调查', '处罚', '减持', '事故'];
 
 /**
- * 拉取 7×24 财经快讯（东财 np-weblist，浏览器直连无 CORS 头时经本地服务代理）
+ * 拉取 7×24 财经快讯（东财 np-weblist）
+ * 与个股新闻同款 WAF 特征：响应带 ACAO: * 但外域 Referer 被 567 秒拒，
+ * 直连需禁发 Referer；仍失败时经本地服务 /api/fastnews 代理（依赖 3210 服务）
  * 返回空列表抛错，由调用方回退 mock
  */
 export async function fetchFlashNews(limit = 8): Promise<NewsItem[]> {
   const direct = `https://np-weblist.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=102&sortEnd=&pageSize=30&req_trace=${Date.now()}`;
   let j: EmFastNewsResp;
   try {
-    j = await getJSON<EmFastNewsResp>(direct);
+    j = await getJSON<EmFastNewsResp>(direct, {
+      referrerPolicy: 'no-referrer', // 浏览器默认带 localhost 来源会被东财 WAF 以 567 拒绝
+    });
   } catch {
     j = await getJSON<EmFastNewsResp>('/api/fastnews');
   }
@@ -276,12 +280,20 @@ interface Jin10FlashRaw {
 
 /**
  * 拉取金十 7×24 快讯流（jin10.com/flash_newest.js，JSONP 文本格式）
- * 其 CDN 响应带重复 Access-Control-Allow-Origin 头，浏览器直连必被 CORS 拒绝，故经本地服务 /api/jin10 转发
+ * 其 CDN 响应带重复 Access-Control-Allow-Origin 头，浏览器直连必被 CORS 拒绝
+ * 降级链路：vite /jin10 代理（dev server Node 侧转发，不依赖 3210 服务）→ 本地服务
+ * /api/jin10 代理（vite /api 代理 → server 3210 转发）→ 抛错由调用方回退 mock
  * 仅展示标题层级信息（title 字段或正文【】内标题），不含全文
  */
 export async function fetchJin10Flash(limit = 20): Promise<Jin10FlashItem[]> {
-  const r = await fetch('/api/jin10');
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  let r: Response;
+  try {
+    r = await fetch(`/jin10/flash_newest.js?t=${Date.now()}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  } catch {
+    r = await fetch('/api/jin10');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  }
   const text = await r.text();
   const m = text.match(/var newest = (\[[\s\S]*\]);/);
   if (!m) throw new Error('金十快讯格式异常');

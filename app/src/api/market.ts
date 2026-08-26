@@ -50,8 +50,8 @@ interface TxMinuteResp {
   data?: Record<string, { data?: { data?: string[] }; qt?: Record<string, string[]> }>;
 }
 
-export async function getJSON<T>(url: string): Promise<T> {
-  const r = await fetch(url);
+export async function getJSON<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return (await r.json()) as T;
 }
@@ -434,18 +434,25 @@ function newsSourceOf(url: string): string {
 }
 
 /**
- * 拉取个股新闻列表（东财 np-listapi，直连 CORS 全开）
- * 降级链路：浏览器直连 → 本地服务代理（vite /api 代理 → server 3210 转发，绕开浏览器网络拦截）
+ * 拉取个股新闻列表（东财 np-listapi，CORS 全开但 WAF 拦外域 Referer）
+ * 降级链路：浏览器直连（禁发 Referer 绕开 WAF）→ vite /emnews 代理（dev server 转发并
+ * 覆盖 Referer，不依赖 3210 服务）→ 本地服务代理（vite /api 代理 → server 3210 转发）→ mock
  * 返回空列表抛错，由调用方回退 mock
  */
 export async function fetchStockNews(code: string, limit = 8): Promise<StockNewsItem[]> {
   const mTypeAndCode = (mktOf(code) === 'sh' ? '1.' : '0.') + code;
-  const direct = `https://np-listapi.eastmoney.com/comm/web/getListInfo?client=web&biz=web_news_list&mTypeAndCode=${mTypeAndCode}&pageSize=20&pageNumber=1&type=0`;
+  const qs = `client=web&biz=web_news_list&mTypeAndCode=${mTypeAndCode}&pageSize=20&pageNumber=1&type=0`;
   let j: EmNewsResp;
   try {
-    j = await getJSON<EmNewsResp>(direct);
+    j = await getJSON<EmNewsResp>(`https://np-listapi.eastmoney.com/comm/web/getListInfo?${qs}`, {
+      referrerPolicy: 'no-referrer', // 浏览器默认带 localhost 来源会被东财 WAF 以 567 拒绝
+    });
   } catch {
-    j = await getJSON<EmNewsResp>(`/api/news/${code}`);
+    try {
+      j = await getJSON<EmNewsResp>(`/emnews/comm/web/getListInfo?${qs}`);
+    } catch {
+      j = await getJSON<EmNewsResp>(`/api/news/${code}`);
+    }
   }
   const seen = new Set<string>();
   const items: StockNewsItem[] = [];

@@ -11,6 +11,28 @@ export default defineConfig({
         target: 'http://localhost:3210',
         changeOrigin: true,
       },
+      // 东财个股新闻直连代理：np-listapi 的 WAF 拦外域 Referer（浏览器发起时带
+      // localhost 来源会被 567 秒拒），转发时覆盖为东财自家页面来源；
+      // 不依赖 3210 服务，仅 dev 模式生效
+      '/emnews': {
+        target: 'https://np-listapi.eastmoney.com',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/emnews/, ''),
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => {
+            proxyReq.setHeader('Referer', 'https://quote.eastmoney.com/');
+          });
+        },
+      },
+      // 金十 7×24 快讯直连代理：其 CDN 响应带重复 Access-Control-Allow-Origin 头，
+      // 浏览器直连必被 CORS 拒绝，经 dev server（Node 侧）转发绕开（同源响应不校验 CORS 头）；
+      // 不依赖 3210 服务，仅 dev 模式生效
+      '/jin10': {
+        target: 'https://www.jin10.com',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/jin10/, ''),
+        headers: { Referer: 'https://www.jin10.com/', 'User-Agent': 'Mozilla/5.0' },
+      },
     },
   },
 })
