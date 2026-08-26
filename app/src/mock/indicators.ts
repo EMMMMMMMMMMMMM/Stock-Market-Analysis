@@ -147,13 +147,15 @@ export function nearestRefLine(lines: RefLine[], price: number): { line: RefLine
   return { line: best, distPct: +((bestDist / price) * 100).toFixed(2), isPressure };
 }
 
-/** 金叉信号汇总（MACD / KDJ 最近状态与最近一次金叉日期） */
+/** 金叉信号汇总（MACD / KDJ / 均线 / 布林带 最近状态与关键日期） */
 export interface CrossSignal {
   key: string;
   name: string;
   state: string;           // 当前状态文案
   golden: boolean;         // 当前是否金叉后多头
   lastCrossDate?: string;  // 最近一次金叉日期
+  /** 中间信息行自定义文案（缺省时按 lastCrossDate 显示「最近金叉 xx/近期无金叉」） */
+  hint?: string;
   tone: 'bull' | 'bear' | 'neutral';
 }
 
@@ -175,13 +177,51 @@ function lastKdjGoldenCross(items: KLineItem[]): string | undefined {
   return undefined;
 }
 
-/** 汇总金叉信号面板数据 */
+/** 检测最近一次均线多头排列形成日（前一根非多头、当前根 MA5>MA10>MA20） */
+function lastMaBullStart(items: KLineItem[]): string | undefined {
+  const closes = items.map((i) => i.close);
+  const ma5 = MA(closes, 5), ma10 = MA(closes, 10), ma20 = MA(closes, 20);
+  const isBull = (i: number) =>
+    (ma5[i] ?? 0) > (ma10[i] ?? 0) && (ma10[i] ?? 0) > (ma20[i] ?? 0);
+  for (let i = items.length - 1; i >= 20; i--) {
+    if (ma20[i] == null) break; // MA20 未暖机，更早的都无效
+    if (isBull(i) && !isBull(i - 1)) return items[i].date;
+  }
+  return undefined;
+}
+
+/** 检测最近一次 MA5 上穿 MA20 的日期 */
+function lastMa5UpCross20(items: KLineItem[]): string | undefined {
+  const closes = items.map((i) => i.close);
+  const ma5 = MA(closes, 5), ma20 = MA(closes, 20);
+  for (let i = items.length - 1; i >= 20; i--) {
+    if (ma20[i] == null) break;
+    if ((ma5[i] ?? 0) > (ma20[i] ?? 0) && (ma5[i - 1] ?? 0) <= (ma20[i - 1] ?? 0)) return items[i].date;
+  }
+  return undefined;
+}
+
+/** 汇总金叉信号面板数据（MACD / KDJ 金叉 + 均线排列 / MA5×MA20 / 布林带位置） */
 export function crossSignals(items: KLineItem[]): CrossSignal[] {
   const closes = items.map((i) => i.close);
   const macd = MACD(closes);
   const macdDate = lastMacdGoldenCross(items);
   const kdjDate = lastKdjGoldenCross(items);
   const kdj = KDJ(items);
+
+  const ma5 = MA(closes, 5).at(-1) ?? 0;
+  const ma10 = MA(closes, 10).at(-1) ?? 0;
+  const ma20 = MA(closes, 20).at(-1) ?? 0;
+  const maBull = ma5 > ma10 && ma10 > ma20;
+  const maBear = ma5 < ma10 && ma10 < ma20;
+  const maBullDate = maBull ? lastMaBullStart(items) : undefined;
+  const up20 = ma5 > ma20;
+  const up20Date = up20 ? lastMa5UpCross20(items) : undefined;
+
+  const boll = BOLL(closes);
+  const bollState =
+    boll.posPct > 100 ? '突破上轨' : boll.posPct < 0 ? '跌破下轨' : `位于带内 ${boll.posPct}%`;
+
   return [
     {
       key: 'macd',
@@ -198,6 +238,32 @@ export function crossSignals(items: KLineItem[]): CrossSignal[] {
       golden: kdj.k > kdj.d,
       lastCrossDate: kdjDate,
       tone: kdj.k > kdj.d ? 'bull' : 'bear',
+    },
+    {
+      key: 'ma-trend',
+      name: '均线排列',
+      state: maBull ? '多头排列' : maBear ? '空头排列' : '均线纠缠',
+      golden: maBull,
+      lastCrossDate: maBullDate,
+      hint: maBull && maBullDate ? `多头形成 ${maBullDate}` : maBear ? 'MA5 < MA10 < MA20' : 'MA5/MA10/MA20 交错',
+      tone: maBull ? 'bull' : maBear ? 'bear' : 'neutral',
+    },
+    {
+      key: 'ma5-20',
+      name: 'MA5×MA20',
+      state: up20 ? '运行在 MA20 上方' : '跌破 MA20 下方',
+      golden: up20,
+      lastCrossDate: up20Date,
+      hint: up20 && up20Date ? `最近上穿 ${up20Date}` : '近期未上穿',
+      tone: up20 ? 'bull' : 'bear',
+    },
+    {
+      key: 'boll',
+      name: '布林带位置',
+      state: bollState,
+      golden: false,
+      hint: `上轨 ${boll.upper} · 下轨 ${boll.lower}`,
+      tone: boll.posPct > 80 ? 'bear' : boll.posPct < 20 ? 'bull' : 'neutral',
     },
   ];
 }

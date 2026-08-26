@@ -105,6 +105,50 @@ a:hover { opacity: .85; }
 .ant-layout { background: var(--bg) !important; }
 .ant-layout-content { background: var(--bg) !important; }
 
+/* ============ A 股指数栏（个股中心/账户交易共用） ============ */
+.idx-bar {
+  display: flex; align-items: stretch; gap: 6px;
+  background: var(--panel); border: 1px solid var(--border-soft);
+  border-radius: var(--radius); padding: 8px 10px; margin-bottom: 16px;
+}
+.idx-placeholder {
+  display: block; color: var(--text-faint); font-size: 13px; text-align: center; padding: 10px 0;
+}
+.idx-scroll {
+  flex: 1; display: flex; align-items: center; gap: 8px;
+  overflow-x: auto; cursor: grab; user-select: none;
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+.idx-scroll::-webkit-scrollbar { display: none; }
+.idx-scroll.dragging { cursor: grabbing; }
+.idx-scroll.idx-collapsed { padding: 2px 0; }
+
+/* 收起态 chip：简称 + 点位 */
+.idx-chip {
+  display: inline-flex; align-items: baseline; gap: 7px;
+  padding: 4px 12px; border-radius: var(--radius-sm);
+  background: var(--panel-2); white-space: nowrap; flex-shrink: 0;
+}
+.idx-chip .c-name { font-size: 12px; color: var(--text-dim); }
+.idx-chip .c-px { font-size: 14px; font-weight: 600; }
+
+/* 展开态卡片：全名 + 点位 + 涨跌额/幅 */
+.idx-card {
+  flex-shrink: 0; min-width: 128px; padding: 8px 14px;
+  border-radius: var(--radius-sm); background: var(--panel-2); white-space: nowrap;
+}
+.idx-card .c-name { font-size: 12px; color: var(--text-dim); margin-bottom: 2px; }
+.idx-card .c-val { font-size: 18px; font-weight: 600; line-height: 1.3; }
+.idx-card .c-sub { font-size: 12px; }
+
+.idx-arrow, .idx-toggle {
+  background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text-dim); cursor: pointer; padding: 0 9px; font-size: 12px;
+  display: flex; align-items: center; gap: 4px; flex-shrink: 0;
+}
+.idx-arrow:hover, .idx-toggle:hover { background: var(--accent-soft); color: var(--accent); }
+.idx-toggle { font-size: 12px; padding: 0 10px; }
+
 /* ============ 今日看板 ============ */
 .dash-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
 
@@ -205,6 +249,16 @@ a:hover { opacity: .85; }
 .chain-items { display: flex; flex-wrap: wrap; gap: 6px; }
 .chain-item { font-size: 12px; color: var(--text-dim); background: var(--panel); border: 1px solid var(--border-soft); border-radius: 4px; padding: 2px 8px; }
 .chain-arrow { position: absolute; right: -13px; top: 50%; transform: translateY(-50%); color: var(--text-faint); z-index: 1; }
+
+/* 产业链标题行与来源标签（AI 生成 / 本地字典 / 兜底） */
+.chain-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.chain-label { font-size: 12px; color: var(--text-dim); }
+
+/* AI 指标综合研判段（技术指标解读面板底部，LLM 生成） */
+.ai-readout { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.ai-readout p { margin: 0; font-size: 13px; line-height: 20px; color: var(--text); }
+.ai-badge { flex: none; margin-top: 2px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; line-height: 16px; font-weight: 600; }
+.ai-loading { font-size: 12px; color: var(--text-dim); border-left-color: var(--border); background: var(--panel-2); }
 
 .news-src { display: block; font-style: normal; font-size: 11px; color: var(--text-faint); margin-top: 2px; }
 .event-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }

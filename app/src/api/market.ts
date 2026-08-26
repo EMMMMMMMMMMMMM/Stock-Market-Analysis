@@ -5,6 +5,7 @@
  * 均为按需拉取，失败时由调用方回退到 mock 数据
  */
 import type { IntradayItem, KLineItem } from '../mock/data';
+import { llmChat, llmJson } from './llm';
 
 /**
  * 6 位代码转市场前缀：92 北交所 / 5 沪市基金(ETF/LOF) / 6、9 沪股 /
@@ -129,6 +130,53 @@ export async function fetchQuotes(codes: string[]): Promise<Record<string, LiveQ
   return out;
 }
 
+/** A 股主要指数条目（fltt=2 浮点直取，点位/涨跌额/涨跌幅） */
+export interface IndexQuote {
+  code: string;      // 指数代码（如 000001）
+  name: string;      // 完整名称（上证指数）
+  short: string;     // 收起态简称（上证）
+  value: number;     // 点位
+  change: number;    // 涨跌额
+  changePct: number; // 涨跌幅 %
+}
+
+/** 大 A 核心指数配置：东财 secid（市场前缀.代码）+ 名称 + 收起态简称 */
+const INDEX_SECIDS: [string, string, string][] = [
+  ['1.000001', '上证指数', '上证'],
+  ['0.399001', '深证成指', '深成'],
+  ['0.399006', '创业板指', '创业板'],
+  ['1.000688', '科创50', '科创50'],
+  ['0.899050', '北证50', '北证50'],
+  ['1.000300', '沪深300', '沪深300'],
+  ['1.000905', '中证500', '中证500'],
+  ['1.000852', '中证1000', '中证1000'],
+];
+
+/** 批量拉取 A 股主要指数（一次请求，按配置顺序返回，失败抛错） */
+export async function fetchIndexQuotes(): Promise<IndexQuote[]> {
+  const secids = INDEX_SECIDS.map(([s]) => s).join(',');
+  const j = await emGet<EmUlistResp>(
+    `/api/qt/ulist.np/get?secids=${secids}&fltt=2&fields=f2,f3,f4,f12,f14`,
+  );
+  const byCode = new Map<string, Record<string, number | string>>();
+  for (const d of j.data?.diff ?? []) byCode.set(String(d.f12 ?? ''), d);
+  const out: IndexQuote[] = [];
+  for (const [secid, name, short] of INDEX_SECIDS) {
+    const d = byCode.get(secid.split('.')[1]);
+    if (!d || typeof d.f2 !== 'number') continue; // 无效条目跳过
+    out.push({
+      code: secid.split('.')[1],
+      name: String(d.f14 ?? name) || name,
+      short,
+      value: d.f2,
+      change: typeof d.f4 === 'number' ? d.f4 : 0,
+      changePct: typeof d.f3 === 'number' ? d.f3 : 0,
+    });
+  }
+  if (out.length === 0) throw new Error('指数数据为空');
+  return out;
+}
+
 /** K 线周期（腾讯接口原生支持 day/week/month） */
 export type KPeriod = 'day' | 'week' | 'month';
 
@@ -207,10 +255,10 @@ function parseOrderBook(f: string[]): { bids: OrderLevel[]; asks: OrderLevel[] }
 }
 
 /**
- * 腾讯单只兜底（GBK 文本协议）：字段序号 1 名称 / 3 现价 / 32 涨跌幅% / 38 换手率% / 49 量比
- * 9-28 为五档买卖盘价量。停牌股现价沿用停牌前收盘价，名称为空(已切换/退市代码)视为无效
+ * 腾讯单股原始字段数组拉取（GBK 文本协议）：字段序号 1 名称 / 3 现价 / 32 涨跌幅% / 38 换手率% / 49 量比
+ * 9-28 为五档买卖盘价量。停牌股现价沿用停牌前收盘价，名称为空(已切换/退市代码)视为无效返回 null；网络失败抛错
  */
-async function queryStockByTx(code: string): Promise<LiveQuote | null> {
+async function txFields(code: string): Promise<string[] | null> {
   const sym = mktOf(code) + code;
   const r = await fetch(`https://qt.gtimg.cn/q=${sym}`);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -219,10 +267,17 @@ async function queryStockByTx(code: string): Promise<LiveQuote | null> {
   const f = (txt.split('=')[1] ?? '').replace(/[";\s]/g, '').split('~');
   const price = +f[3];
   if (!f[1] || !(price > 0)) return null;
+  return f;
+}
+
+/** 腾讯单只兜底（基于原始字段数组组装行情快照，含五档） */
+async function queryStockByTx(code: string): Promise<LiveQuote | null> {
+  const f = await txFields(code);
+  if (!f) return null;
   const { bids, asks } = parseOrderBook(f);
   return {
     name: f[1],
-    price,
+    price: +f[3],
     changePct: +f[32] || 0,
     volumeRatio: +f[49] || 0,
     turnover: +f[38] || 0,
@@ -232,18 +287,17 @@ async function queryStockByTx(code: string): Promise<LiveQuote | null> {
 }
 
 /**
- * 独立拉取五档买卖盘（腾讯接口，详情页轮询用）
- * 返回 null 表示接口不可达或停牌无数据
+ * 东财单股五档备源：2026-08-26 盘中实测（含竞价/连续竞价/带 ut token），
+ * push2 与 push2delay 的 stock/get 均不返回 f11-f40 盘口字段，备源不可行已移除
+ */
+
+/**
+ * 独立拉取五档买卖盘（详情页 5s 高频轮询用，腾讯源）
+ * 返回 null 表示接口可达但停牌/无盘口；不可达抛错
  */
 export async function fetchOrderBook(code: string): Promise<{ bids: OrderLevel[]; asks: OrderLevel[] } | null> {
-  const sym = mktOf(code) + code;
-  const r = await fetch(`https://qt.gtimg.cn/q=${sym}`);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const buf = await r.arrayBuffer();
-  const txt = new TextDecoder('gbk').decode(buf);
-  const f = (txt.split('=')[1] ?? '').replace(/[";\s]/g, '').split('~');
-  const price = +f[3];
-  if (!f[1] || !(price > 0)) return null;
+  const f = await txFields(code);
+  if (!f) return null;
   return parseOrderBook(f);
 }
 
@@ -412,6 +466,35 @@ export async function fetchStockNews(code: string, limit = 8): Promise<StockNews
   }
   if (items.length === 0) throw new Error('新闻数据为空');
   return items;
+}
+
+/**
+ * LLM 批量情感分类（#5C）：一次请求判断整批新闻标题的情感倾向
+ * 返回 id → 情感 的映射；数量不符/值非法整批丢弃（抛错），由调用方保持关键词规则结果
+ */
+export async function enhanceNewsSentiment(
+  items: { id?: string; title: string }[],
+): Promise<Map<string, StockNewsItem['sentiment']>> {
+  const withId = items.filter((n) => n.id);
+  if (withId.length === 0) throw new Error('无可分类条目');
+  const titles = withId.map((n, i) => `${i + 1}. ${n.title}`).join('\n');
+  const text = await llmChat([
+    { role: 'system', content: '你是 A 股新闻情感分类器，只输出 JSON 数组，不输出任何解释文字。' },
+    {
+      role: 'user',
+      content: `对以下 ${withId.length} 条新闻标题逐条判断对该公司股价的情感倾向（bull 利多 / bear 利空 / neutral 中性），注意识别「拟」「计划」「不超过」「终止」等限定词的真实语义。\n`
+        + `${titles}\n输出 JSON 数组，如 ["bull","neutral","bear"]，共 ${withId.length} 个元素，顺序与输入一致。`,
+    },
+  ], { temperature: 0 });
+  const arr = llmJson<unknown>(text);
+  if (!Array.isArray(arr) || arr.length !== withId.length) throw new Error('情感分类结果数量不符');
+  const map = new Map<string, StockNewsItem['sentiment']>();
+  withId.forEach((n, i) => {
+    const v = arr[i];
+    if (v === 'bull' || v === 'bear' || v === 'neutral') map.set(n.id as string, v);
+  });
+  if (map.size === 0) throw new Error('情感分类结果无效');
+  return map;
 }
 
 /** 个股板块归属信息 */

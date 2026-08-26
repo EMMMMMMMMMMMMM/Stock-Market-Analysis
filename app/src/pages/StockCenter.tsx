@@ -8,6 +8,7 @@ import { lookupName } from '../mock/dict';
 import { genIntraday, type IntradayItem, type StockInfo } from '../mock/data';
 import { emDelayed, fetchIntraday, fetchQuotes, isMarketOpen, queryStock, type LiveQuote } from '../api/market';
 import IntradayChart from '../components/IntradayChart';
+import IndexBar from '../components/IndexBar';
 
 /** 代码查询结果：ok 已识别 / notfound 接口未收录 / offline 接口不可达 */
 type QueryResult = { status: 'ok'; quote: LiveQuote } | { status: 'notfound' } | { status: 'offline' };
@@ -183,6 +184,9 @@ export default function StockCenter() {
           <PlusOutlined /> 添加自选
         </button>
       </div>
+
+      {/* A 股指数栏：收起只显示简称+点位，展开显示完整涨跌 */}
+      <IndexBar />
 
       {/* 分组切换 */}
       <div className="group-tabs">

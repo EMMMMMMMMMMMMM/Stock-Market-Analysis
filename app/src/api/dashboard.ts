@@ -4,10 +4,39 @@
  * - 涨跌分布 / 涨停池：东财 push2ex 专题接口
  * - 两融余额：东财数据中心 datacenter-web（无 CORS 头，经本地 server /api/rzrq 代理）
  * - 7×24 快讯：东财 np-weblist（无 CORS 头，经本地 server /api/fastnews 代理）
- * 均为按需拉取，失败抛错由调用方回退 mock（2026-08-25 收盘快照）
+ * 均为按需拉取，失败抛错由调用方展示空态（mock 回退已于 2026-08-26 移除）
  */
 import { emGet, getJSON } from './market';
-import type { LimitTier, NewsItem, OverseasItem } from '../mock/dashboard';
+
+/** 行情条目（外盘/汇率商品通用） */
+export interface OverseasItem {
+  name: string;
+  value: string;
+  changePct: number;
+}
+
+/** 快讯条目（含情感标注 + 所属板块 + 原文链接） */
+export interface NewsItem {
+  time: string;
+  title: string;
+  sentiment: 'bull' | 'bear' | 'neutral';
+  sector: string;
+  link?: string;
+}
+
+/** A 股概览六格指标 */
+export interface AShareStat {
+  label: string;
+  value: string;
+  trend: 'up' | 'down' | 'flat';
+}
+
+/** 涨停梯队条目 */
+export interface LimitTier {
+  tier: string;
+  count: number;
+  top: string;
+}
 
 /** 行情条目 secid 配置（decimals 为展示小数位） */
 interface QuoteCfg {

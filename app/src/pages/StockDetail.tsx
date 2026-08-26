@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Modal, Form, InputNumber, Select, Checkbox } from 'antd';
 import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
@@ -6,9 +6,10 @@ import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
 import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
 import type { StockNews } from '../mock/sector';
-import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, isMarketOpen, type LiveQuote, type KPeriod, type OrderLevel, type SectorInfo } from '../api/market';
+import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, type LiveQuote, type KPeriod, type OrderLevel, type SectorInfo } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, type RefLine } from '../mock/indicators';
-import { getSector as mockSector, getChain, getStockNews } from '../mock/sector';
+import { getSector as mockSector, getChain, getChainAsync, hasLocalChain, getStockNews, type ChainResult } from '../mock/sector';
+import { llmChat } from '../api/llm';
 import OrderBook from '../components/OrderBook';
 import { useAlerts } from '../stores/alerts';
 import { useAccount, calcFees } from '../stores/account';
@@ -79,12 +80,20 @@ export default function StockDetail() {
     const tick = () => {
       if (!isMarketOpen()) return;
       fetchQuotes([code]).then((q) => { if (q[code]) setLiveQuote(q[code]); }).catch(() => {});
-      fetchOrderBook(code).then((ob) => { if (ob) setOrderBook(ob); }).catch(() => {});
       if (period === 'intraday') fetchIntraday(code).then(setRealIntraday).catch(() => {});
     };
     const id = setInterval(tick, 30_000);
     return () => clearInterval(id);
   }, [code, validCode, period]);
+  // 五档高频轮询：独立 5s 节奏（仅详情页 + 盘中生效），腾讯单源（东财 f11-f40 实测无数据，备源已移除）
+  useEffect(() => {
+    if (!validCode) return;
+    const id = setInterval(() => {
+      if (!isMarketOpen()) return;
+      fetchOrderBook(code).then((ob) => { if (ob) setOrderBook(ob); }).catch(() => {});
+    }, 5_000);
+    return () => clearInterval(id);
+  }, [code, validCode]);
   const daily = realDaily ?? mockDaily;
   const intraday = realIntraday ?? mockIntraday;
   // 周/月 K 懒加载：切到对应周期（年K 依赖月K）时才向腾讯接口拉取，失败置 null 回退本地聚合
@@ -122,6 +131,22 @@ export default function StockDetail() {
   }, [code]);
   const news = newsCache?.code === code ? newsCache.data : getStockNews(code, name);
   const newsReal = newsCache?.code === code;
+  // AI 情感增强（#5C）：关键词结果先展示，LLM 批量分类返回后原地更新标签（失败静默保持规则结果）
+  const newsRef = useRef(news);
+  newsRef.current = news;
+  useEffect(() => {
+    if (!newsReal) return;
+    let cancelled = false;
+    enhanceNewsSentiment(newsRef.current)
+      .then((map) => {
+        if (cancelled || map.size === 0) return;
+        setNewsCache((prev) => prev?.code === code
+          ? { code, data: prev.data.map((n) => (n.id && map.has(n.id) ? { ...n, sentiment: map.get(n.id)! } : n)) }
+          : prev);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [code, newsReal]);
   const allEvents = useAlerts((s) => s.events);
   const stockEvents = allEvents.filter((e) => e.code === code);
 
@@ -187,7 +212,47 @@ export default function StockDetail() {
     concepts: mockSector(code).concepts,
     sectorChangePct: mockSector(code).sectorChangePct,
   };
-  const chain = getChain(sectorInfo.concepts);
+  // 产业链（#4B）：AI 缓存 → 本地字典 → LLM 生成（按概念缓存 localStorage）→ 兜底链
+  const conceptKey = sectorInfo.concepts.join(',');
+  const [chainRes, setChainRes] = useState<{ code: string; data: ChainResult } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getChainAsync(conceptKey ? conceptKey.split(',') : [])
+      .then((data) => { if (!cancelled) setChainRes({ code, data }); })
+      .catch(() => {/* 理论不可达（内部已兜底）*/});
+    return () => { cancelled = true; };
+  }, [code, conceptKey]);
+  const chainLoaded = chainRes?.code === code ? chainRes.data : null;
+  const chain = chainLoaded?.chain
+    ?? (sector && hasLocalChain(sectorInfo.concepts) ? getChain(sectorInfo.concepts) : []);
+
+  // AI 指标综合研判（#3B）：当日同股 sessionStorage 缓存；LLM 不可用/无 key 时整段隐藏
+  const lastClose = daily[daily.length - 1]?.close ?? 0;
+  const [aiReadout, setAiReadout] = useState<{ code: string; text: string } | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const aiText = aiReadout?.code === code ? aiReadout.text : null;
+  useEffect(() => {
+    if (!validCode || (!realDaily && srcState !== 'fail')) return; // 等真实日 K 就绪，mock 指标无研判意义
+    const cacheKey = `ai_readout_${code}_${new Date().toISOString().slice(0, 10)}`;
+    let cached: string | null = null;
+    try { cached = sessionStorage.getItem(cacheKey); } catch { /* 隐私模式忽略 */ }
+    if (cached) { setAiReadout({ code, text: cached }); setAiLoading(false); return; }
+    let cancelled = false;
+    setAiLoading(true);
+    const lines = readouts.map((r) => `- ${r.name}：${r.state}（${r.value}）`).join('\n');
+    llmChat([
+      { role: 'system', content: '你是严谨的 A 股技术分析师，基于给定指标直接给出结论，语言精炼客观。' },
+      { role: 'user', content: `股票「${name}」(${code}) 最新价 ${lastClose}，今日技术指标：\n${lines}\n请给出 80~150 字综合研判，涵盖趋势判断、短线空间、主要风险。不用列表、不加免责声明。` },
+    ], { temperature: 0.3 })
+      .then((text) => {
+        if (cancelled) return;
+        try { sessionStorage.setItem(cacheKey, text); } catch { /* 隐私模式忽略 */ }
+        setAiReadout({ code, text });
+        setAiLoading(false);
+      })
+      .catch(() => { if (!cancelled) setAiLoading(false); });
+    return () => { cancelled = true; };
+  }, [validCode, code, name, readouts, lastClose, realDaily, srcState]);
 
   // 持仓信息（有买入该股才显示）
   const { trades, loadAll } = useAccount();
@@ -314,9 +379,7 @@ export default function StockDetail() {
             <div className="kline-ob-side">
               <div className="ob-side-title">
                 五档买卖盘
-                <span className={`tag ${orderBook ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 6 }}>
-                  {orderBook ? '实时' : '加载中'}
-                </span>
+                <span className="tag tag-accent" style={{ marginLeft: 6 }}>实时 · 5s</span>
               </div>
               <OrderBook
                 bids={orderBook.bids}
@@ -337,8 +400,8 @@ export default function StockDetail() {
             {crosses.map((c) => (
               <div className="ind-row" key={c.key}>
                 <div className="ind-name">{c.name}</div>
-                <div className="num ind-value">{c.lastCrossDate ? `最近金叉 ${c.lastCrossDate}` : '近期无金叉'}</div>
-                <span className={`tag ${c.tone === 'bull' ? 'tag-down' : 'tag-up'}`}>{c.state}</span>
+                <div className="num ind-value">{c.hint ?? (c.lastCrossDate ? `最近金叉 ${c.lastCrossDate}` : '近期无金叉')}</div>
+                <span className={`tag ${c.tone === 'bull' ? 'tag-up' : c.tone === 'bear' ? 'tag-down' : 'tag-accent'}`}>{c.state}</span>
               </div>
             ))}
           </div>
@@ -401,6 +464,13 @@ export default function StockDetail() {
               </div>
             ))}
           </div>
+          {aiText && (
+            <div className="ai-readout">
+              <span className="ai-badge">AI</span>
+              <p>{aiText}</p>
+            </div>
+          )}
+          {!aiText && aiLoading && <div className="ai-readout ai-loading">AI 研判生成中…</div>}
         </section>
 
         <section className="panel sec">
@@ -418,6 +488,19 @@ export default function StockDetail() {
               板块今日 {sectorInfo.sectorChangePct >= 0 ? '+' : ''}{sectorInfo.sectorChangePct}%
             </span>
           </div>
+          <div className="chain-head">
+            <span className="chain-label">上下游产业链</span>
+            {chainLoaded && (
+              <span className={`tag ${chainLoaded.source === 'ai' ? 'tag-accent' : chainLoaded.source === 'local' ? '' : 'tag-warn'}`}>
+                {chainLoaded.source === 'ai' ? 'AI 生成' : chainLoaded.source === 'local' ? '本地字典' : '兜底'}
+              </span>
+            )}
+          </div>
+          {chain.length === 0 ? (
+            <div className="placeholder-box" style={{ padding: 16 }}>
+              <p>AI 生成产业链中…</p>
+            </div>
+          ) : (
           <div className="chain-flow">
             {chain.map((node, i) => (
               <div className="chain-node" key={node.stage}>
@@ -430,6 +513,7 @@ export default function StockDetail() {
               </div>
             ))}
           </div>
+          )}
         </section>
       </div>
 

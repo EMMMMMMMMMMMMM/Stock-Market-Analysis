@@ -11,6 +11,25 @@ const PORT = 3210;
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'account.json');
 
+/**
+ * 启动时加载 server/.env（存在则解析 KEY=VALUE 注入 process.env，不引入 dotenv 依赖）
+ * LLM 的 DEEPSEEK_API_KEY 等敏感信息只落在此文件（已被 .gitignore 排除），前端与仓库均不出现
+ */
+(function loadEnv() {
+  const envFile = path.join(__dirname, '.env');
+  try {
+    if (!fs.existsSync(envFile)) return;
+    for (const line of fs.readFileSync(envFile, 'utf-8').split('\n')) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (!m) continue;
+      const val = m[2].replace(/^["']|["']$/g, '');
+      if (!(m[1] in process.env)) process.env[m[1]] = val;
+    }
+  } catch (err) {
+    console.error('[server] .env 读取失败（忽略）：', err.message);
+  }
+})();
+
 /** 空数据结构 */
 const EMPTY = { accounts: [], trades: [] };
 
@@ -163,6 +182,39 @@ app.get('/api/rzrq', async (_req, res) => {
     res.json(await r.json());
   } catch (err) {
     res.status(502).json({ error: `两融接口不可达：${err.message}` });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+// LLM 代理（OpenAI 兼容 /chat/completions，默认 DeepSeek）：key 只存在本地服务侧
+// 入参 { messages: [{role, content}], temperature?, timeoutMs? }，成功返回 { content }
+app.post('/api/llm', async (req, res) => {
+  const key = process.env.DEEPSEEK_API_KEY;
+  if (!key) return res.status(503).json({ error: '未配置 DEEPSEEK_API_KEY（请在 server/.env 填入后重启服务）' });
+  const { messages, temperature = 0.3, timeoutMs = 30000 } = req.body || {};
+  if (!Array.isArray(messages) || messages.length === 0 || !messages.every((m) => m && typeof m.role === 'string' && typeof m.content === 'string')) {
+    return res.status(400).json({ error: 'messages 格式错误' });
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, 60000));
+  try {
+    const r = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model: 'deepseek-chat', messages, temperature, stream: false }),
+    });
+    if (!r.ok) {
+      const t = await r.text();
+      return res.status(502).json({ error: `DeepSeek HTTP ${r.status}：${t.slice(0, 200)}` });
+    }
+    const j = await r.json();
+    const content = j.choices?.[0]?.message?.content;
+    if (typeof content !== 'string') return res.status(502).json({ error: 'DeepSeek 响应结构异常' });
+    res.json({ content });
+  } catch (err) {
+    res.status(502).json({ error: `LLM 接口不可达：${err.message}` });
   } finally {
     clearTimeout(timer);
   }
