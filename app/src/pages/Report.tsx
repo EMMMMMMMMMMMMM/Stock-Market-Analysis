@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Tabs, Button } from 'antd';
+import { Tabs, Button, InputNumber } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -8,8 +8,9 @@ import {
 } from '../stores/account';
 import { useFeeConfig, type FeeConfig } from '../stores/fees';
 import { useWatchlist } from '../stores/watchlist';
+import { usePositionConfig } from '../stores/position';
 import { fetchQuotes, fetchKLine, type LiveQuote } from '../api/market';
-import { engineWeeklySignals, isEtfCode, type EngineTrade } from '../mock/indicators';
+import { engineWeeklySignals, isEtfCode, tier41, atrRatioOf, atrSeries, type EngineTrade } from '../mock/indicators';
 import { EquityCurve, MonthlyBars, type EquityPoint } from '../components/ReportCharts';
 import type { KLineItem } from '../mock/data';
 
@@ -605,15 +606,314 @@ function SignalStats() {
   );
 }
 
+/* ==================== Tab4 仓位风控（P3-2） ==================== */
+
+/** 持仓风控行：分级 / 止损 / 距止损 / 风险金额（止损取引擎持仓线，缺省现价 − 2.5×周ATR） */
+interface RiskRow {
+  code: string;
+  name: string;
+  tier: 'A' | 'B' | 'C' | null;
+  qty: number;
+  price: number;
+  market: number;
+  stop: number | null;
+  stopDistPct: number | null;
+  riskAmt: number | null;
+  engineStop: boolean; // 止损价来源：引擎持仓线 vs ATR 推算
+}
+
+function PositionRisk() {
+  const navigate = useNavigate();
+  const { accounts, trades, loaded, loadAll } = useAccount();
+  const { stocks } = useWatchlist();
+  const { fee } = useFeeConfig();
+  const cfg = usePositionConfig();
+
+  useEffect(() => {
+    loadAll().catch(() => {/* 服务未启动时下方展示空态 */ });
+  }, [loadAll]);
+
+  // 持仓代码集合与实时行情（与账户对比 tab 同口径）
+  const holdingCodes = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const t of trades) m.set(t.code, (m.get(t.code) ?? 0) + (t.direction === 'buy' ? t.qty : -t.qty));
+    return [...m.entries()].filter(([, q]) => q > 0).map(([c]) => c);
+  }, [trades]);
+  const codesKey = holdingCodes.join(',');
+  const [quotes, setQuotes] = useState<Record<string, LiveQuote>>({});
+  useEffect(() => {
+    if (!codesKey) return;
+    fetchQuotes(codesKey.split(',')).then(setQuotes).catch(() => {/* 失败回退成本价口径 */ });
+  }, [codesKey]);
+  const positions = useMemo(() => computePositions(trades, stocks, quotes, fee), [trades, stocks, quotes, fee]);
+
+  // 周K 逐只加载（分级 / ATR / 引擎止损；复用信号统计的会话缓存）
+  const [weekMap, setWeekMap] = useState<Map<string, KLineItem[] | null>>(new Map());
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const loadingWeek = useRef(false);
+  useEffect(() => {
+    if (loadingWeek.current || !codesKey) return;
+    loadingWeek.current = true;
+    const codes = codesKey.split(',');
+    setProgress({ done: 0, total: codes.length });
+    (async () => {
+      for (let i = 0; i < codes.length; i++) {
+        const code = codes[i];
+        let data = weekCache.get(code);
+        if (data === undefined) {
+          try {
+            data = await fetchKLine(code, 'week', 320);
+            weekCache.set(code, data);
+          } catch {
+            data = null;
+            weekCache.set(code, null);
+          }
+        }
+        setWeekMap((m) => new Map(m).set(code, data));
+        setProgress({ done: i + 1, total: codes.length });
+      }
+      loadingWeek.current = false;
+    })();
+  }, [codesKey]);
+
+  const rows = useMemo<RiskRow[]>(() => positions.map((p) => {
+    const week = weekMap.get(p.code);
+    const atr = week ? atrSeries(week).at(-1) ?? null : null;
+    const t = week ? tier41(atrRatioOf(week), isEtfCode(p.code)) : null;
+    const engineStop = week ? engineWeeklySignals(week).openTrade?.stop ?? null : null;
+    const stop = engineStop ?? (atr != null && p.price > 0 ? +(p.price - 2.5 * atr).toFixed(2) : null);
+    const perShare = stop != null && p.price > 0 ? p.price - stop : null;
+    return {
+      code: p.code, name: p.name,
+      tier: t?.level ?? null,
+      qty: p.qty, price: p.price, market: p.market,
+      stop,
+      stopDistPct: perShare != null ? +(perShare / p.price * 100).toFixed(1) : null,
+      riskAmt: perShare != null ? Math.max(0, p.qty * perShare) : null,
+      engineStop: engineStop != null,
+    };
+  }), [positions, weekMap]);
+
+  const totalMarket = rows.reduce((a, r) => a + r.market, 0);
+  const capital = cfg.capital ?? accounts.reduce((a, x) => a + x.total, 0);
+  const totalRisk = rows.reduce((a, r) => a + (r.riskAmt ?? 0), 0);
+  const weekLoading = progress.done < progress.total;
+
+  // 分级仓位分布（占持仓市值）
+  const tierDist = useMemo(() => {
+    const m: Record<'A' | 'B' | 'C', { market: number; count: number }> = { A: { market: 0, count: 0 }, B: { market: 0, count: 0 }, C: { market: 0, count: 0 } };
+    let unknown = 0;
+    for (const r of rows) {
+      if (r.tier) { m[r.tier].market += r.market; m[r.tier].count += 1; }
+      else unknown += r.market;
+    }
+    return { ...m, unknown };
+  }, [rows]);
+
+  // 单票集中度（降序）
+  const focusRows = useMemo(
+    () => rows.map((r) => ({ ...r, pct: totalMarket > 0 ? (r.market / totalMarket) * 100 : 0 }))
+      .sort((a, b) => b.pct - a.pct),
+    [rows, totalMarket],
+  );
+
+  if (!loaded && trades.length === 0) {
+    return <Empty text="正在加载账户数据…" />;
+  }
+  if (accounts.length === 0) {
+    return <Empty text="暂无账户：请先到「账户交易」创建账户并录入总资金，仓位风控以账户资金为分母" />;
+  }
+  if (positions.length === 0) {
+    return <Empty text="暂无持仓：录入买入交易后，这里汇总总仓位仪表、分级分布与组合回撤预估" />;
+  }
+
+  const posPct = capital > 0 ? (totalMarket / capital) * 100 : 0;
+  const riskPct = capital > 0 ? (totalRisk / capital) * 100 : 0;
+  const TIER_COLOR: Record<'A' | 'B' | 'C', string> = { A: 'var(--accent)', B: 'var(--warn)', C: 'var(--up)' };
+
+  return (
+    <div>
+      {/* 概览卡 */}
+      <div className="stat-grid">
+        <div className="panel stat-card">
+          <div className="stat-label">总仓位</div>
+          <div className="stat-value num">{posPct.toFixed(1)}%</div>
+          <div className="stat-label" style={{ marginTop: 2 }}>持仓 {totalMarket.toFixed(0)} / 资金 {capital.toFixed(0)} 元</div>
+        </div>
+        <div className="panel stat-card">
+          <div className="stat-label">组合回撤预估</div>
+          <div className="stat-value num down">-{totalRisk.toFixed(0)} 元</div>
+          <div className="stat-label" style={{ marginTop: 2 }}>占账户 {riskPct.toFixed(2)}%（全部触发止损口径）</div>
+        </div>
+        <div className="panel stat-card">
+          <div className="stat-label">单笔风险上限</div>
+          <div className="stat-value num">{cfg.riskPct}%</div>
+          <div className="stat-label" style={{ marginTop: 2 }}>仓位计算器与建议股数共用</div>
+        </div>
+        <div className="panel stat-card">
+          <div className="stat-label">持仓分级</div>
+          <div className="stat-value num">A×{tierDist.A.count} B×{tierDist.B.count} C×{tierDist.C.count}</div>
+          <div className="stat-label" style={{ marginTop: 2 }}>{weekLoading ? `周K 加载 ${progress.done}/${progress.total}` : '周K ATR/close 口径'}</div>
+        </div>
+      </div>
+
+      <div className="dash-grid-2" style={{ alignItems: 'start' }}>
+        {/* 仓位仪表 + 分级分布 */}
+        <section className="panel sec">
+          <div className="sec-title">仓位仪表与分级分布</div>
+          <div className="risk-bar-wrap">
+            <div className="risk-bar-row">
+              <span className="risk-bar-label">总仓位</span>
+              <div className="risk-bar-track">
+                <div className="risk-bar-fill" style={{ width: `${Math.min(100, posPct)}%`, background: 'var(--accent)' }} />
+              </div>
+              <span className="risk-bar-val num">{posPct.toFixed(1)}%（空仓 {(100 - Math.min(100, posPct)).toFixed(1)}%）</span>
+            </div>
+            {(['A', 'B', 'C'] as const).map((lv) => (
+              <div className="risk-bar-row" key={lv}>
+                <span className="risk-bar-label">{lv} 级持仓</span>
+                <div className="risk-bar-track">
+                  <div className="risk-bar-fill" style={{ width: `${totalMarket > 0 ? Math.min(100, tierDist[lv].market / totalMarket * 100) : 0}%`, background: TIER_COLOR[lv] }} />
+                </div>
+                <span className="risk-bar-val num">
+                  {tierDist[lv].count} 只 · {tierDist[lv].market.toFixed(0)} 元
+                  {totalMarket > 0 ? ` · ${((tierDist[lv].market / totalMarket) * 100).toFixed(0)}%` : ''}
+                </span>
+              </div>
+            ))}
+            {tierDist.unknown > 0 && (
+              <div className="risk-bar-row">
+                <span className="risk-bar-label">分级缺失</span>
+                <div className="risk-bar-track">
+                  <div className="risk-bar-fill" style={{ width: `${totalMarket > 0 ? Math.min(100, tierDist.unknown / totalMarket * 100) : 0}%`, background: 'var(--text-faint)' }} />
+                </div>
+                <span className="risk-bar-val num">{tierDist.unknown.toFixed(0)} 元（周K 拉取失败）</span>
+              </div>
+            )}
+          </div>
+          <div style={{ color: 'var(--text-faint)', fontSize: 12, marginTop: 10 }}>
+            分级与 ATR 均取周K 口径（与详情页 V4.1 分级一致）；无引擎持仓的个股按 现价 − 2.5×周ATR 推算止损
+          </div>
+        </section>
+
+        {/* 单票集中度 */}
+        <section className="panel sec">
+          <div className="sec-title">单票集中度（阈值 40%）</div>
+          <div className="risk-bar-wrap">
+            {focusRows.map((r) => (
+              <div className="risk-bar-row" key={r.code}>
+                <span className="risk-bar-label">{r.name}</span>
+                <div className="risk-bar-track">
+                  <div
+                    className="risk-bar-fill"
+                    style={{ width: `${Math.min(100, r.pct)}%`, background: r.pct >= 40 ? 'var(--warn)' : 'var(--accent)' }}
+                  />
+                </div>
+                <span className="risk-bar-val num">
+                  {r.pct.toFixed(1)}%{r.pct >= 40 ? ' · 高集中' : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div style={{ color: 'var(--text-faint)', fontSize: 12, marginTop: 10 }}>
+            单票市值 ÷ 持仓总市值；≥40% 标黄提示（与工作台持仓风险同阈值）
+          </div>
+        </section>
+      </div>
+
+      {/* 参数设置 */}
+      <section className="panel sec">
+        <div className="sec-title">风控参数（本机持久化 · sr-position-config）</div>
+        <div className="sizer-inputs">
+          <label className="sizer-field">
+            <span>单笔风险上限 %</span>
+            <InputNumber className="num" min={0.1} max={10} step={0.1} value={cfg.riskPct} onChange={(v) => cfg.setRiskPct(typeof v === 'number' ? v : cfg.riskPct)} />
+          </label>
+          <label className="sizer-field">
+            <span>A 级仓位系数</span>
+            <InputNumber className="num" min={0} max={1.5} step={0.1} value={cfg.sizeA} onChange={(v) => cfg.setSize(typeof v === 'number' ? v : cfg.sizeA, cfg.sizeB, cfg.sizeC)} />
+          </label>
+          <label className="sizer-field">
+            <span>B 级仓位系数</span>
+            <InputNumber className="num" min={0} max={1.5} step={0.1} value={cfg.sizeB} onChange={(v) => cfg.setSize(cfg.sizeA, typeof v === 'number' ? v : cfg.sizeB, cfg.sizeC)} />
+          </label>
+          <label className="sizer-field">
+            <span>C 级仓位系数</span>
+            <InputNumber className="num" min={0} max={1.5} step={0.1} value={cfg.sizeC} onChange={(v) => cfg.setSize(cfg.sizeA, cfg.sizeB, typeof v === 'number' ? v : cfg.sizeC)} />
+          </label>
+          <label className="sizer-field">
+            <span>账户资金覆盖</span>
+            <InputNumber
+              className="num"
+              min={0}
+              value={cfg.capital}
+              placeholder={`跟随账户页（${accounts.reduce((a, x) => a + x.total, 0).toFixed(0)}）`}
+              onChange={(v) => cfg.setCapital(typeof v === 'number' && v > 0 ? v : null)}
+            />
+          </label>
+        </div>
+        <div style={{ color: 'var(--text-faint)', fontSize: 12, marginTop: 8 }}>
+          系数默认 A 1.0 / B 0.7 / C 0.4（V4.1 分级口径），覆盖后同时作用于详情页/工作台仓位计算器的分级对照
+        </div>
+      </section>
+
+      {/* 明细表 */}
+      <section className="panel sec">
+        <div className="sec-title">持仓风控明细</div>
+        <table className="sr-table">
+          <thead>
+            <tr>
+              <th>股票</th><th>分级</th><th className="num">现价</th><th className="num">股数</th><th className="num">市值</th>
+              <th className="num">占市值</th><th className="num">止损价</th><th className="num">距止损</th><th className="num">风险金额</th><th>提示</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const pct = totalMarket > 0 ? (r.market / totalMarket) * 100 : 0;
+              return (
+                <tr key={r.code} onClick={() => navigate(`/stock/${r.code}`)}>
+                  <td>{r.name} <span className="num" style={{ color: 'var(--text-faint)' }}>{r.code}</span></td>
+                  <td>{r.tier ? <span className={`tier-badge lv-${r.tier}`}>{r.tier}</span> : <span className="num" style={{ color: 'var(--text-faint)' }}>—</span>}</td>
+                  <td className="num">{r.price.toFixed(2)}</td>
+                  <td className="num">{r.qty.toLocaleString()}</td>
+                  <td className="num">{r.market.toFixed(0)}</td>
+                  <td className="num">{pct.toFixed(1)}%</td>
+                  <td className="num">
+                    {r.stop?.toFixed(2) ?? '—'}
+                    {r.engineStop && <span className="tag tag-accent" style={{ marginLeft: 4, fontSize: 10 }}>引擎</span>}
+                  </td>
+                  <td className={`num ${r.stopDistPct == null ? '' : r.stopDistPct <= 0 ? 'down' : ''}`}>
+                    {r.stopDistPct != null ? `${r.stopDistPct.toFixed(1)}%` : '—'}
+                  </td>
+                  <td className="num down">{r.riskAmt != null ? `-${r.riskAmt.toFixed(0)}` : '—'}</td>
+                  <td>
+                    {pct >= 40 && <span className="tag tag-warn" style={{ marginRight: 4 }}>高集中</span>}
+                    {r.stopDistPct != null && r.stopDistPct <= 5 && r.stopDistPct > 0 && <span className="tag tag-warn">近止损</span>}
+                    {r.stopDistPct != null && r.stopDistPct <= 0 && <span className="tag tag-down">已破止损</span>}
+                    {pct < 40 && (r.stopDistPct == null || r.stopDistPct > 5) && <span style={{ color: 'var(--text-faint)' }}>—</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <div style={{ color: 'var(--text-faint)', fontSize: 12, marginTop: 8 }}>
+          风险金额 = 股数 × (现价 − 止损价)，即该笔触发止损时的亏损额；组合回撤预估为其合计（未计税费滑点）
+        </div>
+      </section>
+    </div>
+  );
+}
+
 /* ==================== 页面入口 ==================== */
 
-/** 策略报表：盈亏分析 / 账户对比 / 信号统计 */
+/** 策略报表：盈亏分析 / 账户对比 / 信号统计 / 仓位风控 */
 export default function Report() {
   return (
     <div className="page-wrap">
       <div className="page-title">策略报表</div>
       <div className="page-sub" style={{ marginBottom: 16 }}>
-        盈亏分析与阶段收益曲线 · 多账户合并报表 · 自选股 BS 信号胜率回放
+        盈亏分析与阶段收益曲线 · 多账户合并报表 · 自选股 BS 信号胜率回放 · 仓位风控与回撤预估
       </div>
       <Tabs
         defaultActiveKey="pnl"
@@ -621,6 +921,7 @@ export default function Report() {
           { key: 'pnl', label: '盈亏分析', children: <PnlAnalysis /> },
           { key: 'accounts', label: '账户对比', children: <AccountCompare /> },
           { key: 'signals', label: '信号统计', children: <SignalStats /> },
+          { key: 'risk', label: '仓位风控', children: <PositionRisk /> },
         ]}
       />
     </div>

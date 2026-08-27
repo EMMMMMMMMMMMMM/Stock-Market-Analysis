@@ -15,12 +15,14 @@ export interface PlanItem {
   done: boolean;           // 是否完成
   date: string;            // 归属日期 YYYY-MM-DD（只展示当日计划）
   createdAt: string;
+  source?: 'manual' | 'engine';         // 来源：手写 vs 服务端引擎自动生成（P3-3）
+  signalType?: 'B' | 'S' | 'T-buy' | 'T-sell'; // 引擎计划附带的信号类型
 }
 
 /** 交易日记情绪标记 */
 export type DiaryMood = 'calm' | 'confident' | 'hesitant' | 'anxious' | 'excited' | 'regretful';
 
-/** 交易日记条目（服务端按日期 upsert） */
+/** 交易日记条目（服务端按日期+来源 upsert） */
 export interface DiaryEntry {
   id: string;
   date: string;            // YYYY-MM-DD
@@ -28,6 +30,7 @@ export interface DiaryEntry {
   pnlAttribution: string;  // 盈亏归因
   review: string;          // 复盘笔记
   createdAt: string;
+  source?: 'manual' | 'auto'; // 来源：手写 vs 引擎盘后自动日报（P3-4）
 }
 
 /** 个股笔记（按代码 upsert，买入逻辑/目标价/卖出条件） */

@@ -7,10 +7,11 @@ import IntradayChart from '../components/IntradayChart';
 import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
 import type { StockNews } from '../mock/sector';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
-import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../mock/indicators';
+import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../mock/indicators';
 import { getSector as mockSector, getChain, getChainAsync, hasLocalChain, getStockNews, type ChainResult } from '../mock/sector';
 import { llmChat } from '../api/llm';
 import OrderBook from '../components/OrderBook';
+import PositionSizer from '../components/PositionSizer';
 import { useAlerts } from '../stores/alerts';
 import { useAccount, calcFees } from '../stores/account';
 import { lookupName } from '../mock/dict';
@@ -210,6 +211,8 @@ export default function StockDetail() {
   // 日K 观察层同因子按 ×√5 折算周口径（周 ATR ≈ √5 × 日 ATR）；ETF 用 ETF 池阈值
   const etf = isEtfCode(code);
   const weekTier = useMemo(() => tier41(atrRatioOf(weeklyK), etf), [weeklyK, etf]);
+  // 周K ATR14（P3-2 仓位计算器：止损缺省 = 入场价 − 2.5×ATR，与引擎初始止损同口径）
+  const weekAtr = useMemo(() => atrSeries(weeklyK).at(-1) ?? null, [weeklyK]);
   const dayTier = useMemo(() => {
     const r = atrRatioOf(daily);
     return tier41(r == null ? null : +(r * Math.sqrt(5)).toFixed(4), etf);
@@ -551,6 +554,16 @@ export default function StockDetail() {
             <div className="tier-note">持有期极短 · 不适用 ATR 分级</div>
           </div>
         </div>
+
+        {/* 单股仓位计算器（P3-2）：ATR 风险预算 + 分级口径对照；止损预填引擎持仓止损线 */}
+        <PositionSizer
+          code={code}
+          name={name}
+          price={curPrice > 0 ? curPrice : null}
+          atr={weekAtr}
+          stop={engine.openTrade?.stop ?? null}
+          tier={weekTier}
+        />
 
         {/* 做T 增强面板（持仓时显示，与任务 6 合并落地） */}
         {position && (

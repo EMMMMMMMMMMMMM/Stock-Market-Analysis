@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Layout, Menu } from 'antd';
 import {
   DashboardOutlined,
@@ -10,6 +11,8 @@ import {
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import StaticBridge from '../components/StaticBridge';
 import AlertEngine from '../components/AlertEngine';
+import { useWatchlist } from '../stores/watchlist';
+import { useAlerts } from '../stores/alerts';
 
 const { Header, Content } = Layout;
 
@@ -30,6 +33,12 @@ export default function MainLayout() {
   const activeKey = pathname.startsWith('/stock')
     ? '/stock'
     : pathname;
+
+  // 启动同步：自选股/预警规则迁移到服务端（服务端常驻引擎的输入），失败回退本地缓存
+  useEffect(() => {
+    useWatchlist.getState().syncFromServer();
+    useAlerts.getState().loadAll();
+  }, []);
 
   return (
     <Layout style={{ minHeight: '100vh' }}>

@@ -1,0 +1,729 @@
+/**
+ * 服务端常驻盯盘引擎（P3-1）
+ * - 同构加载前端 app/src/mock/indicators.ts（Node ≥23.6 原生 TS 类型剥离），信号/分级/做T 与前端单一实现源
+ * - 盘中 60s 轮询：预警规则评估 + 做T 触发线监控（实际持仓 + 引擎持仓中的自选股）
+ * - 收盘扫描（交易日 15:05）：周K B/S 信号 + V4.1 分级变动
+ *   信号检测用滚动窗口（最近 16 天内、已完成周K 的信号点，跨日持久去重 sigKeys）：
+ *   engineWeeklySignals 对"最后一根上的信号"不生成点（需次周K 确认入场），信号点在其入场周
+ *   周一首次可计算，滚动窗口保证任意交易日扫描均可捕获（含服务停机补扫）；
+ *   分级变动仅在本周最后一个交易日判定（周中 ATR 未定型会抖动）
+ * - 盘后日报（15:10）：持仓盯市 + 信号异动 + 自选异动 + 当日交易汇总 → 存档 + 自动日记 + 推送
+ * - 事件统一走 deps.emitEvent（key 当日去重 + 推送）；B/S 信号与做T 触发自动生成交易计划（来源标记「引擎」）
+ * - 本模块由 index.js 以 createEngine(deps) 注入存储与推送能力，与 HTTP 路由同进程（无跨进程写竞争）
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import * as ind from '../app/src/mock/indicators.ts';
+
+const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
+const HOLIDAYS_FILE = path.join(DATA_DIR, 'holidays.json');
+
+/* ==================== 时间与交易日 ==================== */
+
+/** YYYY-MM-DD（本地时区） */
+function dateStr(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** YYYY-MM-DD HH:mm（本地时区） */
+function timeStr(d = new Date()) {
+  return `${dateStr(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** 是否为节假日（holidays.json 缺失/损坏按非节假日处理，误扫描代价低） */
+function isHoliday(d) {
+  try {
+    return JSON.parse(fs.readFileSync(HOLIDAYS_FILE, 'utf8')).includes(dateStr(d));
+  } catch {
+    return false;
+  }
+}
+
+/** 是否为 A 股交易日（周一至五且非节假日） */
+function isTradingDay(d = new Date()) {
+  const day = d.getDay();
+  if (day === 0 || day === 6) return false;
+  return !isHoliday(d);
+}
+
+/** 是否处于交易时段（与前端 isMarketOpen 同口径：工作日 9:15~11:30 / 13:00~15:00） */
+function isMarketOpen(now = new Date()) {
+  const m = now.getHours() * 60 + now.getMinutes();
+  return (m >= 555 && m <= 690) || (m >= 780 && m <= 900);
+}
+
+/** 今天是否为本周最后一个交易日（明天起到下周一之间无交易日；周K 信号扫描仅在此时生效） */
+function isLastTradingDayOfWeek(d = new Date()) {
+  for (let i = 1; i <= 4; i++) {
+    const nd = new Date(d);
+    nd.setDate(nd.getDate() + i);
+    const wd = nd.getDay();
+    if (wd === 0 || wd === 6) continue;          // 周末无交易
+    if (wd <= d.getDay()) break;                 // 已进入下一周
+    if (!isHoliday(nd)) return false;            // 本周还有后续交易日
+  }
+  return true;
+}
+
+/** 本周周一的日期串（周K 信号按“信号日期 ≥ 本周一”判定属于本周） */
+function mondayOf(ds) {
+  const d = new Date(`${ds}T00:00:00`);
+  const day = d.getDay();
+  d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
+  return dateStr(d);
+}
+
+/** 交易时间字符串 → 时间戳（"YYYY-MM-DD HH:mm" 或 ISO） */
+function tsOf(time) {
+  return new Date(String(time).replace(' ', 'T')).getTime();
+}
+
+/* ==================== 行情与 K 线拉取（服务端直连，无 CORS） ==================== */
+
+/** 6 位代码转市场前缀（与前端 market.ts 同口径） */
+function mktOf(code) {
+  if (/^92/.test(code)) return 'bj';
+  if (/^[569]/.test(code)) return 'sh';
+  if (/^[023]/.test(code)) return 'sz';
+  if (/^1[568]/.test(code)) return 'sz';
+  return 'bj';
+}
+
+/** 基金代码（ETF/LOF）：东财对其 f2 用三位小数定点 */
+const isFundCode = (code) => /^5/.test(code) || /^1[568]/.test(code);
+
+/** 东财行情主机：push2 失败自动回退 push2delay（与前端 emGet 同口径） */
+const EM_HOSTS = ['https://push2.eastmoney.com', 'https://push2delay.eastmoney.com'];
+
+/** 带超时的 fetch 文本 */
+async function fetchText(url, ms = 8000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 批量实时行情（东财 ulist；停牌/无效条目跳过，全部无效抛错） */
+async function fetchQuotes(codes) {
+  if (!codes.length) return {};
+  const secids = codes.map((c) => `${mktOf(c) === 'sh' ? 1 : 0}.${c}`).join(',');
+  const pathQ = `/api/qt/ulist.np/get?secids=${secids}&fields=f2,f3,f8,f10,f12,f14`;
+  let firstErr;
+  for (const host of EM_HOSTS) {
+    try {
+      const j = await fetchText(host + pathQ);
+      const out = {};
+      for (const d of j?.data?.diff ?? []) {
+        const code = String(d.f12 ?? '');
+        if (!code || typeof d.f2 !== 'number' || d.f2 <= 0) continue;
+        out[code] = {
+          name: String(d.f14 ?? code),
+          price: isFundCode(code) ? d.f2 / 1000 : d.f2 / 100,
+          changePct: (d.f3 ?? 0) / 100,
+          volumeRatio: (d.f10 ?? 0) / 100,
+          turnover: (d.f8 ?? 0) / 100,
+        };
+      }
+      if (Object.keys(out).length === 0) throw new Error('行情数据为空');
+      return out;
+    } catch (e) {
+      firstErr ??= e;
+    }
+  }
+  throw firstErr ?? new Error('行情接口不可达');
+}
+
+/** K 线拉取（腾讯前复权，元素为 [date, open, close, high, low, volume(手)]） */
+async function fetchKLine(code, period = 'week', count = 320) {
+  const sym = mktOf(code) + code;
+  const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count},qfq`;
+  const j = await fetchText(url);
+  const node = j?.data?.[sym] ?? {};
+  const rows = node[`qfq${period}`] ?? node[period];
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error(`${period}K 数据为空`);
+  return rows.map((r) => ({ date: r[0], open: +r[1], close: +r[2], high: +r[3], low: +r[4], volume: +r[5] }));
+}
+
+/* ==================== 预警规则评估（与前端 AlertEngine.evaluateRule 逐条同构） ==================== */
+
+const QUOTE_CONDITIONS = ['价格上穿', '价格跌破', '涨跌幅超', '量比异常'];
+const KLINE_CONDITIONS = ['MACD 金叉', 'MACD 死叉', 'KDJ 金叉', 'KDJ 死叉', 'RSI 超买', 'RSI 超卖'];
+const UNSUPPORTED = ['涨停开板'];
+
+function evaluateRule(rule, quote, kline) {
+  const { condition, threshold } = rule;
+  if (QUOTE_CONDITIONS.includes(condition)) {
+    if (!quote) return null;
+    switch (condition) {
+      case '价格上穿':
+        if (threshold != null && quote.price >= threshold)
+          return `${rule.name} 现价 ${quote.price.toFixed(2)} 上穿 ${threshold}`;
+        return null;
+      case '价格跌破':
+        if (threshold != null && quote.price <= threshold)
+          return `${rule.name} 现价 ${quote.price.toFixed(2)} 跌破 ${threshold}`;
+        return null;
+      case '涨跌幅超': {
+        const pct = Math.abs(quote.changePct);
+        if (threshold != null && pct >= threshold)
+          return `${rule.name} 涨跌幅 ${quote.changePct.toFixed(2)}% 超过 ${threshold}%`;
+        return null;
+      }
+      case '量比异常':
+        if (threshold != null && quote.volumeRatio >= threshold)
+          return `${rule.name} 量比 ${quote.volumeRatio.toFixed(2)} 超过 ${threshold}`;
+        return null;
+    }
+  }
+  if (KLINE_CONDITIONS.includes(condition)) {
+    if (!kline || kline.length < 35) return null;
+    const closes = kline.map((k) => k.close);
+    switch (condition) {
+      case 'MACD 金叉': {
+        const macd = ind.MACD(closes);
+        if (macd.goldenCross) return `${rule.name} MACD 金叉（DIF ${macd.dif} 上穿 DEA ${macd.dea}）`;
+        return null;
+      }
+      case 'MACD 死叉': {
+        const macd = ind.MACD(closes);
+        if (macd.deadCross) return `${rule.name} MACD 死叉（DIF ${macd.dif} 下穿 DEA ${macd.dea}）`;
+        return null;
+      }
+      case 'KDJ 金叉': {
+        const cur = ind.KDJ(kline);
+        const prev = ind.KDJ(kline.slice(0, -1));
+        if (cur.k > cur.d && prev.k <= prev.d) return `${rule.name} KDJ 金叉（K ${cur.k} 上穿 D ${cur.d}）`;
+        return null;
+      }
+      case 'KDJ 死叉': {
+        const cur = ind.KDJ(kline);
+        const prev = ind.KDJ(kline.slice(0, -1));
+        if (cur.k < cur.d && prev.k >= prev.d) return `${rule.name} KDJ 死叉（K ${cur.k} 下穿 D ${cur.d}）`;
+        return null;
+      }
+      case 'RSI 超买': {
+        const rsi = ind.RSI(closes);
+        if (rsi >= (threshold ?? 70)) return `${rule.name} RSI ${rsi} 超买（≥${threshold ?? 70}）`;
+        return null;
+      }
+      case 'RSI 超卖': {
+        const rsi = ind.RSI(closes);
+        if (rsi <= (threshold ?? 30)) return `${rule.name} RSI ${rsi} 超卖（≤${threshold ?? 30}）`;
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function levelOf(condition) {
+  if (condition.includes('死叉') || condition.includes('跌破') || condition.includes('超卖')) return 'warn';
+  return 'info';
+}
+
+/* ==================== 持仓回放（account.json → 持仓行，口径对齐前端 computePositions） ==================== */
+
+/** 一笔交易税费合计（已存明细锁定，缺失按现行标准估算） */
+function feesOfTrade(t) {
+  if (t.commission != null) return t.commission + (t.stampTax ?? 0) + (t.transferFee ?? 0);
+  const amount = t.price * t.qty;
+  const commission = Math.max(amount * 0.00025, 5);
+  const stampTax = t.direction === 'sell' ? amount * 0.0005 : 0;
+  return commission + stampTax + amount * 0.00001;
+}
+
+/** 持仓回放：按时间正序重放买卖，输出净持仓（含移动平均成本与本期首次买入日） */
+function replayPositions(trades) {
+  const map = new Map();
+  const sorted = [...trades].sort((a, b) => tsOf(a.time) - tsOf(b.time));
+  for (const t of sorted) {
+    const cur = map.get(t.code) ?? { code: t.code, name: t.name, qty: 0, cost: 0, firstBuy: null };
+    const fees = feesOfTrade(t);
+    if (t.direction === 'buy') {
+      if (cur.qty === 0) cur.firstBuy = String(t.time).slice(0, 10);
+      cur.cost += t.price * t.qty + fees;
+      cur.qty += t.qty;
+    } else if (cur.qty > 0) {
+      cur.cost -= (cur.cost / cur.qty) * t.qty;
+      cur.qty -= t.qty;
+    }
+    map.set(t.code, cur);
+  }
+  return [...map.values()].filter((p) => p.qty > 0);
+}
+
+/* ==================== 引擎工厂 ==================== */
+
+/**
+ * 创建常驻引擎实例
+ * deps：loadWatchlist / loadAlerts / emitEvent / sendPushText / loadEngineState / saveEngineState /
+ *       loadReports / saveReports / loadAccount / loadWb / saveWb（均由 index.js 注入，同进程单例）
+ */
+export function createEngine(deps) {
+  const {
+    loadWatchlist, loadAlerts, emitEvent, sendPushText,
+    loadEngineState, saveEngineState, loadReports, saveReports,
+    loadAccount, loadWb, saveWb,
+  } = deps;
+
+  const status = {
+    started: false,
+    lastScan: { intraday: null, close: null, report: null },
+    stats: { intradayScans: 0, closeScans: 0, reports: 0, events: 0, quoteFails: 0, klineFails: 0 },
+    lastError: null,
+    lastCloseResults: null, // 当日收盘扫描结果（信号/分级变动），供盘后日报引用
+  };
+
+  // 周K/日K 按日缓存（当日一次拉取；失败 10 分钟后重试）
+  const kCache = new Map();
+
+  async function getK(code, period, count = 320) {
+    const today = dateStr();
+    let slot = kCache.get(code);
+    if (!slot || slot.date !== today) { slot = { date: today }; kCache.set(code, slot); }
+    const cached = slot[period];
+    if (Array.isArray(cached)) return cached;
+    if (cached && cached.err && Date.now() - cached.at < 600_000) return null;
+    try {
+      const data = await fetchKLine(code, period, count);
+      slot[period] = data;
+      return data;
+    } catch (err) {
+      slot[period] = { err: err.message, at: Date.now() };
+      status.stats.klineFails++;
+      return null;
+    }
+  }
+
+  /** 引擎生成交易计划（P3-3：写入 workbench.json plans，来源标记「引擎」） */
+  function addEnginePlan(code, name, signalType, text) {
+    const db = loadWb();
+    db.plans.unshift({
+      id: `eng-${Date.now()}-${code}`,
+      text, code, codeName: name,
+      done: false, date: dateStr(),
+      createdAt: new Date().toISOString(),
+      source: 'engine', signalType,
+    });
+    saveWb(db);
+  }
+
+  /** 代码 → 名称（自选股优先，持仓兜底） */
+  function nameOf(code, watch, positions) {
+    return watch.find((s) => s.code === code)?.name
+      ?? positions.find((p) => p.code === code)?.name
+      ?? code;
+  }
+
+  /* ---------------- 盘中扫描：预警规则 + 做T 触发线 ---------------- */
+  async function scanIntraday() {
+    const today = dateStr();
+    const rules = loadAlerts().rules.filter((r) => r.enabled && !UNSUPPORTED.includes(r.condition));
+    const positions = replayPositions(loadAccount().trades);
+    const watch = loadWatchlist().stocks;
+
+    const codes = [...new Set([
+      ...watch.map((s) => s.code),
+      ...positions.map((p) => p.code),
+      ...rules.map((r) => r.code),
+    ])];
+    if (codes.length === 0) {
+      status.lastScan.intraday = new Date().toISOString();
+      return { skipped: '无自选/持仓/规则' };
+    }
+
+    let quotes = {};
+    try {
+      quotes = await fetchQuotes(codes);
+    } catch (err) {
+      status.stats.quoteFails++;
+      status.lastError = `行情拉取失败：${err.message}`;
+      status.lastScan.intraday = new Date().toISOString();
+      return { error: status.lastError };
+    }
+
+    let fired = 0;
+
+    // 1) 预警规则评估（与前端 AlertEngine 同构；key 同源，双引擎当日只触发一次）
+    for (const rule of rules) {
+      const quote = quotes[rule.code];
+      const kline = KLINE_CONDITIONS.includes(rule.condition) ? await getK(rule.code, 'day', 120) : null;
+      const msg = evaluateRule(rule, quote, kline);
+      if (!msg) continue;
+      const r = await emitEvent({
+        key: `rule|${rule.id}|${today}`,
+        event: {
+          id: `e${Date.now()}_${rule.id}`, time: timeStr(),
+          code: rule.code, name: rule.name,
+          level: levelOf(rule.condition), message: msg, read: false,
+        },
+      });
+      if (r.created) { fired++; status.stats.events++; }
+    }
+
+    // 2) 做T 触发线监控：实际持仓 + 引擎持仓中的自选股（周K openTrade 提供锚定起点）
+    const tEntries = [];
+    for (const p of positions) tEntries.push({ code: p.code, entryDate: p.firstBuy });
+    for (const s of watch) {
+      const week = await getK(s.code, 'week', 320);
+      if (!week) continue;
+      const open = ind.engineWeeklySignals(week).openTrade;
+      if (open) tEntries.push({ code: s.code, entryDate: open.entryDate });
+    }
+
+    let tFired = 0;
+    for (const { code, entryDate } of tEntries) {
+      const quote = quotes[code];
+      if (!quote || !entryDate) continue;
+      const week = await getK(code, 'week', 320);
+      if (!week) continue;
+      const tier = ind.tier41(ind.atrRatioOf(week), ind.isEtfCode(code));
+      if (!tier.tOn) continue; // C 级免T
+      const day = await getK(code, 'day', 320);
+      if (!day) continue;
+      const t = ind.tOverlay(day, entryDate);
+      if (!t) continue;
+      const name = nameOf(code, watch, positions);
+
+      // T 买入触发：盘中现价触及触发线（锚 × 92%）
+      if (quote.price <= t.triggerPrice) {
+        const r = await emitEvent({
+          key: `t|${code}|buy|${today}`,
+          event: {
+            id: `e${Date.now()}_t_${code}`, time: timeStr(),
+            code, name, level: 'info',
+            message: `【做T】${name} 现价 ${quote.price.toFixed(2)} 触及 T 买入触发线 ${t.triggerPrice}（锚 ${t.anchor} × 92%）`,
+            read: false,
+          },
+        });
+        if (r.created) {
+          tFired++; status.stats.events++;
+          addEnginePlan(code, name, 'T-buy',
+            `【引擎·做T】${name}(${code}) 现价触及 T 买入触发线 ${t.triggerPrice}，可挂 T 买单（锚定 ${t.anchor}，回落 8% 接刀）`);
+        }
+      }
+      // T 卖出触发：持有 T 单位且现价达到目标卖价（买价 × 105%）
+      else if (t.buyPrice != null && t.targetPrice != null && quote.price >= t.targetPrice) {
+        const r = await emitEvent({
+          key: `t|${code}|sell|${today}`,
+          event: {
+            id: `e${Date.now()}_ts_${code}`, time: timeStr(),
+            code, name, level: 'info',
+            message: `【做T】${name} 现价 ${quote.price.toFixed(2)} 达到 T 目标卖价 ${t.targetPrice}（买价 ${t.buyPrice} +5%），可卖出 T 单位`,
+            read: false,
+          },
+        });
+        if (r.created) {
+          tFired++; status.stats.events++;
+          addEnginePlan(code, name, 'T-sell',
+            `【引擎·做T】${name}(${code}) 现价达 T 目标卖价 ${t.targetPrice}，可卖出 T 单位（买价 ${t.buyPrice}）`);
+        }
+      }
+    }
+
+    status.stats.intradayScans++;
+    status.lastScan.intraday = new Date().toISOString();
+    return { codes: codes.length, rules: rules.length, fired, tWatched: tEntries.length, tFired };
+  }
+
+  /* ---------------- 收盘扫描：周K 信号 + 分级变动 ---------------- */
+  async function scanClose(force = false) {
+    const today = dateStr();
+    const positions = replayPositions(loadAccount().trades);
+    const watch = loadWatchlist().stocks;
+    const codes = [...new Set([...watch.map((s) => s.code), ...positions.map((p) => p.code)])];
+    const es = loadEngineState();
+    if (!Array.isArray(es.sigKeys)) es.sigKeys = [];
+    const results = { signals: [], tierChanges: [] };
+    // 分级变动仅在“本周最后一个交易日”判定（周中 ATR 未定型会抖动）
+    const weekFinal = force || isLastTradingDayOfWeek();
+    // 信号检测滚动窗口：仅已完成周K 的信号点（p.date < 本周一；形成中周K 按当天滚动标记日期，
+    // 且最后一根上的信号本就不生成点），16 天回看覆盖“上周信号 + 停机整周后的补扫”
+    const weekStart = mondayOf(today);
+    const since = new Date();
+    since.setDate(since.getDate() - 16);
+    const sinceStr = dateStr(since);
+
+    for (const code of codes) {
+      const week = await getK(code, 'week', 320);
+      if (!week) continue;
+      const name = nameOf(code, watch, positions);
+
+      {
+        const sig = ind.engineWeeklySignals(week);
+        for (const p of sig.points) {
+          if (p.date < sinceStr || p.date >= weekStart) continue; // 回看窗口内且属已完成周K
+          const sigKey = `sig|${code}|${p.type}|${p.date}`;
+          if (es.sigKeys.includes(sigKey)) continue; // 跨日持久去重：同一信号终身只推一次
+          const isB = p.type === 'B';
+          const r = await emitEvent({
+            key: `${sigKey}|${today}`, // 当日 key 供 emitEvent 双引擎去重；跨日由 sigKeys 把关
+            event: {
+              id: `e${Date.now()}_sig_${code}_${p.type}`, time: timeStr(),
+              code, name, level: isB ? 'info' : 'warn',
+              message: isB
+                ? `【周K信号】${name} ${p.date} 出现 B 信号（${p.reason}），引擎口径：次周开盘入场`
+                : `【周K信号】${name} ${p.date} 引擎退出：${p.reason}`,
+              read: false,
+            },
+          });
+          if (r.created) {
+            es.sigKeys.push(sigKey);
+            if (es.sigKeys.length > 500) es.sigKeys.splice(0, es.sigKeys.length - 500);
+            status.stats.events++;
+            results.signals.push({ code, name, type: p.type, date: p.date, reason: p.reason });
+            addEnginePlan(code, name, p.type,
+              isB
+                ? `【引擎·B信号】${name}(${code}) ${p.date} 周K ${p.reason}，次周开盘入场评估`
+                : `【引擎·S信号】${name}(${code}) ${p.date} 引擎退出（${p.reason}），评估减仓`);
+          }
+        }
+      }
+
+      // 分级变动（以上次收盘扫描为基准；首见不报）
+      const tier = ind.tier41(ind.atrRatioOf(week), ind.isEtfCode(code));
+      if (weekFinal) {
+        const prev = es.lastGrades[code];
+        if (prev && prev !== tier.level) {
+          const upgrade = tier.level < prev; // A < B < C，字母序即质量序
+          const r = await emitEvent({
+            key: `tier|${code}|${today}`,
+            event: {
+              id: `e${Date.now()}_tier_${code}`, time: timeStr(),
+              code, name, level: upgrade ? 'info' : 'warn',
+              message: `【分级变动】${name} ${prev}级 → ${tier.level}级（atrRatio ${tier.atrRatio ?? '—'}），${upgrade ? '波动收敛' : '波动放大'}`,
+              read: false,
+            },
+          });
+          if (r.created) {
+            status.stats.events++;
+            results.tierChanges.push({ code, name, from: prev, to: tier.level });
+          }
+        }
+        es.lastGrades[code] = tier.level;
+      }
+    }
+
+    es.closeScanDate = today;
+    saveEngineState(es);
+    status.lastCloseResults = { date: today, ...results };
+    status.stats.closeScans++;
+    status.lastScan.close = new Date().toISOString();
+    return { codes: codes.length, weekFinal, signals: results.signals.length, tierChanges: results.tierChanges.length };
+  }
+
+  /* ---------------- 盘后日报 ---------------- */
+
+  const fmtMoney = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+
+  /** 日报正文（markdown，推送与自动日记共用） */
+  function reportText(r) {
+    const L = [];
+    L.push(`**持仓盯市**：当日盈亏 ${fmtMoney(r.dayPnl)} 元 · 持仓累计 ${fmtMoney(r.totalPnl)} 元（${r.positions.length} 只）`);
+    for (const p of r.positions) {
+      L.push(`- ${p.name}(${p.code}) 现价 ${p.price.toFixed(2)} · 当日 ${p.dayPnl != null ? fmtMoney(p.dayPnl) : '—'} · 累计 ${p.totalPnl != null ? fmtMoney(p.totalPnl) : '—'}`
+        + `${p.tier ? ` · ${p.tier}级` : ''}${p.stopDistPct != null ? ` · 距止损 ${p.stopDistPct}%` : ''}`);
+    }
+    if (r.signals.length > 0) {
+      L.push('');
+      L.push('**信号异动**：');
+      for (const s of r.signals) L.push(`- ${s.name}(${s.code}) ${s.type} 信号 ${s.date}：${s.reason}`);
+    }
+    if (r.tierChanges.length > 0) {
+      L.push('');
+      L.push('**分级变动**：');
+      for (const t of r.tierChanges) L.push(`- ${t.name}(${t.code}) ${t.from}级 → ${t.to}级`);
+    }
+    if (r.watchUp.length > 0 || r.watchDown.length > 0) {
+      L.push('');
+      L.push(`**自选异动**：领涨 ${r.watchUp.map((w) => `${w.name} ${w.changePct >= 0 ? '+' : ''}${w.changePct.toFixed(2)}%`).join('、') || '—'}`
+        + `；领跌 ${r.watchDown.map((w) => `${w.name} ${w.changePct.toFixed(2)}%`).join('、') || '—'}`);
+    }
+    L.push('');
+    L.push(`**当日交易**：${r.trades.length} 笔${r.trades.length > 0 ? '：' + r.trades.map((t) => `${t.direction === 'buy' ? '买' : '卖'} ${t.name} ${t.qty}股@${t.price}`).join('；') : ''}`);
+    L.push(`**预警触发**：${r.alertCount} 条${r.alertSamples.length > 0 ? `（${r.alertSamples.join('；')}）` : ''}`);
+    return L.join('\n');
+  }
+
+  async function genReport() {
+    const today = dateStr();
+    const { trades } = loadAccount();
+    const positions = replayPositions(trades);
+    const watch = loadWatchlist().stocks;
+    const codes = [...new Set([...positions.map((p) => p.code), ...watch.map((s) => s.code)])];
+
+    let quotes = {};
+    try {
+      quotes = await fetchQuotes(codes);
+    } catch (err) {
+      status.stats.quoteFails++;
+      status.lastError = `日报行情拉取失败：${err.message}`;
+    }
+
+    // 持仓盯市（含分级与距止损）
+    const posRows = [];
+    for (const p of positions) {
+      const q = quotes[p.code];
+      const week = await getK(p.code, 'week', 320);
+      const tier = week ? ind.tier41(ind.atrRatioOf(week), ind.isEtfCode(p.code)) : null;
+      const open = week ? ind.engineWeeklySignals(week).openTrade : null;
+      const price = q?.price ?? 0;
+      const avgCost = p.qty > 0 ? p.cost / p.qty : 0;
+      posRows.push({
+        code: p.code, name: p.name, qty: p.qty,
+        price, avgCost: +avgCost.toFixed(3),
+        dayPnl: q ? +(price * p.qty * q.changePct / 100).toFixed(2) : null,
+        totalPnl: price > 0 ? +((price - avgCost) * p.qty).toFixed(2) : null,
+        tier: tier?.level ?? null,
+        stop: open?.stop ?? null,
+        stopDistPct: open?.stop != null && price > 0 ? +(((price - open.stop) / price) * 100).toFixed(1) : null,
+      });
+    }
+    const dayPnl = +posRows.reduce((a, r) => a + (r.dayPnl ?? 0), 0).toFixed(2);
+    const totalPnl = +posRows.reduce((a, r) => a + (r.totalPnl ?? 0), 0).toFixed(2);
+
+    // 自选异动（涨跌幅前后三）
+    const watchRows = watch
+      .map((s) => ({ code: s.code, name: s.name, changePct: quotes[s.code]?.changePct ?? null }))
+      .filter((w) => w.changePct != null)
+      .sort((a, b) => b.changePct - a.changePct);
+
+    // 预警与当日交易
+    const eventsToday = loadAlerts().events.filter((e) => String(e.time ?? '').startsWith(today));
+    const tradesToday = trades
+      .filter((t) => String(t.time ?? '').startsWith(today))
+      .map((t) => ({ code: t.code, name: t.name, direction: t.direction, price: t.price, qty: t.qty, amount: +(t.price * t.qty).toFixed(2) }));
+
+    // 信号异动取当日收盘扫描结果（服务重启导致缺失时为空）
+    const closeRes = status.lastCloseResults?.date === today
+      ? status.lastCloseResults
+      : { signals: [], tierChanges: [] };
+
+    const report = {
+      date: today, createdAt: new Date().toISOString(),
+      positions: posRows, dayPnl, totalPnl,
+      signals: closeRes.signals, tierChanges: closeRes.tierChanges,
+      watchUp: watchRows.slice(0, 3), watchDown: watchRows.slice(-3).reverse(),
+      alertCount: eventsToday.length,
+      alertSamples: eventsToday.slice(0, 5).map((e) => `${e.time} ${e.message}`),
+      trades: tradesToday,
+    };
+
+    // 存档（按日期 upsert，保留最近 90 期）
+    saveReports([report, ...loadReports().filter((r) => r.date !== today)].slice(0, 90));
+
+    // 自动日报写入工作台交易日记（source: 'auto'，与手写日记并存不覆盖）
+    const wb = loadWb();
+    const idx = wb.diaries.findIndex((d) => d.date === today && d.source === 'auto');
+    const diary = {
+      id: idx >= 0 ? wb.diaries[idx].id : `auto-${today}`,
+      date: today, mood: 'calm',
+      pnlAttribution: `自动盯市：当日盈亏 ${fmtMoney(dayPnl)} 元 · 持仓累计 ${fmtMoney(totalPnl)} 元 · 当日成交 ${tradesToday.length} 笔 · 预警 ${eventsToday.length} 条`,
+      review: reportText(report),
+      createdAt: new Date().toISOString(),
+      source: 'auto',
+    };
+    if (idx >= 0) wb.diaries[idx] = diary;
+    else wb.diaries.unshift(diary);
+    wb.diaries.sort((a, b) => (a.date < b.date ? 1 : -1));
+    saveWb(wb);
+
+    // 推送（未开启时仅存档；发送失败不抛错）
+    await sendPushText(`StockRadar 盘后日报 ${today}`, reportText(report));
+
+    const es = loadEngineState();
+    es.lastReportDate = today;
+    saveEngineState(es);
+    status.stats.reports++;
+    status.lastScan.report = new Date().toISOString();
+    return { date: today, positions: posRows.length, signals: report.signals.length, alertCount: report.alertCount, trades: tradesToday.length };
+  }
+
+  /* ---------------- 调度循环 ---------------- */
+
+  let timer = null;
+  let ticking = false;
+
+  const tick = async () => {
+    if (ticking) return;
+    ticking = true;
+    try {
+      const now = new Date();
+      if (!isTradingDay(now)) return;
+      const m = now.getHours() * 60 + now.getMinutes();
+      if (isMarketOpen(now)) {
+        try { await scanIntraday(); } catch (err) { status.lastError = `盘中扫描异常：${err.message}`; }
+      }
+      if (m >= 15 * 60 + 5 && loadEngineState().closeScanDate !== dateStr()) {
+        try { await scanClose(); } catch (err) { status.lastError = `收盘扫描异常：${err.message}`; }
+      }
+      if (m >= 15 * 60 + 10 && loadEngineState().lastReportDate !== dateStr()) {
+        try { await genReport(); } catch (err) { status.lastError = `日报生成异常：${err.message}`; }
+      }
+    } finally {
+      ticking = false;
+    }
+  };
+
+  function start() {
+    if (status.started) return;
+    // 节假日表不存在时创建空表（格式：["2026-10-01", ...]，手动维护）
+    try {
+      if (!fs.existsSync(HOLIDAYS_FILE)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+        fs.writeFileSync(HOLIDAYS_FILE, '[]\n', 'utf8');
+      }
+    } catch { /* 创建失败仅影响节假日识别，按工作日处理 */ }
+    timer = setInterval(() => { tick().catch(() => {/* tick 内部已捕获，防御兜底 */ }); }, 60_000);
+    tick().catch(() => {/* 启动即跑一轮（含收盘后补扫） */ });
+    status.started = true;
+  }
+
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = null;
+    status.started = false;
+  }
+
+  /** 引擎运行状态（GET /api/engine/status） */
+  function getStatus() {
+    const alerts = loadAlerts();
+    const today = dateStr();
+    return {
+      available: true,
+      node: process.version,
+      started: status.started,
+      tradingDay: isTradingDay(),
+      marketOpen: isMarketOpen(),
+      lastScan: status.lastScan,
+      stats: { ...status.stats },
+      pushedToday: alerts.pushedKeys?.date === today ? alerts.pushedKeys.keys.length : 0,
+      lastError: status.lastError,
+      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10' },
+    };
+  }
+
+  /** 手动触发扫描（测试用；force 跳过“本周最后一个交易日”门槛） */
+  async function manualScan(type) {
+    switch (type) {
+      case 'intraday': return scanIntraday();
+      case 'close': return scanClose(true);
+      case 'report': return genReport();
+      case 'all': {
+        const intraday = await scanIntraday();
+        const close = await scanClose(true);
+        const report = await genReport();
+        return { intraday, close, report };
+      }
+      default:
+        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / all）`);
+    }
+  }
+
+  return { start, stop, getStatus, manualScan };
+}

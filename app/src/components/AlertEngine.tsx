@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useAlerts, type AlertRule, type AlertEvent } from '../stores/alerts';
 import { fetchQuotes, fetchDailyKLine, isMarketOpen, type LiveQuote } from '../api/market';
-import { pushAlert } from '../api/push';
 import { MACD, KDJ, RSI } from '../mock/indicators';
 import type { KLineItem } from '../mock/data';
 import { antd } from '../antd-static';
@@ -117,8 +116,9 @@ function levelOf(condition: string): AlertEvent['level'] {
 }
 
 /**
- * 预警引擎：全局轮询，逐条判断启用规则
- * 挂在 MainLayout 内，页面开着才监控
+ * 预警引擎：全局轮询，逐条判断启用规则（页面内即时评估）
+ * 与服务端常驻引擎并存：事件走同 key 的服务端统一入口，当日同触发只创建/推送一次
+ * 挂在 MainLayout 内
  */
 export default function AlertEngine() {
   const rules = useAlerts((s) => s.rules);
@@ -182,7 +182,7 @@ export default function AlertEngine() {
         const msg = evaluateRule(rule, quote, kline);
         if (!msg) continue;
 
-        // 触发：写事件 + 通知 + 冷却
+        // 触发：写事件（key 同源去重，服务端创建成功即顺带推送）+ 通知 + 冷却
         firedToday.current.set(rule.id, today);
         const ev: AlertEvent = {
           id: `e${Date.now()}_${rule.id}`,
@@ -193,7 +193,7 @@ export default function AlertEngine() {
           message: msg,
           read: false,
         };
-        addEvent(ev);
+        addEvent(ev, `rule|${rule.id}|${today}`);
 
         // 浏览器通知
         if ('Notification' in window && Notification.permission === 'granted') {
@@ -206,9 +206,6 @@ export default function AlertEngine() {
           description: msg,
           duration: 5,
         });
-
-        // 微信/邮件推送（旁路链路，未开启或失败均静默；当日冷却即去重）
-        pushAlert(`预警触发 · ${rule.name}`, `${ev.time} ${msg}`);
       }
     };
 

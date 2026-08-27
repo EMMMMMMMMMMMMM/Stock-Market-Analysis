@@ -1,15 +1,106 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Form, Input, InputNumber, Select, Switch, Popconfirm, Button } from 'antd';
-import { PlusOutlined, ThunderboltOutlined, CheckOutlined, SendOutlined } from '@ant-design/icons';
+import { PlusOutlined, ThunderboltOutlined, CheckOutlined, SendOutlined, ReloadOutlined } from '@ant-design/icons';
 import { antd } from '../antd-static';
 import { useAlerts, type AlertEvent } from '../stores/alerts';
 import { useWatchlist } from '../stores/watchlist';
 import { fetchPushConfig, savePushConfig, testPush, type PushConfig } from '../api/push';
+import { fetchEngineStatus, engineScan, fmtScanTime, type EngineStatus } from '../api/engine';
 
 const CONDITIONS = [
   '价格上穿', '价格跌破', '涨跌幅超', 'MACD 金叉', 'MACD 死叉',
   'KDJ 金叉', 'KDJ 死叉', 'RSI 超买', 'RSI 超卖', '量比异常', '涨停开板',
 ];
+
+/** 扫描类型文案 */
+const SCAN_LABEL: Record<string, string> = {
+  intraday: '盘中扫描',
+  close: '收盘扫描',
+  report: '盘后日报',
+  all: '全量扫描',
+};
+
+/**
+ * 服务端引擎状态卡（P3-1d）：运行状态 / 上次扫描 / 今日推送 / 手动触发扫描
+ * 引擎与浏览器页面解耦：页面关闭时由 server 端 60s 轮询继续盯盘
+ */
+function EngineCard() {
+  const [status, setStatus] = useState<EngineStatus | null>(null);
+  const [scanning, setScanning] = useState<string | null>(null);
+
+  const load = () => {
+    fetchEngineStatus().then(setStatus).catch(() => setStatus(null));
+  };
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const onScan = async (type: 'intraday' | 'close' | 'report' | 'all') => {
+    setScanning(type);
+    try {
+      await engineScan(type);
+      antd.message.success(`${SCAN_LABEL[type]}完成（结果已写入事件流/日报）`);
+      load();
+    } catch (e) {
+      antd.message.error(`${SCAN_LABEL[type]}失败：${(e as Error).message}`);
+    } finally {
+      setScanning(null);
+    }
+  };
+
+  const ok = status?.available === true;
+  return (
+    <section className="panel sec" style={{ marginBottom: 16 }}>
+      <div className="sec-title" style={{ justifyContent: 'space-between' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          服务端常驻引擎
+          <span className={`tag ${ok ? (status?.started ? 'tag-up' : 'tag-warn') : 'tag-warn'}`}>
+            {ok ? (status?.started ? '运行中' : '已加载未启动') : '不可用'}
+          </span>
+          {ok && <span className="tag tag-accent">{status?.marketOpen ? '盘中 · 60s 轮询' : '盘外待命'}</span>}
+        </span>
+        <span style={{ display: 'flex', gap: 8 }}>
+          <button className="ghost-btn" style={{ padding: '2px 10px', fontSize: 12 }} onClick={load}>
+            <ReloadOutlined /> 刷新
+          </button>
+          {(['intraday', 'close', 'report'] as const).map((t) => (
+            <button
+              key={t}
+              className="ghost-btn"
+              style={{ padding: '2px 10px', fontSize: 12 }}
+              disabled={!ok || scanning != null}
+              onClick={() => onScan(t)}
+            >
+              {scanning === t ? '扫描中…' : `手动${SCAN_LABEL[t]}`}
+            </button>
+          ))}
+        </span>
+      </div>
+      {!ok ? (
+        <div className="placeholder-box" style={{ padding: 16 }}>
+          <p>{status ? status.reason : '本地数据服务未启动（cd server && npm start），引擎状态不可查'}</p>
+          <p className="ph-sub">引擎需 Node ≥23.6（原生 TS 剥离加载前端指标源码）；不可用时预警仍由浏览器引擎评估</p>
+        </div>
+      ) : (
+        <div className="alert-stats" style={{ marginBottom: 0 }}>
+          <div className="panel stat-card"><div className="stat-label">上次盘中扫描</div><div className="num stat-value" style={{ fontSize: 18 }}>{fmtScanTime(status?.lastScan?.intraday)}</div></div>
+          <div className="panel stat-card"><div className="stat-label">上次收盘扫描</div><div className="num stat-value" style={{ fontSize: 18 }}>{fmtScanTime(status?.lastScan?.close)}</div></div>
+          <div className="panel stat-card"><div className="stat-label">今日引擎推送</div><div className="num stat-value up">{status?.pushedToday ?? 0}</div></div>
+          <div className="panel stat-card"><div className="stat-label">交易日 / Node</div><div className="num stat-value" style={{ fontSize: 18 }}>{status?.tradingDay ? '是' : '否'} · {status?.node}</div></div>
+        </div>
+      )}
+      {ok && status?.lastError && (
+        <p style={{ fontSize: 12, color: 'var(--text-faint)', margin: '8px 0 0' }}>
+          最近异常：{status.lastError}（扫描统计：盘中 {status.stats?.intradayScans ?? 0} 次 · 收盘 {status.stats?.closeScans ?? 0} 次 · 日报 {status.stats?.reports ?? 0} 期）
+        </p>
+      )}
+    </section>
+  );
+}
+
 
 /** 预警中心 · 全局规则 + 触发时间线 */
 export default function Alerts() {
@@ -165,6 +256,9 @@ export default function Alerts() {
           </button>
         </div>
       </div>
+
+      {/* 服务端常驻引擎状态卡（P3-1d）：页面关闭后引擎仍在服务端盯盘 */}
+      <EngineCard />
 
       {/* 统计概览 */}
       <div className="alert-stats">

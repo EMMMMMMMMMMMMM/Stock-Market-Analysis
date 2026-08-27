@@ -1,6 +1,8 @@
 /**
  * StockRadar 本地数据服务（Express）
  * 账户/交易数据存 JSON 文件（data/account.json），每次写操作动态落盘同步
+ * P3-1 起新增：自选股 watchlist / 预警 alerts / 引擎状态 engine / 盘后日报 reports，
+ * 并引导常驻引擎 engine.mjs（动态 import 前端 indicators.ts，Node ≥23.6 原生 TS 剥离）
  */
 const express = require('express');
 const cors = require('cors');
@@ -11,6 +13,10 @@ const PORT = 3210;
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'account.json');
 const WB_FILE = path.join(DATA_DIR, 'workbench.json');
+const WATCH_FILE = path.join(DATA_DIR, 'watchlist.json');
+const ALERTS_FILE = path.join(DATA_DIR, 'alerts.json');
+const ENGINE_FILE = path.join(DATA_DIR, 'engine.json');
+const REPORTS_FILE = path.join(DATA_DIR, 'reports.json');
 
 /**
  * 启动时加载 server/.env（存在则解析 KEY=VALUE 注入 process.env，不引入 dotenv 依赖）
@@ -195,16 +201,17 @@ app.delete('/api/workbench/plans/:id', (req, res) => {
   res.json(db.plans);
 });
 
-// 新增/覆盖交易日记（同日期 upsert：重复提交当日日记则覆盖）
+// 新增/覆盖交易日记（同日期同来源 upsert：手写与引擎自动日报并存，重复提交覆盖同来源那条）
 app.post('/api/workbench/diaries', (req, res) => {
   const db = loadWb();
   const d = req.body || {};
   if (!d.id || !d.date) return res.status(400).json({ error: 'id 与 date 必填' });
-  const idx = db.diaries.findIndex((x) => x.date === d.date);
+  const src = d.source === 'auto' ? 'auto' : 'manual';
+  const idx = db.diaries.findIndex((x) => x.date === d.date && (x.source ?? 'manual') === src);
   if (idx >= 0) {
-    db.diaries[idx] = { ...d, id: db.diaries[idx].id };
+    db.diaries[idx] = { ...d, source: src, id: db.diaries[idx].id };
   } else {
-    db.diaries.unshift(d);
+    db.diaries.unshift({ ...d, source: src });
   }
   db.diaries.sort((a, b) => (a.date < b.date ? 1 : -1));
   saveWb(db);
@@ -240,6 +247,229 @@ app.delete('/api/workbench/notes/:code', (req, res) => {
   db.notes = db.notes.filter((n) => n.code !== req.params.code);
   saveWb(db);
   res.json(db.notes);
+});
+
+// ================= 自选股 / 预警 / 引擎 / 日报存储（P3-1：服务端 source of truth） =================
+
+/** 通用 JSON 文件读取：不存在或结构异常时用 defaultVal 重建 */
+function loadJson(file, defaultVal, revive) {
+  try {
+    if (!fs.existsSync(file)) return JSON.parse(JSON.stringify(defaultVal));
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return revive(parsed);
+  } catch (err) {
+    console.error(`[server] ${path.basename(file)} 读取失败，使用空数据重建：`, err.message);
+    return JSON.parse(JSON.stringify(defaultVal));
+  }
+}
+
+/** 通用 JSON 文件写入（目录不存在则创建） */
+function saveJson(file, db) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(db, null, 2), 'utf8');
+}
+
+/** 自选股（结构与前端 StockInfo 一致，仅按 code 校验） */
+function loadWatchlist() {
+  return loadJson(WATCH_FILE, { stocks: [] }, (p) => ({
+    stocks: Array.isArray(p.stocks)
+      ? p.stocks.filter((s) => s && typeof s.code === 'string' && /^\d{6}$/.test(s.code))
+      : [],
+  }));
+}
+
+function saveWatchlist(db) { saveJson(WATCH_FILE, db); }
+
+/** 预警（rules 规则 + events 触发记录 + pushedKeys 当日已推事件 key；事件上限 500 条与前端一致） */
+function loadAlerts() {
+  return loadJson(ALERTS_FILE, { rules: [], events: [], pushedKeys: { date: '', keys: [] } }, (p) => ({
+    rules: Array.isArray(p.rules) ? p.rules.filter((r) => r && r.id && r.code && r.condition) : [],
+    events: Array.isArray(p.events) ? p.events.filter((e) => e && e.id) : [],
+    pushedKeys: p.pushedKeys && Array.isArray(p.pushedKeys.keys)
+      ? { date: String(p.pushedKeys.date ?? ''), keys: p.pushedKeys.keys.filter((k) => typeof k === 'string') }
+      : { date: '', keys: [] },
+  }));
+}
+
+function saveAlerts(db) { saveJson(ALERTS_FILE, db); }
+
+/** 引擎持久化状态（closeScanDate/lastReportDate 防重启重扫，lastGrades 分级变动检测基准，sigKeys 信号终身去重） */
+function loadEngineState() {
+  return loadJson(ENGINE_FILE, { closeScanDate: '', lastReportDate: '', lastGrades: {}, sigKeys: [] }, (p) => ({
+    closeScanDate: String(p.closeScanDate ?? ''),
+    lastReportDate: String(p.lastReportDate ?? ''),
+    lastGrades: p.lastGrades && typeof p.lastGrades === 'object' ? p.lastGrades : {},
+    sigKeys: Array.isArray(p.sigKeys) ? p.sigKeys.filter((k) => typeof k === 'string') : [],
+  }));
+}
+
+function saveEngineState(db) { saveJson(ENGINE_FILE, db); }
+
+/** 盘后日报存档（按日期 upsert，保留最近 90 期） */
+function loadReports() {
+  return loadJson(REPORTS_FILE, [], (p) => (Array.isArray(p) ? p.filter((r) => r && r.date) : []));
+}
+
+function saveReports(db) { saveJson(REPORTS_FILE, db); }
+
+/* ================= 常驻盯盘引擎（P3-1c）与统一事件入口 ================= */
+
+/** YYYY-MM-DD（本地时区） */
+function dateStr(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** YYYY-MM-DD HH:mm（本地时区） */
+function timeStr(d = new Date()) {
+  return `${dateStr(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * 预警事件统一入口（前端 AlertEngine 与服务端引擎共用）：
+ * - 带 key 的事件按「当日 key」去重（双引擎同 key 只创建一次，且创建成功即顺带推送）
+ * - 不带 key 的事件仅入库不推送（模拟触发等纯记录场景）
+ * 返回 { created, events }；入参不合法返回 { error }
+ */
+async function emitEvent(body) {
+  const { key, event } = body || {};
+  if (!event || typeof event.id !== 'string' || typeof event.code !== 'string' || typeof event.message !== 'string') {
+    return { error: 'event.id/code/message 必填' };
+  }
+  const db = loadAlerts();
+  const today = dateStr();
+  if (db.pushedKeys.date !== today) db.pushedKeys = { date: today, keys: [] };
+  if (key && db.pushedKeys.keys.includes(key)) return { created: false, events: db.events };
+  if (db.events.some((e) => e.id === event.id)) return { created: false, events: db.events };
+  const ev = { level: 'info', read: false, time: timeStr(), name: event.code, ...event };
+  db.events.unshift(ev);
+  db.events = db.events.slice(0, 500);
+  if (key) db.pushedKeys.keys.push(key);
+  saveAlerts(db);
+  if (key) await sendPushText(`预警触发 · ${ev.name}`, `${ev.time} ${ev.message}`);
+  return { created: true, events: db.events };
+}
+
+/** 按已保存配置推送一条文本（未开启返回提示文案，不抛错） */
+async function sendPushText(title, desp) {
+  const cfg = loadPush();
+  if (!cfg.enabled) return '推送未开启';
+  return sendPush(cfg, title, desp);
+}
+
+/**
+ * 引擎加载（Node ≥23.6 原生 TS 剥离）：动态 import engine.mjs 并注入同进程存储/推送能力；
+ * 加载失败仅标记引擎不可用（/api/engine/status 可查），主服务照常运行
+ */
+const engineReady = (async () => {
+  try {
+    const { createEngine } = await import('./engine.mjs');
+    const engine = createEngine({
+      loadWatchlist, loadAlerts, emitEvent, sendPushText,
+      loadEngineState, saveEngineState, loadReports, saveReports,
+      loadAccount: load, loadWb, saveWb,
+    });
+    engine.start();
+    return engine;
+  } catch (err) {
+    console.error('[server] 常驻引擎加载失败（主服务不受影响，预警/账户接口仍可用）：', err.message);
+    return null;
+  }
+})();
+
+// 自选股全量读取
+app.get('/api/watchlist', (_req, res) => {
+  res.json(loadWatchlist());
+});
+
+// 自选股全量替换（前端增删后整体上传；数据量小，整存整取最稳）
+app.put('/api/watchlist', (req, res) => {
+  const stocks = Array.isArray(req.body?.stocks)
+    ? req.body.stocks.filter((s) => s && typeof s.code === 'string' && /^\d{6}$/.test(s.code))
+    : null;
+  if (!stocks) return res.status(400).json({ error: 'body.stocks 须为数组' });
+  const db = { stocks };
+  saveWatchlist(db);
+  res.json(db);
+});
+
+// 预警全量读取（rules + events；events 含服务端引擎触发的事件）
+app.get('/api/alerts', (_req, res) => {
+  res.json(loadAlerts());
+});
+
+// 预警规则全量替换（规则仅前端写入，引擎只读）
+app.put('/api/alerts/rules', (req, res) => {
+  const rules = Array.isArray(req.body?.rules)
+    ? req.body.rules.filter((r) => r && r.id && r.code && r.condition)
+    : null;
+  if (!rules) return res.status(400).json({ error: 'body.rules 须为数组' });
+  const db = loadAlerts();
+  db.rules = rules;
+  saveAlerts(db);
+  res.json(db);
+});
+
+// 预警事件新增（前端/引擎统一入口）：key 当日去重 + 创建成功且推送开启时顺带推送
+app.post('/api/alerts/events', async (req, res) => {
+  const r = await emitEvent(req.body || {});
+  if (r.error) return res.status(400).json(r);
+  res.status(r.created ? 201 : 200).json(r);
+});
+
+// 预警事件批量合并（localStorage 迁移用：按 id 去重，规则仅在服务端为空时接收）
+app.post('/api/alerts/migrate', (req, res) => {
+  const db = loadAlerts();
+  const rules = Array.isArray(req.body?.rules) ? req.body.rules : [];
+  const events = Array.isArray(req.body?.events) ? req.body.events : [];
+  if (db.rules.length === 0 && rules.length > 0) db.rules = rules.filter((r) => r && r.id && r.code && r.condition);
+  const known = new Set(db.events.map((e) => e.id));
+  for (const e of events) {
+    if (e && e.id && !known.has(e.id)) { db.events.unshift(e); known.add(e.id); }
+  }
+  db.events.sort((a, b) => String(b.time ?? '').localeCompare(String(a.time ?? '')));
+  db.events = db.events.slice(0, 500);
+  saveAlerts(db);
+  res.json(db);
+});
+
+// 预警事件标记已读（ids 精确标记或 all 全部已读）
+app.put('/api/alerts/events/read', (req, res) => {
+  const db = loadAlerts();
+  const { ids, all } = req.body || {};
+  if (all) {
+    db.events = db.events.map((e) => ({ ...e, read: true }));
+  } else if (Array.isArray(ids)) {
+    const set = new Set(ids);
+    db.events = db.events.map((e) => (set.has(e.id) ? { ...e, read: true } : e));
+  } else {
+    return res.status(400).json({ error: 'ids 数组或 all=true 必填其一' });
+  }
+  saveAlerts(db);
+  res.json(db);
+});
+
+// 盘后日报列表（新→旧）
+app.get('/api/reports', (_req, res) => {
+  res.json(loadReports());
+});
+
+// 引擎运行状态（引擎未加载时 available=false）
+app.get('/api/engine/status', async (_req, res) => {
+  const m = await engineReady;
+  res.json(m ? m.getStatus() : { available: false, reason: '引擎模块未加载（需 Node ≥23.6 原生 TS 剥离）' });
+});
+
+// 手动触发引擎扫描（测试用：intraday 盘中扫描 / close 收盘扫描 / report 盘后日报）
+app.post('/api/engine/scan', async (req, res) => {
+  const m = await engineReady;
+  if (!m) return res.status(503).json({ error: '服务端引擎未加载（需 Node ≥23.6）' });
+  const type = req.body?.type ?? 'intraday';
+  try {
+    const summary = await m.manualScan(type);
+    res.json({ ok: true, type, summary });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
 });
 
 // 东财数据中心通用代理（datacenter-web 部分网络下浏览器直连失败时的降级链路）

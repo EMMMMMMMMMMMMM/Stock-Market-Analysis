@@ -4,6 +4,9 @@
   "private": true,
   "description": "StockRadar 本地数据服务：账户/交易数据 JSON 文件存储，写操作动态落盘",
   "main": "index.js",
+  "engines": {
+    "node": ">=23.6"
+  },
   "scripts": {
     "start": "node index.js"
   },

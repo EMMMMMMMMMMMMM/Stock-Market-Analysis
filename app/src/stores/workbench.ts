@@ -11,6 +11,7 @@ interface WorkbenchState {
   notes: StockNote[];
   loaded: boolean;
   loadAll: () => Promise<void>;
+  reload: () => Promise<void>;
   addPlan: (text: string, code?: string, codeName?: string) => Promise<void>;
   togglePlan: (id: string) => Promise<void>;
   removePlan: (id: string) => Promise<void>;
@@ -37,6 +38,11 @@ export const useWorkbench = create<WorkbenchState>()((set) => ({
 
   loadAll: async () => {
     if (useWorkbench.getState().loaded) return;
+    await useWorkbench.getState().reload();
+  },
+
+  // 强制重新拉取：引擎盘后写入的计划/自动日记在本页挂载时刷新可见
+  reload: async () => {
     const data = await wbApi<{ plans: PlanItem[]; diaries: DiaryEntry[]; notes: StockNote[] }>('');
     set({ plans: data.plans, diaries: data.diaries, notes: data.notes, loaded: true });
   },

@@ -171,13 +171,13 @@ export default function IntradayChart({ data, height = 360, code, signals = [] }
                     const pct = ((d.price - d.prevClose) / d.prevClose) * 100;
                     return { name: '涨跌幅', value: `${pct.toFixed(2)}%` };
                   },
-                  // 无信号分钟返回 null，由下方 filter 过滤（G2 会把 null 包装成空行）
-                  ((d: IntradayItem) => {
+                  // 无信号分钟返回空行，由下方 filter 过滤（G2 会把空值包装成空行再交给 filter）
+                  (d: IntradayItem) => {
                     const sg = sigOf(d.time);
-                    return sg ? { name: sg.type === 'B' ? '买入信号' : '卖出信号', value: sg.reason } : null;
-                  }) as (d: IntradayItem) => { name: string; value: string } | null,
+                    return sg ? { name: sg.type === 'B' ? '买入信号' : '卖出信号', value: sg.reason } : { name: '', value: '' };
+                  },
                 ],
-                filter: (d) => d.value !== null && d.value !== undefined && d.value !== '',
+                filter: (d: { name?: string; value?: unknown }) => d.value !== null && d.value !== undefined && d.value !== '',
               },
             },
             {

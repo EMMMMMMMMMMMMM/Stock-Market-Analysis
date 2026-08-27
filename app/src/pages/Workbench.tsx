@@ -6,7 +6,7 @@
  * - 个股笔记：买入逻辑 / 目标价 / 卖出条件
  * 计划/日记/笔记经本地服务 data/workbench.json 持久化
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Tabs, Modal, Form, Input, InputNumber, Select, Popconfirm, Checkbox } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
@@ -15,6 +15,7 @@ import { useFeeConfig } from '../stores/fees';
 import { useAlerts } from '../stores/alerts';
 import { useWatchlist } from '../stores/watchlist';
 import { useWorkbench } from '../stores/workbench';
+import { PositionSizerCard } from '../components/PositionSizer';
 import { fetchQuotes, type LiveQuote } from '../api/market';
 import { fetchGlobalQuotes, type OverseasItem } from '../api/dashboard';
 import {
@@ -66,6 +67,12 @@ function daysLabel(date: string): string {
 
 /** 交易工作台主页面 */
 export default function Workbench() {
+  // tab 受控：引擎计划「转日记」需从盘前清单跳到交易日记
+  const [tab, setTab] = useState('checklist');
+  // 日记 tab 的打开接口（event 回调打开预填弹窗，避免 effect 内 setState）；
+  // 日记 tab forceRender 保证接口在任何 tab 下都已注册
+  const diaryApiRef = useRef<{ openWithDraft: (text: string) => void } | null>(null);
+
   useEffect(() => {
     useAccount.getState().loadAll().catch(() => {
       antd.message.error('本地数据服务未启动：请先运行 cd server && npm install && npm start');
@@ -85,11 +92,27 @@ export default function Workbench() {
       </div>
       <div className="panel sec">
         <Tabs
-          defaultActiveKey="checklist"
+          activeKey={tab}
+          onChange={setTab}
           items={[
-            { key: 'checklist', label: '盘前清单', children: <PreChecklist /> },
+            {
+              key: 'checklist',
+              label: '盘前清单',
+              children: (
+                <PreChecklist
+                  onToDiary={(text) => { setTab('diary'); diaryApiRef.current?.openWithDraft(text); }}
+                />
+              ),
+            },
             { key: 'todos', label: '待办提醒', children: <TodoReminders /> },
-            { key: 'diary', label: '交易日记', children: <TradeDiary /> },
+            {
+              key: 'diary',
+              label: '交易日记',
+              forceRender: true,
+              children: (
+                <TradeDiary registerApi={(api) => { diaryApiRef.current = api; }} />
+              ),
+            },
             { key: 'notes', label: '个股笔记', children: <StockNotes /> },
           ]}
         />
@@ -140,8 +163,16 @@ function usePositionQuotes(codesKey: string): { quotes: Record<string, LiveQuote
   return { quotes, loading, refresh: () => { if (codesKey) fetchQuotes(codesKey.split(',')).then(setQuotes).catch(() => {}); } };
 }
 
-/** 盘前清单四步流程 */
-function PreChecklist() {
+/** 引擎信号类型徽标（P3-3：B/S 周K 信号与做T 触发的计划项来源标记） */
+const SIGNAL_META: Record<string, { label: string; cls: string }> = {
+  B: { label: 'B 信号', cls: 'sig-tag-B' },
+  S: { label: 'S 信号', cls: 'sig-tag-S' },
+  'T-buy': { label: 'T 买', cls: 'sig-tag-T' },
+  'T-sell': { label: 'T 卖', cls: 'sig-tag-T' },
+};
+
+/** 盘前清单四步流程 + 仓位计算器（onToDiary：引擎计划一键转日记素材） */
+function PreChecklist({ onToDiary }: { onToDiary: (text: string) => void }) {
   const navigate = useNavigate();
   const quotesQ = useRealData(fetchGlobalQuotes, 60_000);
   const { rules, events } = useAlerts();
@@ -350,18 +381,46 @@ function PreChecklist() {
           <Empty text="今日暂无计划，添加第一条盘前计划" />
         ) : (
           <ul className="wb-plan-list">
-            {todayPlans.map((p) => (
-              <li key={p.id} className={p.done ? 'done' : ''}>
-                <Checkbox checked={p.done} onChange={() => togglePlan(p.id).catch(() => antd.message.error('保存失败：本地数据服务未启动'))} />
-                <span className="wb-plan-text">{p.text}</span>
-                {p.codeName && <span className="tag tag-sector">{p.codeName}</span>}
-                <Popconfirm title="删除该计划项？" onConfirm={() => removePlan(p.id).catch(() => antd.message.error('删除失败：本地数据服务未启动'))}>
-                  <button className="link-danger">×</button>
-                </Popconfirm>
-              </li>
-            ))}
+            {todayPlans.map((p) => {
+              const sig = p.source === 'engine' && p.signalType ? SIGNAL_META[p.signalType] : null;
+              return (
+                <li key={p.id} className={p.done ? 'done' : ''}>
+                  <Checkbox checked={p.done} onChange={() => togglePlan(p.id).catch(() => antd.message.error('保存失败：本地数据服务未启动'))} />
+                  {p.source === 'engine' && <span className="tag tag-engine">引擎</span>}
+                  {sig && <span className={`tag ${sig.cls}`}>{sig.label}</span>}
+                  <span className="wb-plan-text">{p.text}</span>
+                  {p.codeName && <span className="tag tag-sector">{p.codeName}</span>}
+                  {p.source === 'engine' && (
+                    <button
+                      className="ghost-btn"
+                      style={{ padding: '2px 10px', fontSize: 12 }}
+                      onClick={() => onToDiary(p.text)}
+                      title="以此为素材打开写日记"
+                    >
+                      转日记
+                    </button>
+                  )}
+                  <Popconfirm title="删除该计划项？" onConfirm={() => removePlan(p.id).catch(() => antd.message.error('删除失败：本地数据服务未启动'))}>
+                    <button className="link-danger">×</button>
+                  </Popconfirm>
+                </li>
+              );
+            })}
           </ul>
         )}
+      </section>
+
+      {/* 05 仓位计算器（P3-2）：ATR 风险预算 + 分级口径对照 */}
+      <section className="panel sec wb-step" style={{ gridColumn: '1 / -1' }}>
+        <div className="wb-step-head">
+          <span className="wb-step-num">05</span>
+          <div style={{ flex: 1 }}>
+            <div className="wb-step-title">仓位计算器</div>
+            <div className="wb-step-desc">ATR 风险预算换算建议股数 · 分级口径对照</div>
+          </div>
+          <span className="tag tag-accent">P3-2</span>
+        </div>
+        <PositionSizerCard options={planStockOptions} />
       </section>
     </div>
   );
@@ -494,8 +553,8 @@ function tradesSummary(trades: { code: string; name: string; direction: 'buy' | 
   return list.map((t) => `${t.direction === 'buy' ? '买' : '卖'} ${t.name} ${t.qty} 股 @ ${t.price.toFixed(2)}`).join('；');
 }
 
-/** 交易日记：当日操作自动汇总 + 盈亏归因 + 情绪标记 */
-function TradeDiary() {
+/** 交易日记：当日操作自动汇总 + 盈亏归因 + 情绪标记（registerApi：暴露 openWithDraft 供引擎计划「转日记」调用） */
+function TradeDiary({ registerApi }: { registerApi: (api: { openWithDraft: (text: string) => void }) => void }) {
   const { diaries, saveDiary, removeDiary } = useWorkbench();
   const { trades } = useAccount();
   const [open, setOpen] = useState(false);
@@ -507,8 +566,17 @@ function TradeDiary() {
     setOpen(true);
   };
 
-  const openEdit = (date: string) => {
-    const d = diaries.find((x) => x.date === date);
+  // 引擎计划「转日记」入口：以计划文本预填复盘笔记后打开弹窗（父组件事件触发，无 effect setState）
+  const openWithDraft = (text: string) => {
+    form.setFieldsValue({ date: todayStr(), mood: 'calm', pnlAttribution: '', review: text });
+    setOpen(true);
+  };
+  useEffect(() => {
+    registerApi({ openWithDraft });
+  });
+
+  const openEdit = (id: string) => {
+    const d = diaries.find((x) => x.id === id);
     if (!d) return;
     form.setFieldsValue({ date: d.date, mood: d.mood, pnlAttribution: d.pnlAttribution, review: d.review });
     setOpen(true);
@@ -543,16 +611,20 @@ function TradeDiary() {
               <div className="wb-diary-card" key={d.id}>
                 <div className="wb-diary-head">
                   <span className="num wb-diary-date">{d.date}</span>
-                  <span className="tag tag-accent">{mood?.emoji} {mood?.label ?? d.mood}</span>
+                  <span className={`tag ${d.source === 'auto' ? 'tag-engine' : 'tag-accent'}`}>
+                    {d.source === 'auto' ? '引擎自动日报' : `${mood?.emoji ?? ''} ${mood?.label ?? d.mood}`}
+                  </span>
                   <span style={{ flex: 1 }} />
-                  <button className="ghost-btn" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => openEdit(d.date)}>编辑</button>
+                  {d.source !== 'auto' && (
+                    <button className="ghost-btn" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => openEdit(d.id)}>编辑</button>
+                  )}
                   <Popconfirm title="删除该日记？" onConfirm={() => removeDiary(d.id).catch(() => antd.message.error('删除失败：本地数据服务未启动'))}>
                     <button className="link-danger">删除</button>
                   </Popconfirm>
                 </div>
                 <div className="wb-diary-row"><span className="wb-diary-label">当日操作</span><span>{tradesSummary(trades, d.date)}</span></div>
                 {d.pnlAttribution && <div className="wb-diary-row"><span className="wb-diary-label">盈亏归因</span><span>{d.pnlAttribution}</span></div>}
-                {d.review && <div className="wb-diary-row"><span className="wb-diary-label">复盘笔记</span><span>{d.review}</span></div>}
+                {d.review && <div className="wb-diary-row"><span className="wb-diary-label">复盘笔记</span><span style={{ whiteSpace: 'pre-wrap' }}>{d.review}</span></div>}
               </div>
             );
           })}
