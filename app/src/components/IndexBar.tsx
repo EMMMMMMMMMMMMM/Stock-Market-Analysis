@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { LeftOutlined, RightOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { fetchIndexQuotes, type IndexQuote } from '../api/market';
 
@@ -7,12 +8,14 @@ const cls = (v: number) => (v >= 0 ? 'up' : 'down');
 const signed = (v: number, digits = 2) => `${v >= 0 ? '+' : ''}${v.toFixed(digits)}`;
 
 /**
- * A 股指数栏（个股中心/账户交易共用）
+ * A 股指数栏（今日看板/个股中心/账户交易共用）
  * - 收起态：一行小 chip「简称 点位」，横向拖动或箭头切换
  * - 展开态：完整卡片「全名 + 点位 + 涨跌额 + 涨跌幅」
+ * - 点击任一指数跳详情页（路由带市场前缀消歧，如 /stock/sh000001）
  * - 30s 自动轮询，拉取失败显示占位不阻塞页面
  */
 export default function IndexBar() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<IndexQuote[]>([]);
   const [status, setStatus] = useState<'loading' | 'ok' | 'fail'>('loading');
   const [collapsed, setCollapsed] = useState(true);
@@ -31,19 +34,29 @@ export default function IndexBar() {
   }, []);
 
   // 鼠标按住拖动横向滚动（触摸板/触摸设备的原生滚动天然支持）
-  const drag = useRef({ down: false, x: 0, left: 0 });
+  const drag = useRef({ down: false, x: 0, left: 0, moved: false, route: '' });
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = scrollRef.current;
     if (!el) return;
-    drag.current = { down: true, x: e.clientX, left: el.scrollLeft };
+    drag.current = {
+      down: true, x: e.clientX, left: el.scrollLeft, moved: false,
+      route: (e.target as HTMLElement).closest('[data-route]')?.getAttribute('data-route') ?? '',
+    };
     el.setPointerCapture(e.pointerId);
   };
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = scrollRef.current;
     if (!el || !drag.current.down) return;
+    if (Math.abs(e.clientX - drag.current.x) > 4) drag.current.moved = true;
     el.scrollLeft = drag.current.left - (e.clientX - drag.current.x);
   };
-  const onUp = () => { drag.current.down = false; };
+  // 松开时若未拖动（位移 <4px 视为点击）：跳转指数详情
+  const onUp = () => {
+    if (drag.current.down && !drag.current.moved && drag.current.route) {
+      navigate(`/stock/${drag.current.route}`);
+    }
+    drag.current.down = false;
+  };
 
   // 点击箭头切换（一次滚动约两张卡片宽度）
   const nudge = (dir: 1 | -1) =>
@@ -70,7 +83,7 @@ export default function IndexBar() {
         {collapsed ? (
           // 收起态：简称 + 点位
           items.map((i) => (
-            <span className="idx-chip" key={i.code}>
+            <span className="idx-chip" key={i.code} data-route={i.route} title={`${i.name} · 点击查看详情`}>
               <span className="c-name">{i.short}</span>
               <span className={`num c-px ${cls(i.changePct)}`}>{i.value.toFixed(2)}</span>
             </span>
@@ -78,7 +91,7 @@ export default function IndexBar() {
         ) : (
           // 展开态：全名 + 点位 + 涨跌额 + 涨跌幅
           items.map((i) => (
-            <div className="idx-card" key={i.code}>
+            <div className="idx-card" key={i.code} data-route={i.route} title={`${i.name} · 点击查看详情`}>
               <div className="c-name">{i.name}</div>
               <div className={`num c-val ${cls(i.changePct)}`}>{i.value.toFixed(2)}</div>
               <div className={`num c-sub ${cls(i.changePct)}`}>

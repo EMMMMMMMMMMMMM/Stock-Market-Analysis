@@ -8,11 +8,12 @@
  */
 import { emGet, getJSON } from './market';
 
-/** 行情条目（外盘/汇率商品通用） */
+/** 行情条目（外盘/汇率商品通用，route 为详情页路由 = 东财 secid，站内 /stock/{route} 直查 K 线/分时） */
 export interface OverseasItem {
   name: string;
   value: string;
   changePct: number;
+  route: string;
 }
 
 /** 快讯条目（含情感标注 + 所属板块 + 原文链接） */
@@ -38,7 +39,7 @@ export interface LimitTier {
   top: string;
 }
 
-/** 行情条目 secid 配置（decimals 为展示小数位） */
+/** 行情条目 secid 配置（decimals 为展示小数位；route = secid 本身，点击进站内详情页） */
 interface QuoteCfg {
   secid: string;
   name: string;
@@ -90,6 +91,7 @@ export async function fetchGlobalQuotes(): Promise<GlobalQuotes> {
       name: cfg.name,
       value: d.f2.toLocaleString('zh-CN', { minimumFractionDigits: cfg.decimals, maximumFractionDigits: cfg.decimals }),
       changePct: d.f3,
+      route: cfg.secid,
     };
   };
   const overseas = OVERSEAS_CFG.map(build).filter((x): x is OverseasItem => x !== null);
@@ -257,6 +259,7 @@ export async function fetchFlashNews(limit = 8): Promise<NewsItem[]> {
       title,
       sentiment: bull && !bear ? 'bull' : bear && !bull ? 'bear' : 'neutral',
       sector: '',
+      link: n.code ? `https://finance.eastmoney.com/a/${n.code}.html` : undefined,
     });
     if (items.length >= limit) break;
   }
@@ -269,13 +272,15 @@ export interface Jin10FlashItem {
   time: string;       // HH:mm
   title: string;
   important: boolean; // 金十标记的重要快讯
+  link: string;       // 详情页：data.link（金十资讯）或 flash.jin10.com/detail/{id}
 }
 
 /** 金十 flash_newest.js 原始条目（data.title 常为空，正文以【标题】开头） */
 interface Jin10FlashRaw {
+  id?: string;
   time?: string;
   important?: number;
-  data?: { title?: string | null; content?: string | null };
+  data?: { title?: string | null; content?: string | null; link?: string | null };
 }
 
 /**
@@ -308,7 +313,8 @@ export async function fetchJin10Flash(limit = 20): Promise<Jin10FlashItem[]> {
       title = content.match(/【(.+?)】/)?.[1] ?? content.slice(0, 50);
     }
     if (!title) continue;
-    items.push({ time: time.slice(11, 16), title, important: n.important === 1 });
+    const link = (n.data?.link ?? '').trim() || (n.id ? `https://flash.jin10.com/detail/${n.id}` : '');
+    items.push({ time: time.slice(11, 16), title, important: n.important === 1, link });
     if (items.length >= limit) break;
   }
   if (items.length === 0) throw new Error('金十快讯为空');

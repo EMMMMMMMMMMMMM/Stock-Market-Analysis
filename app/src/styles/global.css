@@ -101,6 +101,18 @@ a:hover { opacity: .85; }
 .tag-warn { background: var(--warn-soft); color: var(--warn); }
 .tag-accent { background: var(--accent-soft); color: var(--accent); }
 
+/* ---------- 分组下拉（GroupSelect 组件） ---------- */
+.gs-add-err { padding: 0 8px 6px; font-size: 12px; color: var(--warn); }
+.gs-hint { padding: 6px 12px; font-size: 12px; color: var(--text-faint); border-top: 1px solid var(--border-soft); }
+
+/* ---------- 分组管理弹窗 ---------- */
+.mg-add-row { display: flex; gap: 8px; margin-bottom: 4px; }
+.mg-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border-soft); }
+.mg-item:last-child { border-bottom: none; }
+.mg-count { color: var(--text-dim); font-size: 12px; flex: 1; }
+/* 金十普通快讯标签：对标"重要"的弱化蓝色版 */
+.tag-flash { background: rgba(76, 141, 255, .10); color: #85aaf2; }
+
 /* AntD 深色适配微调 */
 .ant-layout { background: var(--bg) !important; }
 .ant-layout-content { background: var(--bg) !important; }
@@ -128,7 +140,10 @@ a:hover { opacity: .85; }
   display: inline-flex; align-items: baseline; gap: 7px;
   padding: 4px 12px; border-radius: var(--radius-sm);
   background: var(--panel-2); white-space: nowrap; flex-shrink: 0;
+  cursor: pointer; transition: background .12s, box-shadow .12s;
 }
+.idx-chip:hover { background: var(--accent-soft); }
+.idx-chip:active { box-shadow: 0 0 0 1px var(--accent) inset; }
 .idx-chip .c-name { font-size: 12px; color: var(--text-dim); }
 .idx-chip .c-px { font-size: 14px; font-weight: 600; }
 
@@ -136,7 +151,9 @@ a:hover { opacity: .85; }
 .idx-card {
   flex-shrink: 0; min-width: 128px; padding: 8px 14px;
   border-radius: var(--radius-sm); background: var(--panel-2); white-space: nowrap;
+  cursor: pointer; transition: background .12s;
 }
+.idx-card:hover { background: var(--accent-soft); }
 .idx-card .c-name { font-size: 12px; color: var(--text-dim); margin-bottom: 2px; }
 .idx-card .c-val { font-size: 18px; font-weight: 600; line-height: 1.3; }
 .idx-card .c-sub { font-size: 12px; }
@@ -172,6 +189,8 @@ a:hover { opacity: .85; }
 
 .q-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
 .q-card { background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 10px 12px; }
+.q-card-link { display: block; text-decoration: none; cursor: pointer; transition: border-color .12s, background .12s; }
+.q-card-link:hover { border-color: var(--accent); background: var(--accent-soft); }
 .q-name { font-size: 12px; color: var(--text-dim); }
 .q-value { font-size: 16px; font-weight: 600; margin-top: 2px; }
 .q-pct { font-size: 12px; margin-top: 2px; }
@@ -198,7 +217,8 @@ a:hover { opacity: .85; }
 /* ============ 看板头部操作区 + 金十快讯流 ============ */
 .dash-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .refresh-info { font-size: 12px; color: var(--text-faint); }
-.jin10-stream { max-height: 340px; overflow-y: auto; padding-right: 4px; }
+/* 与板块热度两栏并排：快讯流限高约半（340px），超出滚动 */
+.jin10-stream { min-height: 170px; max-height: 340px; overflow-y: auto; padding-right: 4px; }
 
 /* ============ 通用表格行 hover ============ */
 .row-click { cursor: pointer; }
@@ -267,8 +287,8 @@ a:hover { opacity: .85; }
 
 /* ============ 看板要闻与日历增强 ============ */
 .news-body { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.news-link { color: var(--accent); text-decoration: none; }
-.news-link:hover { text-decoration: underline; }
+.news-link { color: var(--text); text-decoration: none; }
+.news-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .tag-sector { background: var(--panel-2); color: var(--text-dim); border: 1px solid var(--border-soft); font-size: 11px; }
 
 /* ============ 个股中心操作列与分时弹窗 ============ */
@@ -424,6 +444,9 @@ a:hover { opacity: .85; }
 
 /* 板块热度面板（今日看板 · SectorRank） */
 .sr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+/* 板块表限高与金十快讯流一致（约半高），超出滚动，表头吸顶 */
+.sr-scroll { max-height: 340px; overflow-y: auto; }
+.sr-scroll .sr-table thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .sr-table th { text-align: left; color: var(--text-faint); font-weight: 400; font-size: 12px; padding: 5px 8px; border-bottom: 1px solid var(--border); }
 .sr-table td { padding: 7px 8px; border-bottom: 1px solid var(--border-soft); }
 .sr-table .num { text-align: right; }

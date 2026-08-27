@@ -12,6 +12,9 @@ import { useRealData } from '../hooks/useRealData';
 /** 各区块轮询间隔（毫秒）：行情/快讯 30s、涨停梯队 300s、日历当日静态不轮询 */
 const REFRESH = { quotes: 30_000, overview: 30_000, news: 30_000, jin10: 30_000, tiers: 300_000, calendar: 0 };
 
+/** 涨停梯队展示开关：暂时隐藏（拉取逻辑保留），需要时改回 true */
+const SHOW_TIERS = false;
+
 /** 带默认参数的模块级 fetcher（保持引用稳定，避免 effect 重复触发） */
 const loadJin10 = () => fetchJin10Flash(20);
 const loadCalendar = () => fetchMacroCalendar(8);
@@ -35,14 +38,20 @@ function Empty({ text = '暂无数据' }: { text?: string }) {
   return <div style={{ padding: '22px 0', textAlign: 'center', color: 'var(--text-faint)', fontSize: 13 }}>{text}</div>;
 }
 
-/** 行情小卡片（外盘/汇率商品通用） */
+/** 行情小卡片（外盘/汇率商品通用，点击进站内详情页 /stock/{东财secid}） */
 function QuoteCard({ item }: { item: OverseasItem }) {
+  const navigate = useNavigate();
   return (
-    <div className="q-card">
+    <a
+      className="q-card q-card-link"
+      href={`/stock/${item.route}`}
+      onClick={(e) => { e.preventDefault(); navigate(`/stock/${item.route}`); }}
+      title={`${item.name} · 点击查看详情`}
+    >
       <div className="q-name">{item.name}</div>
       <div className={`num q-value ${pctClass(item.changePct)}`}>{item.value}</div>
       <div className={`num q-pct ${pctClass(item.changePct)}`}>{pctText(item.changePct)}</div>
-    </div>
+    </a>
   );
 }
 
@@ -156,29 +165,10 @@ export default function Dashboard() {
         </section>
       </div>
 
-      {/* 要闻 + 日历 两栏 */}
+      {/* 板块热度 + 日历 两栏：左列行业/概念排行，右列财经日历 */}
       <div className="dash-grid-2">
-        <section className="panel sec">
-          <div className="sec-title">财经快讯 · 7×24<SrcTag status={newsQ.status} /></div>
-          {news.length > 0 ? (
-            <ul className="news-list">
-              {news.map((n) => (
-                <li key={n.time + n.title} className="news-item" style={{ alignItems: 'flex-start' }}>
-                  <span className="num news-time">{n.time}</span>
-                  <SentimentTag s={n.sentiment} />
-                  <span className="news-body">
-                    {n.link ? (
-                      <a className="news-title news-link" href={n.link} target="_blank" rel="noreferrer">{n.title}</a>
-                    ) : (
-                      <span className="news-title">{n.title}</span>
-                    )}
-                    {n.sector && <span className="tag tag-sector">{n.sector}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : <Empty text={newsQ.status === 'loading' ? '加载中…' : '快讯拉取失败，等待下轮重试'} />}
-        </section>
+        <SectorRank />
+
         <section className="panel sec">
           <div className="sec-title">今日财经日历<SrcTag status={calQ.status} /></div>
           {calendar.length > 0 ? (
@@ -201,39 +191,71 @@ export default function Dashboard() {
               </tbody>
             </table>
           ) : <Empty text={calQ.status === 'loading' ? '加载中…' : calQ.status === 'fail' ? '日历拉取失败，等待下轮重试' : '今日暂无重要财经事件'} />}
-          <div className="sec-title" style={{ marginTop: 12, marginBottom: 8, fontSize: 13 }}>涨停梯队<SrcTag status={tiersQ.status} /></div>
-          {tiers.length > 0 ? (
-            <div className="tier-row">
-              {tiers.map((t) => (
-                <div className="tier-chip" key={t.tier}>
-                  <span className="tier-name">{t.tier}</span>
-                  <span className="num tier-count">{t.count} 家</span>
-                  <span className="tier-top">{t.top}</span>
+          {SHOW_TIERS && (
+            <>
+              <div className="sec-title" style={{ marginTop: 12, marginBottom: 8, fontSize: 13 }}>涨停梯队<SrcTag status={tiersQ.status} /></div>
+              {tiers.length > 0 ? (
+                <div className="tier-row">
+                  {tiers.map((t) => (
+                    <div className="tier-chip" key={t.tier}>
+                      <span className="tier-name">{t.tier}</span>
+                      <span className="num tier-count">{t.count} 家</span>
+                      <span className="tier-top">{t.top}</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          ) : <Empty text={tiersQ.status === 'loading' ? '加载中…' : '梯队拉取失败，等待下轮重试'} />}
+              ) : <Empty text={tiersQ.status === 'loading' ? '加载中…' : '梯队拉取失败，等待下轮重试'} />}
+            </>
+          )}
         </section>
       </div>
 
-      {/* 板块热度：行业/概念排行，点击展开成分股联动（300s 轮询，自管理状态） */}
-      <SectorRank />
+      {/* 财经快讯 + 金十快讯 两栏：左列东财 7×24 快讯，右列金十快讯流 */}
+      <div className="dash-grid-2">
+        <section className="panel sec">
+          <div className="sec-title">财经快讯 · 7×24<SrcTag status={newsQ.status} /></div>
+          {news.length > 0 ? (
+            <ul className="news-list">
+              {news.map((n) => (
+                <li key={n.time + n.title} className="news-item" style={{ alignItems: 'flex-start' }}>
+                  <span className="num news-time">{n.time}</span>
+                  <SentimentTag s={n.sentiment} />
+                  <span className="news-body">
+                    {n.link ? (
+                      <a className="news-title news-link" href={n.link} target="_blank" rel="noreferrer">{n.title}</a>
+                    ) : (
+                      <span className="news-title">{n.title}</span>
+                    )}
+                    {n.sector && <span className="tag tag-sector">{n.sector}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : <Empty text={newsQ.status === 'loading' ? '加载中…' : '快讯拉取失败，等待下轮重试'} />}
+        </section>
 
-      {/* 金十数据汇总：7×24 快讯流（标题级聚合展示，每 30s 轮询） */}
-      <section className="panel sec jin10">
+        {/* 金十数据汇总：7×24 快讯流（标题级聚合展示，每 30s 轮询） */}
+        <section className="panel sec jin10">
         <div className="sec-title">金十数据汇总 · 7×24 快讯流<SrcTag status={jin10Q.status} /></div>
         {jin10.length > 0 ? (
           <ul className="news-list jin10-stream">
             {jin10.map((n) => (
               <li key={n.time + n.title} className="news-item" style={{ alignItems: 'flex-start' }}>
                 <span className="num news-time">{n.time}</span>
-                {n.important ? <span className="tag tag-up">重要</span> : <span className="tag">快讯</span>}
-                <span className="news-body"><span className="news-title">{n.title}</span></span>
+                {n.important ? <span className="tag tag-up">重要</span> : <span className="tag tag-flash">快讯</span>}
+                <span className="news-body">
+                  {n.link ? (
+                    <a className="news-title news-link" href={n.link} target="_blank" rel="noreferrer">{n.title}</a>
+                  ) : (
+                    <span className="news-title">{n.title}</span>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
         ) : <Empty text={jin10Q.status === 'loading' ? '加载中…' : '快讯拉取失败，等待下轮重试'} />}
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

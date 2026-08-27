@@ -10,7 +10,7 @@ export interface StockInfo {
   changePct: number;   // 涨跌幅 %
   volumeRatio: number; // 量比
   turnover: number;    // 换手率 %
-  group: string;       // 分组
+  group: string;        // 分组（'' 表示未分组）
   signal: 'B' | 'S' | null; // B/S 信号
 }
 

@@ -269,12 +269,13 @@ function saveJson(file, db) {
   fs.writeFileSync(file, JSON.stringify(db, null, 2), 'utf8');
 }
 
-/** 自选股（结构与前端 StockInfo 一致，仅按 code 校验） */
+/** 自选股（stocks 与前端 StockInfo 一致，仅按 code 校验；groups 为自定义分组名列表，旧文件无此键时缺省返回，前端据此迁移） */
 function loadWatchlist() {
   return loadJson(WATCH_FILE, { stocks: [] }, (p) => ({
     stocks: Array.isArray(p.stocks)
       ? p.stocks.filter((s) => s && typeof s.code === 'string' && /^\d{6}$/.test(s.code))
       : [],
+    groups: Array.isArray(p.groups) ? p.groups : undefined,
   }));
 }
 
@@ -381,13 +382,18 @@ app.get('/api/watchlist', (_req, res) => {
   res.json(loadWatchlist());
 });
 
-// 自选股全量替换（前端增删后整体上传；数据量小，整存整取最稳）
+// 自选股全量替换（前端增删后整体上传；数据量小，整存整取最稳；groups 缺失时保留现有，防丢分组）
 app.put('/api/watchlist', (req, res) => {
   const stocks = Array.isArray(req.body?.stocks)
     ? req.body.stocks.filter((s) => s && typeof s.code === 'string' && /^\d{6}$/.test(s.code))
     : null;
   if (!stocks) return res.status(400).json({ error: 'body.stocks 须为数组' });
-  const db = { stocks };
+  const groups = Array.isArray(req.body?.groups)
+    ? [...new Set(req.body.groups
+        .filter((g) => typeof g === 'string' && g.trim())
+        .map((g) => g.trim()))].slice(0, 10)
+    : loadWatchlist().groups;
+  const db = { stocks, groups };
   saveWatchlist(db);
   res.json(db);
 });

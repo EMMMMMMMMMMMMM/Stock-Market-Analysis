@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Modal, Form, InputNumber, Select, Checkbox } from 'antd';
-import { ArrowLeftOutlined, BellOutlined } from '@ant-design/icons';
+import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm } from 'antd';
+import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
 import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
 import type { StockNews } from '../mock/sector';
-import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
+import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../mock/indicators';
 import { getSector as mockSector, getChain, getChainAsync, hasLocalChain, getStockNews, type ChainResult } from '../mock/sector';
 import { llmChat } from '../api/llm';
@@ -16,6 +16,7 @@ import { useAlerts } from '../stores/alerts';
 import { useAccount, calcFees } from '../stores/account';
 import { lookupName } from '../mock/dict';
 import { useWatchlist } from '../stores/watchlist';
+import GroupSelect from '../components/GroupSelect';
 import { useWorkbench } from '../stores/workbench';
 import { antd } from '../antd-static';
 
@@ -31,17 +32,21 @@ const PERIODS: { key: TabKey; label: string }[] = [
 
 /** 个股详情 · 全景视图 */
 export default function StockDetail() {
-  const { code = '' } = useParams();
+  // 路由可带市场前缀（sh000001）：上证指数 000001 与平安银行同码须消歧；个股纯 6 位代码行为不变
+  const { code: rawCode = '' } = useParams();
+  const code = /^(sh|sz)\d{6}$/.test(rawCode) ? rawCode.slice(2) : rawCode; // 展示/存储用纯代码
   const navigate = useNavigate();
   const { addRule } = useAlerts();
   // 默认落在分时 tab（盘中场景最常用），日/周/月 K 仍可手动切换
   const [period, setPeriod] = useState<TabKey>('intraday');
   const [alertOpen, setAlertOpen] = useState(false);
+  const [watchOpen, setWatchOpen] = useState(false);
   const [form] = Form.useForm();
+  const [watchForm] = Form.useForm();
 
-  const { stocks } = useWatchlist();
-  const info = stocks.find((s) => s.code === code);
-  const name = info?.name ?? lookupName(code) ?? code;
+  const { stocks, addStock, removeStock } = useWatchlist();
+  const info = stocks.find((s) => s.code === rawCode);
+  const name = info?.name ?? indexNameOf(rawCode) ?? globalNameOf(rawCode) ?? lookupName(code) ?? code;
   // 个股笔记（P1-4 交易工作台）：服务端持久化，此页只读展示
   const { notes, loadAll: loadNotes } = useWorkbench();
   useEffect(() => { loadNotes().catch(() => {/* 服务未启动时隐藏笔记卡片 */}); }, [loadNotes]);
@@ -58,48 +63,48 @@ export default function StockDetail() {
   // undefined 未加载 / null 失败回退聚合 / 数组成功
   const [weekCache, setWeekCache] = useState<{ code: string; data: KLineItem[] | null } | null>(null);
   const [monthCache, setMonthCache] = useState<{ code: string; data: KLineItem[] | null } | null>(null);
-  const realWeek = weekCache?.code === code ? weekCache.data : undefined;
-  const realMonth = monthCache?.code === code ? monthCache.data : undefined;
-  const validCode = /^\d{6}$/.test(code);
+  const realWeek = weekCache?.code === rawCode ? weekCache.data : undefined;
+  const realMonth = monthCache?.code === rawCode ? monthCache.data : undefined;
+  const validCode = /^\d{6}$/.test(code) || isGlobalCode(rawCode);
   useEffect(() => {
     if (!validCode) return;
     let alive = true;
     let anyOk = false;
-    const p1 = fetchDailyKLine(code, 320)
+    const p1 = fetchDailyKLine(rawCode, 320)
       .then((d) => { if (alive) { setRealDaily(d); anyOk = true; setSrcState('ok'); } })
       .catch(() => {});
-    const p2 = fetchIntraday(code)
+    const p2 = fetchIntraday(rawCode)
       .then((d) => { if (alive) { setRealIntraday(d); anyOk = true; setSrcState('ok'); } })
       .catch(() => {});
-    const p3 = fetchQuotes([code])
-      .then((q) => { if (alive && q[code]) { setLiveQuote(q[code]); anyOk = true; setSrcState('ok'); } })
+    const p3 = fetchQuotes([rawCode])
+      .then((q) => { if (alive && q[rawCode]) { setLiveQuote(q[rawCode]); anyOk = true; setSrcState('ok'); } })
       .catch(() => {});
-    const p4 = fetchOrderBook(code)
+    const p4 = fetchOrderBook(rawCode)
       .then((ob) => { if (alive && ob) setOrderBook(ob); })
       .catch(() => {});
     void Promise.all([p1, p2, p3, p4]).then(() => { if (alive && !anyOk) setSrcState('fail'); });
     return () => { alive = false; };
-  }, [code, validCode]);
+  }, [rawCode, validCode]);
   // 盘中 30s 轮询：头部现价持续刷新；停在分时 tab 时同步刷新分时（休市时段跳过）
   useEffect(() => {
     if (!validCode) return;
     const tick = () => {
       if (!isMarketOpen()) return;
-      fetchQuotes([code]).then((q) => { if (q[code]) setLiveQuote(q[code]); }).catch(() => {});
-      if (period === 'intraday') fetchIntraday(code).then(setRealIntraday).catch(() => {});
+      fetchQuotes([rawCode]).then((q) => { if (q[rawCode]) setLiveQuote(q[rawCode]); }).catch(() => {});
+      if (period === 'intraday') fetchIntraday(rawCode).then(setRealIntraday).catch(() => {});
     };
     const id = setInterval(tick, 30_000);
     return () => clearInterval(id);
-  }, [code, validCode, period]);
+  }, [rawCode, validCode, period]);
   // 五档高频轮询：独立 5s 节奏（仅详情页 + 盘中生效），腾讯单源（东财 f11-f40 实测无数据，备源已移除）
   useEffect(() => {
     if (!validCode) return;
     const id = setInterval(() => {
       if (!isMarketOpen()) return;
-      fetchOrderBook(code).then((ob) => { if (ob) setOrderBook(ob); }).catch(() => {});
+      fetchOrderBook(rawCode).then((ob) => { if (ob) setOrderBook(ob); }).catch(() => {});
     }, 5_000);
     return () => clearInterval(id);
-  }, [code, validCode]);
+  }, [rawCode, validCode]);
   const daily = realDaily ?? mockDaily;
   const intraday = realIntraday ?? mockIntraday;
   // 周 K 始终拉取（V4.1 分级需要周线 ATR14，与当前 tab 无关）；月 K 仅在切到月/年时懒加载
@@ -107,17 +112,17 @@ export default function StockDetail() {
     if (!validCode) return;
     let alive = true;
     if (realWeek === undefined) {
-      fetchKLine(code, 'week', 320)
-        .then((d) => { if (alive) setWeekCache({ code, data: d }); })
-        .catch(() => { if (alive) setWeekCache({ code, data: null }); });
+      fetchKLine(rawCode, 'week', 320)
+        .then((d) => { if (alive) setWeekCache({ code: rawCode, data: d }); })
+        .catch(() => { if (alive) setWeekCache({ code: rawCode, data: null }); });
     }
     if ((period === 'month' || period === 'year') && realMonth === undefined) {
-      fetchKLine(code, 'month', 320)
-        .then((d) => { if (alive) setMonthCache({ code, data: d }); })
-        .catch(() => { if (alive) setMonthCache({ code, data: null }); });
+      fetchKLine(rawCode, 'month', 320)
+        .then((d) => { if (alive) setMonthCache({ code: rawCode, data: d }); })
+        .catch(() => { if (alive) setMonthCache({ code: rawCode, data: null }); });
     }
     return () => { alive = false; };
-  }, [period, code, validCode, realWeek, realMonth]);
+  }, [period, rawCode, validCode, realWeek, realMonth]);
   // 日/周/月直接用对应周期真实 K 线，年 K 由真实月 K 聚合；分时 tab 下 kline 不参与渲染
   const kline = useMemo(() => {
     if (period === 'day') return daily;
@@ -142,13 +147,13 @@ export default function StockDetail() {
   const [newsCache, setNewsCache] = useState<{ code: string; data: StockNews[] } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetchStockNews(code)
-      .then((items) => { if (!cancelled) setNewsCache({ code, data: items }); })
+    fetchStockNews(rawCode)
+      .then((items) => { if (!cancelled) setNewsCache({ code: rawCode, data: items }); })
       .catch(() => {/* 保留 mock 模拟消息 */});
     return () => { cancelled = true; };
-  }, [code]);
-  const news = newsCache?.code === code ? newsCache.data : getStockNews(code, name);
-  const newsReal = newsCache?.code === code;
+  }, [rawCode]);
+  const news = newsCache?.code === rawCode ? newsCache.data : getStockNews(code, name);
+  const newsReal = newsCache?.code === rawCode;
   // AI 情感增强（#5C）：关键词结果先展示，LLM 批量分类返回后原地更新标签（失败静默保持规则结果）
   const newsRef = useRef(news);
   newsRef.current = news;
@@ -158,15 +163,15 @@ export default function StockDetail() {
     enhanceNewsSentiment(newsRef.current)
       .then((map) => {
         if (cancelled || map.size === 0) return;
-        setNewsCache((prev) => prev?.code === code
-          ? { code, data: prev.data.map((n) => (n.id && map.has(n.id) ? { ...n, sentiment: map.get(n.id)! } : n)) }
+        setNewsCache((prev) => prev?.code === rawCode
+          ? { code: rawCode, data: prev.data.map((n) => (n.id && map.has(n.id) ? { ...n, sentiment: map.get(n.id)! } : n)) }
           : prev);
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [code, newsReal]);
+  }, [rawCode, newsReal]);
   const allEvents = useAlerts((s) => s.events);
-  const stockEvents = allEvents.filter((e) => e.code === code);
+  const stockEvents = allEvents.filter((e) => e.code === rawCode);
 
   // 现价（压力线判断与持仓盈亏共用）
   const curPrice = liveQuote?.price ?? daily[daily.length - 1]?.close ?? 0;
@@ -256,7 +261,7 @@ export default function StockDetail() {
   const [fundFlowReal, setFundFlowReal] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    fetchFundFlow(code, 5)
+    fetchFundFlow(rawCode, 5)
       .then(({ data, real }) => {
         if (cancelled) return;
         // 真实数据不足 5 天时用 mock 补齐前几日
@@ -270,7 +275,7 @@ export default function StockDetail() {
       })
       .catch(() => { if (!cancelled) { setFundFlow(genFundFlow(code)); setFundFlowReal(false); } });
     return () => { cancelled = true; };
-  }, [code]);
+  }, [code, rawCode]);
   const todayFlow = fundFlow[fundFlow.length - 1];
   const flowSum5 = fundFlow.reduce((a, d) => a + d.main, 0);
 
@@ -278,11 +283,11 @@ export default function StockDetail() {
   const [sector, setSector] = useState<SectorInfo | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetchSector(code)
+    fetchSector(rawCode)
       .then((data) => { if (!cancelled) setSector(data); })
       .catch(() => { if (!cancelled) setSector(null); });
     return () => { cancelled = true; };
-  }, [code]);
+  }, [rawCode]);
   const sectorInfo = sector ?? {
     code,
     name: code,
@@ -297,11 +302,11 @@ export default function StockDetail() {
   useEffect(() => {
     let cancelled = false;
     getChainAsync(conceptKey ? conceptKey.split(',') : [])
-      .then((data) => { if (!cancelled) setChainRes({ code, data }); })
+      .then((data) => { if (!cancelled) setChainRes({ code: rawCode, data }); })
       .catch(() => {/* 理论不可达（内部已兜底）*/});
     return () => { cancelled = true; };
-  }, [code, conceptKey]);
-  const chainLoaded = chainRes?.code === code ? chainRes.data : null;
+  }, [rawCode, conceptKey]);
+  const chainLoaded = chainRes?.code === rawCode ? chainRes.data : null;
   const chain = chainLoaded?.chain
     ?? (sector && hasLocalChain(sectorInfo.concepts) ? getChain(sectorInfo.concepts) : []);
 
@@ -309,13 +314,13 @@ export default function StockDetail() {
   const lastClose = daily[daily.length - 1]?.close ?? 0;
   const [aiReadout, setAiReadout] = useState<{ code: string; text: string } | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
-  const aiText = aiReadout?.code === code ? aiReadout.text : null;
+  const aiText = aiReadout?.code === rawCode ? aiReadout.text : null;
   useEffect(() => {
     if (!validCode || (!realDaily && srcState !== 'fail')) return; // 等真实日 K 就绪，mock 指标无研判意义
-    const cacheKey = `ai_readout_${code}_${new Date().toISOString().slice(0, 10)}`;
+    const cacheKey = `ai_readout_${rawCode}_${new Date().toISOString().slice(0, 10)}`;
     let cached: string | null = null;
     try { cached = sessionStorage.getItem(cacheKey); } catch { /* 隐私模式忽略 */ }
-    if (cached) { setAiReadout({ code, text: cached }); setAiLoading(false); return; }
+    if (cached) { setAiReadout({ code: rawCode, text: cached }); setAiLoading(false); return; }
     let cancelled = false;
     setAiLoading(true);
     const lines = readouts.map((r) => `- ${r.name}：${r.state}（${r.value}）`).join('\n');
@@ -326,12 +331,12 @@ export default function StockDetail() {
       .then((text) => {
         if (cancelled) return;
         try { sessionStorage.setItem(cacheKey, text); } catch { /* 隐私模式忽略 */ }
-        setAiReadout({ code, text });
+        setAiReadout({ code: rawCode, text });
         setAiLoading(false);
       })
       .catch(() => { if (!cancelled) setAiLoading(false); });
     return () => { cancelled = true; };
-  }, [validCode, code, name, readouts, lastClose, realDaily, srcState]);
+  }, [validCode, rawCode, code, name, readouts, lastClose, realDaily, srcState]);
 
   // 分时执行层摘要（今日 B/S 信号数与最近一次，供 V4.1 三层卡片）
   const intraB = intradaySigs.filter((s) => s.type === 'B').length;
@@ -364,7 +369,7 @@ export default function StockDetail() {
     const v = await form.validateFields();
     addRule({
       id: `r${Date.now()}`,
-      code, name,
+      code: rawCode, name,
       condition: v.condition,
       threshold: v.threshold,
       enabled: true,
@@ -372,6 +377,29 @@ export default function StockDetail() {
     antd.message.success(`已创建 ${name} 的预警规则`);
     setAlertOpen(false);
     form.resetFields();
+  };
+
+  // 自选股开关：未添加 → 选分组加入；已添加 → 二次确认后移除
+  const inWatchlist = stocks.some((s) => s.code === rawCode);
+  const addWatch = async () => {
+    const v = await watchForm.validateFields();
+    addStock({
+      code: rawCode,
+      name,
+      price: liveQuote?.price ?? curPrice ?? 10,
+      changePct: liveQuote?.changePct ?? 0,
+      volumeRatio: liveQuote?.volumeRatio ?? 0,
+      turnover: liveQuote?.turnover ?? 0,
+      group: v.group ?? '',
+      signal: null,
+    });
+    antd.message.success(`已添加 ${name}${v.group ? ` 到「${v.group}」` : '（未分组）'}`);
+    setWatchOpen(false);
+    watchForm.resetFields();
+  };
+  const removeWatch = () => {
+    removeStock(rawCode);
+    antd.message.success(`已从自选移除 ${name}`);
   };
 
   return (
@@ -392,7 +420,23 @@ export default function StockDetail() {
           </div>
           <div className="page-sub">{sectorInfo.industry}{sectorInfo.region ? ` · ${sectorInfo.region}` : ''}</div>
         </div>
-        <Button icon={<BellOutlined />} onClick={() => setAlertOpen(true)}>设预警</Button>
+        <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+          <Button icon={<BellOutlined />} onClick={() => setAlertOpen(true)}>设预警</Button>
+          {inWatchlist ? (
+            <Popconfirm
+              title={`移除 ${name}？`}
+              description="将从自选股列表中移除，预警规则不受影响"
+              okText="移除"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+              onConfirm={removeWatch}
+            >
+              <Button icon={<StarFilled />}>移除自选</Button>
+            </Popconfirm>
+          ) : (
+            <Button icon={<StarOutlined />} onClick={() => setWatchOpen(true)}>加自选</Button>
+          )}
+        </div>
       </div>
 
       {/* 持仓信息条（有买入才显示） */}
@@ -557,7 +601,7 @@ export default function StockDetail() {
 
         {/* 单股仓位计算器（P3-2）：ATR 风险预算 + 分级口径对照；止损预填引擎持仓止损线 */}
         <PositionSizer
-          code={code}
+          code={rawCode}
           name={name}
           price={curPrice > 0 ? curPrice : null}
           atr={weekAtr}
@@ -809,6 +853,21 @@ export default function StockDetail() {
           </Form.Item>
           <Form.Item name="threshold" label="阈值（价格/百分比类条件需填）">
             <InputNumber style={{ width: '100%' }} placeholder="如 52.50" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={`添加自选 · ${name}`}
+        open={watchOpen}
+        onOk={addWatch}
+        onCancel={() => { setWatchOpen(false); watchForm.resetFields(); }}
+        okText="添加"
+        cancelText="取消"
+      >
+        <Form form={watchForm} layout="vertical">
+          <Form.Item name="group" label="添加到分组（可不选，默认全部）">
+            <GroupSelect />
           </Form.Item>
         </Form>
       </Modal>

@@ -10,13 +10,40 @@ import { llmChat, llmJson } from './llm';
 /**
  * 6 位代码转市场前缀：92 北交所 / 5 沪市基金(ETF/LOF) / 6、9 沪股 /
  * 0、2、3 深股 / 15~18 深市基金(ETF/LOF) / 其余(4、8 开头老北交所)按北交所处理
+ * 路由级代码可带市场前缀（sh000001/sz399001）：上证指数 000001 与平安银行同码，须前缀消歧，前缀优先
  */
+const bareCode = (code: string) => code.replace(/^(sh|sz|bj)(?=\d{6}$)/, '');
+
+/**
+ * 全球品种路由代码 = 东财 secid 本身（如 100.DJIA / 133.USDCNH / 8.040120）：
+ * 腾讯源不支持全球品种，K 线/分时改走东财 push2his（CORS 反射 Origin 可直连，2026-08-27 实测）
+ */
+const GLOBAL_CODE_RE = /^\d+\.[A-Za-z0-9]+$/;
+export const isGlobalCode = (code: string) => GLOBAL_CODE_RE.test(code);
+
 const mktOf = (code: string) =>
-  /^92/.test(code) ? 'bj'
+  isGlobalCode(code) ? 'gl'
+  : /^(sh|sz|bj)\d{6}$/.test(code) ? code.slice(0, 2)
+  : /^92/.test(code) ? 'bj'
   : /^[569]/.test(code) ? 'sh'
   : /^[023]/.test(code) ? 'sz'
   : /^1[568]/.test(code) ? 'sz'
   : 'bj';
+
+/** 东财 secid（市场前缀.代码），支持带路由前缀的代码；全球品种代码即 secid 原样直查 */
+const secidOf = (code: string) => isGlobalCode(code) ? code : (mktOf(code) === 'sh' ? '1.' : '0.') + bareCode(code);
+
+/** 腾讯 sym（如 sh600519），支持带路由前缀的代码；全球品种不适用（各调用点已提前分流） */
+const txSymOf = (code: string) => mktOf(code) + bareCode(code);
+
+/** 全球品种路由代码 → 名称（详情页标题兜底，名称与今日看板 OVERSEAS/FX 配置一致） */
+export const GLOBAL_ROUTE_NAMES: Record<string, string> = {
+  '100.DJIA': '道琼斯', '100.NDX': '纳斯达克', '100.SPX': '标普500', '8.040120': '沪深300期指',
+  '100.HSI': '恒生指数', '124.HSTECH': '恒生科技指数', '100.N225': '日经225', '100.GDAXI': '德国DAX',
+  '133.USDCNH': '离岸人民币', '101.GC00Y': 'COMEX黄金', '101.SI00Y': 'COMEX白银',
+  '102.CL00Y': 'WTI原油', '100.UDI': '美元指数',
+};
+export const globalNameOf = (route: string): string | null => GLOBAL_ROUTE_NAMES[route] ?? null;
 
 /** 基金代码（沪市 5 开头 / 深市 15~18 开头的 ETF/LOF）：东财对其 f2 用三位小数定点 */
 const isFundCode = (code: string) => /^5/.test(code) || /^1[568]/.test(code);
@@ -110,22 +137,47 @@ export interface LiveQuote {
 
 export async function fetchQuotes(codes: string[]): Promise<Record<string, LiveQuote>> {
   if (codes.length === 0) return {};
-  const secids = codes
-    .map((c) => (mktOf(c) === 'sh' ? `1.${c}` : `0.${c}`))
-    .join(',');
-  const j = await emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${secids}&fields=f2,f3,f8,f10,f12,f14`);
   const out: Record<string, LiveQuote> = {};
-  for (const d of j.data?.diff ?? []) {
-    const code = String(d.f12 ?? '');
-    if (!code || typeof d.f2 !== 'number' || d.f2 <= 0) continue; // 停牌/退市/已切换代码无有效报价
-    out[code] = {
-      name: String(d.f14 ?? code),
-      price: emPrice(code, d.f2 as number),
-      changePct: (d.f3 as number) / 100,
-      volumeRatio: (d.f10 as number) / 100,
-      turnover: (d.f8 as number) / 100,
-    };
+  const jobs: Promise<void>[] = [];
+  // 全球品种（secid 路由）：fltt=2 浮点直取，f8/f10（换手/量比）多为 "-" 占位按 0 处理
+  const globals = codes.filter(isGlobalCode);
+  if (globals.length > 0) {
+    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${globals.join(',')}&fltt=2&fields=f2,f3,f8,f10,f12,f14`)
+      .then((j) => {
+        const inputOf = new Map(globals.map((c) => [c.split('.')[1], c]));
+        for (const d of j.data?.diff ?? []) {
+          const input = inputOf.get(String(d.f12 ?? ''));
+          if (!input || typeof d.f2 !== 'number' || d.f2 <= 0) continue;
+          out[input] = {
+            name: String(d.f14 ?? input),
+            price: d.f2,
+            changePct: typeof d.f3 === 'number' ? d.f3 : 0,
+            volumeRatio: typeof d.f10 === 'number' ? d.f10 : 0,
+            turnover: typeof d.f8 === 'number' ? d.f8 : 0,
+          };
+        }
+      }));
   }
+  // A 股（含带路由前缀）：定点模式（f2/f3/f8/f10 放大 100 倍）
+  const cns = codes.filter((c) => !isGlobalCode(c));
+  if (cns.length > 0) {
+    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${cns.map(secidOf).join(',')}&fields=f2,f3,f8,f10,f12,f14`)
+      .then((j) => {
+        const inputOf = new Map(cns.map((c) => [bareCode(c), c]));
+        for (const d of j.data?.diff ?? []) {
+          const input = inputOf.get(String(d.f12 ?? ''));
+          if (!input || typeof d.f2 !== 'number' || d.f2 <= 0) continue; // 停牌/退市/已切换代码无有效报价
+          out[input] = {
+            name: String(d.f14 ?? input),
+            price: emPrice(bareCode(input), d.f2 as number),
+            changePct: (d.f3 as number) / 100,
+            volumeRatio: (d.f10 as number) / 100,
+            turnover: (d.f8 as number) / 100,
+          };
+        }
+      }));
+  }
+  await Promise.all(jobs);
   if (Object.keys(out).length === 0) throw new Error('行情数据为空');
   return out;
 }
@@ -133,6 +185,7 @@ export async function fetchQuotes(codes: string[]): Promise<Record<string, LiveQ
 /** A 股主要指数条目（fltt=2 浮点直取，点位/涨跌额/涨跌幅） */
 export interface IndexQuote {
   code: string;      // 指数代码（如 000001）
+  route: string;     // 详情路由代码（市场前缀+代码，如 sh000001）：上证指数与平安银行同码须消歧
   name: string;      // 完整名称（上证指数）
   short: string;     // 收起态简称（上证）
   value: number;     // 点位
@@ -152,6 +205,15 @@ const INDEX_SECIDS: [string, string, string][] = [
   ['1.000852', '中证1000', '中证1000'],
 ];
 
+/** 指数路由代码（sh000001）→ 名称，供详情页标题兜底 */
+const INDEX_ROUTE_NAMES: Map<string, string> = new Map(
+  INDEX_SECIDS.map(([secid, name]): [string, string] => {
+    const [m, c] = secid.split('.');
+    return [`${m === '1' ? 'sh' : 'sz'}${c}`, name];
+  }),
+);
+export const indexNameOf = (route: string): string | null => INDEX_ROUTE_NAMES.get(route) ?? null;
+
 /** 批量拉取 A 股主要指数（一次请求，按配置顺序返回，失败抛错） */
 export async function fetchIndexQuotes(): Promise<IndexQuote[]> {
   const secids = INDEX_SECIDS.map(([s]) => s).join(',');
@@ -164,8 +226,10 @@ export async function fetchIndexQuotes(): Promise<IndexQuote[]> {
   for (const [secid, name, short] of INDEX_SECIDS) {
     const d = byCode.get(secid.split('.')[1]);
     if (!d || typeof d.f2 !== 'number') continue; // 无效条目跳过
+    const [m, c] = secid.split('.');
     out.push({
-      code: secid.split('.')[1],
+      code: c,
+      route: `${m === '1' ? 'sh' : 'sz'}${c}`,
       name: String(d.f14 ?? name) || name,
       short,
       value: d.f2,
@@ -180,9 +244,30 @@ export async function fetchIndexQuotes(): Promise<IndexQuote[]> {
 /** K 线周期（腾讯接口原生支持 day/week/month） */
 export type KPeriod = 'day' | 'week' | 'month';
 
-/** K 线（前复权，元素为 [date, open, close, high, low, volume(手)]） */
+/** 东财 push2his K 线响应（klines 元素 "date,open,close,high,low,volume,amount"） */
+interface EmKlineResp {
+  data?: { klines?: string[] };
+}
+
+/** K 线周期 → 东财 klt 参数（101 日 / 102 周 / 103 月） */
+const EM_KLT: Record<KPeriod, number> = { day: 101, week: 102, month: 103 };
+
+/** 全球品种 K 线（东财 push2his 按 secid 直查，日期升序，量纲与 A 股一致） */
+async function emGlobalKLine(code: string, period: KPeriod, count: number): Promise<KLineItem[]> {
+  const j = await getJSON<EmKlineResp>(
+    `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${code}&klt=${EM_KLT[period]}&fqt=1&lmt=${count}&end=20500101&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57`,
+  );
+  const rows = j.data?.klines ?? [];
+  if (rows.length === 0) throw new Error(`${period}K数据为空`);
+  return rows.map((r) => {
+    const [date, open, close, high, low, volume] = r.split(',');
+    return { date, open: +open, close: +close, high: +high, low: +low, volume: +volume };
+  });
+}
+
 export async function fetchKLine(code: string, period: KPeriod = 'day', count = 320): Promise<KLineItem[]> {
-  const sym = mktOf(code) + code;
+  if (isGlobalCode(code)) return emGlobalKLine(code, period, count);
+  const sym = txSymOf(code);
   const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count},qfq`;
   const j = await getJSON<TxKlineResp>(url);
   const node = j.data?.[sym] ?? {};
@@ -224,15 +309,27 @@ export async function queryStock(code: string): Promise<LiveQuote | null> {
   throw new Error('行情接口不可达');
 }
 
-/** 东财查询单只：接口可达但未收录/停牌（f2 非正数）时返回 null */
+/** 东财查询单只：接口可达但未收录/停牌（f2 非正数）时返回 null；全球品种 fltt=2 浮点直取 */
 async function queryStockByEm(code: string): Promise<LiveQuote | null> {
-  const secid = (mktOf(code) === 'sh' ? '1.' : '0.') + code;
+  if (isGlobalCode(code)) {
+    const j = await emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${code}&fltt=2&fields=f2,f3,f8,f10,f12,f14`);
+    const d = (j.data?.diff ?? [])[0];
+    if (!d || String(d.f12 ?? '') !== code.split('.')[1] || typeof d.f2 !== 'number' || d.f2 <= 0) return null;
+    return {
+      name: String(d.f14 ?? code),
+      price: d.f2,
+      changePct: typeof d.f3 === 'number' ? d.f3 : 0,
+      volumeRatio: typeof d.f10 === 'number' ? d.f10 : 0,
+      turnover: typeof d.f8 === 'number' ? d.f8 : 0,
+    };
+  }
+  const secid = secidOf(code);
   const j = await emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${secid}&fields=f2,f3,f8,f10,f12,f14`);
   const d = (j.data?.diff ?? [])[0];
-  if (!d || String(d.f12 ?? '') !== code || typeof d.f2 !== 'number' || d.f2 <= 0) return null;
+  if (!d || String(d.f12 ?? '') !== bareCode(code) || typeof d.f2 !== 'number' || d.f2 <= 0) return null;
   return {
     name: String(d.f14 ?? code),
-    price: emPrice(code, d.f2 as number),
+    price: emPrice(bareCode(code), d.f2 as number),
     changePct: (d.f3 as number) / 100,
     volumeRatio: (d.f10 as number) / 100,
     turnover: (d.f8 as number) / 100,
@@ -259,7 +356,8 @@ function parseOrderBook(f: string[]): { bids: OrderLevel[]; asks: OrderLevel[] }
  * 9-28 为五档买卖盘价量。停牌股现价沿用停牌前收盘价，名称为空(已切换/退市代码)视为无效返回 null；网络失败抛错
  */
 async function txFields(code: string): Promise<string[] | null> {
-  const sym = mktOf(code) + code;
+  if (isGlobalCode(code)) return null; // 腾讯源不支持全球品种
+  const sym = txSymOf(code);
   const r = await fetch(`https://qt.gtimg.cn/q=${sym}`);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const buf = await r.arrayBuffer();
@@ -301,9 +399,33 @@ export async function fetchOrderBook(code: string): Promise<{ bids: OrderLevel[]
   return parseOrderBook(f);
 }
 
-/** 当日分时（"HHmm price cumVolume(手) cumAmount(元)"，均价线 = 累计额/累计量） */
+/** 当日分时（"HHmm price cumVolume(手) cumAmount(元)"，均价线 = 累计额/累计量）
+ * 指数量纲例外（2026-08-27 实测 sh000001）：指数的 cumVolume/cumAmount 是全市场口径，
+ * ca/(cv*100) 得到的是全市场平均股价（≈19.5 元）而非指数点位，会把分时 y 轴动态定域撑爆到 ±10%；
+ * 指数改用分钟价的量加权均价（VWAP = Σ(price×vol)/Σvol），实测首点=首价、末点 3929.24、偏离 ≤0.43% */
+/** 东财 push2his 分时响应（trends 元素 "time,price,volume,amount,均价"；preClose 为昨收） */
+interface EmTrendsResp {
+  data?: { preClose?: number; trends?: string[] };
+}
+
+/** 全球品种分时（东财 trends2 按 secid 直查；外汇均价列为 0 时回退现价） */
+async function emGlobalIntraday(code: string): Promise<IntradayItem[]> {
+  const j = await getJSON<EmTrendsResp>(
+    `https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=${code}&ndays=1&iscr=0&fields1=f1,f2,f3,f7,f8&fields2=f51,f53,f56,f57,f58`,
+  );
+  const rows = j.data?.trends ?? [];
+  if (rows.length === 0) throw new Error('分时数据为空');
+  const prevClose = j.data?.preClose ?? 0;
+  return rows.map((r) => {
+    const [t, p, v, , avg] = r.split(',');
+    const price = +p;
+    return { time: t.slice(11, 16), price, avg: +avg > 0 ? +avg : price, volume: +v, prevClose };
+  });
+}
+
 export async function fetchIntraday(code: string): Promise<IntradayItem[]> {
-  const sym = mktOf(code) + code;
+  if (isGlobalCode(code)) return emGlobalIntraday(code);
+  const sym = txSymOf(code);
   const url = `https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${sym}`;
   const j = await getJSON<TxMinuteResp>(url);
   const node = j.data?.[sym];
@@ -311,13 +433,22 @@ export async function fetchIntraday(code: string): Promise<IntradayItem[]> {
   const qt = node?.qt?.[sym];
   if (!Array.isArray(rows) || rows.length === 0 || !qt) throw new Error('分时数据为空');
   const prevClose = +qt[4];
+  // 指数（命中指数名表）量纲与个股不同：个股均价 = 累计额/累计量×100（量是手），指数用 VWAP
+  const isIndex = indexNameOf(sym) != null;
   let prevCumVol = 0;
+  let cumPV = 0;
   return rows.map((row) => {
     const [t, p, cumVol, cumAmount] = row.split(' ');
     const price = +p;
     const volume = Math.max(0, +cumVol - prevCumVol);
     prevCumVol = +cumVol;
-    const avg = +cumVol > 0 ? +cumAmount / (+cumVol * 100) : price;
+    let avg: number;
+    if (isIndex) {
+      cumPV += price * volume;
+      avg = +cumVol > 0 ? cumPV / +cumVol : price;
+    } else {
+      avg = +cumVol > 0 ? +cumAmount / (+cumVol * 100) : price;
+    }
     return {
       time: `${t.slice(0, 2)}:${t.slice(2)}`,
       price,
@@ -349,7 +480,7 @@ interface EmFflowResp {
  * 失败则用 push2/push2delay（仅当日），前 4 日由调用方 mock 补齐
  */
 export async function fetchFundFlow(code: string, lmt = 5): Promise<{ data: FundFlowDay[]; real: boolean }> {
-  const secid = (mktOf(code) === 'sh' ? '1.' : '0.') + code;
+  const secid = secidOf(code);
   const fields2 = 'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65';
   const path = `/api/qt/stock/fflow/daykline/get?secid=${secid}&lmt=${lmt}&klt=101&fields1=f1,f2,f3,f7&fields2=${fields2}`;
 
@@ -440,7 +571,7 @@ function newsSourceOf(url: string): string {
  * 返回空列表抛错，由调用方回退 mock
  */
 export async function fetchStockNews(code: string, limit = 8): Promise<StockNewsItem[]> {
-  const mTypeAndCode = (mktOf(code) === 'sh' ? '1.' : '0.') + code;
+  const mTypeAndCode = secidOf(code);
   const qs = `client=web&biz=web_news_list&mTypeAndCode=${mTypeAndCode}&pageSize=20&pageNumber=1&type=0`;
   let j: EmNewsResp;
   try {
@@ -528,7 +659,7 @@ interface EmStockResp {
  * f127=行业, f128=地域, f129=概念（逗号分隔）, f3=涨跌幅%
  */
 export async function fetchSector(code: string): Promise<SectorInfo> {
-  const secid = (mktOf(code) === 'sh' ? '1.' : '0.') + code;
+  const secid = secidOf(code);
   const path = `/api/qt/stock/get?secid=${secid}&fields=f57,f58,f127,f128,f129,f3`;
   const j = await emGet<EmStockResp>(path);
   const d = j.data;

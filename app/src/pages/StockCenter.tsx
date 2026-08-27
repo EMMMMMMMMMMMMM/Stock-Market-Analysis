@@ -1,14 +1,17 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Modal, Form, Input, Select, Popconfirm, Button } from 'antd';
-import { PlusOutlined, RightOutlined } from '@ant-design/icons';
-import { useWatchlist } from '../stores/watchlist';
+import { Modal, Form, Input, Popconfirm, Button, Dropdown } from 'antd';
+import { CheckOutlined, DownOutlined, PlusOutlined, RightOutlined, SettingOutlined } from '@ant-design/icons';
+import { useWatchlist, validateGroupName, MAX_GROUPS } from '../stores/watchlist';
 import { antd } from '../antd-static';
 import { lookupName } from '../mock/dict';
 import { genIntraday, type IntradayItem, type StockInfo } from '../mock/data';
-import { emDelayed, fetchIntraday, fetchQuotes, isMarketOpen, queryStock, type LiveQuote } from '../api/market';
+import { emDelayed, fetchIntraday, fetchOrderBook, fetchQuotes, isMarketOpen, queryStock, type LiveQuote, type OrderLevel } from '../api/market';
+import { intradaySignals } from '../mock/indicators';
 import IntradayChart from '../components/IntradayChart';
+import OrderBook from '../components/OrderBook';
 import IndexBar from '../components/IndexBar';
+import GroupSelect from '../components/GroupSelect';
 
 /** 代码查询结果：ok 已识别 / notfound 接口未收录 / offline 接口不可达 */
 type QueryResult = { status: 'ok'; quote: LiveQuote } | { status: 'notfound' } | { status: 'offline' };
@@ -19,11 +22,18 @@ type QueryState = { status: 'idle' } | { status: 'loading' } | QueryResult;
 /** 个股中心 · 自选股列表入口 */
 export default function StockCenter() {
   const navigate = useNavigate();
-  const { stocks, addStock, removeStock } = useWatchlist();
+  const { stocks, groups, addStock, removeStock, addGroup, removeGroup, moveStock } = useWatchlist();
   const [group, setGroup] = useState('全部');
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
   const [form] = Form.useForm();
+  // 分组管理弹窗 + 行内「新增分组」弹窗（newGroupTarget 记录待分入的个股代码）
+  const [manageOpen, setManageOpen] = useState(false);
+  const [mgName, setMgName] = useState('');
+  const [mgErr, setMgErr] = useState<string | null>(null);
+  const [newGroupTarget, setNewGroupTarget] = useState<string | null>(null);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupErr, setNewGroupErr] = useState<string | null>(null);
   // 行内展开分时图的股票代码集合（可同时展开多个，点击行切换）
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // 实时行情快照（30s 轮询；拉取失败保持模拟数据）
@@ -33,6 +43,8 @@ export default function StockCenter() {
   const [delayed, setDelayed] = useState(false);
   // 已展开股票的真实分时（null = 拉取失败，回退模拟）
   const [intraday, setIntraday] = useState<Record<string, IntradayItem[] | null>>({});
+  // 已展开股票的五档买卖盘（null = 接口无数据，不渲染侧栏；与详情页同口径）
+  const [orderBooks, setOrderBooks] = useState<Record<string, { bids: OrderLevel[]; asks: OrderLevel[] } | null>>({});
 
   const codes = useMemo(() => stocks.map((s) => s.code), [stocks]);
 
@@ -102,6 +114,41 @@ export default function StockCenter() {
     return () => clearInterval(id);
   }, [expanded]);
 
+  // 展开行懒加载五档（首次展开即取一次，与详情页初始加载同口径；失败记 null 不渲染侧栏）
+  const booksRef = useRef(orderBooks);
+  useEffect(() => { booksRef.current = orderBooks; }, [orderBooks]);
+  useEffect(() => {
+    const missing = [...expanded].filter((c) => !(c in booksRef.current));
+    if (missing.length === 0) return;
+    let alive = true;
+    missing.forEach(async (c) => {
+      try {
+        const ob = await fetchOrderBook(c);
+        if (alive) setOrderBooks((prev) => ({ ...prev, [c]: ob }));
+      } catch {
+        if (alive) setOrderBooks((prev) => ({ ...prev, [c]: null }));
+      }
+    });
+    return () => { alive = false; };
+  }, [expanded]);
+
+  // 五档高频轮询：盘中独立 5s 节奏（与详情页一致，腾讯单源），休市跳过保留快照
+  useEffect(() => {
+    if (expanded.size === 0) return;
+    const id = setInterval(() => {
+      if (!isMarketOpen()) return;
+      expanded.forEach(async (c) => {
+        try {
+          const ob = await fetchOrderBook(c);
+          if (ob) setOrderBooks((prev) => ({ ...prev, [c]: ob }));
+        } catch {
+          /* 盘中偶发失败保留旧数据，下轮重试 */
+        }
+      });
+    }, 5_000);
+    return () => clearInterval(id);
+  }, [expanded]);
+
   const toggle = (c: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -119,11 +166,55 @@ export default function StockCenter() {
       : s;
   };
 
-  const groups = useMemo(
-    () => ['全部', ...new Set(stocks.map((s) => s.group))],
-    [stocks],
-  );
-  const list = group === '全部' ? stocks : stocks.filter((s) => s.group === group);
+  // Tab 序列：全部 | 自定义分组（空分组也显示）| 未分组；未分组个股仅在「全部/未分组」出现
+  const tabs = useMemo(() => ['全部', ...groups, '未分组'], [groups]);
+  const countOf = (g: string) =>
+    g === '全部' ? stocks.length
+    : g === '未分组' ? stocks.filter((s) => !s.group).length
+    : stocks.filter((s) => s.group === g).length;
+  const list = group === '全部' ? stocks : group === '未分组' ? stocks.filter((s) => !s.group) : stocks.filter((s) => s.group === group);
+
+  const fullGroups = groups.length >= MAX_GROUPS;
+
+  const addFromManage = () => {
+    const invalid = validateGroupName(mgName, groups);
+    if (invalid) {
+      setMgErr(invalid);
+      return;
+    }
+    const g = mgName.trim();
+    if (addGroup(g)) antd.message.success(`已创建分组「${g}」`);
+    setMgName('');
+    setMgErr(null);
+  };
+
+  /** 行内「新增分组」：创建后直接把目标个股分入 */
+  const confirmRowNewGroup = () => {
+    const invalid = validateGroupName(newGroupName, groups);
+    if (invalid) {
+      setNewGroupErr(invalid);
+      return;
+    }
+    const g = newGroupName.trim();
+    if (addGroup(g) && newGroupTarget) {
+      moveStock(newGroupTarget, g);
+      antd.message.success(`已创建分组「${g}」并分入`);
+    }
+    setNewGroupTarget(null);
+    setNewGroupName('');
+    setNewGroupErr(null);
+  };
+
+  const onRowMenuClick = (s: StockInfo, key: string) => {
+    if (key === '__new__') {
+      setNewGroupTarget(s.code);
+      setNewGroupName('');
+      setNewGroupErr(null);
+      return;
+    }
+    moveStock(s.code, key);
+    antd.message.success(key ? `已将 ${s.name} 移入「${key}」` : `已将 ${s.name} 移出分组`);
+  };
 
   /** 代码输满 6 位后自动联网查询；结果与代码绑定，渲染期派生当前状态（alive 防竞态） */
   const [lookup, setLookup] = useState<{ code: string; result: QueryResult | null }>({ code: '', result: null });
@@ -159,10 +250,15 @@ export default function StockCenter() {
       changePct: q?.changePct ?? 0,
       volumeRatio: q?.volumeRatio ?? 0,
       turnover: q?.turnover ?? 0,
-      group: v.group,
+      group: v.group ?? '',
       signal: null,
     });
-    antd.message.success(`已添加 ${name}(${v.code})`);
+    antd.message.success(`已添加 ${name}(${v.code})${v.group ? ` 到「${v.group}」` : ''}`);
+    closeModal();
+  };
+
+  /** 关闭弹窗并复位表单与代码查询态：取消/X/遮罩/跳转/提交共用，避免再次打开残留上次选择 */
+  const closeModal = () => {
     form.resetFields();
     setCode('');
     setOpen(false);
@@ -174,7 +270,7 @@ export default function StockCenter() {
         <div>
           <div className="page-title">个股中心 · 自选股</div>
           <div className="page-sub">
-            共 {stocks.length} 只 · 点击行展开/收起分时图，可多只同时展开
+            共 {stocks.length} 只 · 点击行展开/收起分时与五档盘（含分时买卖点），可多只同时展开
             <span className={`tag ${liveOk ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
               {liveOk ? (delayed ? '延迟行情 L15 · 30s 自动刷新' : '实时行情 · 30s 自动刷新') : '模拟数据（行情接口不可达）'}
             </span>
@@ -188,9 +284,9 @@ export default function StockCenter() {
       {/* A 股指数栏：收起只显示简称+点位，展开显示完整涨跌 */}
       <IndexBar />
 
-      {/* 分组切换 */}
+      {/* 分组切换 + 分组管理入口 */}
       <div className="group-tabs">
-        {groups.map((g) => (
+        {tabs.map((g) => (
           <button
             key={g}
             className={`group-tab ${g === group ? 'active' : ''}`}
@@ -198,10 +294,14 @@ export default function StockCenter() {
           >
             {g}
             <span className="tab-count">
-              {g === '全部' ? stocks.length : stocks.filter((s) => s.group === g).length}
+              {countOf(g)}
             </span>
           </button>
         ))}
+        <span style={{ flex: 1 }} />
+        <button className="ghost-btn" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => setManageOpen(true)}>
+          <SettingOutlined /> 管理分组
+        </button>
       </div>
 
       {/* 自选股表 */}
@@ -236,7 +336,26 @@ export default function StockCenter() {
                     {s.signal === 'S' && <span className="tag tag-up">S 卖出</span>}
                     {!s.signal && <span style={{ color: 'var(--text-faint)' }}>—</span>}
                   </td>
-                  <td><span className="tag tag-accent">{s.group}</span></td>
+                  {/* 分组列：点击 tag 弹菜单换组（stopPropagation 防触发行展开；勿用 op-cell——其 flex 布局会破坏表格单元格） */}
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <Dropdown
+                      trigger={['click']}
+                      menu={{
+                        items: [
+                          { key: '', label: '不分组', icon: s.group ? undefined : <CheckOutlined /> },
+                          ...groups.map((g) => ({ key: g, label: g, icon: g === s.group ? <CheckOutlined /> : undefined })),
+                          { type: 'divider' },
+                          { key: '__new__', disabled: fullGroups, label: fullGroups ? `已达 ${MAX_GROUPS} 个分组上限` : '新增分组…' },
+                        ],
+                        onClick: ({ key }) => onRowMenuClick(s, key),
+                      }}
+                    >
+                      <span className={`tag ${s.group ? 'tag-accent' : ''}`} style={{ cursor: 'pointer' }}>
+                        {s.group || '未分组'}
+                        <DownOutlined style={{ fontSize: 10 }} />
+                      </span>
+                    </Dropdown>
+                  </td>
                   <td className="op-cell" onClick={(e) => e.stopPropagation()}>
                     <button className="link-btn" onClick={() => navigate(`/stock/${s.code}`)}>详情</button>
                     <Popconfirm
@@ -247,29 +366,54 @@ export default function StockCenter() {
                     </Popconfirm>
                   </td>
                 </tr>
-                {/* 行内分时图：点击行展开（可多只同时展开），再点收起 */}
-                {expanded.has(s.code) && (
+                {/* 行内分时图 + 五档盘：点击行展开（可多只同时展开），再点收起 */}
+                {expanded.has(s.code) && (() => {
+                  const chartData = intraday[s.code] ?? genIntraday(s.code, s.price);
+                  // 分时 B/S 信号：与详情页同口径（MACD/KDJ/RSI 按分钟现价计算）
+                  const sigs = intradaySignals(chartData);
+                  const ob = orderBooks[s.code];
+                  return (
                   <tr className="peek-row">
                     <td colSpan={9}>
-                      <div className="peek-quote">
-                        <span className={`num peek-price ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</span>
-                        <span className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>
-                          {s.changePct >= 0 ? '+' : ''}{s.changePct.toFixed(2)}%
-                        </span>
-                        <span className="tag tag-accent">{s.group}</span>
-                        {s.signal && (
-                          <span className={`tag ${s.signal === 'B' ? 'tag-down' : 'tag-up'}`}>
-                            {s.signal === 'B' ? 'B 买入信号' : 'S 卖出信号'}
-                          </span>
+                      <div className="kline-ob-wrap">
+                        <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
+                          {/* 行情头部与图表同列同宽：右侧五档盘从顶部与图表列对齐（同详情页布局） */}
+                          <div className="peek-quote">
+                            <span className={`num peek-price ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</span>
+                            <span className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>
+                              {s.changePct >= 0 ? '+' : ''}{s.changePct.toFixed(2)}%
+                            </span>
+                            {s.group ? <span className="tag tag-accent">{s.group}</span> : <span className="tag">未分组</span>}
+                            {s.signal && (
+                              <span className={`tag ${s.signal === 'B' ? 'tag-down' : 'tag-up'}`}>
+                                {s.signal === 'B' ? 'B 买入信号' : 'S 卖出信号'}
+                              </span>
+                            )}
+                            {intraday[s.code] ? (
+                              <span className="tag tag-accent">实时分时</span>
+                            ) : (
+                              <span className="tag">模拟分时</span>
+                            )}
+                            {sigs.length > 0 && (
+                              <span className="tag tag-warn">
+                                分时信号 {sigs.filter((p) => p.type === 'B').length}B / {sigs.filter((p) => p.type === 'S').length}S
+                              </span>
+                            )}
+                            <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>今日分时</span>
+                          </div>
+                          {/* 高度 340：头部 38 + 图表 340 + 刻度 18 ≈ 五档盘列高，两列上下沿对齐 */}
+                          <IntradayChart data={chartData} height={340} code={s.code} signals={sigs} />
+                        </div>
+                        {ob && (
+                          <div className="kline-ob-side">
+                            <div className="ob-side-title">
+                              五档买卖盘
+                              <span className="tag tag-accent" style={{ marginLeft: 6 }}>实时 · 5s</span>
+                            </div>
+                            <OrderBook bids={ob.bids} asks={ob.asks} currentPrice={s.price} layout="vertical" />
+                          </div>
                         )}
-                        {intraday[s.code] ? (
-                          <span className="tag tag-accent">实时分时</span>
-                        ) : (
-                          <span className="tag">模拟分时</span>
-                        )}
-                        <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>今日分时</span>
                       </div>
-                      <IntradayChart data={intraday[s.code] ?? genIntraday(s.code, s.price)} height={280} code={s.code} />
                       <div className="peek-foot">
                         <Button type="primary" icon={<RightOutlined />} onClick={() => navigate(`/stock/${s.code}`)}>
                           查看完整详情（K 线 / 指标 / 资金 / 消息面）
@@ -277,7 +421,8 @@ export default function StockCenter() {
                       </div>
                     </td>
                   </tr>
-                )}
+                  );
+                })()}
               </Fragment>
               );
             })}
@@ -291,13 +436,19 @@ export default function StockCenter() {
       <Modal
         title="添加自选股"
         open={open}
-        onOk={onSubmit}
-        onCancel={() => setOpen(false)}
-        okText="添加"
-        cancelText="取消"
-        okButtonProps={{ disabled: !canSubmit }}
+        onCancel={closeModal}
+        footer={[
+          <Button key="cancel" onClick={closeModal}>取消</Button>,
+          <Button key="view" disabled={!canSubmit} onClick={() => { closeModal(); navigate(`/stock/${code}`); }}>
+            跳转详情查看
+          </Button>,
+          <Button key="add" type="primary" disabled={!canSubmit} onClick={onSubmit}>
+            添加
+          </Button>,
+        ]}
       >
-        <Form form={form} layout="vertical" initialValues={{ group: '观察仓' }}>
+        {/* group 不设初值：undefined 时显示 placeholder「默认全部」，选中「全部」/分组后存 '' 或分组名 */}
+        <Form form={form} layout="vertical">
           <Form.Item
             name="code"
             label="股票代码"
@@ -327,10 +478,71 @@ export default function StockCenter() {
               <Input value={query.quote.name} disabled />
             </Form.Item>
           )}
-          <Form.Item name="group" label="分组">
-            <Select options={['核心持仓', '观察仓', '打板池'].map((g) => ({ value: g, label: g }))} />
+          <Form.Item name="group" label="分组（可不选，默认全部）">
+            <GroupSelect />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* 分组管理：新增 + 删除（删除后组内个股变为未分组，不删个股） */}
+      <Modal
+        title="管理分组"
+        open={manageOpen}
+        onCancel={() => setManageOpen(false)}
+        footer={<Button onClick={() => setManageOpen(false)}>关闭</Button>}
+      >
+        <div className="mg-add-row">
+          <Input
+            placeholder={fullGroups ? `已达 ${MAX_GROUPS} 个分组上限` : '输入新分组名，回车创建'}
+            value={mgName}
+            maxLength={10}
+            disabled={fullGroups}
+            status={mgErr ? 'error' : undefined}
+            onChange={(e) => { setMgName(e.target.value); setMgErr(null); }}
+            onPressEnter={addFromManage}
+          />
+          <Button type="primary" icon={<PlusOutlined />} disabled={fullGroups} onClick={addFromManage}>新增</Button>
+        </div>
+        {mgErr && <div className="gs-add-err" style={{ margin: '-2px 0 8px' }}>{mgErr}</div>}
+        {groups.map((g) => {
+          const n = stocks.filter((x) => x.group === g).length;
+          return (
+            <div key={g} className="mg-item">
+              <span className="tag tag-accent">{g}</span>
+              <span className="mg-count">{n} 只个股</span>
+              <Popconfirm
+                title={`删除分组「${g}」？`}
+                description={`组内 ${n} 只个股将变为未分组`}
+                onConfirm={() => { removeGroup(g); if (group === g) setGroup('全部'); antd.message.success(`已删除分组「${g}」`); }}
+              >
+                <button className="link-danger">删除</button>
+              </Popconfirm>
+            </div>
+          );
+        })}
+        {groups.length === 0 && (
+          <div style={{ color: 'var(--text-faint)', padding: '8px 0' }}>暂无分组，输入名称即可创建（上限 {MAX_GROUPS} 个）</div>
+        )}
+      </Modal>
+
+      {/* 行内「新增分组」：创建后直接把该个股分入新分组 */}
+      <Modal
+        title={`新增分组 · ${stocks.find((x) => x.code === newGroupTarget)?.name ?? ''}`}
+        open={newGroupTarget !== null}
+        onOk={confirmRowNewGroup}
+        onCancel={() => setNewGroupTarget(null)}
+        okText="创建并分入"
+        cancelText="取消"
+      >
+        <Input
+          placeholder="输入新分组名"
+          value={newGroupName}
+          maxLength={10}
+          status={newGroupErr ? 'error' : undefined}
+          onChange={(e) => { setNewGroupName(e.target.value); setNewGroupErr(null); }}
+          onPressEnter={confirmRowNewGroup}
+        />
+        {newGroupErr && <div className="gs-add-err" style={{ marginTop: 6 }}>{newGroupErr}</div>}
       </Modal>
     </div>
   );

@@ -279,14 +279,15 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
           // 与副图共用 PLOT_PAD_LEFT，保证上下绘图区左缘对齐
           paddingLeft: PLOT_PAD_LEFT,
           // 十字星辅助：series 模式贴近最近 K 线，绘制横竖两条辅助线
-          // filter：item 回调返回 null（如无信号日）时 G2 会包装成 {value:null} 行，需过滤
+          // filter：item 回调返回 null/undefined（如无信号日）时 G2 会包装成空行，需过滤；
+          // 同时拦截 series tooltip 从 box mark 的 color 通道（'up'/'down'）渗入的空分组头
           interaction: {
             tooltip: {
               series: true,
               crosshairs: true,
               marker: false,
               ...CROSSHAIR_STYLE,
-              filter: (d) => d.value !== null && d.value !== undefined,
+              filter: (d) => d.value !== null && d.value !== undefined && d.value !== '' && d.value !== 'undefined',
             },
           },
           children: [
@@ -314,8 +315,8 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               data: candles,
               encode: { x: 'date', y: 'close' },
               style: { stroke: 'transparent', lineWidth: 0.1 },
-              // 显式退出轴渲染，避免其默认 x 轴（带刻度线）叠加到主图底部
-              axis: { x: false, y: false },
+              // 不能写 axis:{x:false,y:false}：G2 同视图标记共享比例尺，axis:false 会把
+              // 整个 guide 置 null，连蜡烛图的 x/y 轴一起干掉；不设 axis 即不参与轴配置
               tooltip: {
                 title: (d: KLineItem) => d.date,
                 items: [
@@ -355,8 +356,7 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
                 size: 8,
               },
               scale: { color: { domain: ['buy', 'sell'], range: [DOWN_COLOR, UP_COLOR] } },
-              // 信号点不参与轴渲染，避免默认 x 轴（带刻度线）叠加到主图底部
-              axis: { x: false, y: false },
+              // 不能写 axis:{x:false,y:false}：共享比例尺下 axis:false 会杀掉主图 x/y 轴
               // shape/color 通道会生成 triangle、buy 等英文图例，显式关闭
               legend: false,
               labels: [
@@ -401,9 +401,11 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
           theme: 'dark',
           // 与主图共用 PLOT_PAD_LEFT：两图 plot 左缘一致，量柱与主图网格线视觉对齐
           paddingLeft: PLOT_PAD_LEFT,
-          // 副图同样开启十字星辅助，与主图行为一致
+          // 副图同样开启十字星辅助，与主图行为一致；
+          // filter 拦截量柱 mark 的 color 通道（'up'/'down'）渗入 series tooltip 的空分组头
           interaction: {
-            tooltip: { series: true, crosshairs: true, marker: false, ...CROSSHAIR_STYLE },
+            tooltip: { series: true, crosshairs: true, marker: false, ...CROSSHAIR_STYLE,
+              filter: (d) => d.value !== null && d.value !== undefined && d.value !== '' && d.value !== 'undefined' },
           },
           children: [
             {
@@ -426,13 +428,12 @@ export default function KLineChart({ data, signals = [], height = 420, lines = [
               tooltip: false,
             },
             {
-              // 透明成交量线：仅作副图十字星与中文 tooltip 的载体；显式退出轴渲染，
-              // 避免其默认 y 轴（带数值标签）叠加到量柱区
+              // 透明成交量线：仅作副图十字星与中文 tooltip 的载体；
+              // 不设 axis（axis:false 会杀掉量柱区 x 轴底线），y 轴由量柱 mark 的 y:false 关闭
               type: 'line',
               data: candles,
               encode: { x: 'date', y: 'volume' },
               style: { stroke: 'transparent', lineWidth: 0.1 },
-              axis: { x: false, y: false },
               tooltip: {
                 title: (d: KLineItem) => d.date,
                 items: [

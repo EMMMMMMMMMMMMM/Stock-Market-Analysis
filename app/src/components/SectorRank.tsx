@@ -66,47 +66,49 @@ export default function SectorRank() {
         </span>
       </div>
       {boards.length > 0 ? (
-        <table className="sr-table">
-          <thead><tr><th className="num">#</th><th>板块</th><th className="num">涨跌幅</th><th className="num">涨 / 跌家数</th><th>领涨股</th></tr></thead>
-          <tbody>
-            {boards.map((b, i) => (
-              <Fragment key={b.code}>
-                <tr className={open === b.code ? 'sr-open' : ''} onClick={() => toggleBoard(b)}>
-                  <td className="num">{i + 1}</td>
-                  <td>{b.name}</td>
-                  <td className={`num ${pctClass(b.changePct)}`}>{pctText(b.changePct)}</td>
-                  <td className="num"><span className="up">{b.upCount}</span> / <span className="down">{b.downCount}</span></td>
-                  <td>
-                    <span className="num sr-leader" onClick={(e) => goStock(e, b.leaderCode)}>
-                      {b.leader} <span className={pctClass(b.leaderPct)}>{pctText(b.leaderPct)}</span>
-                    </span>
-                  </td>
-                </tr>
-                {open === b.code && (
-                  <tr className="sr-stocks-row">
-                    <td colSpan={5}>
-                      {stocksMap[b.code] == null ? (
-                        <span className="sr-tip">成分股加载中…</span>
-                      ) : stocksMap[b.code].length === 0 ? (
-                        <span className="sr-tip">成分股拉取失败</span>
-                      ) : (
-                        <div className="sr-stocks">
-                          {stocksMap[b.code].map((s) => (
-                            <button key={s.code} className="sr-stock" onClick={(e) => goStock(e, s.code)}>
-                              <span className="num">{s.code}</span>
-                              <span>{s.name}</span>
-                              <span className={`num ${pctClass(s.changePct)}`}>{pctText(s.changePct)}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+        <div className="sr-scroll">
+          <table className="sr-table">
+            <thead><tr><th className="num">#</th><th>板块</th><th className="num">涨跌幅</th><th className="num">涨 / 跌家数</th><th>领涨股</th></tr></thead>
+            <tbody>
+              {boards.map((b, i) => (
+                <Fragment key={b.code}>
+                  <tr className={open === b.code ? 'sr-open' : ''} onClick={() => toggleBoard(b)}>
+                    <td className="num">{i + 1}</td>
+                    <td>{b.name}</td>
+                    <td className={`num ${pctClass(b.changePct)}`}>{pctText(b.changePct)}</td>
+                    <td className="num"><span className="up">{b.upCount}</span> / <span className="down">{b.downCount}</span></td>
+                    <td>
+                      <span className="num sr-leader" onClick={(e) => goStock(e, b.leaderCode)}>
+                        {b.leader} <span className={pctClass(b.leaderPct)}>{pctText(b.leaderPct)}</span>
+                      </span>
                     </td>
                   </tr>
-                )}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
+                  {open === b.code && (
+                    <tr className="sr-stocks-row">
+                      <td colSpan={5}>
+                        {stocksMap[b.code] == null ? (
+                          <span className="sr-tip">成分股加载中…</span>
+                        ) : stocksMap[b.code].length === 0 ? (
+                          <span className="sr-tip">成分股拉取失败</span>
+                        ) : (
+                          <div className="sr-stocks">
+                            {stocksMap[b.code].map((s) => (
+                              <button key={s.code} className="sr-stock" onClick={(e) => goStock(e, s.code)}>
+                                <span className="num">{s.code}</span>
+                                <span>{s.name}</span>
+                                <span className={`num ${pctClass(s.changePct)}`}>{pctText(s.changePct)}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <div style={{ padding: '22px 0', textAlign: 'center', color: 'var(--text-faint)', fontSize: 13 }}>
           {status === 'loading' ? '加载中…' : '板块排行拉取失败，等待下轮重试'}
