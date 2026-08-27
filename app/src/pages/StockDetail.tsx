@@ -6,8 +6,8 @@ import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
 import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
 import type { StockNews } from '../mock/sector';
-import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, type LiveQuote, type KPeriod, type OrderLevel, type SectorInfo } from '../api/market';
-import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, type RefLine } from '../mock/indicators';
+import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
+import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../mock/indicators';
 import { getSector as mockSector, getChain, getChainAsync, hasLocalChain, getStockNews, type ChainResult } from '../mock/sector';
 import { llmChat } from '../api/llm';
 import OrderBook from '../components/OrderBook';
@@ -96,16 +96,20 @@ export default function StockDetail() {
   }, [code, validCode]);
   const daily = realDaily ?? mockDaily;
   const intraday = realIntraday ?? mockIntraday;
-  // 周/月 K 懒加载：切到对应周期（年K 依赖月K）时才向腾讯接口拉取，失败置 null 回退本地聚合
+  // 周 K 始终拉取（V4.1 分级需要周线 ATR14，与当前 tab 无关）；月 K 仅在切到月/年时懒加载
   useEffect(() => {
-    const p: KPeriod | null =
-      period === 'week' ? 'week' : (period === 'month' || period === 'year') ? 'month' : null;
-    if (!validCode || !p) return;
-    if ((p === 'week' ? realWeek : realMonth) !== undefined) return;
+    if (!validCode) return;
     let alive = true;
-    fetchKLine(code, p, 320)
-      .then((d) => { if (alive) (p === 'week' ? setWeekCache : setMonthCache)({ code, data: d }); })
-      .catch(() => { if (alive) (p === 'week' ? setWeekCache : setMonthCache)({ code, data: null }); });
+    if (realWeek === undefined) {
+      fetchKLine(code, 'week', 320)
+        .then((d) => { if (alive) setWeekCache({ code, data: d }); })
+        .catch(() => { if (alive) setWeekCache({ code, data: null }); });
+    }
+    if ((period === 'month' || period === 'year') && realMonth === undefined) {
+      fetchKLine(code, 'month', 320)
+        .then((d) => { if (alive) setMonthCache({ code, data: d }); })
+        .catch(() => { if (alive) setMonthCache({ code, data: null }); });
+    }
     return () => { alive = false; };
   }, [period, code, validCode, realWeek, realMonth]);
   // 日/周/月直接用对应周期真实 K 线，年 K 由真实月 K 聚合；分时 tab 下 kline 不参与渲染
@@ -116,8 +120,14 @@ export default function StockDetail() {
     if (period === 'year') return aggregateKLine(realMonth ?? daily, 'year');
     return aggregateKLine(daily, 'day');
   }, [period, daily, realWeek, realMonth]);
-  // B/S 信号基于当前周期 K 线计算（周/月/年各自算各自周期，位置与蜡烛逐根对齐）
-  const signals = useMemo(() => realSignals(kline), [kline]);
+  // B/S 信号：周K 用 V4.1 引擎口径（零轴上金叉入场 + 20周/2.5ATR 退出，与回测 pool_weekly15.mjs 一致）；
+  // 日/月/年保留 V3.0 指标口径（文档定位：日K = 观察层）
+  const weeklyK = useMemo(() => realWeek ?? aggregateKLine(daily, 'week'), [realWeek, daily]);
+  const engine = useMemo(() => engineWeeklySignals(weeklyK), [weeklyK]);
+  const signals = useMemo(
+    () => (period === 'week' ? engine.points : realSignals(kline)),
+    [period, kline, engine],
+  );
   // 分时 B/S 信号：同一套指标逻辑按分钟现价计算（30s 轮询数据更新后自动重算）
   const intradaySigs = useMemo(() => intradaySignals(intraday), [intraday]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
@@ -152,15 +162,74 @@ export default function StockDetail() {
   const allEvents = useAlerts((s) => s.events);
   const stockEvents = allEvents.filter((e) => e.code === code);
 
-  // 压力/支撑参考线（基于日 K 计算，勾选后叠加到当前周期图上）
+  // 现价（压力线判断与持仓盈亏共用）
+  const curPrice = liveQuote?.price ?? daily[daily.length - 1]?.close ?? 0;
+
+  // 持仓信息（有买入该股才显示）
+  const { trades, loadAll } = useAccount();
+  useEffect(() => {
+    loadAll().catch(() => {/* 服务未启动时静默，账户页会给出提示 */});
+  }, [loadAll]);
+  const position = (() => {
+    let qty = 0, cost = 0;
+    for (const t of trades.filter((x) => x.code === code)) {
+      const fees = calcFees(t.direction, t.price, t.qty);
+      const totalFees = fees.commission + fees.stampTax + fees.transferFee;
+      if (t.direction === 'buy') {
+        cost += fees.amount + totalFees;
+        qty += t.qty;
+      } else if (qty > 0) {
+        cost -= (cost / qty) * t.qty;
+        qty -= t.qty;
+      }
+    }
+    return qty > 0 ? { qty, avgCost: +(cost / qty).toFixed(3), pnl: +((curPrice - cost / qty) * qty).toFixed(2) } : null;
+  })();
+  // 当前持仓期起点：qty 从 0 转正的买入日（卖出清零后重新起算），做T 锚定用
+  const entryDate = (() => {
+    let qty = 0, start: string | null = null;
+    const list = trades.filter((x) => x.code === code).sort((a, b) => a.time.localeCompare(b.time));
+    for (const t of list) {
+      if (t.direction === 'buy') {
+        if (qty === 0) start = t.time.slice(0, 10);
+        qty += t.qty;
+      } else {
+        qty = Math.max(0, qty - t.qty);
+        if (qty === 0) start = null;
+      }
+    }
+    return qty > 0 ? start : null;
+  })();
+
+  // V4.1 信号分级（BS信号计算逻辑.md 3E 节）：周K 决策层用周线 ATR14÷收盘；
+  // 日K 观察层同因子按 ×√5 折算周口径（周 ATR ≈ √5 × 日 ATR）；ETF 用 ETF 池阈值
+  const etf = isEtfCode(code);
+  const weekTier = useMemo(() => tier41(atrRatioOf(weeklyK), etf), [weeklyK, etf]);
+  const dayTier = useMemo(() => {
+    const r = atrRatioOf(daily);
+    return tier41(r == null ? null : +(r * Math.sqrt(5)).toFixed(4), etf);
+  }, [daily, etf]);
+
+  // 做T 状态回放（3D 节锚B · 回撤 8% 买 / 反弹 5% 卖 · 次日开盘成交；C 级免T）
+  const tState = position && entryDate && weekTier.tOn ? tOverlay(daily, entryDate) : null;
+  // 做T 接刀提示线（锚 × 92%）：持仓且开T 时自动叠加到 K 线
+  const tLine = useMemo<RefLine | null>(
+    () => (tState ? { key: 't-trigger', name: '做T触发线', value: tState.triggerPrice, color: '#ff5c8a' } : null),
+    [tState],
+  );
+  // 引擎止损线（2.5 ATR · 保本/追踪上移后）：周K 引擎当前持仓中交易自动叠加
+  const engineStopLine = useMemo<RefLine | null>(
+    () => (engine.openTrade ? { key: 'engine-stop', name: '引擎止损线', value: engine.openTrade.stop, color: '#ffb020' } : null),
+    [engine],
+  );
+
+  // 压力/支撑参考线（基于日 K 计算，勾选后叠加到当前周期图上；做T 触发线与引擎止损线自动附带）
   const allLines = useMemo(() => refLines(daily), [daily]);
   const [checkedLines, setCheckedLines] = useState<string[]>(['ma20']);
   const overlayLines = useMemo<RefLine[]>(
-    () => allLines.filter((l) => checkedLines.includes(l.key)),
-    [allLines, checkedLines],
+    () => [...allLines.filter((l) => checkedLines.includes(l.key)), ...(tLine ? [tLine] : []), ...(engineStopLine ? [engineStopLine] : [])],
+    [allLines, checkedLines, tLine, engineStopLine],
   );
-  // 动态判断最接近的压力线（真实现价优先）
-  const curPrice = liveQuote?.price ?? daily[daily.length - 1]?.close ?? 0;
   const nearest = nearestRefLine(allLines, curPrice);
   const headQuote = liveQuote ?? (info ? { price: info.price, changePct: info.changePct } : null);
 
@@ -256,25 +325,31 @@ export default function StockDetail() {
     return () => { cancelled = true; };
   }, [validCode, code, name, readouts, lastClose, realDaily, srcState]);
 
-  // 持仓信息（有买入该股才显示）
-  const { trades, loadAll } = useAccount();
-  useEffect(() => {
-    loadAll().catch(() => {/* 服务未启动时静默，账户页会给出提示 */});
-  }, [loadAll]);
-  const position = (() => {
-    let qty = 0, cost = 0;
-    for (const t of trades.filter((x) => x.code === code)) {
-      const fees = calcFees(t.direction, t.price, t.qty);
-      const totalFees = fees.commission + fees.stampTax + fees.transferFee;
-      if (t.direction === 'buy') {
-        cost += fees.amount + totalFees;
-        qty += t.qty;
-      } else if (qty > 0) {
-        cost -= (cost / qty) * t.qty;
-        qty -= t.qty;
+  // 分时执行层摘要（今日 B/S 信号数与最近一次，供 V4.1 三层卡片）
+  const intraB = intradaySigs.filter((s) => s.type === 'B').length;
+  const intraS = intradaySigs.filter((s) => s.type === 'S').length;
+  const intraLast = intradaySigs.at(-1);
+
+  // 做T 状态文案（tone：buy 红=接刀买入提示 / sell 绿=平仓提示 / hold 蓝 / warn 橙 / 空=中性等待）
+  const tStatus = (() => {
+    if (!position) return null;
+    if (!weekTier.tOn) return { tone: 'warn', text: 'C 级信号波动过高，免T（高波动组 IS 段 PF 0.39）' };
+    if (!tState || !entryDate) return { tone: 'warn', text: '持仓记录早于日线数据窗口，无法回放做T 状态' };
+    const dist = +((curPrice / tState.triggerPrice - 1) * 100).toFixed(2);
+    switch (tState.state) {
+      case 'buy-signal':
+        return { tone: 'buy', text: `T 买入信号今日触发（收盘 ≤ 触发价 ${tState.triggerPrice}），次日开盘执行` };
+      case 'holding': {
+        const pct = tState.buyPrice != null ? +(((curPrice - tState.buyPrice) / tState.buyPrice) * 100).toFixed(2) : 0;
+        return { tone: 'hold', text: `持有 T 单位：买价 ${tState.buyPrice} → 目标卖价 ${tState.targetPrice}，现价 ${curPrice.toFixed(2)}（${pct >= 0 ? '+' : ''}${pct}%）` };
       }
+      case 'sell-signal':
+        return { tone: 'sell', text: `T 卖出信号今日触发（收盘 ≥ 目标价 ${tState.targetPrice}），次日开盘平仓` };
+      default:
+        return dist > 0
+          ? { tone: '', text: `等待回调：现价 ${curPrice.toFixed(2)} 距触发价 +${dist}%，收盘跌破即出买入信号` }
+          : { tone: 'buy', text: `现价已低于触发价 ${Math.abs(dist)}%，收盘确认后出买入信号` };
     }
-    return qty > 0 ? { qty, avgCost: +(cost / qty).toFixed(3), pnl: +((curPrice - cost / qty) * qty).toFixed(2) } : null;
   })();
 
   const addAlert = async () => {
@@ -336,6 +411,11 @@ export default function StockDetail() {
             >
               {klineState === 'ok' ? '实时数据' : klineState === 'loading' ? '加载中' : srcState === 'ok' ? '日线聚合' : '模拟数据'}
             </span>
+            {period !== 'intraday' && (
+              <span className={`tag ${period === 'week' ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
+                {period === 'week' ? 'V4.1 引擎口径' : 'V3.0 指标 · 观察层'}
+              </span>
+            )}
           </div>
           <div className="period-tabs">
             {PERIODS.map((p) => (
@@ -349,7 +429,7 @@ export default function StockDetail() {
             ))}
           </div>
         </div>
-        {/* 压力/支撑线勾选叠加（仅对 K 线周期生效） */}
+        {/* 压力/支撑线勾选叠加（仅对 K 线周期生效）；做T 触发线持仓时自动叠加，无需勾选 */}
         {period !== 'intraday' && (
         <div className="line-checks">
           <span className="line-checks-label">压力/支撑线：</span>
@@ -364,6 +444,12 @@ export default function StockDetail() {
               <span style={{ color: l.color }}>{l.name} {l.value}</span>
             </Checkbox>
           ))}
+          {tLine && (
+            <span className="tag t-line-tag">做T触发线 {tLine.value.toFixed(2)}（锚 × 92%）</span>
+          )}
+          {engineStopLine && engine.openTrade && (
+            <span className="tag tag-warn">引擎止损线 {engineStopLine.value.toFixed(2)}（2.5ATR · 第 {engine.openTrade.weeksHeld}/20 周）</span>
+          )}
           {nearest && (
             <span className="tag tag-accent" style={{ marginLeft: 'auto' }}>
               {nearest.isPressure ? '临近压力' : '临近支撑'}：{nearest.line.name} {nearest.line.value}（{nearest.isPressure ? '+' : '-'}{nearest.distPct}%）
@@ -392,6 +478,111 @@ export default function StockDetail() {
             </div>
           )}
         </div>
+      </section>
+
+      {/* V4.1 信号分级：周K 决策层 → 日K 观察层 → 分时 执行层（BS信号计算逻辑.md 3D/3E 节） */}
+      <section className="panel sec" style={{ marginBottom: 16 }}>
+        <div className="sec-title">
+          V4.1 信号分级
+          <span className="tag tag-accent">周K ATR/close · 15 年验证</span>
+          {etf && <span className="tag tag-warn">ETF 池阈值</span>}
+        </div>
+        <div className="tier-grid">
+          {/* 周K · 决策层：正式交易分级 */}
+          <div className="tier-card">
+            <div className="tier-head">
+              <span className="tier-layer">周K · 决策层</span>
+              <span className={`tier-badge lv-${weekTier.level}`}>{weekTier.level} 级</span>
+            </div>
+            <div className="tier-body">
+              <div className="tier-item"><span>建议仓位</span><b className="num">{weekTier.size.toFixed(1)}</b></div>
+              <div className="tier-item"><span>做T 开关</span><b className={weekTier.tOn ? '' : 'down'}>{weekTier.tOn ? '开（A/B 级）' : '免（C 级）'}</b></div>
+              <div className="tier-item"><span>atrRatio</span><b className="num">{weekTier.atrRatio ?? '—'}</b></div>
+              {engine.openTrade ? (
+                <div className="tier-item"><span>引擎持仓</span><b className="num">第 {engine.openTrade.weeksHeld}/20 周 · 入场 {engine.openTrade.entryDate} @ {engine.openTrade.entryPrice}</b></div>
+              ) : engine.trades.at(-1) && (
+                <div className="tier-item">
+                  <span>最近引擎交易</span>
+                  <b className="num">
+                    {engine.trades.at(-1)!.exitDate} · {engine.trades.at(-1)!.exitReason}
+                    {engine.trades.at(-1)!.netReturn != null && ` ${engine.trades.at(-1)!.netReturn! >= 0 ? '+' : ''}${(engine.trades.at(-1)!.netReturn! * 100).toFixed(1)}%`}
+                  </b>
+                </div>
+              )}
+            </div>
+            <div className="tier-note num">
+              A ≤ {weekTier.t1} · B ≤ {weekTier.t2} · 超出为 C{weekTier.atrRatio == null && '（周K 数据不足，按 B 级默认）'}<br />
+              B = 零轴上金叉（次周开盘入场）· S = 20 周时间退出 / 2.5 ATR 止损
+            </div>
+          </div>
+          {/* 日K · 观察层：非交易决策，提示当前波动状态是否利于周线动量存活 */}
+          <div className="tier-card obs">
+            <div className="tier-head">
+              <span className="tier-layer">日K · 观察层</span>
+              <span className={`tier-badge lv-${dayTier.level}`}>{dayTier.level} 级</span>
+            </div>
+            <div className="tier-body">
+              <div className="tier-item"><span>折算 atrRatio</span><b className="num">{dayTier.atrRatio ?? '—'}</b></div>
+              <div className="tier-item">
+                <span>波动状态</span>
+                <b>{dayTier.level === 'C' ? '偏高，不利周线动量存活' : dayTier.level === 'A' ? '低波动，利于动量存活' : '中性'}</b>
+              </div>
+            </div>
+            <div className="tier-note">观察用途 · 非交易决策（日 ATR × √5 折算周口径）</div>
+          </div>
+          {/* 分时 · 执行层：沿用 V3.0 规则 */}
+          <div className="tier-card exec">
+            <div className="tier-head">
+              <span className="tier-layer">分时 · 执行层</span>
+              <span className="tag tag-accent">V3.0 规则</span>
+            </div>
+            <div className="tier-body">
+              <div className="tier-item"><span>今日分时信号</span><b className="num">B×{intraB} / S×{intraS}</b></div>
+              <div className="tier-item">
+                <span>最近信号</span>
+                <b className="num">{intraLast ? `${intraLast.time} ${intraLast.type}` : '—'}</b>
+              </div>
+            </div>
+            <div className="tier-note">持有期极短 · 不适用 ATR 分级</div>
+          </div>
+        </div>
+
+        {/* 做T 增强面板（持仓时显示，与任务 6 合并落地） */}
+        {position && (
+          <div className="t-panel">
+            <div className="t-panel-head">
+              <span className="chain-label">做T 增强（锚B · 回撤 8% 买 / 反弹 5% 卖 · 次日开盘成交）</span>
+              <span className={`tag ${weekTier.tOn ? 'tag-accent' : 'tag-warn'}`}>
+                {weekTier.tOn ? `${weekTier.level} 级 · 开T` : 'C 级 · 免T'}
+              </span>
+            </div>
+            {tStatus && <div className={`t-status ${tStatus.tone}`}>{tStatus.text}</div>}
+            {tState && (
+              <div className="t-stats">
+                <div className="fund-cell">
+                  <div className="stat-label">锚定（入场以来最高收盘）</div>
+                  <div className="num stat-value">{tState.anchor.toFixed(2)}</div>
+                </div>
+                <div className="fund-cell">
+                  <div className="stat-label">T 买入触发价（锚 × 92%）</div>
+                  <div className="num stat-value">{tState.triggerPrice.toFixed(2)}</div>
+                </div>
+                <div className="fund-cell">
+                  <div className="stat-label">T 单位买价 → 目标卖价</div>
+                  <div className="num stat-value">{tState.buyPrice != null ? `${tState.buyPrice} → ${tState.targetPrice}` : '—（未持有）'}</div>
+                </div>
+                <div className="fund-cell">
+                  <div className="stat-label">已完成 T 往返</div>
+                  <div className="num stat-value">{tState.doneCount} 次</div>
+                </div>
+              </div>
+            )}
+            <div className="t-risk">
+              15 年回测（450 次）：主仓盈利时 T 胜率 91%、均 +5.75%；主仓亏损时 56%、均 -0.51%——做T 是「赢家放大器」，不改变主仓盈亏结构。
+              {tState?.truncated && ' 注：入场早于日线窗口（约 320 根），锚定按可见数据近似。'}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* 金叉信号 + 买入资金 两栏 */}

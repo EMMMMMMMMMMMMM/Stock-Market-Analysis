@@ -402,6 +402,379 @@ export function intradaySignals(items: IntradayItem[]): IntradaySignalPoint[] {
   return pts;
 }
 
+/* ============ V4.1 分级体系与做T叠加（docs/BS信号计算逻辑.md 3D/3E 节，15 年已验证） ============ */
+
+/** 个股池分级阈值（51 股池 354 笔三分位标定）；ETF 载体 ATR 分布整体更低，阈值不可搬运 */
+const T41_STOCK: [number, number] = [0.053, 0.069];
+const T41_ETF: [number, number] = [0.035, 0.049];
+
+/** 6 位代码是否为场内 ETF（5 开头沪市、15/16/18 开头深市）——切换分级阈值用 */
+export function isEtfCode(code: string): boolean {
+  return /^5\d{5}$/.test(code) || /^1[568]\d{4}$/.test(code);
+}
+
+/** ATR(n) 全序列（Wilder 平滑），前 n 根暖机为 null */
+export function atrSeries(items: KLineItem[], n = 14): (number | null)[] {
+  const out: (number | null)[] = new Array(items.length).fill(null);
+  if (items.length <= n) return out;
+  const tr: number[] = new Array(items.length).fill(0);
+  for (let i = 1; i < items.length; i++) {
+    const prev = items[i - 1].close;
+    tr[i] = Math.max(
+      items[i].high - items[i].low,
+      Math.abs(items[i].high - prev),
+      Math.abs(items[i].low - prev),
+    );
+  }
+  let atr = 0;
+  for (let i = 1; i <= n; i++) atr += tr[i];
+  atr /= n;
+  out[n] = atr;
+  for (let i = n + 1; i < items.length; i++) {
+    atr = (atr * (n - 1) + tr[i]) / n;
+    out[i] = atr;
+  }
+  return out;
+}
+
+/** 最近一根 K 线的 ATR14 ÷ 收盘价（V4.1 分级因子），数据不足返回 null */
+export function atrRatioOf(items: KLineItem[], n = 14): number | null {
+  const atr = atrSeries(items, n).at(-1);
+  const close = items.at(-1)?.close;
+  if (atr == null || !close) return null;
+  return +(atr / close).toFixed(4);
+}
+
+/** V4.1 分级结果：A 满仓开T / B 标准仓开T / C 半仓免T */
+export interface Tier41 {
+  level: 'A' | 'B' | 'C';
+  atrRatio: number | null;
+  size: number;   // 建议仓位：A 1.0 / B 0.7 / C 0.4
+  tOn: boolean;   // 做T 开关：A/B 开，C 免
+  t1: number;     // A 级阈值（≤）
+  t2: number;     // B 级阈值（≤，超过为 C）
+}
+
+/** V4.1 分级判定：atrRatio ≤ t1 → A；≤ t2 → B；> t2 → C（ETF 传 etf=true 用 ETF 池阈值） */
+export function tier41(atrRatio: number | null, etf = false): Tier41 {
+  const [t1, t2] = etf ? T41_ETF : T41_STOCK;
+  if (atrRatio == null) return { level: 'B', atrRatio: null, size: 0.7, tOn: true, t1, t2 };
+  if (atrRatio <= t1) return { level: 'A', atrRatio, size: 1.0, tOn: true, t1, t2 };
+  if (atrRatio <= t2) return { level: 'B', atrRatio, size: 0.7, tOn: true, t1, t2 };
+  return { level: 'C', atrRatio, size: 0.4, tOn: false, t1, t2 };
+}
+
+/** 做T 叠加当前状态（3D 节：锚B = 入场以来最高收盘随新高上移；回撤 8% 买、反弹 5% 卖、次日开盘成交） */
+export interface TOverlay {
+  anchor: number;             // 入场以来最高收盘（锚B）
+  triggerPrice: number;       // T 买入触发价 = 锚 × (1 - 8%)
+  buyPrice: number | null;    // 当前 T 单位买价（未持有为 null）
+  targetPrice: number | null; // T 卖出目标价 = 买价 × (1 + 5%)
+  state: 'idle' | 'buy-signal' | 'holding' | 'sell-signal';
+  doneCount: number;          // 持仓期内已完成的 T 往返次数
+  truncated: boolean;         // 入场日早于日线窗口，锚定按可见数据近似
+}
+
+/**
+ * 做T 状态回放（与回测 research_t_overlay.mjs 同构，仅展示用）：
+ * 从入场日起逐日推进，收盘 ≤ 锚×(1-k) 挂买单、收盘 ≥ 买价×(1+j) 挂卖单，次日开盘成交；
+ * 每笔主仓同时至多 1 个 T 单位
+ */
+export function tOverlay(daily: KLineItem[], entryDate: string, k = 0.08, j = 0.05): TOverlay | null {
+  if (daily.length < 2 || !entryDate) return null;
+  const di = daily.findIndex((b) => b.date >= entryDate);
+  if (di < 0) return null;
+  const truncated = daily[0].date > entryDate;
+  let peak = daily[di].close;
+  let pending: 'buy' | 'sell' | null = null;
+  let buyPrice: number | null = null;
+  let done = 0;
+  for (let d = di; d < daily.length; d++) {
+    const bar = daily[d];
+    peak = Math.max(peak, bar.close);
+    if (pending === 'buy' && buyPrice == null) buyPrice = bar.open;
+    else if (pending === 'sell' && buyPrice != null) { done++; buyPrice = null; }
+    pending = null;
+    if (buyPrice == null) {
+      if (bar.close <= peak * (1 - k)) pending = 'buy';
+    } else if (bar.close >= buyPrice * (1 + j)) {
+      pending = 'sell';
+    }
+  }
+  const state: TOverlay['state'] =
+    pending === 'buy' ? 'buy-signal'
+      : pending === 'sell' ? 'sell-signal'
+        : buyPrice != null ? 'holding' : 'idle';
+  return {
+    anchor: +peak.toFixed(2),
+    triggerPrice: +(peak * (1 - k)).toFixed(2),
+    buyPrice: buyPrice != null ? +buyPrice.toFixed(2) : null,
+    targetPrice: buyPrice != null ? +(buyPrice * (1 + j)).toFixed(2) : null,
+    state,
+    doneCount: done,
+    truncated,
+  };
+}
+
+/** 引擎单笔交易回放：B 信号 → 次周开盘入场 → 20 周时间退出 / 2.5 ATR 止损（含保本与追踪上移） */
+export interface EngineTrade {
+  signalDate: string;        // 信号周（金叉当周）
+  entryDate: string;         // 入场周（次周）
+  entryPrice: number;        // 入场价（次周开盘）
+  exitDate: string | null;   // 出场周（持仓中为 null）
+  exitPrice: number | null;  // 出场价
+  exitReason: '跳空止损' | '止损' | '保本退出' | '追踪止盈' | '时间退出' | '持仓中';
+  stop: number;              // 当前/最终止损线（保本与追踪上移后的值）
+  weeksHeld: number;         // 已持有周数（含入场周，上限 20）
+  netReturn: number | null;  // 净收益率（含滑点与费用口径；持仓中为 null）
+  level: 'strong' | 'mid';   // 入场信号级别（引擎 level，非 V4.1 分级）
+  atrRatio: number | null;   // 信号周 ATR14 ÷ 收盘（与分级卡片同因子）
+}
+
+/** Wilder RSI（引擎口径，确认分的震荡事件用） */
+function rsiWilder(closes: number[], n = 14): (number | null)[] {
+  const out: (number | null)[] = new Array(closes.length).fill(null);
+  if (closes.length <= n) return out;
+  let g = 0, l = 0;
+  for (let i = 1; i <= n; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d >= 0) g += d; else l -= d;
+  }
+  let ag = g / n, al = l / n;
+  out[n] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+  for (let i = n + 1; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    ag = (ag * (n - 1) + Math.max(d, 0)) / n;
+    al = (al * (n - 1) + Math.max(-d, 0)) / n;
+    out[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+  }
+  return out;
+}
+
+/** 真实波幅序列（TR，引擎口径） */
+function trSeries(items: KLineItem[]): number[] {
+  return items.map((b, i) => i === 0
+    ? b.high - b.low
+    : Math.max(b.high - b.low, Math.abs(b.high - items[i - 1].close), Math.abs(b.low - items[i - 1].close)));
+}
+
+/** Wilder ADX14（引擎口径，强信号门槛 adx ≥ 20 用） */
+function adxWilder(items: KLineItem[], n = 14): (number | null)[] {
+  const len = items.length;
+  const out: (number | null)[] = new Array(len).fill(null);
+  if (len < 2 * n + 1) return out;
+  const tr = trSeries(items);
+  const pdm = [0], ndm = [0];
+  for (let i = 1; i < len; i++) {
+    const up = items[i].high - items[i - 1].high;
+    const dn = items[i - 1].low - items[i].low;
+    pdm.push(up > dn && up > 0 ? up : 0);
+    ndm.push(dn > up && dn > 0 ? dn : 0);
+  }
+  let str = 0, sp = 0, sn = 0;
+  for (let i = 1; i <= n; i++) { str += tr[i]; sp += pdm[i]; sn += ndm[i]; }
+  const dxs: number[] = [];
+  const pushDx = () => {
+    const dip = str === 0 ? 0 : (100 * sp) / str;
+    const din = str === 0 ? 0 : (100 * sn) / str;
+    const sum = dip + din;
+    dxs.push(sum === 0 ? 0 : (100 * Math.abs(dip - din)) / sum);
+  };
+  pushDx();
+  for (let i = n + 1; i < len; i++) {
+    str = str - str / n + tr[i];
+    sp = sp - sp / n + pdm[i];
+    sn = sn - sn / n + ndm[i];
+    pushDx();
+  }
+  let adx = dxs.slice(0, n).reduce((a, b) => a + b, 0) / n;
+  out[2 * n - 1] = adx;
+  for (let i = n; i < dxs.length; i++) {
+    adx = (adx * (n - 1) + dxs[i]) / n;
+    out[n + i - 1] = adx;
+  }
+  return out;
+}
+
+/** 前 5 根均量（不含当根，引擎确认分量能项用） */
+function volMa5Prev(volumes: number[]): (number | null)[] {
+  const out: (number | null)[] = new Array(volumes.length).fill(null);
+  for (let t = 5; t < volumes.length; t++) {
+    let s = 0;
+    for (let j = t - 5; j < t; j++) s += volumes[j];
+    out[t] = s / 5;
+  }
+  return out;
+}
+
+/** 精确简单均值（不取整，引擎口径；区别于展示用 MA 的 2 位小数） */
+function smaExact(values: number[], n: number): (number | null)[] {
+  const out: (number | null)[] = new Array(values.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i];
+    if (i >= n) sum -= values[i - n];
+    if (i >= n - 1) out[i] = sum / n;
+  }
+  return out;
+}
+
+/**
+ * V4.1 周K 引擎信号（与 backtest/pool_weekly15.mjs 主配置「零轴上 20周/2.5ATR」逐行同构，仅展示用途）：
+ * 入场 = 周K MACD 金叉且 DEA>0（零轴上）、level≠weak、冷却通过、与前笔不重叠 → 次周开盘入场；
+ * 退出 = 20 周时间退出 / 2.5 ATR 止损（浮盈 1R 后止损上移保本，2R 后按高点追踪）；
+ * 冷却分位阈值用 V4.1 固定档（0.053/0.069，引擎为全池分位，前端单股近似）
+ */
+export function engineWeeklySignals(items: KLineItem[]): { points: SignalPoint[]; trades: EngineTrade[]; openTrade: EngineTrade | null } {
+  const points: SignalPoint[] = [];
+  const trades: EngineTrade[] = [];
+  let openTrade: EngineTrade | null = null;
+  const WARMUP = 64, STOP_ATR = 2.5, TIME_EXIT = 20, CONFIRM_WIN = 6, STRONG_ADX = 20;
+  if (items.length <= WARMUP) return { points, trades, openTrade };
+  const closes = items.map((i) => i.close);
+  const { dif, dea } = macdSeries(closes);
+  const { k, d } = kdjSeries(items);
+  const rsi = rsiWilder(closes);
+  const ma60 = smaExact(closes, 60);
+  const atr = atrSeries(items, 14);
+  const adx = adxWilder(items, 14);
+  const vma5 = volMa5Prev(items.map((i) => i.volume));
+  // 震荡确认事件：KDJ 20/80 区交叉 + RSI 25/75 穿越（引擎阈值，与 V3.0 展示信号的 35/65、30/70 不同）
+  const osc: { i: number; dir: 'B' | 'S'; used: boolean }[] = [];
+  for (let i = 1; i < items.length; i++) {
+    if (k[i] > d[i] && k[i - 1] < d[i - 1] && k[i - 1] < 20) osc.push({ i, dir: 'B', used: false });
+    if (k[i] < d[i] && k[i - 1] > d[i - 1] && k[i - 1] > 80) osc.push({ i, dir: 'S', used: false });
+    if (rsi[i - 1] != null && rsi[i] != null) {
+      if (rsi[i - 1]! <= 25 && rsi[i]! > 25) osc.push({ i, dir: 'B', used: false });
+      if (rsi[i - 1]! >= 75 && rsi[i]! < 75) osc.push({ i, dir: 'S', used: false });
+    }
+  }
+  // 候选与级别（引擎 buildAll 同构）
+  const cands: { i: number; side: 'B' | 'S'; level: 'strong' | 'mid' | 'weak'; atrRatio: number | null; zeroAbove: boolean }[] = [];
+  for (let t = WARMUP; t < items.length; t++) {
+    const golden = dif[t] > dea[t] && dif[t - 1] <= dea[t - 1];
+    const dead = dif[t] < dea[t] && dif[t - 1] >= dea[t - 1];
+    if (!golden && !dead) continue;
+    const side: 'B' | 'S' = golden ? 'B' : 'S';
+    const bar = items[t];
+    const m = ma60[t]!;
+    const prevM = ma60[t - 5] as number;
+    const slopeUp = m > prevM;
+    const slopeDown = m < prevM;
+    const trendOk = side === 'B' ? (bar.close > m || slopeUp) : (bar.close < m || slopeDown);
+    const atrRatio = atr[t] != null && bar.close > 0 ? atr[t]! / bar.close : null;
+    const win = osc.filter((e) => !e.used && e.dir === side && e.i >= t - (CONFIRM_WIN - 1) && e.i <= t);
+    if (win.length > 0) win.forEach((e) => { e.used = true; });
+    const volScore = vma5[t] != null && bar.volume > vma5[t]! ? 1 : 0;
+    const confirm = (trendOk ? 1 : 0) + (win.length > 0 ? 1 : 0) + volScore;
+    const zeroAbove = golden && dea[t] > 0;
+    const zeroBelow = dead && dea[t] < 0;
+    const counterTrend = side === 'B' ? bar.close < m : bar.close > m;
+    let level: 'strong' | 'mid' | 'weak';
+    if (counterTrend) level = confirm >= 3 ? 'mid' : 'weak';
+    else if (side === 'B') {
+      if (zeroAbove && trendOk && confirm >= 2 && adx[t] != null && adx[t]! >= STRONG_ADX) level = 'strong';
+      else if (zeroAbove && confirm === 1) level = 'mid';
+      else if (!zeroAbove && confirm >= 2) level = 'mid';
+      else level = 'weak';
+    } else {
+      if (zeroBelow && trendOk && confirm >= 2 && adx[t] != null && adx[t]! >= STRONG_ADX) level = 'strong';
+      else if (zeroBelow && confirm === 1) level = 'mid';
+      else if (!zeroBelow && confirm >= 2) level = 'mid';
+      else level = 'weak';
+    }
+    cands.push({ i: t, side, level, atrRatio, zeroAbove });
+  }
+  // 冷却（引擎 applyCooldown 同构）：低/中/高波动档同向 6/8/10 周、反向 2/3/4 周，强信号豁免同向冷却
+  const CD = { low: { same: 6, rev: 2 }, mid: { same: 8, rev: 3 }, high: { same: 10, rev: 4 } };
+  const fired: typeof cands = [];
+  let lastB = -Infinity, lastS = -Infinity;
+  for (const c of cands) {
+    const tier = c.atrRatio == null ? 'mid' : c.atrRatio <= T41_STOCK[0] ? 'low' : c.atrRatio <= T41_STOCK[1] ? 'mid' : 'high';
+    const r = CD[tier];
+    if (c.side === 'B' && c.i - lastS < r.rev) continue;
+    if (c.side === 'S' && c.i - lastB < r.rev) continue;
+    if (c.side === 'B' && c.i - lastB < r.same && c.level !== 'strong') continue;
+    if (c.side === 'S' && c.i - lastS < r.same && c.level !== 'strong') continue;
+    if (c.side === 'B') lastB = c.i; else lastS = c.i;
+    fired.push(c);
+  }
+  // 交易回放（引擎 run(2.5, 20, zeroOnly=true) 同构）：仅 B 零轴上且非 weak，次周开盘入场
+  let lastExitI = -Infinity;
+  const SLIP = 0.001, BUY_COST = 0.00025 + 0.00001, SELL_COST = 0.00025 + 0.0005 + 0.00001;
+  for (const sig of fired) {
+    if (sig.side !== 'B' || sig.level === 'weak') continue;
+    if (sig.i <= lastExitI) continue;
+    if (!sig.zeroAbove) continue;
+    if (sig.i + 1 >= items.length) continue; // 信号在最后一根，尚无次周可入场
+    const entryIdx = sig.i + 1;
+    const entryRaw = items[entryIdx].open;
+    const R = STOP_ATR * atr[sig.i]!;
+    let stop = entryRaw - R;
+    let exitIdx = -1, exitRaw = 0;
+    let reason: EngineTrade['exitReason'] = '持仓中';
+    let hi = entryRaw, beDone = false;
+    for (let j = entryIdx; j < Math.min(items.length, entryIdx + TIME_EXIT); j++) {
+      const b = items[j];
+      if (b.open <= stop) { exitIdx = j; exitRaw = b.open; reason = '跳空止损'; break; }
+      if (b.low <= stop) {
+        exitIdx = j; exitRaw = stop;
+        reason = stop < entryRaw ? '止损' : (stop >= entryRaw * 1.015 ? '追踪止盈' : '保本退出');
+        break;
+      }
+      hi = Math.max(hi, b.high);
+      if (!beDone && hi >= entryRaw + R) { stop = Math.max(stop, entryRaw * 1.001); beDone = true; }
+      if (hi >= entryRaw + 2 * R) stop = Math.max(stop, hi - R);
+    }
+    const trade: EngineTrade = {
+      signalDate: items[sig.i].date,
+      entryDate: items[entryIdx].date,
+      entryPrice: +entryRaw.toFixed(2),
+      exitDate: null,
+      exitPrice: null,
+      exitReason: '持仓中',
+      stop: +stop.toFixed(2),
+      weeksHeld: Math.min(items.length - entryIdx, TIME_EXIT),
+      netReturn: null,
+      level: sig.level,
+      atrRatio: sig.atrRatio,
+    };
+    if (exitIdx < 0) {
+      const last = entryIdx + TIME_EXIT - 1;
+      if (last >= items.length) {
+        // 未满 20 周且数据用尽：引擎不计入统计；前端标注为持仓中并展示当前止损线
+        openTrade = trade;
+      } else {
+        exitIdx = last; exitRaw = items[last].close; reason = '时间退出';
+      }
+    }
+    if (exitIdx >= 0) {
+      trade.exitDate = items[exitIdx].date;
+      trade.exitPrice = +exitRaw.toFixed(2);
+      trade.exitReason = reason;
+      trade.weeksHeld = exitIdx - entryIdx + 1;
+      trade.netReturn = +((exitRaw * (1 - SLIP) * (1 - SELL_COST)) / (entryRaw * (1 + SLIP) * (1 + BUY_COST)) - 1).toFixed(4);
+      lastExitI = exitIdx;
+    }
+    trades.push(trade);
+    points.push({
+      date: items[sig.i].date,
+      type: 'B',
+      price: +(items[sig.i].low * 0.995).toFixed(2),
+      reason: `零轴上金叉 · ${sig.level === 'strong' ? '强' : '中'}信号${sig.atrRatio != null ? ` · ${tier41(sig.atrRatio).level} 级仓` : ''}`,
+    });
+    if (trade.exitDate) {
+      points.push({
+        date: trade.exitDate,
+        type: 'S',
+        price: +(items[exitIdx].high * 1.005).toFixed(2),
+        reason: trade.exitReason === '时间退出' ? '时间退出（满 20 周）' : trade.exitReason,
+      });
+    }
+  }
+  return { points, trades, openTrade };
+}
+
 /** 汇总指标解读面板数据 */
 export function indicatorReadouts(items: KLineItem[]): IndicatorReadout[] {
   const closes = items.map((i) => i.close);

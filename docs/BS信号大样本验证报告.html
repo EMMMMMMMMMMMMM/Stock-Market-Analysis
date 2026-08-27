@@ -56,9 +56,9 @@
 
 <h1>BS 信号大样本验证报告：<em>V3.3 被证伪</em> 与 <em class="g">周K 结构浮现</em></h1>
 <div class="meta">
-  报告日期：2026-08-26 · 样本：49 只 A 股（跨 11 行业）× 5 年（2021-08-01 ~ 2026-08-26，648 笔 B 交易）· 15 年复验（2010 起，49 股 × 4 轮牛熊，自建总回报数据） ·
-  数据源：东方财富 + 腾讯行情 + 新浪财经（backtest/fetch_pool*.mjs / build_tr.mjs） ·
-  引擎：backtest/pool_{v33,analysis,combo,exit,weekly,weekly15}.mjs
+  报告日期：2026-08-27 · 样本：49 只 A 股（跨 11 行业）× 5 年（2021-08-01 ~ 2026-08-26，648 笔 B 交易）· 15 年复验（2010 起，49 股 × 4 轮牛熊，自建总回报数据）· 行业 ETF 中性化验证（12 只 ETF，2012~2026，见 6.8）· 2021 后走弱应对测试（4 类 regime 变量，见 6.9） ·
+  数据源：东方财富 + 腾讯行情 + 新浪财经（backtest/fetch_pool*.mjs / fetch_etf15.mjs / build_tr.mjs） ·
+  引擎：backtest/pool_{v33,analysis,combo,exit,weekly,weekly15,etf15}.mjs / research_regime15.mjs
 </div>
 
 <div class="card">
@@ -155,7 +155,7 @@
   <div class="verdict v-red"><div class="no">1</div><div><b>V3.3 入场质量过滤（距高≥-1% + 量比≤1.5）回退为"9 股样本特化规则"，从正式规则中移除。</b>其表观改善来自股票选择偏差，在大样本上使绩效恶化。V3.2 的混合退出结构保留（它只声称减亏，且 49 股上确实把 V3.1 的更差表现收窄）。</div></div>
   <div class="verdict v-red"><div class="no">2</div><div><b>日频 B 信号系统整体判定：无稳定正期望。</b>648 笔基线 PF 0.67；11 个入场组合、18 个退出配置的穷举搜索中，验证段无一达标。9 股样本上 V3.1→V3.3 的全部"进步"无法泛化。确认计分制的方向性问题（确认分越高越差）意味着系统设计假设需要推翻重来。</div></div>
   <div class="verdict v-grn"><div class="no">3</div><div><b>唯一存活的结构：周K 零轴上金叉 + 20~22 周持仓 + 2.5~3 ATR 止损。</b>中期动量在 A 股大盘股周频上存在，日频上不存在——这与 A 股散户主导的短期反转、机构主导的中期趋势特征一致。建议作为 V4.0 的设计基线。</div></div>
-  <div class="verdict v-yel"><div class="no">4</div><div><b>下一步的数据需求（按优先级）：</b>① <b>更长历史</b>——<span style="color:var(--grn)">已完成（见第六章）</span>：49 股拉到 2010 年起（15 年、4+ 轮牛熊），并用自建总回报序列修正了腾讯/东财复权数据缺陷，周K 结构在干净数据上确认成立；② <b>更广股票池</b>——加入中证 500 成分与行业 ETF（验证行业中性化后的动量）；③ 行业指数日K——量化"行业β过滤"能否解释行业间 PF 差异（1.42 vs 0.24）；④ 资金流数据暂缓——量比已捕捉大部分量能信息。</div></div>
+  <div class="verdict v-yel"><div class="no">4</div><div><b>下一步的数据需求（按优先级）：</b>① <b>更长历史</b>——<span style="color:var(--grn)">已完成（见第六章）</span>：49 股拉到 2010 年起（15 年、4+ 轮牛熊），并用自建总回报序列修正了腾讯/东财复权数据缺陷，周K 结构在干净数据上确认成立；② <b>更广股票池</b>——行业 ETF 中性化<span style="color:var(--grn)">已完成（见 6.8）</span>：动量在 ETF 载体上存活但三重降级，个股池保留为主、ETF 为补充；中证 500 成分扩展因中证500ETF 仅 5 笔 PF 1.09 而降级为"存疑"；③ 行业指数日K——<span style="color:var(--grn)">已被 6.8 部分回答</span>：行业β与行业内个股动量是两个独立维度，行业间 PF 差异不能靠换载体解释或规避；④ 资金流数据暂缓——量比已捕捉大部分量能信息。</div></div>
 </div>
 
 <h2 class="g">六、15 年复验：自建总回报（TR）数据 + 4 轮牛熊周期</h2>
@@ -258,11 +258,69 @@
 
   <div class="verdict v-grn"><div class="no">6</div><div><b>15 年 + 干净数据的最终裁定：周K 零轴上金叉 + 20~25 周持仓 + 2.5~3 ATR 止损是真实结构。</b>真样本外 11.5 年 265 笔 PF 2.16，参数平原在 15 年尺度完整存在，且结论对数据质量修正免疫（TR vs hfq 结果一致）。这排除了最后两类怀疑：不是 5 年样本过拟合，也不是复权数据伪影。正式升级为 V4.0 设计基线，配沪深300 周线 MA40 过滤（全期 PF 2.57）。</div></div>
   <div class="verdict v-yel"><div class="no">7</div><div><b>两个结构性警示必须在 V4.0 设计时正视：</b>① <b>2021 年后绩效台阶式走弱</b>（OOS PF 2.16 vs IS 1.18，14 个年份中 2021~2023 连续 3 年 PF&lt;0.7）——A 股中期动量的强度在减弱（量化资金占比上升、动量拥挤），V4.0 的预期收益应按 IS 段而非 OOS 段设定；② <b>牛市依赖未根除</b>——指数过滤只减亏不反转（2023 过滤后仍 0.42），熊市年份的正确动作是降仓/空仓，而非依赖信号本身的止损。</div></div>
+
+  <h3>6.8 行业 ETF 中性化验证：动量在指数/行业层面存活，但幅度与密度双降</h3>
+  <p class="sub">目的：回答"动量收益来自个股特质还是行业β"。12 只 ETF（2 宽基 + 10 行业，与 49 股池 11 行业对齐，上市 2012-05 ~ 2020-12，腾讯 hfq 口径）跑与个股池<b>完全同构</b>的引擎（同一信号、同一冷却、同一退出结构），成本改为 ETF 真实口径（无印花税，每笔约省 0.05%）。ETF 无送转配股、分红极少，hfq 与 TR 口径的差异远小于个股。注意：半导体/新能源车/酒/光伏 ETF 为 2019~2020 年上市，64 周预热后 OOS 段（~2021-08）样本天然极短。</p>
+  <table>
+    <thead><tr><th>池（零轴上 20周/2.5ATR）</th><th>OOS 笔数/PF</th><th>IS 笔数/PF</th><th>全期 笔数/PF</th><th>全期期望</th><th>信号密度</th></tr></thead>
+    <tbody>
+      <tr><td class="name">个股池 49 股（TR 口径，基线）</td><td class="num">265 / <b>2.16</b></td><td class="num">89 / <b>1.18</b></td><td class="num">354 / <b>1.92</b></td><td class="num pos">+5.19%</td><td class="num">7.2 笔/股</td></tr>
+      <tr class="row-hl"><td class="name">ETF 池 12 只（hfq 口径）</td><td class="num">23 / <b>1.86</b></td><td class="num">20 / <b>1.14</b></td><td class="num">43 / <b>1.47</b></td><td class="num pos">+2.47%</td><td class="num">3.6 笔/只</td></tr>
+      <tr><td class="name">沪深300ETF（510300）单只</td><td class="num">4 / <b>3.61</b></td><td class="num">2 / <b>2.05</b></td><td class="num">6 / <b>2.82</b></td><td class="num pos">+3.49%</td><td class="num">—</td></tr>
+      <tr><td class="name">中证500ETF（510500）单只</td><td class="num">1 / ∞</td><td class="num">4 / <b>0.64</b></td><td class="num">5 / <b>1.09</b></td><td class="num">+0.52%</td><td class="num">—</td></tr>
+    </tbody>
+  </table>
+  <p class="sub">结构在 ETF 上"存活但三重降级"：PF 打 7.7 折（1.92→1.47）、单笔期望减半（+5.19%→+2.47%）、信号密度减半（7.2→3.6 笔/标的）。分年牛熊模式与个股池同步（2017/2020/2025 强，2018/2021/2023/2026 弱，2022 深熊中零轴上金叉不出现、信号自动停机）——这是同一个市场动量因子在不同载体上的投影。</p>
+  <table>
+    <thead><tr><th>ETF</th><th>行业</th><th>上市</th><th>笔数</th><th>PF</th><th>期望</th><th>OOS/IS 笔数</th></tr></thead>
+    <tbody>
+      <tr><td class="num">159928 消费</td><td class="name">消费零售</td><td class="num">2013-09</td><td class="num">4</td><td class="num pf-pos">5.11</td><td class="num pos">+13.43%</td><td class="num">4 / 0</td></tr>
+      <tr><td class="num">512400 有色</td><td class="name">有色</td><td class="num">2017-09</td><td class="num">3</td><td class="num pf-pos">3.80</td><td class="num pos">+11.73%</td><td class="num">2 / 1</td></tr>
+      <tr><td class="num">512480 半导体</td><td class="name">科技-半导体</td><td class="num">2019-06</td><td class="num">3</td><td class="num pf-pos">2.88</td><td class="num pos">+11.08%</td><td class="num">1 / 2</td></tr>
+      <tr><td class="num">510300 沪深300</td><td class="name">宽基</td><td class="num">2012-05</td><td class="num">6</td><td class="num pf-pos">2.82</td><td class="num pos">+3.49%</td><td class="num">4 / 2</td></tr>
+      <tr><td class="num">512010 医药</td><td class="name">医药</td><td class="num">2013-10</td><td class="num">8</td><td class="num pf-mid">2.07</td><td class="num pos">+3.58%</td><td class="num">7 / 1</td></tr>
+      <tr><td class="num">515030 新能源车</td><td class="name">科技-新能源车</td><td class="num">2020-03</td><td class="num">3</td><td class="num pf-mid">1.21</td><td class="num pos">+2.04%</td><td class="num">0 / 3</td></tr>
+      <tr><td class="num">510500 中证500</td><td class="name">宽基</td><td class="num">2013-03</td><td class="num">5</td><td class="num pf-mid">1.09</td><td class="num">+0.52%</td><td class="num">1 / 4</td></tr>
+      <tr><td class="num">512800 银行</td><td class="name">金融-银行</td><td class="num">2017-08</td><td class="num">6</td><td class="num pf-neg">0.24</td><td class="num neg">-3.53%</td><td class="num">2 / 4</td></tr>
+      <tr><td class="num">512880 证券</td><td class="name">金融-证券</td><td class="num">2016-08</td><td class="num">2</td><td class="num pf-neg">0.21</td><td class="num neg">-5.03%</td><td class="num">0 / 2</td></tr>
+      <tr><td class="num">512200 房地产</td><td class="name">地产建材</td><td class="num">2017-09</td><td class="num">1</td><td class="num pf-neg">0.00</td><td class="num neg">-11.96%</td><td class="num">1 / 0</td></tr>
+      <tr><td class="num">512690 酒</td><td class="name">白酒食品</td><td class="num">2019-05</td><td class="num">1</td><td class="num pf-neg">0.00</td><td class="num neg">-17.22%</td><td class="num">1 / 0</td></tr>
+      <tr><td class="num">515790 光伏</td><td class="name">科技-光伏</td><td class="num">2020-12</td><td class="num">1</td><td class="num pf-neg">0.00</td><td class="num neg">-13.96%</td><td class="num">0 / 1</td></tr>
+    </tbody>
+  </table>
+  <p class="sub">单只 ETF 笔数 1~8 笔，统计意义有限（仅消费/医药/沪深300/银行有 ≥4 笔），逐行只作方向参考；结论以池整体与稳健性检验为准。分行业看方向分化明显：消费/有色/半导体/宽基沪深300 存活，银行/证券/地产/酒/光伏为负——行业选择本身是一阶变量。</p>
+  <table>
+    <thead><tr><th>稳健性检验（ETF 池全期）</th><th>结果</th><th>解读</th></tr></thead>
+    <tbody>
+      <tr><td class="name">leave-one-out（剔除任一单只 ETF）</td><td class="num">PF 1.25 ~ 1.65</td><td class="name">不被单只 ETF 主导（最敏感为消费：1.47→1.25）</td></tr>
+      <tr><td class="name">bootstrap 重抽样 5000 次</td><td class="num">中位 1.48，90% 区间 [0.76, 2.73]</td><td class="name">PF&lt;1 概率 15.6%——"为正"置信度约 84%</td></tr>
+      <tr><td class="name">剔除 2017/2020 两个大牛年</td><td class="num pf-neg">32 笔 PF 0.81</td><td class="name">牛市依赖比个股池更极端（个股剔除后期望估算仍 +1.1%）</td></tr>
+      <tr><td class="name">参数平原（15 配置）</td><td class="num">OOS PF 1.44~2.32</td><td class="name">平原存在但整体比个股池（≥1.84）低一档；25周/2ATR 最优</td></tr>
+      <tr><td class="name">沪深300 周线 MA40 过滤</td><td class="num pf-neg">全期 1.47→1.21</td><td class="name">与个股池（1.92→2.57）方向相反——择时增益不能外推到 ETF 载体</td></tr>
+    </tbody>
+  </table>
+  <div class="verdict v-grn"><div class="no">8</div><div><b>行业 ETF 中性化裁定：动量 = 行业β + 个股特质的混合结构，个股池保留为主。</b>行业/指数层面的动量真实存在（ETF 池 43 笔 PF 1.47，LOO 稳健，参数平原完整，bootstrap 为正置信度 84%），不能把个股池的收益全部归因于"选了特定股票"。但个股载体在 PF（1.92 vs 1.47）、期望（+5.19% vs +2.47%）与信号密度（7.2 vs 3.6 笔/标的）三个维度全面占优——<strong>个股特质动量贡献了约一半的期望增量与绝大部分交易机会</strong>。V4.0 处置：个股池保留为主要信号源，行业 ETF 列为分散补充载体（低密度、行业轮动视角）。</div></div>
+  <div class="verdict v-yel"><div class="no">9</div><div><b>三个边界警示：</b>① <b>中证500ETF 中小盘外推未获支持</b>（全期 5 笔 PF 1.09、IS 段 0.64，样本不足以确认也不能否证，任务 3 降级为"存疑"）；② <b>MA40 指数过滤的增益是个股载体特性</b>——在 ETF 上反而变差（1.47→1.21），择时规则不能跨载体搬运；③ <b>ETF 行业排序与个股行业 PF 错位</b>（个股金融 1.09 为正而银行/证券 ETF 0.24/0.21 最差；个股医药 0.40 最差而医药 ETF 2.07 为正）——行业β与行业内个股动量是两个独立维度，"换到行业指数层面"既不能复现也不能规避个股行业的强弱。ETF 池剔除 2017/2020 后 PF 0.81，牛市依赖须按更保守口径设定。</div></div>
+
+  <h3>6.9 2021 后走弱应对：四类 regime 变量测试，过滤救不了弱年段</h3>
+  <p class="sub">针对"IS PF 1.18、2021~2023 连续 3 年 PF&lt;0.7"的结构性走弱，在 354 笔主配置交易上测试四类 regime 代理变量（全部只用截至信号周的数据，expanding 分位无未来函数）：A 指数 MA40 上方（6.6 基准）、B 指数 52 周动量、C 指数 26 周已实现波动率分位、D 动量拥挤度（过去 13 周全池金叉数分位）。</p>
+  <table>
+    <thead><tr><th>变量（满足组）</th><th>IS PF</th><th>2021~2023 段 PF</th><th>不满足组 21~23 PF</th><th>全期 PF</th><th>分年信号</th></tr></thead>
+    <tbody>
+      <tr><td class="name">A. 沪深300 周线 MA40 上方</td><td class="num pf-mid">1.22</td><td class="num pf-neg">0.66</td><td class="num pf-neg">0.36</td><td class="num pf-pos">2.57</td><td class="num">弱年减亏不反转</td></tr>
+      <tr><td class="name">B. 指数 52 周动量为正</td><td class="num pf-mid">1.21</td><td class="num pf-neg">0.61</td><td class="num pf-neg">0.41</td><td class="num pf-mid">1.82</td><td class="num">同上；负动量组 OOS 3.76 系超跌反弹效应，IS 段不成立</td></tr>
+      <tr><td class="name">C. 波动率分位 &lt; 60%（低波动）</td><td class="num pf-mid">1.24</td><td class="num pf-neg">0.46</td><td class="num pf-neg">0.71</td><td class="num pf-pos">2.05</td><td class="num">反向：低波动弱年更差</td></tr>
+      <tr class="row-hl"><td class="name">D. 拥挤度分位 &lt; 70%（不拥挤）</td><td class="num pf-pos">1.35</td><td class="num pf-neg">0.60</td><td class="num pf-neg">0.42</td><td class="num pf-pos">2.18</td><td class="num">对 IS 段改善最大（1.18→1.35）</td></tr>
+      <tr><td class="name">组合 A∧C∧D（三条件同满足）</td><td class="num pf-mid">1.12</td><td class="num pf-neg">0.91</td><td class="num">—</td><td class="num pf-pos">3.47</td><td class="num">OOS 4.22 但仅剩 97 笔（砍 72%）</td></tr>
+    </tbody>
+  </table>
+  <p class="sub">注意：C 变量方向反直觉——2021~2023 恰是低波动阴跌市（分位 &lt;60% 的时间多），此时个股周线动量亏损最深（0.46）；高波动组（多为急跌后反弹期）PF 反而 0.71。"波动率管理"作为应对方向被证伪。组合过滤的全期 3.47 极具诱惑，但它是本节探索中事后挑选的三条件组合（数据窥探），且 IS 段毫无改善（1.12 vs 1.18）——它优化的是 OOS 段的锦上添花，不是弱年段的雪中送炭。</p>
+  <div class="verdict v-yel"><div class="no">10</div><div><b>2021 后走弱的应对裁定：降仓规则是唯一存活方向，过滤规则全部失效。</b>四类 regime 变量没有任何一个能把 2021~2023 弱年段变为正期望（满足组 PF 0.46~0.66 全部亏损）——2021 后的衰减不是可以"选出好交易"的可过滤状态，而是动量因子本身的市场状态。唯一对 IS 段有实质单一改善的是拥挤度变量（1.18→1.35，符合"量化占比上升→动量拥挤→衰减"机制）。V4.0 设计含义：① 预期收益按 IS 段 +1.0%/笔设定而非 OOS 段 +6.6%；② 拥挤度分位 ≥70% 或指数 MA40 下方时<strong>降仓</strong>（而非依赖过滤后仍为负期望的交易）；③ 弱年段的正确动作与 6.5/6.7 结论一致：降低暴露，等待因子状态恢复。拥挤度变量需在分级体系周线重建（下一任务）中作为候选因子正式校准。</div></div>
 </div>
 
 <div class="disclaim">
-  本报告为历史数据回测研究。49 只股票为按行业代表性主观挑选的大中盘样本，不代表全市场。所有交易含 0.1% 滑点与双边佣金（卖出印花税按现行万5 计；2010~2023-08 实际为万10，15 年全期成本被低估约每笔 0.05%）。
-  15 年复验使用自建总回报（TR）序列：不复权原始价 + 双源合并除权事件（东财+新浪）+ 显式配股因子，854 个事件经除权日开盘价锚定校验。2026 年样本存在删失偏差（未平仓交易不计入）。
+  本报告为历史数据回测研究。49 只股票为按行业代表性主观挑选的大中盘样本，不代表全市场；6.8 节行业 ETF（12 只，含 2 宽基）为按行业代表性主观挑选的 ETF 样本。所有交易含 0.1% 滑点与双边佣金（个股卖出印花税按现行万5 计；2010~2023-08 实际为万10，15 年全期成本被低估约每笔 0.05%；ETF 交易无印花税，按 ETF 真实成本计）。
+  15 年复验使用自建总回报（TR）序列：不复权原始价 + 双源合并除权事件（东财+新浪）+ 显式配股因子，854 个事件经除权日开盘价锚定校验。6.8 节 ETF 为腾讯 hfq 口径（分红 ETF 后复权、无分红 ETF 不复权序列，两者在无除权事件时等价）。2026 年样本存在删失偏差（未平仓交易不计入）。
   本系统仅用于辅助观察与回测研究，不构成任何投资建议。
 </div>
 
