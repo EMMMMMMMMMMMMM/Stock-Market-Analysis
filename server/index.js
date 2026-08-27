@@ -10,6 +10,7 @@ const path = require('path');
 const PORT = 3210;
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'account.json');
+const WB_FILE = path.join(DATA_DIR, 'workbench.json');
 
 /**
  * 启动时加载 server/.env（存在则解析 KEY=VALUE 注入 process.env，不引入 dotenv 依赖）
@@ -124,6 +125,139 @@ app.get('/api/news/:code', async (req, res) => {
     res.json(await r.json());
   } catch (err) {
     res.status(502).json({ error: `新闻接口不可达：${err.message}` });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+// ================= 交易工作台（P1-4）=================
+// 数据存 data/workbench.json：今日计划 plans / 交易日记 diaries / 个股笔记 notes
+
+/** 工作台空数据结构 */
+const WB_EMPTY = { plans: [], diaries: [], notes: [] };
+
+/** 读取工作台数据文件（不存在则初始化） */
+function loadWb() {
+  try {
+    if (!fs.existsSync(WB_FILE)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(WB_FILE, JSON.stringify(WB_EMPTY, null, 2), 'utf-8');
+      return { plans: [], diaries: [], notes: [] };
+    }
+    const parsed = JSON.parse(fs.readFileSync(WB_FILE, 'utf-8'));
+    return {
+      plans: Array.isArray(parsed.plans) ? parsed.plans : [],
+      diaries: Array.isArray(parsed.diaries) ? parsed.diaries : [],
+      notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+    };
+  } catch (err) {
+    console.error('[server] 工作台数据文件读取失败，使用空数据重建：', err.message);
+    return { plans: [], diaries: [], notes: [] };
+  }
+}
+
+/** 工作台写操作后动态同步落盘 */
+function saveWb(db) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(WB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+}
+
+// 工作台全量读取
+app.get('/api/workbench', (_req, res) => {
+  res.json(loadWb());
+});
+
+// 新增今日计划项（text 必填）
+app.post('/api/workbench/plans', (req, res) => {
+  const db = loadWb();
+  const p = req.body || {};
+  if (!p.id || !p.text) return res.status(400).json({ error: 'id 与 text 必填' });
+  db.plans.unshift(p);
+  saveWb(db);
+  res.status(201).json(db.plans);
+});
+
+// 更新计划项（文本/完成状态等部分字段合并）
+app.put('/api/workbench/plans/:id', (req, res) => {
+  const db = loadWb();
+  const idx = db.plans.findIndex((p) => p.id === req.params.id);
+  if (idx < 0) return res.status(404).json({ error: '计划项不存在' });
+  db.plans[idx] = { ...db.plans[idx], ...(req.body || {}) };
+  saveWb(db);
+  res.json(db.plans);
+});
+
+// 删除计划项
+app.delete('/api/workbench/plans/:id', (req, res) => {
+  const db = loadWb();
+  db.plans = db.plans.filter((p) => p.id !== req.params.id);
+  saveWb(db);
+  res.json(db.plans);
+});
+
+// 新增/覆盖交易日记（同日期 upsert：重复提交当日日记则覆盖）
+app.post('/api/workbench/diaries', (req, res) => {
+  const db = loadWb();
+  const d = req.body || {};
+  if (!d.id || !d.date) return res.status(400).json({ error: 'id 与 date 必填' });
+  const idx = db.diaries.findIndex((x) => x.date === d.date);
+  if (idx >= 0) {
+    db.diaries[idx] = { ...d, id: db.diaries[idx].id };
+  } else {
+    db.diaries.unshift(d);
+  }
+  db.diaries.sort((a, b) => (a.date < b.date ? 1 : -1));
+  saveWb(db);
+  res.status(201).json(db.diaries);
+});
+
+// 删除日记
+app.delete('/api/workbench/diaries/:id', (req, res) => {
+  const db = loadWb();
+  db.diaries = db.diaries.filter((d) => d.id !== req.params.id);
+  saveWb(db);
+  res.json(db.diaries);
+});
+
+// 新增/覆盖个股笔记（按代码 upsert）
+app.put('/api/workbench/notes/:code', (req, res) => {
+  const db = loadWb();
+  const n = req.body || {};
+  if (n.code !== req.params.code) return res.status(400).json({ error: 'code 与路径不一致' });
+  const idx = db.notes.findIndex((x) => x.code === req.params.code);
+  if (idx >= 0) {
+    db.notes[idx] = n;
+  } else {
+    db.notes.unshift(n);
+  }
+  saveWb(db);
+  res.json(db.notes);
+});
+
+// 删除个股笔记
+app.delete('/api/workbench/notes/:code', (req, res) => {
+  const db = loadWb();
+  db.notes = db.notes.filter((n) => n.code !== req.params.code);
+  saveWb(db);
+  res.json(db.notes);
+});
+
+// 东财数据中心通用代理（datacenter-web 部分网络下浏览器直连失败时的降级链路）
+// 前端组好 reportName/columns/filter 等完整参数，本接口仅原样转发并补东财自家 Referer
+app.get('/api/dcenter', async (req, res) => {
+  const qs = new URLSearchParams(req.query).toString();
+  const url = `https://datacenter-web.eastmoney.com/api/data/v1/get?${qs}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://data.eastmoney.com/' },
+    });
+    if (!r.ok) return res.status(502).json({ error: `上游 HTTP ${r.status}` });
+    res.json(await r.json());
+  } catch (err) {
+    res.status(502).json({ error: `数据中心接口不可达：${err.message}` });
   } finally {
     clearTimeout(timer);
   }

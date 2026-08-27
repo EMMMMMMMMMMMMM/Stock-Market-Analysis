@@ -5,8 +5,9 @@ import StockCenter from './pages/StockCenter';
 import StockDetail from './pages/StockDetail';
 import Alerts from './pages/Alerts';
 import Account from './pages/Account';
+import Workbench from './pages/Workbench';
 
-/** 全站路由：四大板块 */
+/** 全站路由：五大板块 */
 export default function App() {
   return (
     <Routes>
@@ -16,6 +17,7 @@ export default function App() {
         <Route path="/stock/:code" element={<StockDetail />} />
         <Route path="/alerts" element={<Alerts />} />
         <Route path="/account" element={<Account />} />
+        <Route path="/workbench" element={<Workbench />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

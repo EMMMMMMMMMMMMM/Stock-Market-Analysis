@@ -413,3 +413,56 @@ a:hover { opacity: .85; }
 .sr-stock:hover { border-color: var(--accent); color: var(--accent); }
 .sr-tip { font-size: 12px; color: var(--text-faint); }
 .sr-foot { margin-top: 10px; font-size: 11px; color: var(--text-faint); }
+
+/* ================= 交易工作台（P1-4） ================= */
+
+/* 盘前清单四步：2×2 网格，窄屏降单栏 */
+.wb-steps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 1100px) { .wb-steps { grid-template-columns: 1fr; } }
+
+.wb-step-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.wb-step-num { font-size: 20px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; opacity: .85; }
+.wb-step-title { font-size: 14px; font-weight: 600; }
+.wb-step-desc { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+
+.wb-env { padding: 8px 12px; border-radius: var(--radius-sm); background: var(--panel-2); font-size: 13px; color: var(--text-dim); margin-bottom: 10px; }
+.wb-quote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 16px; }
+.wb-quote-item { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; padding: 3px 0; }
+.wb-quote-name { color: var(--text-dim); }
+
+.wb-alert-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+.wb-alert-stats > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0; background: var(--panel-2); border-radius: var(--radius-sm); }
+.wb-big { font-size: 22px; font-weight: 700; }
+.wb-mini { font-size: 12px; color: var(--text-faint); }
+
+.wb-event-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wb-event-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.wb-event-list .num { color: var(--text-faint); font-size: 12px; }
+.wb-event-msg { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.wb-plan-input { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.wb-plan-input > :first-child { flex: 1; min-width: 200px; }
+.wb-plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.wb-plan-list li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; background: var(--panel-2); border-radius: var(--radius-sm); font-size: 13px; }
+.wb-plan-list li.done .wb-plan-text { text-decoration: line-through; color: var(--text-faint); }
+.wb-plan-text { flex: 1; }
+
+.wb-todo-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 12px; flex-wrap: wrap; }
+.wb-filter { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.wb-filter-btn { padding: 4px 14px; border-radius: 999px; border: 1px solid var(--border-soft); background: var(--panel-2); color: var(--text-dim); cursor: pointer; font-size: 12px; }
+.wb-filter-btn:hover { color: var(--text); }
+.wb-filter-btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.wb-days { margin-left: 8px; font-size: 11px; color: var(--accent); }
+
+.wb-diary-list { display: flex; flex-direction: column; gap: 10px; }
+.wb-diary-card { background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: var(--radius); padding: 12px 14px; }
+.wb-diary-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.wb-diary-date { font-weight: 600; font-size: 14px; }
+.wb-diary-row { display: flex; gap: 10px; font-size: 13px; padding: 3px 0; }
+.wb-diary-label { flex-shrink: 0; width: 64px; color: var(--text-faint); }
+
+.wb-clip { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+/* 详情页个股笔记卡片 */
+.note-card-row { display: flex; gap: 10px; font-size: 13px; padding: 3px 0; }
+.note-card-label { flex-shrink: 0; width: 64px; color: var(--text-faint); }

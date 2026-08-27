@@ -38,6 +38,64 @@ export function calcFees(direction: 'buy' | 'sell', price: number, qty: number, 
   return { amount, commission, stampTax, transferFee };
 }
 
+/** 持仓汇总行（账户页与交易工作台共用） */
+export interface PositionRow {
+  code: string;
+  name: string;
+  qty: number;
+  avgCost: number;
+  price: number;
+  pnl: number;
+  market: number;
+  changePct: number | null; // 实时涨跌幅 %，无行情为 null
+  real: boolean;            // 现价是否来自实时行情
+}
+
+/**
+ * 持仓汇总：按股票聚合买卖（含税费成本，卖出按移动平均摊减）
+ * 已存税费明细的记录按成交时费率锁定；明细缺失才按传入费率估算
+ */
+export function computePositions(
+  trades: TradeRecord[],
+  stocks: { code: string; name: string; price?: number }[],
+  liveQuotes: Record<string, { price: number; changePct?: number }>,
+  fee: FeeConfig,
+): PositionRow[] {
+  const map = new Map<string, { code: string; name: string; qty: number; cost: number }>();
+  for (const t of trades) {
+    const cur = map.get(t.code) ?? { code: t.code, name: t.name, qty: 0, cost: 0 };
+    let totalFees: number;
+    if (t.commission != null) {
+      totalFees = t.commission + (t.stampTax ?? 0) + (t.transferFee ?? 0);
+    } else {
+      const fees = calcFees(t.direction, t.price, t.qty, fee);
+      totalFees = fees.commission + fees.stampTax + fees.transferFee;
+    }
+    if (t.direction === 'buy') {
+      cur.cost += t.price * t.qty + totalFees;
+      cur.qty += t.qty;
+    } else if (cur.qty > 0) {
+      const avg = cur.cost / cur.qty;
+      cur.cost -= avg * t.qty;
+      cur.qty -= t.qty;
+    }
+    map.set(t.code, cur);
+  }
+  return [...map.values()]
+    .filter((p) => p.qty > 0)
+    .map((p) => {
+      const mock = stocks.find((w) => w.code === p.code);
+      const live = liveQuotes[p.code];
+      const price = live?.price ?? mock?.price ?? 10;
+      const avgCost = p.cost / p.qty;
+      const pnl = (price - avgCost) * p.qty;
+      return {
+        ...p, avgCost: +avgCost.toFixed(3), price, pnl: +pnl.toFixed(2), market: +(price * p.qty).toFixed(2),
+        changePct: live?.changePct ?? null, real: live != null,
+      };
+    });
+}
+
 /** 服务不可用时的降级错误 */
 export class ServerUnavailableError extends Error {
   constructor() {

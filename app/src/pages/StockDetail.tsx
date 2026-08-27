@@ -15,6 +15,7 @@ import { useAlerts } from '../stores/alerts';
 import { useAccount, calcFees } from '../stores/account';
 import { lookupName } from '../mock/dict';
 import { useWatchlist } from '../stores/watchlist';
+import { useWorkbench } from '../stores/workbench';
 import { antd } from '../antd-static';
 
 type TabKey = Period | 'intraday';
@@ -40,6 +41,10 @@ export default function StockDetail() {
   const { stocks } = useWatchlist();
   const info = stocks.find((s) => s.code === code);
   const name = info?.name ?? lookupName(code) ?? code;
+  // 个股笔记（P1-4 交易工作台）：服务端持久化，此页只读展示
+  const { notes, loadAll: loadNotes } = useWorkbench();
+  useEffect(() => { loadNotes().catch(() => {/* 服务未启动时隐藏笔记卡片 */}); }, [loadNotes]);
+  const stockNote = notes.find((n) => n.code === code);
   // K 线/分时/现价：优先真实行情（腾讯前复权日K + 当日分钟线 + 东财实时快照），失败回退确定性模拟
   const mockDaily = useMemo(() => genKLine(code || '000000', 260, info?.price ?? 50), [code, info?.price]);
   const mockIntraday = useMemo(() => genIntraday(code || '000000', info?.price ?? 50), [code, info?.price]);
@@ -758,6 +763,31 @@ export default function StockDetail() {
           )}
         </section>
       </div>
+
+      {/* 个股笔记（交易工作台写入，此处只读展示） */}
+      {stockNote && (
+        <section className="panel sec" style={{ marginTop: 16 }}>
+          <div className="sec-title">
+            我的交易笔记
+            <span className="tag tag-accent" style={{ marginLeft: 8 }}>工作台同步</span>
+            <span style={{ flex: 1 }} />
+            <button className="ghost-btn" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => navigate('/workbench')}>去工作台编辑 →</button>
+          </div>
+          {stockNote.buyLogic && (
+            <div className="note-card-row"><span className="note-card-label">买入逻辑</span><span>{stockNote.buyLogic}</span></div>
+          )}
+          {stockNote.targetPrice != null && (
+            <div className="note-card-row"><span className="note-card-label">目标价</span><span className="num">{stockNote.targetPrice} 元</span></div>
+          )}
+          {stockNote.sellCondition && (
+            <div className="note-card-row"><span className="note-card-label">卖出条件</span><span>{stockNote.sellCondition}</span></div>
+          )}
+          <div className="note-card-row" style={{ color: 'var(--text-faint)', fontSize: 12 }}>
+            <span className="note-card-label" />
+            <span>更新于 {stockNote.updatedAt.slice(0, 10)}</span>
+          </div>
+        </section>
+      )}
 
       <Modal title={`设置预警 · ${name}`} open={alertOpen} onOk={addAlert} onCancel={() => setAlertOpen(false)} okText="创建" cancelText="取消">
         <Form form={form} layout="vertical">

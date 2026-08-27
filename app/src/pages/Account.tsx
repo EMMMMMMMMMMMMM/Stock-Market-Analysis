@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Form, Input, InputNumber, Select, Popconfirm, Tabs, Button } from 'antd';
 import { PlusOutlined, SettingOutlined, ReloadOutlined } from '@ant-design/icons';
-import { useAccount, calcFees, type TradeRecord } from '../stores/account';
+import { useAccount, calcFees, computePositions, type TradeRecord } from '../stores/account';
 import { useFeeConfig, DEFAULT_FEE, type FeeConfig } from '../stores/fees';
 import { useWatchlist } from '../stores/watchlist';
 import { fetchQuotes, isMarketOpen, type LiveQuote } from '../api/market';
@@ -57,46 +57,11 @@ export default function Account() {
     return () => window.clearInterval(timer);
   }, [codesKey]);
 
-  /** 持仓汇总：按股票聚合买卖（含税费成本）；现价优先真实行情，缺失回退自选/兜底 */
-  const positions = useMemo(() => {
-    const map = new Map<string, { code: string; name: string; qty: number; cost: number }>();
-    for (const t of trades) {
-      const cur = map.get(t.code) ?? { code: t.code, name: t.name, qty: 0, cost: 0 };
-      // 已存税费明细的记录按成交时费率锁定；明细缺失才按当前配置估算
-      let totalFees: number;
-      if (t.commission != null) {
-        totalFees = t.commission + (t.stampTax ?? 0) + (t.transferFee ?? 0);
-      } else {
-        const fees = calcFees(t.direction, t.price, t.qty, fee);
-        totalFees = fees.commission + fees.stampTax + fees.transferFee;
-      }
-      if (t.direction === 'buy') {
-        cur.cost += t.price * t.qty + totalFees;
-        cur.qty += t.qty;
-      } else {
-        // 卖出按移动平均摊减成本
-        if (cur.qty > 0) {
-          const avg = cur.cost / cur.qty;
-          cur.cost -= avg * t.qty;
-          cur.qty -= t.qty;
-        }
-      }
-      map.set(t.code, cur);
-    }
-    return [...map.values()]
-      .filter((p) => p.qty > 0)
-      .map((p) => {
-        const mock = stocks.find((w) => w.code === p.code);
-        const live = liveQuotes[p.code];
-        const price = live?.price ?? mock?.price ?? 10;
-        const avgCost = p.cost / p.qty;
-        const pnl = (price - avgCost) * p.qty;
-        return {
-          ...p, avgCost: +avgCost.toFixed(3), price, pnl: +pnl.toFixed(2), market: +(price * p.qty).toFixed(2),
-          changePct: live?.changePct ?? null, real: live != null,
-        };
-      });
-  }, [trades, stocks, liveQuotes, fee]);
+  /** 持仓汇总：共用聚合函数（含税费成本）；现价优先真实行情，缺失回退自选/兜底 */
+  const positions = useMemo(
+    () => computePositions(trades, stocks, liveQuotes, fee),
+    [trades, stocks, liveQuotes, fee],
+  );
 
   const totalMarket = positions.reduce((a, p) => a + p.market, 0);
   const totalPnl = positions.reduce((a, p) => a + p.pnl, 0);

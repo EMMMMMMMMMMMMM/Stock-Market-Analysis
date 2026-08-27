@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   fetchGlobalQuotes, fetchMarketOverview, fetchLimitTiers, fetchFlashNews,
@@ -8,6 +7,7 @@ import {
 } from '../api/dashboard';
 import IndexBar from '../components/IndexBar';
 import SectorRank from '../components/SectorRank';
+import { useRealData } from '../hooks/useRealData';
 
 /** 各区块轮询间隔（毫秒）：行情/快讯 30s、涨停梯队 300s、日历当日静态不轮询 */
 const REFRESH = { quotes: 30_000, overview: 30_000, news: 30_000, jin10: 30_000, tiers: 300_000, calendar: 0 };
@@ -59,34 +59,6 @@ const fmtSignedYi = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} 亿`;
 
 /** A 股六格标签（概览拉取失败时占位显示 —） */
 const STAT_LABELS = ['两市成交额', '上涨家数', '下跌家数', '涨停 / 跌停', '融资净买入', '两融余额'];
-
-/** 按需拉取真实数据：成功返回 data，失败置 fail 由调用方展示空态；intervalMs > 0 时定时轮询，refresh 支持手动触发 */
-function useRealData<T>(fetcher: () => Promise<T>, intervalMs = 0): {
-  data: T | null; status: 'loading' | 'ok' | 'fail'; updatedAt: Date | null; refresh: () => void;
-} {
-  const [state, setState] = useState<{ data: T | null; status: 'loading' | 'ok' | 'fail'; updatedAt: Date | null }>(
-    { data: null, status: 'loading', updatedAt: null },
-  );
-  const runRef = useRef<() => void>(() => {});
-  // fetcher 均为模块级稳定函数（fetchGlobalQuotes / loadJin10 等），依赖变化不会引发重复拉取
-  useEffect(() => {
-    let alive = true;
-    const run = () => {
-      fetcher()
-        .then((data) => { if (alive) setState({ data, status: 'ok', updatedAt: new Date() }); })
-        .catch(() => { if (alive) setState((s) => ({ data: null, status: 'fail', updatedAt: s.updatedAt })); });
-    };
-    runRef.current = run;
-    run();
-    const timer = intervalMs > 0 ? setInterval(run, intervalMs) : null;
-    return () => {
-      alive = false;
-      runRef.current = () => {};
-      if (timer) clearInterval(timer);
-    };
-  }, [fetcher, intervalMs]);
-  return { ...state, refresh: () => runRef.current() };
-}
 
 /** 今日看板 · 隔夜数据汇总 */
 export default function Dashboard() {
