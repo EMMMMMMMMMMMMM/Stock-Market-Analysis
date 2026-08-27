@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
-import { Modal, Form, InputNumber, Select, Switch, Popconfirm } from 'antd';
-import { PlusOutlined, ThunderboltOutlined, CheckOutlined } from '@ant-design/icons';
+import { useEffect, useMemo, useState } from 'react';
+import { Modal, Form, Input, InputNumber, Select, Switch, Popconfirm, Button } from 'antd';
+import { PlusOutlined, ThunderboltOutlined, CheckOutlined, SendOutlined } from '@ant-design/icons';
 import { antd } from '../antd-static';
 import { useAlerts, type AlertEvent } from '../stores/alerts';
 import { useWatchlist } from '../stores/watchlist';
+import { fetchPushConfig, savePushConfig, testPush, type PushConfig } from '../api/push';
 
 const CONDITIONS = [
   '价格上穿', '价格跌破', '涨跌幅超', 'MACD 金叉', 'MACD 死叉',
@@ -67,6 +68,84 @@ export default function Alerts() {
     antd.message.success('已模拟触发一条预警（见右上通知与时间线）');
   };
 
+  /* ---- 推送设置（P2-5：Server酱微信 / SMTP 邮件，配置存服务端 data/push.json） ---- */
+  const [pushOpen, setPushOpen] = useState(false);
+  const [pushCfg, setPushCfg] = useState<PushConfig | null>(null);
+  const [pushSaving, setPushSaving] = useState(false);
+  const [pushTesting, setPushTesting] = useState(false);
+  const [pushForm] = Form.useForm();
+  const pushChannel = Form.useWatch('channel', pushForm);
+
+  // 挂载即读取推送状态（服务未启动时保持 null，按钮仍可点开并提示）
+  useEffect(() => {
+    fetchPushConfig().then(setPushCfg).catch(() => setPushCfg(null));
+  }, []);
+
+  const openPushModal = async () => {
+    setPushOpen(true);
+    try {
+      const cfg = pushCfg ?? (await fetchPushConfig());
+      setPushCfg(cfg);
+      pushForm.setFieldsValue({
+        enabled: cfg.enabled,
+        channel: cfg.channel,
+        key: cfg.serverchan.key,
+        host: cfg.smtp.host,
+        port: cfg.smtp.port,
+        user: cfg.smtp.user,
+        pass: cfg.smtp.pass,
+        from: cfg.smtp.from,
+        to: cfg.smtp.to,
+      });
+    } catch {
+      antd.message.error('本地数据服务未启动，无法读取推送配置');
+    }
+  };
+
+  /** 表单值 → PushConfig（端口缺省 465） */
+  const buildConfig = (v: Record<string, unknown>): PushConfig => ({
+    enabled: v.enabled === true,
+    channel: (v.channel as PushConfig['channel']) ?? 'serverchan',
+    serverchan: { key: String(v.key ?? '') },
+    smtp: {
+      host: String(v.host ?? ''), port: Number(v.port) || 465,
+      user: String(v.user ?? ''), pass: String(v.pass ?? ''),
+      from: String(v.from ?? ''), to: String(v.to ?? ''),
+    },
+  });
+
+  const onSavePush = async () => {
+    const v = await pushForm.validateFields();
+    setPushSaving(true);
+    try {
+      const cfg = await savePushConfig(buildConfig(v));
+      setPushCfg(cfg);
+      antd.message.success(cfg.enabled ? '推送设置已保存，预警触发时会推送' : '推送设置已保存（当前未开启）');
+      setPushOpen(false);
+    } catch (e) {
+      antd.message.error(`保存失败：${(e as Error).message}`);
+    } finally {
+      setPushSaving(false);
+    }
+  };
+
+  /** 测试发送：先保存当前表单，再调用服务端测试接口（其读取已保存配置） */
+  const onTestPush = async () => {
+    const v = await pushForm.validateFields().catch(() => null);
+    if (!v) return;
+    setPushTesting(true);
+    try {
+      const cfg = await savePushConfig(buildConfig(v));
+      setPushCfg(cfg);
+      await testPush();
+      antd.message.success('测试推送已发出，请到微信服务号 / 收件箱查收');
+    } catch (e) {
+      antd.message.error(`测试失败：${(e as Error).message}`);
+    } finally {
+      setPushTesting(false);
+    }
+  };
+
   return (
     <div className="page-wrap">
       <div className="dash-head">
@@ -77,6 +156,9 @@ export default function Alerts() {
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="ghost-btn" onClick={mockTrigger}>
             <ThunderboltOutlined /> 模拟触发
+          </button>
+          <button className="ghost-btn" onClick={openPushModal}>
+            <SendOutlined /> 推送设置{pushCfg?.enabled ? <span style={{ color: 'var(--up)' }}>·已开启</span> : null}
           </button>
           <button className="ghost-btn" onClick={() => setOpen(true)}>
             <PlusOutlined /> 新建规则
@@ -170,6 +252,65 @@ export default function Alerts() {
             <InputNumber style={{ width: '100%' }} placeholder="如 52.50 或 5(%)" />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* 推送设置：Server酱（微信）/ SMTP（邮件），配置由本地服务持久化 */}
+      <Modal
+        title="推送设置（微信 / 邮件）"
+        open={pushOpen}
+        onOk={onSavePush}
+        onCancel={() => setPushOpen(false)}
+        okText="保存"
+        cancelText="取消"
+        confirmLoading={pushSaving}
+      >
+        <Form form={pushForm} layout="vertical" initialValues={{ enabled: false, channel: 'serverchan', port: 465 }}>
+          <Form.Item name="enabled" label="开启推送" valuePropName="checked" extra="开启后，预警引擎触发规则时会向所选渠道推送（应用内通知不受影响）">
+            <Switch />
+          </Form.Item>
+          <Form.Item name="channel" label="推送渠道" rules={[{ required: true, message: '请选择渠道' }]}>
+            <Select
+              options={[
+                { value: 'serverchan', label: 'Server酱（推送到微信服务号）' },
+                { value: 'smtp', label: '邮件（SMTP）' },
+              ]}
+            />
+          </Form.Item>
+          {pushChannel === 'smtp' ? (
+            <>
+              <Form.Item name="host" label="SMTP 服务器" rules={[{ required: true, message: '请填写服务器地址' }]}>
+                <Input placeholder="如 smtp.qq.com / smtp.163.com" />
+              </Form.Item>
+              <Form.Item name="port" label="端口（465 走 SSL）">
+                <InputNumber style={{ width: '100%' }} placeholder="465" min={1} max={65535} />
+              </Form.Item>
+              <Form.Item name="user" label="账号" rules={[{ required: true, message: '请填写发件账号' }]}>
+                <Input placeholder="发件邮箱账号" />
+              </Form.Item>
+              <Form.Item name="pass" label="密码 / 授权码" rules={[{ required: true, message: '请填写密码或授权码' }]}>
+                <Input.Password placeholder="QQ/163 等须使用 SMTP 授权码而非登录密码" />
+              </Form.Item>
+              <Form.Item name="from" label="发件人（可留空，默认用账号）">
+                <Input placeholder="如 StockRadar <you@qq.com>" />
+              </Form.Item>
+              <Form.Item name="to" label="收件人邮箱" rules={[{ required: true, message: '请填写收件邮箱' }]}>
+                <Input placeholder="接收预警的邮箱" />
+              </Form.Item>
+            </>
+          ) : (
+            <Form.Item
+              name="key"
+              label="Server酱 SendKey"
+              rules={[{ required: true, message: '请填写 SendKey' }]}
+              extra="在 sct.ftqq.com 免费申请；消息将推送到微信「方糖」服务号"
+            >
+              <Input placeholder="SCT..." />
+            </Form.Item>
+          )}
+        </Form>
+        <Button loading={pushTesting} onClick={onTestPush} block>
+          测试发送（先保存当前填写，再发送一条测试消息）
+        </Button>
       </Modal>
     </div>
   );

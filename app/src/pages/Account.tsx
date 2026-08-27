@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Modal, Form, Input, InputNumber, Select, Popconfirm, Tabs, Button } from 'antd';
-import { PlusOutlined, SettingOutlined, ReloadOutlined } from '@ant-design/icons';
+import { PlusOutlined, SettingOutlined, ReloadOutlined, DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { useAccount, calcFees, computePositions, type TradeRecord } from '../stores/account';
 import { useFeeConfig, DEFAULT_FEE, type FeeConfig } from '../stores/fees';
 import { useWatchlist } from '../stores/watchlist';
 import { fetchQuotes, isMarketOpen, type LiveQuote } from '../api/market';
+import { downloadTradesCsv, parseTradesCsv } from '../utils/csv';
 import { antd } from '../antd-static';
 
 /** 账户与交易管理 */
@@ -153,6 +154,79 @@ export default function Account() {
       .finally(() => setQuoteLoading(false));
   };
 
+  /** 导入导出（P2-2）：CSV 与账户页同源，账户名缺失自动创建 */
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+
+  const onExport = () => {
+    if (trades.length === 0) {
+      antd.message.info('暂无交易记录可导出');
+      return;
+    }
+    downloadTradesCsv(trades, (id) => accounts.find((a) => a.id === id)?.name ?? '');
+    antd.message.success(`已导出 ${trades.length} 笔交易记录（CSV）`);
+  };
+
+  const onImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // 允许重复选择同一文件
+    if (!file) return;
+    setImporting(true);
+    try {
+      const { trades: parsed, errors } = parseTradesCsv(await file.text());
+      const fails = [...errors];
+      if (parsed.length === 0) {
+        antd.notification.error({ message: '导入失败', description: fails[0] ?? '文件中没有可识别的交易行' });
+        return;
+      }
+      // 账户名 → id 映射；导入中出现新账户名则自动创建
+      const nameToId = new Map(accounts.map((a) => [a.name, a.id] as const));
+      let ok = 0;
+      for (let i = 0; i < parsed.length; i++) {
+        const p = parsed[i];
+        let accId: string | undefined = nameToId.get(p.accountName);
+        if (!accId) {
+          if (!p.accountName) {
+            if (accounts.length === 0 && nameToId.size === 0) {
+              fails.push(`第 ${i + 1} 条（${p.code}）：账户为空且系统无账户`);
+              continue;
+            }
+            accId = accounts[0]?.id ?? [...nameToId.values()][0];
+          } else {
+            const newAcc = { id: `a${Date.now()}_${i}`, name: p.accountName, total: 0, available: 0, frozen: 0 };
+            try {
+              await addAccount(newAcc);
+              nameToId.set(p.accountName, newAcc.id);
+              accId = newAcc.id;
+            } catch {
+              fails.push(`第 ${i + 1} 条（${p.code}）：账户「${p.accountName}」创建失败`);
+              continue;
+            }
+          }
+        }
+        try {
+          await addTrade({
+            id: `t${Date.now()}_${i}`, accountId: accId, code: p.code, name: p.name,
+            direction: p.direction, price: p.price, qty: p.qty, time: p.time,
+            stampTax: p.stampTax, commission: p.commission, transferFee: p.transferFee,
+          });
+          ok += 1;
+        } catch {
+          fails.push(`第 ${i + 1} 条（${p.code} ${p.time}）：保存失败`);
+        }
+      }
+      if (ok > 0) antd.message.success(`导入成功 ${ok} 笔交易记录`);
+      if (fails.length > 0) {
+        antd.notification.warning({
+          message: `有 ${fails.length} 条未导入`,
+          description: fails.slice(0, 8).join('\n') + (fails.length > 8 ? `\n…等 ${fails.length} 条` : ''),
+        });
+      }
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="page-wrap">
       <div className="dash-head">
@@ -160,13 +234,18 @@ export default function Account() {
           <div className="page-title">账户与交易</div>
           <div className="page-sub">多账户资金 · 交易记录 · 税费自动计算 · 持仓实时行情联动（本地文件存储 · 自动同步）</div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="ghost-btn" onClick={() => setTradeOpen(true)}><PlusOutlined /> 录入交易</button>
           <button className="ghost-btn" onClick={() => setAccOpen(true)}><PlusOutlined /> 新增账户</button>
           <button className="ghost-btn" onClick={openFeeModal}><SettingOutlined /> 费率设置</button>
+          <button className="ghost-btn" onClick={onExport}><DownloadOutlined /> 导出CSV</button>
+          <button className="ghost-btn" onClick={() => fileRef.current?.click()} disabled={importing}>
+            <UploadOutlined /> {importing ? '导入中…' : '导入CSV'}
+          </button>
           <button className="ghost-btn" onClick={refreshQuotes} disabled={!codesKey || quoteLoading}>
             <ReloadOutlined spin={quoteLoading} /> {isMarketOpen() ? '刷新行情' : '刷新收盘价'}
           </button>
+          <input ref={fileRef} type="file" accept=".csv,text/csv" style={{ display: 'none' }} onChange={onImportFile} />
         </div>
       </div>
 

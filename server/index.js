@@ -354,6 +354,115 @@ app.post('/api/llm', async (req, res) => {
   }
 });
 
+// ==================== 预警推送（Server酱微信 / SMTP 邮件，配置存 data/push.json） ====================
+const PUSH_FILE = path.join(DATA_DIR, 'push.json');
+const PUSH_EMPTY = {
+  enabled: false,
+  channel: 'serverchan',                                  // 'serverchan' | 'smtp'
+  serverchan: { key: '' },                                // Server酱 SendKey（微信推送）
+  smtp: { host: '', port: 465, user: '', pass: '', from: '', to: '' }, // 邮件推送
+};
+
+// nodemailer 惰性加载：未安装时服务仍可启动，仅 SMTP 渠道不可用
+let nodemailer = null;
+try { nodemailer = require('nodemailer'); } catch { /* 未执行 npm install 时忽略 */ }
+
+/** 读取推送配置（字段缺省回退，结构异常时重建） */
+function loadPush() {
+  const base = JSON.parse(JSON.stringify(PUSH_EMPTY));
+  try {
+    if (!fs.existsSync(PUSH_FILE)) return base;
+    const p = JSON.parse(fs.readFileSync(PUSH_FILE, 'utf-8'));
+    return {
+      enabled: !!p.enabled,
+      channel: p.channel === 'smtp' ? 'smtp' : 'serverchan',
+      serverchan: { key: String(p.serverchan?.key ?? '') },
+      smtp: { ...base.smtp, ...(p.smtp ?? {}) },
+    };
+  } catch (err) {
+    console.error('[server] push.json 读取失败，使用空配置：', err.message);
+    return base;
+  }
+}
+
+function savePush(cfg) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(PUSH_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
+}
+
+/** 按渠道发送一条推送；成功返回 null，失败返回错误文本（不抛异常，防止异步路由未捕获导致进程退出） */
+async function sendPush(cfg, title, desp) {
+  try {
+    if (cfg.channel === 'smtp') {
+      if (!nodemailer) return 'nodemailer 未安装（cd server && npm install）';
+      const s = cfg.smtp;
+      if (!s.host || !s.user || !s.pass || !s.to) return 'SMTP 配置不完整（host / 账号 / 密码 / 收件人）';
+      const transporter = nodemailer.createTransport({
+        host: s.host,
+        port: Number(s.port) || 465,
+        secure: (Number(s.port) || 465) === 465,
+        auth: { user: s.user, pass: s.pass },
+      });
+      await transporter.sendMail({ from: s.from || s.user, to: s.to, subject: title, text: desp || title });
+      return null;
+    }
+    const key = cfg.serverchan?.key ?? '';
+    if (!key) return 'Server酱 SendKey 未填写';
+    const r = await fetch(`https://sctapi.ftqq.com/${encodeURIComponent(key)}.send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ title, desp: desp || title }).toString(),
+    });
+    const j = await r.json().catch(() => null);
+    if (!j || j.code !== 0) return `Server酱返回异常：${JSON.stringify(j).slice(0, 200)}`;
+    return null;
+  } catch (err) {
+    return `发送失败：${err.message}`;
+  }
+}
+
+// 读取推送配置
+app.get('/api/push/config', (_req, res) => {
+  res.json(loadPush());
+});
+
+// 保存推送配置
+app.put('/api/push/config', (req, res) => {
+  const cfg = loadPush();
+  const b = req.body || {};
+  if (typeof b.enabled === 'boolean') cfg.enabled = b.enabled;
+  if (b.channel === 'serverchan' || b.channel === 'smtp') cfg.channel = b.channel;
+  if (b.serverchan && typeof b.serverchan.key === 'string') cfg.serverchan.key = b.serverchan.key.trim();
+  if (b.smtp) {
+    for (const k of ['host', 'user', 'pass', 'from', 'to']) {
+      if (typeof b.smtp[k] === 'string') cfg.smtp[k] = b.smtp[k].trim();
+    }
+    if (Number.isFinite(+b.smtp.port)) cfg.smtp.port = +b.smtp.port;
+  }
+  savePush(cfg);
+  res.json(cfg);
+});
+
+// 用已保存配置发送测试推送
+app.post('/api/push/test', async (_req, res) => {
+  const cfg = loadPush();
+  if (!cfg.enabled) return res.status(400).json({ error: '推送未开启' });
+  const err = await sendPush(cfg, 'StockRadar 测试推送', '推送链路配置成功，预警触发时会推送到该渠道。');
+  if (err) return res.status(502).json({ error: err });
+  res.json({ ok: true });
+});
+
+// 预警触发推送（前端预警引擎调用；未开启或服务不可达由调用方静默处理）
+app.post('/api/push', async (req, res) => {
+  const cfg = loadPush();
+  if (!cfg.enabled) return res.status(403).json({ error: '推送未开启' });
+  const { title, desp } = req.body || {};
+  if (!title) return res.status(400).json({ error: 'title 必填' });
+  const err = await sendPush(cfg, String(title), String(desp ?? ''));
+  if (err) return res.status(502).json({ error: err });
+  res.json({ ok: true });
+});
+
 app.listen(PORT, () => {
   console.log(`[StockRadar] 本地数据服务已启动：http://localhost:${PORT}`);
   console.log(`[StockRadar] 数据文件：${DATA_FILE}（写操作自动同步落盘）`);

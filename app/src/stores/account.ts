@@ -62,7 +62,9 @@ export function computePositions(
   fee: FeeConfig,
 ): PositionRow[] {
   const map = new Map<string, { code: string; name: string; qty: number; cost: number }>();
-  for (const t of trades) {
+  // 服务端记录为“新→旧”排列，须先按时间正序重排，否则先卖后买的顺序会打乱成本摊减
+  const sorted = [...trades].sort((a, b) => tsOf(a.time) - tsOf(b.time));
+  for (const t of sorted) {
     const cur = map.get(t.code) ?? { code: t.code, name: t.name, qty: 0, cost: 0 };
     let totalFees: number;
     if (t.commission != null) {
@@ -94,6 +96,71 @@ export function computePositions(
         changePct: live?.changePct ?? null, real: live != null,
       };
     });
+}
+
+/** 已平仓回合：每笔卖出生成一个回合（成本按移动平均摊减，与 computePositions 同口径） */
+export interface RoundTrip {
+  code: string;
+  name: string;
+  accountId: string;
+  entryDate: string;  // 本回合首笔买入时间（持仓归零后重新起算）
+  exitDate: string;   // 卖出时间
+  qty: number;        // 卖出数量（超持仓部分忽略）
+  costBasis: number;  // 均摊成本 × 数量（含买入税费）
+  proceeds: number;   // 卖出金额 − 卖出税费
+  pnl: number;        // proceeds − costBasis
+  returnPct: number;  // 收益率 %（相对 costBasis）
+  holdDays: number;   // 持有天数
+}
+
+/** 解析交易时间（"YYYY-MM-DD HH:mm" 或 ISO）为时间戳 */
+function tsOf(time: string): number {
+  return new Date(time.replace(' ', 'T')).getTime();
+}
+
+/**
+ * 已实现盈亏回放：按时间升序逐笔重放，卖出时按移动平均成本结转回合
+ * 税费口径与持仓汇总一致：已存明细按成交时费率锁定，缺失才按传入费率估算
+ */
+export function computeRoundTrips(trades: TradeRecord[], fee: FeeConfig = FEE): RoundTrip[] {
+  const sorted = [...trades].sort((a, b) => tsOf(a.time) - tsOf(b.time));
+  const state = new Map<string, { qty: number; cost: number; firstBuy: string }>();
+  const trips: RoundTrip[] = [];
+  for (const t of sorted) {
+    const cur = state.get(t.code) ?? { qty: 0, cost: 0, firstBuy: t.time };
+    let fees: number;
+    if (t.commission != null) {
+      fees = t.commission + (t.stampTax ?? 0) + (t.transferFee ?? 0);
+    } else {
+      const f = calcFees(t.direction, t.price, t.qty, fee);
+      fees = f.commission + f.stampTax + f.transferFee;
+    }
+    if (t.direction === 'buy') {
+      if (cur.qty === 0) cur.firstBuy = t.time;
+      cur.cost += t.price * t.qty + fees;
+      cur.qty += t.qty;
+    } else if (cur.qty > 0) {
+      const sellQty = Math.min(t.qty, cur.qty);
+      const avg = cur.cost / cur.qty;
+      // 卖出税费按实际结转数量比例分摊（卖出超持仓时只计部分）
+      const sellFees = t.qty > 0 ? fees * (sellQty / t.qty) : fees;
+      const proceeds = t.price * sellQty - sellFees;
+      const costBasis = avg * sellQty;
+      trips.push({
+        code: t.code, name: t.name, accountId: t.accountId,
+        entryDate: cur.firstBuy, exitDate: t.time, qty: sellQty,
+        costBasis: +costBasis.toFixed(2), proceeds: +proceeds.toFixed(2),
+        pnl: +(proceeds - costBasis).toFixed(2),
+        returnPct: +(((proceeds - costBasis) / costBasis) * 100).toFixed(2),
+        holdDays: Math.max(1, Math.round((tsOf(t.time) - tsOf(cur.firstBuy)) / 86_400_000)),
+      });
+      cur.cost -= costBasis;
+      cur.qty -= sellQty;
+      if (cur.qty === 0) cur.firstBuy = '';
+    }
+    state.set(t.code, cur);
+  }
+  return trips;
 }
 
 /** 服务不可用时的降级错误 */

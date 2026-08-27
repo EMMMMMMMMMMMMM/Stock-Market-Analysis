@@ -5,6 +5,7 @@ import {
   AlertOutlined,
   WalletOutlined,
   ScheduleOutlined,
+  BarChartOutlined,
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import StaticBridge from '../components/StaticBridge';
@@ -18,6 +19,7 @@ const NAV_ITEMS = [
   { key: '/alerts', icon: <AlertOutlined />, label: '预警中心' },
   { key: '/account', icon: <WalletOutlined />, label: '账户交易' },
   { key: '/workbench', icon: <ScheduleOutlined />, label: '交易工作台' },
+  { key: '/report', icon: <BarChartOutlined />, label: '策略报表' },
 ];
 
 /** 全局布局：顶栏导航 + 内容区 */

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useAlerts, type AlertRule, type AlertEvent } from '../stores/alerts';
 import { fetchQuotes, fetchDailyKLine, isMarketOpen, type LiveQuote } from '../api/market';
+import { pushAlert } from '../api/push';
 import { MACD, KDJ, RSI } from '../mock/indicators';
 import type { KLineItem } from '../mock/data';
 import { antd } from '../antd-static';
@@ -205,6 +206,9 @@ export default function AlertEngine() {
           description: msg,
           duration: 5,
         });
+
+        // 微信/邮件推送（旁路链路，未开启或失败均静默；当日冷却即去重）
+        pushAlert(`预警触发 · ${rule.name}`, `${ev.time} ${msg}`);
       }
     };
 
