@@ -364,3 +364,60 @@ export async function fetchMacroCalendar(limit = 8): Promise<CalendarEvent[]> {
     importance: x.importance ?? 0,
   }));
 }
+
+/** 板块排行响应（clist 板块维度：f12/f14/f128/f140 字符串字段，f3/f104/f105/f136 数字字段） */
+interface EmClistBoardResp {
+  data?: { diff?: { f3?: number; f12?: string; f14?: string; f104?: number; f105?: number; f128?: string; f136?: number; f140?: string }[] };
+}
+
+/** 板块排行条目 */
+export interface SectorBoard {
+  code: string;       // 板块代码（BKxxxx）
+  name: string;
+  changePct: number;  // 板块指数涨跌幅 %
+  upCount: number;    // 成分上涨家数
+  downCount: number;  // 成分下跌家数
+  leader: string;     // 领涨股名称
+  leaderCode: string; // 领涨股代码
+  leaderPct: number;  // 领涨股涨跌幅 %
+}
+
+/** 拉取板块排行（东财 clist：行业 t:2 / 概念 t:3，按涨跌幅降序前 20） */
+export async function fetchSectorBoards(kind: 'industry' | 'concept'): Promise<SectorBoard[]> {
+  const fs = kind === 'industry' ? 'm:90+t:2+f:!50' : 'm:90+t:3+f:!50';
+  const j = await emGet<EmClistBoardResp>(
+    `/api/qt/clist/get?pn=1&pz=20&po=1&np=1&fltt=2&invt=2&fid=f3&fs=${fs}&fields=f3,f12,f14,f104,f105,f128,f136,f140`,
+  );
+  const diff = j.data?.diff ?? [];
+  const rows = diff.filter((s) => !!s.f12 && !!s.f14 && typeof s.f3 === 'number');
+  if (rows.length === 0) throw new Error('板块数据为空');
+  return rows.map((s) => ({
+    code: s.f12!, name: s.f14!, changePct: s.f3!,
+    upCount: s.f104 ?? 0, downCount: s.f105 ?? 0,
+    leader: s.f128 ?? '—', leaderCode: s.f140 ?? '', leaderPct: s.f136 ?? 0,
+  }));
+}
+
+/** 板块成分股响应（f2 现价 / f3 涨跌幅 / f12 代码 / f14 名称） */
+interface EmClistStockResp {
+  data?: { diff?: { f2?: number; f3?: number; f12?: string; f14?: string }[] };
+}
+
+/** 板块成分股条目 */
+export interface BoardStock {
+  code: string;
+  name: string;
+  price: number;
+  changePct: number;
+}
+
+/** 拉取板块成分股（按涨跌幅降序，默认前 8，用于板块大火→关联个股联动） */
+export async function fetchBoardStocks(boardCode: string, limit = 8): Promise<BoardStock[]> {
+  const j = await emGet<EmClistStockResp>(
+    `/api/qt/clist/get?pn=1&pz=${limit}&po=1&np=1&fltt=2&invt=2&fid=f3&fs=b:${boardCode}&fields=f2,f3,f12,f14`,
+  );
+  const diff = j.data?.diff ?? [];
+  const rows = diff.filter((s) => !!s.f12 && !!s.f14 && typeof s.f2 === 'number' && typeof s.f3 === 'number');
+  if (rows.length === 0) throw new Error('成分股数据为空');
+  return rows.map((s) => ({ code: s.f12!, name: s.f14!, price: s.f2!, changePct: s.f3! }));
+}

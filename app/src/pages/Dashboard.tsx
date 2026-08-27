@@ -7,6 +7,7 @@ import {
   type OverseasItem, type NewsItem, type AShareStat, type LimitTier,
 } from '../api/dashboard';
 import IndexBar from '../components/IndexBar';
+import SectorRank from '../components/SectorRank';
 
 /** 各区块轮询间隔（毫秒）：行情/快讯 30s、涨停梯队 300s、日历当日静态不轮询 */
 const REFRESH = { quotes: 30_000, overview: 30_000, news: 30_000, jin10: 30_000, tiers: 300_000, calendar: 0 };
@@ -242,6 +243,9 @@ export default function Dashboard() {
           ) : <Empty text={tiersQ.status === 'loading' ? '加载中…' : '梯队拉取失败，等待下轮重试'} />}
         </section>
       </div>
+
+      {/* 板块热度：行业/概念排行，点击展开成分股联动（300s 轮询，自管理状态） */}
+      <SectorRank />
 
       {/* 金十数据汇总：7×24 快讯流（标题级聚合展示，每 30s 轮询） */}
       <section className="panel sec jin10">

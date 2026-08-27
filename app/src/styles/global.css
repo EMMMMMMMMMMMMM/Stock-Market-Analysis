@@ -396,3 +396,20 @@ a:hover { opacity: .85; }
 .pos-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-soft); }
 .pos-table tr:last-child td { border-bottom: none; }
 .fee-detail { font-size: 12px; color: var(--text-dim); display: flex; gap: 12px; margin-top: 2px; }
+
+/* 板块热度面板（今日看板 · SectorRank） */
+.sr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sr-table th { text-align: left; color: var(--text-faint); font-weight: 400; font-size: 12px; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+.sr-table td { padding: 7px 8px; border-bottom: 1px solid var(--border-soft); }
+.sr-table .num { text-align: right; }
+.sr-table tbody tr { cursor: pointer; transition: background .12s; }
+.sr-table tbody tr:hover { background: var(--panel-2); }
+.sr-table tr.sr-open { background: var(--accent-soft); }
+.sr-leader { cursor: pointer; }
+.sr-leader:hover { color: var(--accent); }
+.sr-stocks-row td { background: var(--panel-2); cursor: default; padding: 10px 8px; }
+.sr-stocks { display: flex; flex-wrap: wrap; gap: 8px; }
+.sr-stock { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 999px; color: var(--text); font-size: 12px; line-height: 1.4; cursor: pointer; }
+.sr-stock:hover { border-color: var(--accent); color: var(--accent); }
+.sr-tip { font-size: 12px; color: var(--text-faint); }
+.sr-foot { margin-top: 10px; font-size: 11px; color: var(--text-faint); }
