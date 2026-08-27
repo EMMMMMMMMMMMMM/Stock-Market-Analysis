@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { DEFAULT_FEE, type FeeConfig } from './fees';
 
 /** 券商账户 */
 export interface AccountInfo {
@@ -25,20 +26,15 @@ export interface TradeRecord {
   transferFee?: number; // 过户费
 }
 
-/** A 股现行税费率（P1 提供自定义配置） */
-export const FEE = {
-  stampTaxRate: 0.0005,     // 印花税 0.05% 仅卖出
-  commissionRate: 0.00025,  // 佣金 万2.5
-  commissionMin: 5,         // 佣金最低 5 元
-  transferRate: 0.00001,    // 过户费 0.001%
-};
+/** A 股现行税费率（默认值，可在账户页「费率设置」自定义，配置存 localStorage） */
+export const FEE: FeeConfig = DEFAULT_FEE;
 
-/** 计算一笔交易的税费明细 */
-export function calcFees(direction: 'buy' | 'sell', price: number, qty: number) {
+/** 计算一笔交易的税费明细（fee 缺省用现行标准） */
+export function calcFees(direction: 'buy' | 'sell', price: number, qty: number, fee: FeeConfig = FEE) {
   const amount = price * qty;
-  const commission = Math.max(amount * FEE.commissionRate, FEE.commissionMin);
-  const stampTax = direction === 'sell' ? amount * FEE.stampTaxRate : 0;
-  const transferFee = amount * FEE.transferRate;
+  const commission = Math.max(amount * fee.commissionRate, fee.commissionMin);
+  const stampTax = direction === 'sell' ? amount * fee.stampTaxRate : 0;
+  const transferFee = amount * fee.transferRate;
   return { amount, commission, stampTax, transferFee };
 }
 

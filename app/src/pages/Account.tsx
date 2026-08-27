@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Form, Input, InputNumber, Select, Popconfirm, Tabs } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { Modal, Form, Input, InputNumber, Select, Popconfirm, Tabs, Button } from 'antd';
+import { PlusOutlined, SettingOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useAccount, calcFees, type TradeRecord } from '../stores/account';
+import { useFeeConfig, DEFAULT_FEE, type FeeConfig } from '../stores/fees';
 import { useWatchlist } from '../stores/watchlist';
+import { fetchQuotes, isMarketOpen, type LiveQuote } from '../api/market';
 import { antd } from '../antd-static';
 
 /** 账户与交易管理 */
@@ -18,18 +20,58 @@ export default function Account() {
   }, [loadAll]);
   const [accOpen, setAccOpen] = useState(false);
   const [tradeOpen, setTradeOpen] = useState(false);
+  const [feeOpen, setFeeOpen] = useState(false);
   const [accForm] = Form.useForm();
   const [tradeForm] = Form.useForm();
+  const [feeForm] = Form.useForm();
+  const { fee, setFee, resetFee } = useFeeConfig();
 
-  /** 持仓汇总：按股票聚合买卖（含税费成本） */
+  /** 持仓涉及的股票代码集合（净数量 > 0），用于实时行情轮询 */
+  const holdingCodes = useMemo(() => {
+    const qtyMap = new Map<string, number>();
+    for (const t of trades) {
+      const cur = (qtyMap.get(t.code) ?? 0) + (t.direction === 'buy' ? t.qty : -t.qty);
+      qtyMap.set(t.code, cur);
+    }
+    return [...qtyMap.entries()].filter(([, q]) => q > 0).map(([c]) => c);
+  }, [trades]);
+  const codesKey = useMemo(() => holdingCodes.join(','), [holdingCodes]);
+
+  /** 持仓实时行情：挂载即拉一次，之后盘中 30s 轮询；失败保留上轮数据 */
+  const [liveQuotes, setLiveQuotes] = useState<Record<string, LiveQuote>>({});
+  const [quoteTime, setQuoteTime] = useState<Date | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  useEffect(() => {
+    if (!codesKey) return;
+    const codes = codesKey.split(',');
+    let timer: number | undefined;
+    const pull = () => {
+      setQuoteLoading(true);
+      fetchQuotes(codes)
+        .then((q) => { setLiveQuotes(q); setQuoteTime(new Date()); })
+        .catch(() => {/* 拉取失败保留上轮数据 */ })
+        .finally(() => setQuoteLoading(false));
+    };
+    pull();
+    timer = window.setInterval(() => { if (isMarketOpen()) pull(); }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [codesKey]);
+
+  /** 持仓汇总：按股票聚合买卖（含税费成本）；现价优先真实行情，缺失回退自选/兜底 */
   const positions = useMemo(() => {
     const map = new Map<string, { code: string; name: string; qty: number; cost: number }>();
     for (const t of trades) {
       const cur = map.get(t.code) ?? { code: t.code, name: t.name, qty: 0, cost: 0 };
-      const fees = calcFees(t.direction, t.price, t.qty);
-      const totalFees = fees.commission + fees.stampTax + fees.transferFee;
+      // 已存税费明细的记录按成交时费率锁定；明细缺失才按当前配置估算
+      let totalFees: number;
+      if (t.commission != null) {
+        totalFees = t.commission + (t.stampTax ?? 0) + (t.transferFee ?? 0);
+      } else {
+        const fees = calcFees(t.direction, t.price, t.qty, fee);
+        totalFees = fees.commission + fees.stampTax + fees.transferFee;
+      }
       if (t.direction === 'buy') {
-        cur.cost += fees.amount + totalFees;
+        cur.cost += t.price * t.qty + totalFees;
         cur.qty += t.qty;
       } else {
         // 卖出按移动平均摊减成本
@@ -45,15 +87,21 @@ export default function Account() {
       .filter((p) => p.qty > 0)
       .map((p) => {
         const mock = stocks.find((w) => w.code === p.code);
-        const price = mock?.price ?? 10;
+        const live = liveQuotes[p.code];
+        const price = live?.price ?? mock?.price ?? 10;
         const avgCost = p.cost / p.qty;
         const pnl = (price - avgCost) * p.qty;
-        return { ...p, avgCost: +avgCost.toFixed(3), price, pnl: +pnl.toFixed(2), market: +(price * p.qty).toFixed(2) };
+        return {
+          ...p, avgCost: +avgCost.toFixed(3), price, pnl: +pnl.toFixed(2), market: +(price * p.qty).toFixed(2),
+          changePct: live?.changePct ?? null, real: live != null,
+        };
       });
-  }, [trades, stocks]);
+  }, [trades, stocks, liveQuotes, fee]);
 
   const totalMarket = positions.reduce((a, p) => a + p.market, 0);
   const totalPnl = positions.reduce((a, p) => a + p.pnl, 0);
+  const realCount = positions.filter((p) => p.real).length;
+  const fmtTime = quoteTime ? quoteTime.toLocaleTimeString('zh-CN', { hour12: false }) : null;
 
   const onAddAccount = async () => {
     const v = await accForm.validateFields();
@@ -72,7 +120,7 @@ export default function Account() {
 
   const onAddTrade = async () => {
     const v = await tradeForm.validateFields();
-    const fees = calcFees(v.direction, v.price, v.qty);
+    const fees = calcFees(v.direction, v.price, v.qty, fee);
     const t: TradeRecord = {
       id: `t${Date.now()}`, accountId: v.accountId, code: v.code, name: v.name,
       direction: v.direction, price: v.price, qty: v.qty,
@@ -93,18 +141,67 @@ export default function Account() {
   const feePreview = Form.useWatch(['price'], tradeForm);
   const feeQty = Form.useWatch(['qty'], tradeForm);
   const feeDir = Form.useWatch(['direction'], tradeForm);
-  const feeCalc = feePreview && feeQty ? calcFees(feeDir ?? 'buy', feePreview, feeQty) : null;
+  const feeCalc = feePreview && feeQty ? calcFees(feeDir ?? 'buy', feePreview, feeQty, fee) : null;
+
+  /** 打开费率设置弹窗：内部小数换算为界面展示单位（佣金/印花/过户按 %） */
+  const openFeeModal = () => {
+    feeForm.setFieldsValue({
+      commissionRate: +(fee.commissionRate * 100).toFixed(5),
+      commissionMin: fee.commissionMin,
+      stampTaxRate: +(fee.stampTaxRate * 100).toFixed(5),
+      transferRate: +(fee.transferRate * 100).toFixed(5),
+    });
+    setFeeOpen(true);
+  };
+
+  const onSaveFee = async () => {
+    const v = await feeForm.validateFields();
+    const next: FeeConfig = {
+      commissionRate: v.commissionRate / 100,
+      commissionMin: v.commissionMin ?? DEFAULT_FEE.commissionMin,
+      stampTaxRate: v.stampTaxRate / 100,
+      transferRate: v.transferRate / 100,
+    };
+    setFee(next);
+    setFeeOpen(false);
+    antd.message.success('费率已生效：新录入交易按新费率计算，历史记录与持仓成本不变');
+  };
+
+  const onResetFee = () => {
+    resetFee();
+    feeForm.setFieldsValue({
+      commissionRate: +(DEFAULT_FEE.commissionRate * 100).toFixed(5),
+      commissionMin: DEFAULT_FEE.commissionMin,
+      stampTaxRate: +(DEFAULT_FEE.stampTaxRate * 100).toFixed(5),
+      transferRate: +(DEFAULT_FEE.transferRate * 100).toFixed(5),
+    });
+    antd.message.success('已恢复 A 股现行默认费率');
+  };
+
+  /** 手动刷新持仓行情（与 30s 自动轮询同源） */
+  const refreshQuotes = () => {
+    if (!codesKey) return;
+    setQuoteLoading(true);
+    fetchQuotes(codesKey.split(','))
+      .then((q) => { setLiveQuotes(q); setQuoteTime(new Date()); })
+      .catch(() => antd.message.error('行情拉取失败，稍后自动重试'))
+      .finally(() => setQuoteLoading(false));
+  };
 
   return (
     <div className="page-wrap">
       <div className="dash-head">
         <div>
           <div className="page-title">账户与交易</div>
-          <div className="page-sub">多账户资金 · 交易记录 · 税费自动计算 · 持仓汇总（本地文件存储 · 自动同步）</div>
+          <div className="page-sub">多账户资金 · 交易记录 · 税费自动计算 · 持仓实时行情联动（本地文件存储 · 自动同步）</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="ghost-btn" onClick={() => setTradeOpen(true)}><PlusOutlined /> 录入交易</button>
           <button className="ghost-btn" onClick={() => setAccOpen(true)}><PlusOutlined /> 新增账户</button>
+          <button className="ghost-btn" onClick={openFeeModal}><SettingOutlined /> 费率设置</button>
+          <button className="ghost-btn" onClick={refreshQuotes} disabled={!codesKey || quoteLoading}>
+            <ReloadOutlined spin={quoteLoading} /> {isMarketOpen() ? '刷新行情' : '刷新收盘价'}
+          </button>
         </div>
       </div>
 
@@ -200,14 +297,20 @@ export default function Account() {
               ) : (
                 <>
                   <table className="pos-table">
-                    <thead><tr><th>股票</th><th className="num">数量</th><th className="num">成本价</th><th className="num">现价</th><th className="num">浮动盈亏</th><th className="num">市值</th><th className="num">占比</th></tr></thead>
+                    <thead><tr><th>股票</th><th className="num">数量</th><th className="num">成本价</th><th className="num">现价</th><th className="num">涨跌幅</th><th className="num">浮动盈亏</th><th className="num">市值</th><th className="num">占比</th></tr></thead>
                     <tbody>
                       {positions.map((p) => (
                         <tr key={p.code}>
                           <td>{p.name}</td>
                           <td className="num">{p.qty}</td>
                           <td className="num">{p.avgCost.toFixed(3)}</td>
-                          <td className="num">{p.price.toFixed(2)}</td>
+                          <td className="num">
+                            {p.price.toFixed(2)}
+                            {!p.real && <span className="tag tag-warn" style={{ marginLeft: 6, fontSize: 10 }}>模拟</span>}
+                          </td>
+                          <td className={`num ${p.changePct == null ? '' : p.changePct >= 0 ? 'up' : 'down'}`}>
+                            {p.changePct != null ? `${p.changePct >= 0 ? '+' : ''}${p.changePct.toFixed(2)}%` : '—'}
+                          </td>
                           <td className={`num ${p.pnl >= 0 ? 'up' : 'down'}`}>{p.pnl >= 0 ? '+' : ''}{p.pnl.toFixed(2)}</td>
                           <td className="num">{p.market.toLocaleString()}</td>
                           <td className="num">{((p.market / totalMarket) * 100).toFixed(1)}%</td>
@@ -216,7 +319,9 @@ export default function Account() {
                     </tbody>
                   </table>
                   <p style={{ fontSize: 12, color: 'var(--text-faint)', marginTop: 10 }}>
-                    税费标准：印花税卖出 0.05% · 佣金万 2.5（最低 5 元）· 过户费 0.001%
+                    现价来源：{realCount}/{positions.length} 实时行情{fmtTime ? `（更新于 ${fmtTime}${isMarketOpen() ? ' · 盘中 30s 自动轮询' : ''}）` : '（拉取失败，回退自选价）'}
+                    <br />
+                    税费标准：印花税卖出 {(fee.stampTaxRate * 100).toFixed(3)}% · 佣金 {(fee.commissionRate * 10000).toFixed(2)} 万分之（最低 {fee.commissionMin} 元）· 过户费 {(fee.transferRate * 100).toFixed(3)}% · 可在「费率设置」自定义
                   </p>
                 </>
               ),
@@ -283,6 +388,50 @@ export default function Account() {
             </div>
           )}
         </Form>
+      </Modal>
+      {/* 费率设置弹窗：界面按 % 展示，内部存储小数；仅影响新录入交易 */}
+      <Modal
+        title="税费费率设置"
+        open={feeOpen}
+        onOk={onSaveFee}
+        onCancel={() => setFeeOpen(false)}
+        okText="保存"
+        cancelText="取消"
+        footer={[
+          <Button key="reset" onClick={onResetFee}>恢复默认</Button>,
+          <Button key="cancel" onClick={() => setFeeOpen(false)}>取消</Button>,
+          <Button key="ok" type="primary" onClick={onSaveFee}>保存</Button>,
+        ]}
+      >
+        <Form form={feeForm} layout="vertical">
+          <Form.Item
+            name="commissionRate" label="佣金率（%）" extra={`当前：万 ${(fee.commissionRate * 10000).toFixed(2)}`}
+            rules={[{ required: true, message: '请输入佣金率' }, { type: 'number', min: 0, max: 1, message: '0 ~ 1 之间' }]}
+          >
+            <InputNumber min={0} max={1} step={0.005} style={{ width: '100%' }} placeholder="万 2.5 填 0.025" />
+          </Form.Item>
+          <Form.Item
+            name="commissionMin" label="最低佣金（元）"
+            rules={[{ type: 'number', min: 0, message: '不能为负' }]}
+          >
+            <InputNumber min={0} step={1} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="stampTaxRate" label="印花税率（%）· 仅卖出" extra="A 股现行 0.05%（2023-08 减半后）"
+            rules={[{ required: true, message: '请输入印花税率' }, { type: 'number', min: 0, max: 1, message: '0 ~ 1 之间' }]}
+          >
+            <InputNumber min={0} max={1} step={0.01} style={{ width: '100%' }} placeholder="0.05" />
+          </Form.Item>
+          <Form.Item
+            name="transferRate" label="过户费率（%）" extra="A 股现行 0.001%（双边收取）"
+            rules={[{ required: true, message: '请输入过户费率' }, { type: 'number', min: 0, max: 1, message: '0 ~ 1 之间' }]}
+          >
+            <InputNumber min={0} max={1} step={0.001} style={{ width: '100%' }} placeholder="0.001" />
+          </Form.Item>
+        </Form>
+        <p style={{ fontSize: 12, color: 'var(--text-faint)', margin: 0 }}>
+          修改保存后即时生效：新录入交易的税费预估与记录按新费率计算；历史交易明细与其持仓成本保持成交时费率不变（锁定不重算）。
+        </p>
       </Modal>
     </div>
   );
