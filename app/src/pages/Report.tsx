@@ -10,9 +10,9 @@ import { useFeeConfig, type FeeConfig } from '../stores/fees';
 import { useWatchlist } from '../stores/watchlist';
 import { usePositionConfig } from '../stores/position';
 import { fetchQuotes, fetchKLine, type LiveQuote } from '../api/market';
-import { engineWeeklySignals, isEtfCode, tier41, atrRatioOf, atrSeries, type EngineTrade } from '../mock/indicators';
+import { engineWeeklySignals, isEtfCode, tier41, atrRatioOf, atrSeries, type EngineTrade } from '../core/indicators';
 import { EquityCurve, MonthlyBars, type EquityPoint } from '../components/ReportCharts';
-import type { KLineItem } from '../mock/data';
+import type { KLineItem } from '../core/types';
 
 /** 金额格式：带正负号，千位由等宽数字字体保证可读 */
 const fmtMoney = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;

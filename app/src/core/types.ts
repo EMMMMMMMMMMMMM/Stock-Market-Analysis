@@ -1,0 +1,85 @@
+/**
+ * 全局共享类型定义与 K 线周期聚合（2026-08-28 由 mock/data.ts 迁移精简，模拟数据生成器已移除）
+ */
+
+/** 单只股票基础信息 */
+export interface StockInfo {
+  code: string;
+  name: string;
+  price: number;
+  changePct: number;   // 涨跌幅 %
+  volumeRatio: number; // 量比
+  turnover: number;    // 换手率 %
+  group: string;        // 分组（'' 表示未分组）
+  signal: 'B' | 'S' | null; // B/S 信号
+}
+
+/** K 线单根数据 */
+export interface KLineItem {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+/** K 线周期 */
+export type Period = 'day' | 'week' | 'month' | 'year';
+
+/** 按周期聚合日 K（周/月/年） */
+export function aggregateKLine(items: KLineItem[], period: Period): KLineItem[] {
+  if (period === 'day') return items;
+  const keyOf = (d: string) => {
+    const dt = new Date(d);
+    if (period === 'week') {
+      // ISO 周起始（周一）
+      const day = (dt.getDay() + 6) % 7;
+      dt.setDate(dt.getDate() - day);
+      return dt.toISOString().slice(0, 10);
+    }
+    if (period === 'month') return d.slice(0, 7);
+    return d.slice(0, 4);
+  };
+  const map = new Map<string, KLineItem>();
+  for (const it of items) {
+    const k = keyOf(it.date);
+    const prev = map.get(k);
+    if (!prev) {
+      map.set(k, { ...it });
+    } else {
+      prev.high = Math.max(prev.high, it.high);
+      prev.low = Math.min(prev.low, it.low);
+      prev.close = it.close;
+      prev.volume += it.volume;
+    }
+  }
+  return [...map.values()];
+}
+
+/** B/S 信号点（由 indicators.realSignals 基于真实指标计算得出） */
+export interface SignalPoint {
+  date: string;
+  type: 'B' | 'S';
+  price: number;
+  reason: string;
+}
+
+/** 分时单点数据（9:30~15:00 每分钟一根，共 240 根） */
+export interface IntradayItem {
+  time: string;   // HH:mm
+  price: number;  // 最新价
+  avg: number;    // 均价线（累计成交额/累计量）
+  volume: number; // 该分钟成交量（手）
+  prevClose: number; // 昨收（冗余存储便于渲染）
+}
+
+/** 资金流向（近 5 日主力净流入，单位万元） */
+export interface FundFlowDay {
+  date: string;
+  main: number;      // 主力净流入（超大单+大单）
+  superLarge: number; // 超大单
+  large: number;      // 大单
+  mid: number;        // 中单
+  small: number;      // 小单
+}

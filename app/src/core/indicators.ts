@@ -1,7 +1,7 @@
 /**
- * 技术指标计算（前端纯函数，供个股详情页指标解读）
+ * 技术指标计算与 BS 信号引擎（前端纯函数；2026-08-28 由 mock/indicators.ts 迁移，服务端 engine.mjs 同构加载本文件）
  */
-import type { IntradayItem, KLineItem, SignalPoint } from './data';
+import type { IntradayItem, KLineItem, SignalPoint } from './types';
 
 /** 简单移动平均：返回最近 n 期均值数组（与输入等长，不足为 null） */
 export function MA(closes: number[], n: number): (number | null)[] {

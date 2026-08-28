@@ -10,10 +10,10 @@
   - 日 K（前复权）：腾讯 `web.ifzq.gtimg.cn/appstock/app/fqkline/get`，约 320 根日 K；周/月/年由前端沿用既有 `aggregateKLine` 聚合
   - 当日分时：腾讯 `web.ifzq.gtimg.cn/appstock/app/minute/query`（分钟价 + 累计量/额，均价线 = 累计额/累计量，昨收取 `qt[sym][4]`）
   - 批量实时行情：东方财富 `push2.eastmoney.com/api/qt/ulist.np/get`（现价/涨跌幅/量比/换手率）
-  - 个股新闻列表：东方财富 `np-listapi.eastmoney.com/comm/web/getListInfo`（东财 WAF 拦外域 Referer：直连需 `referrerPolicy: 'no-referrer'`，被拦时降级 vite `/emnews` 直连代理（转发时覆盖 Referer），再降级本地 `server/` 代理 `/api/news/:code`，均失败回退 mock）
+  - 个股新闻列表：东方财富 `np-listapi.eastmoney.com/comm/web/getListInfo`（东财 WAF 拦外域 Referer：直连需 `referrerPolicy: 'no-referrer'`，被拦时降级 vite `/emnews` 直连代理（转发时覆盖 Referer），再降级本地 `server/` 代理 `/api/news/:code`，均失败按三态渲染失败面板）
   - 注：东财历史 K 线域名 `push2his` 在本机网络不可达，故日 K/分时改用腾讯源
 - **接入范围**：
-  - 今日看板 `/`（2026-08-25 交付，`app/src/api/dashboard.ts` 六路独立拉取、区块级回退 mock；行情/金十每 60s、东财快讯 120s、涨停梯队 300s 自动轮询，日历当日静态，支持手动刷新与「更新于 HH:mm:ss」提示）：
+  - 今日看板 `/`（2026-08-25 交付，`app/src/api/dashboard.ts` 六路独立拉取、任一失败仅对应区块显示空态；行情/金十每 60s、东财快讯 120s、涨停梯队 300s 自动轮询，日历当日静态，支持手动刷新与「更新于 HH:mm:ss」提示）：
     - 隔夜外盘 + 汇率商品：东财 push2 批量行情（`fltt=2` 浮点）。美股三大指数、恒指、日经、DAX、沪深300期指；离岸人民币、COMEX 黄金/白银、WTI 原油、美元指数。富时 A50 期货无公开 secid，以 IF 当月连续替代；美债收益率无免费源，以 COMEX 白银替代
     - A 股概览六格：两市成交额（push2 沪深 `f6` 合计）+ 涨跌家数/涨停跌停（push2ex 涨跌分布接口，`-11`/`11` 为跌停/涨停桶）
     - 两融余额 + 融资净买入：东财数据中心 `datacenter-web`（浏览器直连，直连失败降级本地 `server/` 代理 `/api/rzrq`，T-1 快照；北向资金自 2024-08 起停止披露，以融资净买入替代）
@@ -21,10 +21,10 @@
     - 财经快讯 7×24：东财 np-weblist（WAF 拦外域 Referer：直连需 `referrerPolicy: 'no-referrer'`，被拦时降级本地代理 `/api/fastnews`，利多利空关键词规则标注）
     - 金十数据汇总 · 7×24 快讯流：金十 `flash_newest.js`（JSONP 文本；其 CDN 响应含重复 `Access-Control-Allow-Origin` 头，浏览器直连必被 CORS 拒绝；降级链路 vite `/jin10` 直连代理 → 本地 `server/` 代理 `/api/jin10`，前者不依赖 3210 服务；仅展示标题级信息 + 重要标记，20 条固定高度滚动）
     - 今日财经日历：华尔街见闻 `api-one-wscn` 宏观日历（Unix 时间戳日区间，importance>=2 过滤，时间/事件/前值/预期/公布五列）
-  - 个股中心 `/stock`：列表行情 30s 轮询刷新；行展开分时为真实数据，标签区分「实时分时/模拟分时」
+  - 个股中心 `/stock`：列表行情 30s 轮询刷新；行展开分时为真实数据，标签区分「实时分时/分时加载中/分时获取失败」（失败面板可重试）
   - 个股详情 `/stock/:code`：真实日 K + 真实分时 tab + 头部实时价；压力/支撑线、技术指标、金叉信号基于真实日 K 计算
-  - 个股详情七大板块（2026-08-25 P0-P2 交付）：预警引擎、五档买卖盘、资金流、板块归属、个股新闻均已真实化（标签区分「真实/模拟」）；产业链仍为本地字典（按真实概念名匹配）
-- **实现**：`app/src/api/market.ts` 统一封装（`fetchQuotes` / `fetchDailyKLine` / `fetchIntraday`），失败静默回退 mock，UI 用标签提示当前数据源
+  - 个股详情七大板块（2026-08-25 P0-P2 交付）：预警引擎、五档买卖盘、资金流、板块归属、个股新闻均已真实化（拉取失败按三态渲染，不再回退模拟数据）；产业链为本地字典 + LLM 生成（按真实概念名匹配）
+- **实现**：`app/src/api/market.ts` 统一封装（`fetchQuotes` / `fetchDailyKLine` / `fetchIntraday`），失败抛错由调用方三态渲染（加载中/数据/失败重试），UI 用标签提示当前数据源
 - 其余修复：K 线图关闭 G2 自动图例（此前会渲染出 `buy`、`triangle-down` 等无意义英文图例；B/S 三角标注本身保留）
 
 ## 功能说明（P0 已交付）
@@ -103,7 +103,7 @@ Stock-Market-Analysis/
 │   │   ├── pages/          # 四大板块页面（Dashboard/StockCenter/StockDetail/Alerts/Account）
 │   │   ├── components/     # KLineChart 等组件
 │   │   ├── stores/         # Zustand store（watchlist/alerts/account）
-│   │   ├── mock/           # P0 模拟数据与指标计算
+│   │   ├── core/           # 共享类型/BS信号引擎/代码字典/产业链（原 mock/ 目录迁移，模拟数据已移除）
 │   │   ├── layouts/        # 全局布局与导航
 │   │   └── theme.ts        # AntD 深色主题配置
 │   └── package.json

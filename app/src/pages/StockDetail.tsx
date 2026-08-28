@@ -5,17 +5,16 @@ import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-
 import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
 import DataStateView from '../components/DataStateView';
-import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
-import type { StockNews } from '../mock/sector';
+import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../core/types';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
-import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../mock/indicators';
-import { getSector as mockSector, getChain, getChainAsync, hasLocalChain, getStockNews, type ChainResult } from '../mock/sector';
+import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../core/indicators';
+import { getChain, getChainAsync, hasLocalChain, type ChainResult, type StockNews } from '../core/sector';
 import { llmChat } from '../api/llm';
 import OrderBook from '../components/OrderBook';
 import PositionSizer from '../components/PositionSizer';
 import { useAlerts } from '../stores/alerts';
 import { useAccount, calcFees } from '../stores/account';
-import { lookupName } from '../mock/dict';
+import { lookupName } from '../core/dict';
 import { useWatchlist } from '../stores/watchlist';
 import GroupSelect from '../components/GroupSelect';
 import { useWorkbench } from '../stores/workbench';
@@ -172,28 +171,30 @@ export default function StockDetail() {
   // 分时 B/S 信号：同一套指标逻辑按分钟现价计算（30s 轮询数据更新后自动重算）
   const intradaySigs = useMemo(() => intradaySignals(intraday), [intraday]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
-  // 个股消息面：真实东财新闻列表（关键词情感分类），失败回退模拟。
-  // 缓存与代码绑定（渲染期派生回退 mock，切换股票不串台），与周/月 K 缓存同款模式
-  const [newsCache, setNewsCache] = useState<{ code: string; data: StockNews[] } | null>(null);
+  // 个股消息面：真实东财新闻列表（关键词情感分类）；data 为 null 表示拉取失败（不再回退模拟数据）
+  // 缓存与代码绑定（切换股票不串台），与周/月 K 缓存同款模式
+  const [newsState, setNewsState] = useState<{ code: string; data: StockNews[] | null } | null>(null);
   useEffect(() => {
     let cancelled = false;
     fetchStockNews(rawCode)
-      .then((items) => { if (!cancelled) setNewsCache({ code: rawCode, data: items }); })
-      .catch(() => {/* 保留 mock 模拟消息 */});
+      .then((items) => { if (!cancelled) setNewsState({ code: rawCode, data: items }); })
+      .catch(() => { if (!cancelled) setNewsState({ code: rawCode, data: null }); });
     return () => { cancelled = true; };
   }, [rawCode]);
-  const news = newsCache?.code === rawCode ? newsCache.data : getStockNews(code, name);
-  const newsReal = newsCache?.code === rawCode;
+  // undefined = 加载中（含切换股票）/ null = 失败 / 数组 = 数据
+  const news = newsState?.code === rawCode ? newsState.data : undefined;
+  const newsReal = news != null;
+  const retryNews = () => setNewsState(null);
   // AI 情感增强（#5C）：关键词结果先展示，LLM 批量分类返回后原地更新标签（失败静默保持规则结果）
-  const newsRef = useRef(news);
-  newsRef.current = news;
+  const newsRef = useRef<StockNews[]>([]);
+  newsRef.current = news ?? [];
   useEffect(() => {
     if (!newsReal) return;
     let cancelled = false;
     enhanceNewsSentiment(newsRef.current)
       .then((map) => {
         if (cancelled || map.size === 0) return;
-        setNewsCache((prev) => prev?.code === rawCode
+        setNewsState((prev) => prev?.code === rawCode && prev.data
           ? { code: rawCode, data: prev.data.map((n) => (n.id && map.has(n.id) ? { ...n, sentiment: map.get(n.id)! } : n)) }
           : prev);
       })
@@ -309,25 +310,20 @@ export default function StockDetail() {
   const todayFlow = fundFlow?.at(-1);
   const flowSum5 = fundFlow?.reduce((a, d) => a + d.main, 0) ?? 0;
 
-  // 板块归属：真实东财板块数据，失败回退 mock
-  const [sector, setSector] = useState<SectorInfo | null>(null);
+  // 板块归属：真实东财板块数据；data 为 null 表示拉取失败（不再构造模拟板块兜底）
+  const [sectorState, setSectorState] = useState<{ code: string; data: SectorInfo | null } | null>(null);
   useEffect(() => {
     let cancelled = false;
     fetchSector(rawCode)
-      .then((data) => { if (!cancelled) setSector(data); })
-      .catch(() => { if (!cancelled) setSector(null); });
+      .then((data) => { if (!cancelled) setSectorState({ code: rawCode, data }); })
+      .catch(() => { if (!cancelled) setSectorState({ code: rawCode, data: null }); });
     return () => { cancelled = true; };
   }, [rawCode]);
-  const sectorInfo = sector ?? {
-    code,
-    name: code,
-    industry: mockSector(code).concepts[0] ?? '综合',
-    region: '',
-    concepts: mockSector(code).concepts,
-    sectorChangePct: mockSector(code).sectorChangePct,
-  };
-  // 产业链（#4B）：AI 缓存 → 本地字典 → LLM 生成（按概念缓存 localStorage）→ 兜底链
-  const conceptKey = sectorInfo.concepts.join(',');
+  // undefined = 加载中（含切换股票）/ null = 失败 / 对象 = 数据
+  const sector = sectorState?.code === rawCode ? sectorState.data : undefined;
+  const concepts = sector?.concepts ?? [];
+  // 产业链（#4B）：AI 缓存 → 本地字典 → LLM 生成（按概念缓存 localStorage）→ 空兜底
+  const conceptKey = concepts.join(',');
   const [chainRes, setChainRes] = useState<{ code: string; data: ChainResult } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -338,7 +334,7 @@ export default function StockDetail() {
   }, [rawCode, conceptKey]);
   const chainLoaded = chainRes?.code === rawCode ? chainRes.data : null;
   const chain = chainLoaded?.chain
-    ?? (sector && hasLocalChain(sectorInfo.concepts) ? getChain(sectorInfo.concepts) : []);
+    ?? (sector && hasLocalChain(concepts) ? getChain(concepts) : []);
 
   // AI 指标综合研判（#3B）：当日同股 sessionStorage 缓存；LLM 不可用/无 key 时整段隐藏
   const lastClose = daily[daily.length - 1]?.close ?? 0;
@@ -451,7 +447,11 @@ export default function StockDetail() {
               </span>
             )}
           </div>
-          <div className="page-sub">{sectorInfo.industry}{sectorInfo.region ? ` · ${sectorInfo.region}` : ''}</div>
+          <div className="page-sub">
+            {sector
+              ? `${sector.industry}${sector.region ? ` · ${sector.region}` : ''}`
+              : sector === null ? '行业信息获取失败' : '行业加载中'}
+          </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
           <Button icon={<BellOutlined />} onClick={() => setAlertOpen(true)}>设预警</Button>
@@ -793,16 +793,22 @@ export default function StockDetail() {
           <div className="sec-title">
             板块归属与上下游产业链
             <span className={`tag ${sector ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
-              {sector ? '真实' : '模拟'}
+              {sector ? '真实' : sector === null ? '获取失败' : '加载中'}
             </span>
           </div>
           <div className="sector-badges">
-            {sectorInfo.concepts.map((c) => (
-              <span className="tag tag-accent" key={c}>{c}</span>
-            ))}
-            <span className={`num sector-pct ${sectorInfo.sectorChangePct >= 0 ? 'up' : 'down'}`}>
-              板块今日 {sectorInfo.sectorChangePct >= 0 ? '+' : ''}{sectorInfo.sectorChangePct}%
-            </span>
+            {sector ? (
+              <>
+                {concepts.map((c) => (
+                  <span className="tag tag-accent" key={c}>{c}</span>
+                ))}
+                <span className={`num sector-pct ${sector.sectorChangePct >= 0 ? 'up' : 'down'}`}>
+                  板块今日 {sector.sectorChangePct >= 0 ? '+' : ''}{sector.sectorChangePct}%
+                </span>
+              </>
+            ) : (
+              <span className="tag">{sector === null ? '板块数据获取失败' : '板块加载中'}</span>
+            )}
           </div>
           <div className="chain-head">
             <span className="chain-label">上下游产业链</span>
@@ -814,7 +820,9 @@ export default function StockDetail() {
           </div>
           {chain.length === 0 ? (
             <div className="placeholder-box" style={{ padding: 16 }}>
-              <p>AI 生成产业链中…</p>
+              <p>{chainLoaded?.source === 'fallback' || chainLoaded?.chain.length === 0
+                ? '产业链暂不可用（LLM 未配置或生成失败）'
+                : 'AI 生成产业链中…'}</p>
             </div>
           ) : (
           <div className="chain-flow">
@@ -838,26 +846,37 @@ export default function StockDetail() {
         <section className="panel sec">
           <div className="sec-title">
             个股消息面
-            <span className={`tag ${newsReal ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
-              {newsReal ? '真实' : '模拟'}
+            <span className={`tag ${newsReal ? 'tag-accent' : news === null ? 'tag-warn' : ''}`} style={{ marginLeft: 8 }}>
+              {newsReal ? '真实' : news === null ? '获取失败' : '加载中'}
             </span>
           </div>
-          <ul className="news-list">
-            {news.map((n, i) => (
-              <li key={n.id ?? `${n.time}-${i}`} className="news-item" style={{ alignItems: 'flex-start' }}>
-                <span className="num news-time" style={{ width: 92 }}>{n.time}</span>
-                <span className={`tag ${n.sentiment === 'bull' ? 'tag-up' : n.sentiment === 'bear' ? 'tag-down' : 'tag-accent'}`}>
-                  {n.sentiment === 'bull' ? '利多' : n.sentiment === 'bear' ? '利空' : '中性'}
-                </span>
-                <span className="news-title">
-                  {n.url
-                    ? <a className="news-link" href={n.url} target="_blank" rel="noreferrer">{n.title}</a>
-                    : n.title}
-                  <em className="news-src">{n.source}</em>
-                </span>
-              </li>
-            ))}
-          </ul>
+          {news == null ? (
+            <DataStateView
+              state={news === null ? 'fail' : 'loading'}
+              kind="list"
+              onRetry={retryNews}
+              emptyText="暂无新闻"
+            />
+          ) : news.length === 0 ? (
+            <DataStateView state="empty" kind="list" onRetry={retryNews} emptyText="暂无相关新闻" />
+          ) : (
+            <ul className="news-list">
+              {news.map((n, i) => (
+                <li key={n.id ?? `${n.time}-${i}`} className="news-item" style={{ alignItems: 'flex-start' }}>
+                  <span className="num news-time" style={{ width: 92 }}>{n.time}</span>
+                  <span className={`tag ${n.sentiment === 'bull' ? 'tag-up' : n.sentiment === 'bear' ? 'tag-down' : 'tag-accent'}`}>
+                    {n.sentiment === 'bull' ? '利多' : n.sentiment === 'bear' ? '利空' : '中性'}
+                  </span>
+                  <span className="news-title">
+                    {n.url
+                      ? <a className="news-link" href={n.url} target="_blank" rel="noreferrer">{n.title}</a>
+                      : n.title}
+                    <em className="news-src">{n.source}</em>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="panel sec">

@@ -235,7 +235,7 @@ const FLASH_BEAR_WORDS = ['利空', '下跌', '大跌', '暴跌', '跌停', '加
  * 拉取 7×24 财经快讯（东财 np-weblist）
  * 与个股新闻同款 WAF 特征：响应带 ACAO: * 但外域 Referer 被 567 秒拒，
  * 直连需禁发 Referer；仍失败时经本地服务 /api/fastnews 代理（依赖 3210 服务）
- * 返回空列表抛错，由调用方回退 mock
+ * 返回空列表抛错，由调用方按空态处理
  */
 export async function fetchFlashNews(limit = 8): Promise<NewsItem[]> {
   const direct = `https://np-weblist.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=102&sortEnd=&pageSize=30&req_trace=${Date.now()}`;
@@ -287,7 +287,7 @@ interface Jin10FlashRaw {
  * 拉取金十 7×24 快讯流（jin10.com/flash_newest.js，JSONP 文本格式）
  * 其 CDN 响应带重复 Access-Control-Allow-Origin 头，浏览器直连必被 CORS 拒绝
  * 降级链路：vite /jin10 代理（dev server Node 侧转发，不依赖 3210 服务）→ 本地服务
- * /api/jin10 代理（vite /api 代理 → server 3210 转发）→ 抛错由调用方回退 mock
+ * /api/jin10 代理（vite /api 代理 → server 3210 转发）→ 抛错由调用方按空态处理
  * 仅展示标题层级信息（title 字段或正文【】内标题），不含全文
  */
 export async function fetchJin10Flash(limit = 20): Promise<Jin10FlashItem[]> {
@@ -349,7 +349,7 @@ export interface CalendarEvent {
 
 /**
  * 拉取今日宏观财经日历（华尔街见闻 api-one-wscn，CORS 反射 Origin 可直连）
- * 过滤重要性 >= 2 的事件，按时间升序取前 limit 条；无事件抛错由调用方回退 mock
+ * 过滤重要性 >= 2 的事件，按时间升序取前 limit 条；无事件抛错由调用方按空态处理
  */
 export async function fetchMacroCalendar(limit = 8): Promise<CalendarEvent[]> {
   const dayStart = new Date();

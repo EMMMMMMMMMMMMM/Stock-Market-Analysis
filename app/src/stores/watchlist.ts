@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { WATCHLIST, type StockInfo } from '../mock/data';
+import type { StockInfo } from '../core/types';
 
 /**
  * 自选股 store（P3-1b）：服务端 data/watchlist.json 为 source of truth
@@ -59,7 +59,7 @@ function upload(stocks: StockInfo[], groups: string[]): Promise<{ stocks: StockI
 export const useWatchlist = create<WatchlistState>()(
   persist(
     (set, get) => ({
-      stocks: WATCHLIST,
+      stocks: [],
       groups: PRESET_GROUPS,
       online: false,
       synced: false,

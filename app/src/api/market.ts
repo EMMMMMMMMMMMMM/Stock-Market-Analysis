@@ -2,9 +2,9 @@
  * 真实行情数据层（免鉴权公开接口，浏览器可直连）
  * - 日 K / 分时：腾讯行情（web.ifzq.gtimg.cn）
  * - 批量实时行情：东方财富（push2.eastmoney.com）
- * 均为按需拉取，失败时由调用方回退到 mock 数据
+ * 均为按需拉取，失败抛错由调用方按三态渲染（加载中/数据/失败重试）
  */
-import type { IntradayItem, KLineItem } from '../mock/data';
+import type { IntradayItem, KLineItem } from '../core/types';
 import { llmChat, llmJson } from './llm';
 
 /**
@@ -477,7 +477,7 @@ interface EmFflowResp {
 /**
  * 拉取个股近 N 日资金流向
  * 策略：先试 push2his（5 日完整历史，浏览器可能不可达），
- * 失败则用 push2/push2delay（仅当日），前 4 日由调用方 mock 补齐
+ * 失败则用 push2/push2delay（仅当日），历史 4 日由调用方按空态处理
  */
 export async function fetchFundFlow(code: string, lmt = 5): Promise<{ data: FundFlowDay[]; real: boolean }> {
   const secid = secidOf(code);
@@ -567,8 +567,8 @@ function newsSourceOf(url: string): string {
 /**
  * 拉取个股新闻列表（东财 np-listapi，CORS 全开但 WAF 拦外域 Referer）
  * 降级链路：浏览器直连（禁发 Referer 绕开 WAF）→ vite /emnews 代理（dev server 转发并
- * 覆盖 Referer，不依赖 3210 服务）→ 本地服务代理（vite /api 代理 → server 3210 转发）→ mock
- * 返回空列表抛错，由调用方回退 mock
+ * 覆盖 Referer，不依赖 3210 服务）→ 本地服务代理（vite /api 代理 → server 3210 转发）
+ * 返回空列表抛错，由调用方按三态渲染失败面板
  */
 export async function fetchStockNews(code: string, limit = 8): Promise<StockNewsItem[]> {
   const mTypeAndCode = secidOf(code);

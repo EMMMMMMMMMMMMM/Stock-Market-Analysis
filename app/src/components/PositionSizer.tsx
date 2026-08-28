@@ -4,7 +4,7 @@ import { SyncOutlined } from '@ant-design/icons';
 import { usePositionConfig, tierSizeOf } from '../stores/position';
 import { useAccount } from '../stores/account';
 import { fetchQuotes, fetchKLine } from '../api/market';
-import { atrSeries, atrRatioOf, engineWeeklySignals, isEtfCode, tier41, type Tier41 } from '../mock/indicators';
+import { atrSeries, atrRatioOf, engineWeeklySignals, isEtfCode, tier41, type Tier41 } from '../core/indicators';
 
 /**
  * 单股仓位计算器（P3-2）

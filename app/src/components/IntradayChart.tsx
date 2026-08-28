@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Chart, type G2Spec } from '@antv/g2';
-import type { IntradayItem } from '../mock/data';
-import type { IntradaySignalPoint } from '../mock/indicators';
+import type { IntradayItem } from '../core/types';
+import type { IntradaySignalPoint } from '../core/indicators';
 import { limitPctOf, isGlobalCode } from '../api/market';
 import { UP_COLOR, DOWN_COLOR } from './KLineChart';
 import { alignTicksToPlot, markRenderError } from './plotAlign';

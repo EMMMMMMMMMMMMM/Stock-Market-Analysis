@@ -164,7 +164,7 @@ function runBacktest(bars, TIERS) {
 }
 
 // ---------- 前端实现侧（直接 import indicators.ts 源文件） ----------
-const fe = await import(pathToFileURL(path.resolve('src/mock/indicators.ts')).href);
+const fe = await import(pathToFileURL(path.resolve('src/core/indicators.ts')).href);
 
 // 全池分位（与回测一致的 TIERS 计算）—— 用与 pool_weekly15 相同方式从全部 51 只股票标定
 const DATA_DIR = path.resolve('../backtest/data15tr');

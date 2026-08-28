@@ -4,14 +4,15 @@ import { Modal, Form, Input, Popconfirm, Button, Dropdown } from 'antd';
 import { CheckOutlined, DownOutlined, PlusOutlined, RightOutlined, SettingOutlined } from '@ant-design/icons';
 import { useWatchlist, validateGroupName, MAX_GROUPS } from '../stores/watchlist';
 import { antd } from '../antd-static';
-import { lookupName } from '../mock/dict';
-import { genIntraday, type IntradayItem, type StockInfo } from '../mock/data';
+import { lookupName } from '../core/dict';
+import type { IntradayItem, StockInfo } from '../core/types';
 import { emDelayed, fetchIntraday, fetchOrderBook, fetchQuotes, isMarketOpen, queryStock, type LiveQuote, type OrderLevel } from '../api/market';
-import { intradaySignals } from '../mock/indicators';
+import { intradaySignals } from '../core/indicators';
 import IntradayChart from '../components/IntradayChart';
 import OrderBook from '../components/OrderBook';
 import IndexBar from '../components/IndexBar';
 import GroupSelect from '../components/GroupSelect';
+import DataStateView from '../components/DataStateView';
 
 /** 代码查询结果：ok 已识别 / notfound 接口未收录 / offline 接口不可达 */
 type QueryResult = { status: 'ok'; quote: LiveQuote } | { status: 'notfound' } | { status: 'offline' };
@@ -368,10 +369,17 @@ export default function StockCenter() {
                 </tr>
                 {/* 行内分时图 + 五档盘：点击行展开（可多只同时展开），再点收起 */}
                 {expanded.has(s.code) && (() => {
-                  const chartData = intraday[s.code] ?? genIntraday(s.code, s.price);
+                  // undefined = 加载中 / null = 拉取失败 / 数组 = 实时分时（不再回退模拟数据）
+                  const chartData = intraday[s.code];
                   // 分时 B/S 信号：与详情页同口径（MACD/KDJ/RSI 按分钟现价计算）
-                  const sigs = intradaySignals(chartData);
+                  const sigs = chartData ? intradaySignals(chartData) : [];
                   const ob = orderBooks[s.code];
+                  // 重试：删掉该股分时缓存键，缺失重拉 effect 会重新发起请求
+                  const retryIntraday = () => setIntraday((m) => {
+                    const next = { ...m };
+                    delete next[s.code];
+                    return next;
+                  });
                   return (
                   <tr className="peek-row">
                     <td colSpan={9}>
@@ -389,10 +397,12 @@ export default function StockCenter() {
                                 {s.signal === 'B' ? 'B 买入信号' : 'S 卖出信号'}
                               </span>
                             )}
-                            {intraday[s.code] ? (
+                            {chartData ? (
                               <span className="tag tag-accent">实时分时</span>
+                            ) : chartData === null ? (
+                              <span className="tag tag-warn">分时获取失败</span>
                             ) : (
-                              <span className="tag">模拟分时</span>
+                              <span className="tag">分时加载中</span>
                             )}
                             {sigs.length > 0 && (
                               <span className="tag tag-warn">
@@ -402,7 +412,16 @@ export default function StockCenter() {
                             <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>今日分时</span>
                           </div>
                           {/* 高度 340：头部 38 + 图表 340 + 刻度 18 ≈ 五档盘列高，两列上下沿对齐 */}
-                          <IntradayChart data={chartData} height={340} code={s.code} signals={sigs} />
+                          {chartData ? (
+                            <IntradayChart data={chartData} height={340} code={s.code} signals={sigs} />
+                          ) : (
+                            <DataStateView
+                              state={chartData === null ? 'fail' : 'loading'}
+                              kind="chart"
+                              height={340}
+                              onRetry={retryIntraday}
+                            />
+                          )}
                         </div>
                         {ob && (
                           <div className="kline-ob-side">

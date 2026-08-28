@@ -1,6 +1,6 @@
 /**
  * 服务端常驻盯盘引擎（P3-1）
- * - 同构加载前端 app/src/mock/indicators.ts（Node ≥23.6 原生 TS 类型剥离），信号/分级/做T 与前端单一实现源
+ * - 同构加载前端 app/src/core/indicators.ts（Node ≥23.6 原生 TS 类型剥离），信号/分级/做T 与前端单一实现源
  * - 盘中 60s 轮询：预警规则评估 + 做T 触发线监控（实际持仓 + 引擎持仓中的自选股）
  * - 收盘扫描（交易日 15:05）：周K B/S 信号 + V4.1 分级变动
  *   信号检测用滚动窗口（最近 16 天内、已完成周K 的信号点，跨日持久去重 sigKeys）：
@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import * as ind from '../app/src/mock/indicators.ts';
+import * as ind from '../app/src/core/indicators.ts';
 
 const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
 const HOLIDAYS_FILE = path.join(DATA_DIR, 'holidays.json');

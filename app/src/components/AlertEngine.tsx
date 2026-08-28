@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useAlerts, type AlertRule, type AlertEvent } from '../stores/alerts';
 import { fetchQuotes, fetchDailyKLine, isMarketOpen, type LiveQuote } from '../api/market';
-import { MACD, KDJ, RSI } from '../mock/indicators';
-import type { KLineItem } from '../mock/data';
+import { MACD, KDJ, RSI } from '../core/indicators';
+import type { KLineItem } from '../core/types';
 import { antd } from '../antd-static';
 
 /** 条件分类：行情类（只需现价）vs 指标类（需日 K 计算） */

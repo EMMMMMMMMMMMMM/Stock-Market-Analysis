@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Chart, register } from '@antv/g2';
 import { path as d3path } from 'd3-path';
-import type { KLineItem, Period, SignalPoint } from '../mock/data';
+import type { KLineItem, Period, SignalPoint } from '../core/types';
 import { alignTicksToPlot, markRenderError } from './plotAlign';
 
 /** G 引擎 shape 上下文（G2 5 未导出官方类型，按实际用到的字段声明） */
