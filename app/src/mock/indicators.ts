@@ -40,12 +40,13 @@ function EMA(values: number[], n: number): number[] {
   return out;
 }
 
-/** MACD（12,26,9）：返回 dif/dea/柱 最近值 */
+/** MACD（12,26,9）：返回 dif/dea/柱 最近值（空序列返回中性零值，行情加载占位期安全调用） */
 export function MACD(closes: number[]) {
+  const last = closes.length - 1;
+  if (last < 0) return { dif: 0, dea: 0, hist: 0, goldenCross: false, deadCross: false };
   const dif = EMA(closes, 12).map((v, i) => v - EMA(closes, 26)[i]);
   const dea = EMA(dif, 9);
   const hist = dif.map((v, i) => (v - dea[i]) * 2);
-  const last = closes.length - 1;
   return {
     dif: +dif[last].toFixed(3),
     dea: +dea[last].toFixed(3),

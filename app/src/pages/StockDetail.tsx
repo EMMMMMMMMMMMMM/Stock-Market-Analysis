@@ -4,7 +4,8 @@ import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm } from '
 import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
 import IntradayChart from '../components/IntradayChart';
-import { genKLine, genIntraday, aggregateKLine, genFundFlow, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
+import DataStateView from '../components/DataStateView';
+import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../mock/data';
 import type { StockNews } from '../mock/sector';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../mock/indicators';
@@ -21,6 +22,10 @@ import { useWorkbench } from '../stores/workbench';
 import { antd } from '../antd-static';
 
 type TabKey = Period | 'intraday';
+
+/** 空数组常量：日K/分时未就绪时的稳定引用，避免 useMemo 依赖随渲染抖动 */
+const EMPTY_KLINE: KLineItem[] = [];
+const EMPTY_INTRADAY: IntradayItem[] = [];
 
 const PERIODS: { key: TabKey; label: string }[] = [
   { key: 'intraday', label: '分时' },
@@ -51,14 +56,16 @@ export default function StockDetail() {
   const { notes, loadAll: loadNotes } = useWorkbench();
   useEffect(() => { loadNotes().catch(() => {/* 服务未启动时隐藏笔记卡片 */}); }, [loadNotes]);
   const stockNote = notes.find((n) => n.code === code);
-  // K 线/分时/现价：优先真实行情（腾讯前复权日K + 当日分钟线 + 东财实时快照），失败回退确定性模拟
-  const mockDaily = useMemo(() => genKLine(code || '000000', 260, info?.price ?? 50), [code, info?.price]);
-  const mockIntraday = useMemo(() => genIntraday(code || '000000', info?.price ?? 50), [code, info?.price]);
+  // K 线/分时/现价：真实行情（腾讯前复权日K + 当日分钟线 + 东财实时快照）；
+  // 各源独立三态（加载中/成功/失败）：加载中渲染骨架屏、失败渲染拉取失败面板，不再用模拟数据占位
   const [realDaily, setRealDaily] = useState<KLineItem[] | null>(null);
   const [realIntraday, setRealIntraday] = useState<IntradayItem[] | null>(null);
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
   const [orderBook, setOrderBook] = useState<{ bids: OrderLevel[]; asks: OrderLevel[] } | null>(null);
-  const [srcState, setSrcState] = useState<'loading' | 'ok' | 'fail'>('loading');
+  const [dailyState, setDailyState] = useState<'loading' | 'ok' | 'fail'>('loading');
+  const [intradayState, setIntradayState] = useState<'loading' | 'ok' | 'fail'>('loading');
+  // 失败重试计数：递增触发日K/分时/现价/资金流全量重拉，并清空周/月 K 缓存
+  const [reloadKey, setReloadKey] = useState(0);
   // 周/月 K 由腾讯接口拉取，缓存与代码绑定（渲染期派生，切换股票不串台）：
   // undefined 未加载 / null 失败回退聚合 / 数组成功
   const [weekCache, setWeekCache] = useState<{ code: string; data: KLineItem[] | null } | null>(null);
@@ -69,22 +76,29 @@ export default function StockDetail() {
   useEffect(() => {
     if (!validCode) return;
     let alive = true;
-    let anyOk = false;
-    const p1 = fetchDailyKLine(rawCode, 320)
-      .then((d) => { if (alive) { setRealDaily(d); anyOk = true; setSrcState('ok'); } })
+    fetchDailyKLine(rawCode, 320)
+      .then((d) => { if (alive) { setRealDaily(d); setDailyState('ok'); } })
+      .catch(() => { if (alive) setDailyState('fail'); });
+    fetchIntraday(rawCode)
+      .then((d) => { if (alive) { setRealIntraday(d); setIntradayState('ok'); } })
+      .catch(() => { if (alive) setIntradayState('fail'); });
+    fetchQuotes([rawCode])
+      .then((q) => { if (alive && q[rawCode]) setLiveQuote(q[rawCode]); })
       .catch(() => {});
-    const p2 = fetchIntraday(rawCode)
-      .then((d) => { if (alive) { setRealIntraday(d); anyOk = true; setSrcState('ok'); } })
-      .catch(() => {});
-    const p3 = fetchQuotes([rawCode])
-      .then((q) => { if (alive && q[rawCode]) { setLiveQuote(q[rawCode]); anyOk = true; setSrcState('ok'); } })
-      .catch(() => {});
-    const p4 = fetchOrderBook(rawCode)
+    fetchOrderBook(rawCode)
       .then((ob) => { if (alive && ob) setOrderBook(ob); })
       .catch(() => {});
-    void Promise.all([p1, p2, p3, p4]).then(() => { if (alive && !anyOk) setSrcState('fail'); });
     return () => { alive = false; };
-  }, [rawCode, validCode]);
+  }, [rawCode, validCode, reloadKey]);
+  // 失败重试：三态复位 + 周/月/资金流缓存清空后重拉
+  const retryFetch = () => {
+    setDailyState('loading');
+    setIntradayState('loading');
+    setWeekCache(null);
+    setMonthCache(null);
+    setFundCache(null);
+    setReloadKey((k) => k + 1);
+  };
   // 盘中 30s 轮询：头部现价持续刷新；停在分时 tab 时同步刷新分时（休市时段跳过）
   useEffect(() => {
     if (!validCode) return;
@@ -105,8 +119,13 @@ export default function StockDetail() {
     }, 5_000);
     return () => clearInterval(id);
   }, [rawCode, validCode]);
-  const daily = realDaily ?? mockDaily;
-  const intraday = realIntraday ?? mockIntraday;
+  const daily = realDaily ?? EMPTY_KLINE;
+  const intraday = realIntraday ?? EMPTY_INTRADAY;
+  // 日 K/分时综合状态（无效代码直接判失败避免骨架屏常驻；ok 但数据为空归入 empty）
+  const dailySt: 'loading' | 'ok' | 'fail' | 'empty' = !validCode ? 'fail'
+    : dailyState === 'ok' ? (daily.length ? 'ok' : 'empty') : dailyState;
+  const intradaySt: 'loading' | 'ok' | 'fail' | 'empty' = !validCode ? 'fail'
+    : intradayState === 'ok' ? (intraday.length ? 'ok' : 'empty') : intradayState;
   // 周 K 始终拉取（V4.1 分级需要周线 ATR14，与当前 tab 无关）；月 K 仅在切到月/年时懒加载
   useEffect(() => {
     if (!validCode) return;
@@ -123,21 +142,32 @@ export default function StockDetail() {
     }
     return () => { alive = false; };
   }, [period, rawCode, validCode, realWeek, realMonth]);
-  // 日/周/月直接用对应周期真实 K 线，年 K 由真实月 K 聚合；分时 tab 下 kline 不参与渲染
-  const kline = useMemo(() => {
-    if (period === 'day') return daily;
-    if (period === 'week') return realWeek ?? aggregateKLine(daily, 'week');
-    if (period === 'month') return realMonth ?? aggregateKLine(daily, 'month');
-    if (period === 'year') return aggregateKLine(realMonth ?? daily, 'year');
-    return aggregateKLine(daily, 'day');
-  }, [period, daily, realWeek, realMonth]);
+  // K 线 tab 数据解析（渲染用）：周/月接口失败但日 K 可用时回退日线聚合（仍为真实数据，标「日线聚合」）
+  const klineView = useMemo<{ data: KLineItem[] | null; state: 'loading' | 'ok' | 'fail' | 'empty'; fallback: boolean }>(() => {
+    if (period === 'day') {
+      return daily.length
+        ? { data: realDaily, state: 'ok', fallback: false }
+        : { data: null, state: dailySt, fallback: false };
+    }
+    if (period === 'week') {
+      if (realWeek && realWeek.length) return { data: realWeek, state: 'ok', fallback: false };
+      if (realWeek === null && daily.length) return { data: aggregateKLine(daily, 'week'), state: 'ok', fallback: true };
+      return { data: null, state: !validCode || realWeek === null ? 'fail' : realWeek ? 'empty' : 'loading', fallback: false };
+    }
+    // month / year
+    if (realMonth && realMonth.length) {
+      return { data: period === 'month' ? realMonth : aggregateKLine(realMonth, 'year'), state: 'ok', fallback: false };
+    }
+    if (realMonth === null && daily.length) return { data: aggregateKLine(daily, period === 'year' ? 'year' : 'month'), state: 'ok', fallback: true };
+    return { data: null, state: !validCode || realMonth === null ? 'fail' : realMonth ? 'empty' : 'loading', fallback: false };
+  }, [period, realDaily, realWeek, realMonth, daily, dailySt, validCode]);
   // B/S 信号：周K 用 V4.1 引擎口径（零轴上金叉入场 + 20周/2.5ATR 退出，与回测 pool_weekly15.mjs 一致）；
-  // 日/月/年保留 V3.0 指标口径（文档定位：日K = 观察层）
+  // 日/月/年保留 V3.0 指标口径（文档定位：日K = 观察层）；分时 tab 下 K 线信号不参与渲染
   const weeklyK = useMemo(() => realWeek ?? aggregateKLine(daily, 'week'), [realWeek, daily]);
   const engine = useMemo(() => engineWeeklySignals(weeklyK), [weeklyK]);
   const signals = useMemo(
-    () => (period === 'week' ? engine.points : realSignals(kline)),
-    [period, kline, engine],
+    () => (period === 'week' ? engine.points : realSignals(period === 'intraday' ? [] : klineView.data ?? [])),
+    [period, klineView, engine],
   );
   // 分时 B/S 信号：同一套指标逻辑按分钟现价计算（30s 轮询数据更新后自动重算）
   const intradaySigs = useMemo(() => intradaySignals(intraday), [intraday]);
@@ -216,6 +246,11 @@ export default function StockDetail() {
   // 日K 观察层同因子按 ×√5 折算周口径（周 ATR ≈ √5 × 日 ATR）；ETF 用 ETF 池阈值
   const etf = isEtfCode(code);
   const weekTier = useMemo(() => tier41(atrRatioOf(weeklyK), etf), [weeklyK, etf]);
+  // 周 K 数据状态（决策层分级/引擎信号数据源）：接口失败但日 K 可聚合时仍按真实数据分级
+  const weeklySt: 'loading' | 'ok' | 'fail' = !validCode ? 'fail'
+    : realWeek === undefined ? 'loading'
+    : realWeek && realWeek.length ? 'ok'
+    : daily.length ? 'ok' : 'fail';
   // 周K ATR14（P3-2 仓位计算器：止损缺省 = 入场价 − 2.5×ATR，与引擎初始止损同口径）
   const weekAtr = useMemo(() => atrSeries(weeklyK).at(-1) ?? null, [weeklyK]);
   const dayTier = useMemo(() => {
@@ -249,35 +284,30 @@ export default function StockDetail() {
   // 金叉信号
   const crosses = useMemo(() => crossSignals(daily), [daily]);
 
-  // 当前周期数据源状态：周/月看各自拉取结果，未完成时沿用日线状态
-  const klineState: 'loading' | 'ok' | 'fail' = useMemo(() => {
-    if (period === 'week' && realWeek !== undefined) return realWeek ? 'ok' : 'fail';
-    if ((period === 'month' || period === 'year') && realMonth !== undefined) return realMonth ? 'ok' : 'fail';
-    return srcState;
-  }, [period, realWeek, realMonth, srcState]);
+  // 图表数据源标签（三态）：实时数据 / 日线聚合（周月接口失败回退）/ 加载中 / 拉取失败
+  const chartTag = period === 'intraday'
+    ? intradaySt === 'ok' ? { cls: 'tag-accent', text: '实时数据' }
+      : intradaySt === 'fail' ? { cls: 'tag-warn', text: '拉取失败' }
+      : { cls: '', text: intradaySt === 'empty' ? '暂无数据' : '加载中' }
+    : klineView.state === 'ok' ? { cls: 'tag-accent', text: klineView.fallback ? '日线聚合' : '实时数据' }
+      : klineView.state === 'fail' ? { cls: 'tag-warn', text: '拉取失败' }
+      : { cls: '', text: klineView.state === 'empty' ? '暂无数据' : '加载中' };
 
-  // 买入资金信息：真实东财资金流，失败回退模拟
-  const [fundFlow, setFundFlow] = useState<FundFlowDay[]>(() => genFundFlow(code));
-  const [fundFlowReal, setFundFlowReal] = useState(false);
+  // 买入资金信息：真实东财资金流（缓存与代码绑定，切换股票不串台；三态占位：加载中骨架/失败面板，不再回退模拟）
+  const [fundCache, setFundCache] = useState<{ code: string; data: FundFlowDay[] | null } | null>(null);
   useEffect(() => {
     let cancelled = false;
     fetchFundFlow(rawCode, 5)
-      .then(({ data, real }) => {
-        if (cancelled) return;
-        // 真实数据不足 5 天时用 mock 补齐前几日
-        if (data.length < 5) {
-          const mock = genFundFlow(code).slice(0, 5 - data.length);
-          setFundFlow([...mock, ...data]);
-        } else {
-          setFundFlow(data);
-        }
-        setFundFlowReal(real);
-      })
-      .catch(() => { if (!cancelled) { setFundFlow(genFundFlow(code)); setFundFlowReal(false); } });
+      .then(({ data }) => { if (!cancelled) setFundCache({ code: rawCode, data }); })
+      .catch(() => { if (!cancelled) setFundCache({ code: rawCode, data: null }); });
     return () => { cancelled = true; };
-  }, [code, rawCode]);
-  const todayFlow = fundFlow[fundFlow.length - 1];
-  const flowSum5 = fundFlow.reduce((a, d) => a + d.main, 0);
+  }, [rawCode, reloadKey]);
+  const fundFlow = fundCache?.code === rawCode ? fundCache.data : null;
+  const fundState: 'loading' | 'ok' | 'fail' = !validCode
+    ? 'fail'
+    : fundFlow ? 'ok' : fundCache?.code === rawCode ? 'fail' : 'loading';
+  const todayFlow = fundFlow?.at(-1);
+  const flowSum5 = fundFlow?.reduce((a, d) => a + d.main, 0) ?? 0;
 
   // 板块归属：真实东财板块数据，失败回退 mock
   const [sector, setSector] = useState<SectorInfo | null>(null);
@@ -316,7 +346,7 @@ export default function StockDetail() {
   const [aiLoading, setAiLoading] = useState(false);
   const aiText = aiReadout?.code === rawCode ? aiReadout.text : null;
   useEffect(() => {
-    if (!validCode || (!realDaily && srcState !== 'fail')) return; // 等真实日 K 就绪，mock 指标无研判意义
+    if (dailySt !== 'ok') return; // 等真实日 K 就绪再研判，加载中/失败均无指标可送
     const cacheKey = `ai_readout_${rawCode}_${new Date().toISOString().slice(0, 10)}`;
     let cached: string | null = null;
     try { cached = sessionStorage.getItem(cacheKey); } catch { /* 隐私模式忽略 */ }
@@ -336,7 +366,7 @@ export default function StockDetail() {
       })
       .catch(() => { if (!cancelled) setAiLoading(false); });
     return () => { cancelled = true; };
-  }, [validCode, rawCode, code, name, readouts, lastClose, realDaily, srcState]);
+  }, [rawCode, code, name, readouts, lastClose, dailySt]);
 
   // 分时执行层摘要（今日 B/S 信号数与最近一次，供 V4.1 三层卡片）
   const intraB = intradaySigs.filter((s) => s.type === 'B').length;
@@ -346,6 +376,9 @@ export default function StockDetail() {
   // 做T 状态文案（tone：buy 红=接刀买入提示 / sell 绿=平仓提示 / hold 蓝 / warn 橙 / 空=中性等待）
   const tStatus = (() => {
     if (!position) return null;
+    if (dailySt !== 'ok') {
+      return { tone: 'warn', text: dailySt === 'fail' ? '日K 拉取失败，做T 状态暂不可用' : dailySt === 'empty' ? '日K 无数据，做T 状态不可用' : '日K 加载中，做T 状态待就绪' };
+    }
     if (!weekTier.tOn) return { tone: 'warn', text: 'C 级信号波动过高，免T（高波动组 IS 段 PF 0.39）' };
     if (!tState || !entryDate) return { tone: 'warn', text: '持仓记录早于日线数据窗口，无法回放做T 状态' };
     const dist = +((curPrice / tState.triggerPrice - 1) * 100).toFixed(2);
@@ -439,8 +472,8 @@ export default function StockDetail() {
         </div>
       </div>
 
-      {/* 持仓信息条（有买入才显示） */}
-      {position && (
+      {/* 持仓信息条（有买入且现价可用才显示：行情未就绪时现价为 0 会误导盈亏） */}
+      {position && curPrice > 0 && (
         <div className="panel pos-bar">
           <span className="tag tag-up">我的持仓</span>
           <span>持有 <b className="num">{position.qty}</b> 股</span>
@@ -457,12 +490,7 @@ export default function StockDetail() {
         <div className="kline-head">
           <div className="sec-title" style={{ marginBottom: 0 }}>
             {period === 'intraday' ? '分时走势' : 'K 线走势 · B/S 信号'}
-            <span
-              className={`tag ${klineState === 'ok' ? 'tag-accent' : klineState === 'fail' && srcState !== 'ok' ? 'tag-warn' : ''}`}
-              style={{ marginLeft: 8 }}
-            >
-              {klineState === 'ok' ? '实时数据' : klineState === 'loading' ? '加载中' : srcState === 'ok' ? '日线聚合' : '模拟数据'}
-            </span>
+            <span className={`tag ${chartTag.cls}`} style={{ marginLeft: 8 }}>{chartTag.text}</span>
             {period !== 'intraday' && (
               <span className={`tag ${period === 'week' ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
                 {period === 'week' ? 'V4.1 引擎口径' : 'V3.0 指标 · 观察层'}
@@ -512,8 +540,12 @@ export default function StockDetail() {
         <div className="kline-ob-wrap">
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
-              ? <IntradayChart data={intraday} height={420} code={code} signals={intradaySigs} />
-              : <KLineChart key={period} period={period} data={kline} signals={signals} lines={overlayLines} height={420} />}
+              ? intradaySt === 'ok'
+                ? <IntradayChart data={intraday} height={420} code={code} signals={intradaySigs} />
+                : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
+              : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
+                ? <KLineChart key={period} period={period} data={klineView.data} signals={signals} lines={overlayLines} height={420} />
+                : <DataStateView state={klineView.state === 'ok' ? 'empty' : klineView.state} kind="chart" height={420} onRetry={retryFetch} emptyText="暂无 K 线数据" />}
           </div>
           {orderBook && (
             <div className="kline-ob-side">
@@ -545,6 +577,11 @@ export default function StockDetail() {
             <div className="tier-head">
               <span className="tier-layer">周K · 决策层</span>
               <span className={`tier-badge lv-${weekTier.level}`}>{weekTier.level} 级</span>
+              {weeklySt !== 'ok' && (
+                <span className={`tag ${weeklySt === 'fail' ? 'tag-warn' : ''}`} style={{ marginLeft: 'auto' }}>
+                  {weeklySt === 'loading' ? '周K 加载中' : '周K 拉取失败'}
+                </span>
+              )}
             </div>
             <div className="tier-body">
               <div className="tier-item"><span>建议仓位</span><b className="num">{weekTier.size.toFixed(1)}</b></div>
@@ -572,6 +609,11 @@ export default function StockDetail() {
             <div className="tier-head">
               <span className="tier-layer">日K · 观察层</span>
               <span className={`tier-badge lv-${dayTier.level}`}>{dayTier.level} 级</span>
+              {dailySt !== 'ok' && (
+                <span className={`tag ${dailySt === 'fail' ? 'tag-warn' : ''}`} style={{ marginLeft: 'auto' }}>
+                  {dailySt === 'loading' ? '日K 加载中' : dailySt === 'empty' ? '日K 无数据' : '日K 拉取失败'}
+                </span>
+              )}
             </div>
             <div className="tier-body">
               <div className="tier-item"><span>折算 atrRatio</span><b className="num">{dayTier.atrRatio ?? '—'}</b></div>
@@ -589,10 +631,13 @@ export default function StockDetail() {
               <span className="tag tag-accent">V3.0 规则</span>
             </div>
             <div className="tier-body">
-              <div className="tier-item"><span>今日分时信号</span><b className="num">B×{intraB} / S×{intraS}</b></div>
+              <div className="tier-item">
+                <span>今日分时信号</span>
+                <b className="num">{intradaySt === 'ok' ? `B×${intraB} / S×${intraS}` : '—'}</b>
+              </div>
               <div className="tier-item">
                 <span>最近信号</span>
-                <b className="num">{intraLast ? `${intraLast.time} ${intraLast.type}` : '—'}</b>
+                <b className="num">{intradaySt === 'ok' && intraLast ? `${intraLast.time} ${intraLast.type}` : '—'}</b>
               </div>
             </div>
             <div className="tier-note">持有期极短 · 不适用 ATR 分级</div>
@@ -651,56 +696,66 @@ export default function StockDetail() {
       <div className="dash-grid-2">
         <section className="panel sec">
           <div className="sec-title">金叉信号</div>
-          <div className="ind-list">
-            {crosses.map((c) => (
-              <div className="ind-row" key={c.key}>
-                <div className="ind-name">{c.name}</div>
-                <div className="num ind-value">{c.hint ?? (c.lastCrossDate ? `最近金叉 ${c.lastCrossDate}` : '近期无金叉')}</div>
-                <span className={`tag ${c.tone === 'bull' ? 'tag-up' : c.tone === 'bear' ? 'tag-down' : 'tag-accent'}`}>{c.state}</span>
-              </div>
-            ))}
-          </div>
+          {dailySt === 'ok' ? (
+            <div className="ind-list">
+              {crosses.map((c) => (
+                <div className="ind-row" key={c.key}>
+                  <div className="ind-name">{c.name}</div>
+                  <div className="num ind-value">{c.hint ?? (c.lastCrossDate ? `最近金叉 ${c.lastCrossDate}` : '近期无金叉')}</div>
+                  <span className={`tag ${c.tone === 'bull' ? 'tag-up' : c.tone === 'bear' ? 'tag-down' : 'tag-accent'}`}>{c.state}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <DataStateView state={dailySt} onRetry={retryFetch} emptyText="暂无金叉数据" />
+          )}
         </section>
 
         <section className="panel sec">
           <div className="sec-title">
             买入资金信息
-            <span className={`tag ${fundFlowReal ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
-              {fundFlowReal ? '真实' : '模拟'}
+            <span className={`tag ${fundState === 'ok' ? 'tag-accent' : fundState === 'fail' ? 'tag-warn' : ''}`} style={{ marginLeft: 8 }}>
+              {fundState === 'ok' ? '真实' : fundState === 'fail' ? '拉取失败' : '加载中'}
             </span>
           </div>
-          <div className="fund-head">
-            <div className="fund-cell">
-              <div className="stat-label">今日主力净流入</div>
-              <div className={`num stat-value ${todayFlow.main >= 0 ? 'up' : 'down'}`}>
-                {todayFlow.main >= 0 ? '+' : ''}{(todayFlow.main / 10000).toFixed(2)} 亿
+          {fundState === 'ok' && fundFlow && todayFlow ? (
+            <>
+              <div className="fund-head">
+                <div className="fund-cell">
+                  <div className="stat-label">今日主力净流入</div>
+                  <div className={`num stat-value ${todayFlow.main >= 0 ? 'up' : 'down'}`}>
+                    {todayFlow.main >= 0 ? '+' : ''}{(todayFlow.main / 10000).toFixed(2)} 亿
+                  </div>
+                </div>
+                <div className="fund-cell">
+                  <div className="stat-label">近 5 日主力合计</div>
+                  <div className={`num stat-value ${flowSum5 >= 0 ? 'up' : 'down'}`}>
+                    {flowSum5 >= 0 ? '+' : ''}{(flowSum5 / 10000).toFixed(2)} 亿
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="fund-cell">
-              <div className="stat-label">近 5 日主力合计</div>
-              <div className={`num stat-value ${flowSum5 >= 0 ? 'up' : 'down'}`}>
-                {flowSum5 >= 0 ? '+' : ''}{(flowSum5 / 10000).toFixed(2)} 亿
-              </div>
-            </div>
-          </div>
-          <table className="mini-table">
-            <thead>
-              <tr><th>日期</th><th>主力</th><th>超大单</th><th>大单</th><th>中单</th><th>小单</th></tr>
-            </thead>
-            <tbody>
-              {fundFlow.slice().reverse().map((d, i) => (
-                <tr key={`${d.date}-${i}`}>
-                  <td className="num">{d.date}</td>
-                  <td className={`num ${d.main >= 0 ? 'up' : 'down'}`}>{d.main >= 0 ? '+' : ''}{d.main}</td>
-                  <td className={`num ${d.superLarge >= 0 ? 'up' : 'down'}`}>{d.superLarge >= 0 ? '+' : ''}{d.superLarge}</td>
-                  <td className={`num ${d.large >= 0 ? 'up' : 'down'}`}>{d.large >= 0 ? '+' : ''}{d.large}</td>
-                  <td className="num">{d.mid >= 0 ? '+' : ''}{d.mid}</td>
-                  <td className="num">{d.small >= 0 ? '+' : ''}{d.small}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="ph-sub" style={{ marginTop: 6 }}>单位：万元 · 红色流入 / 绿色流出</div>
+              <table className="mini-table">
+                <thead>
+                  <tr><th>日期</th><th>主力</th><th>超大单</th><th>大单</th><th>中单</th><th>小单</th></tr>
+                </thead>
+                <tbody>
+                  {fundFlow.slice().reverse().map((d, i) => (
+                    <tr key={`${d.date}-${i}`}>
+                      <td className="num">{d.date}</td>
+                      <td className={`num ${d.main >= 0 ? 'up' : 'down'}`}>{d.main >= 0 ? '+' : ''}{d.main}</td>
+                      <td className={`num ${d.superLarge >= 0 ? 'up' : 'down'}`}>{d.superLarge >= 0 ? '+' : ''}{d.superLarge}</td>
+                      <td className={`num ${d.large >= 0 ? 'up' : 'down'}`}>{d.large >= 0 ? '+' : ''}{d.large}</td>
+                      <td className="num">{d.mid >= 0 ? '+' : ''}{d.mid}</td>
+                      <td className="num">{d.small >= 0 ? '+' : ''}{d.small}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="ph-sub" style={{ marginTop: 6 }}>单位：万元 · 红色流入 / 绿色流出</div>
+            </>
+          ) : (
+            <DataStateView state={fundState === 'ok' ? 'empty' : fundState} onRetry={retryFetch} emptyText="暂无资金流数据" />
+          )}
         </section>
       </div>
 
@@ -708,24 +763,30 @@ export default function StockDetail() {
       <div className="dash-grid-2">
         <section className="panel sec">
           <div className="sec-title">技术指标解读</div>
-          <div className="ind-list">
-            {readouts.map((r) => (
-              <div className="ind-row" key={r.key}>
-                <div className="ind-name">{r.name}</div>
-                <div className="num ind-value">{r.value}</div>
-                <span className={`tag ${r.tone === 'bull' ? 'tag-down' : r.tone === 'bear' ? 'tag-up' : 'tag-accent'}`}>
-                  {r.state}
-                </span>
+          {dailySt === 'ok' ? (
+            <>
+              <div className="ind-list">
+                {readouts.map((r) => (
+                  <div className="ind-row" key={r.key}>
+                    <div className="ind-name">{r.name}</div>
+                    <div className="num ind-value">{r.value}</div>
+                    <span className={`tag ${r.tone === 'bull' ? 'tag-down' : r.tone === 'bear' ? 'tag-up' : 'tag-accent'}`}>
+                      {r.state}
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          {aiText && (
-            <div className="ai-readout">
-              <span className="ai-badge">AI</span>
-              <p>{aiText}</p>
-            </div>
+              {aiText && (
+                <div className="ai-readout">
+                  <span className="ai-badge">AI</span>
+                  <p>{aiText}</p>
+                </div>
+              )}
+              {!aiText && aiLoading && <div className="ai-readout ai-loading">AI 研判生成中…</div>}
+            </>
+          ) : (
+            <DataStateView state={dailySt} onRetry={retryFetch} emptyText="暂无指标数据" />
           )}
-          {!aiText && aiLoading && <div className="ai-readout ai-loading">AI 研判生成中…</div>}
         </section>
 
         <section className="panel sec">
