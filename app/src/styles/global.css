@@ -352,6 +352,30 @@ a:hover { opacity: .85; }
 .res-bar-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #ff8a4c, #f6465d); }
 .res-name { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
 .res-note { margin-top: 6px; font-size: 10px; color: var(--text-dim); opacity: 0.7; }
+
+/* V4.2 P1 顶背离与顶部形态卡片 */
+.dv-list { display: flex; flex-direction: column; gap: 6px; }
+.dv-item {
+  display: grid; align-items: center; gap: 10px;
+  grid-template-columns: 92px 108px 1fr 84px 110px;
+  padding: 6px 8px; border: 1px solid #232b3d; border-radius: 6px; background: rgba(28,36,54,0.35);
+}
+.dv-item.st-confirmed { border-color: rgba(246,70,93,0.45); }
+.dv-item.st-forming { border-color: rgba(157,124,255,0.35); }
+.dv-tag {
+  font-size: 11px; font-weight: 600; text-align: center; padding: 3px 0; border-radius: 3px;
+  color: #cbb8ff; background: rgba(157,124,255,0.14);
+}
+.dv-item.st-confirmed .dv-tag { color: #ff8f9e; background: rgba(246,70,93,0.14); }
+.dv-status { font-size: 11px; text-align: center; }
+.dv-status.confirmed, .dv-status.verified { color: var(--up); font-weight: 600; }
+.dv-status.forming, .dv-status.watching { color: #9d7cff; }
+.dv-neck, .dv-range { font-size: 11px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-date { font-size: 11px; color: var(--text-dim); text-align: right; }
+@media (max-width: 640px) {
+  .dv-item { grid-template-columns: 80px 96px 1fr 70px; }
+  .dv-date { display: none; }
+}
 @media (max-width: 640px) {
   .res-item { grid-template-columns: 40px 70px 50px 1fr; }
   .res-name { display: none; }

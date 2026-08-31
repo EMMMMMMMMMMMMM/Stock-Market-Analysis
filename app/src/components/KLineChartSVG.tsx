@@ -77,12 +77,23 @@ const fmtTick = (d: string, period: Period) =>
 /** 成交量格式：大手数折算为万手 */
 const fmtVol = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(2)}万手` : `${v}手`);
 
+/** 形态骨架折线（顶部形态/背离连线标注），点为日期+价格，closed 时闭合填充 */
+export interface PolyLine {
+  key: string;
+  label?: string;
+  color: string;
+  points: { date: string; value: number }[];
+  closed?: boolean;
+}
+
 interface Props {
   data: KLineItem[];
   signals?: SignalPoint[];
   height?: number;
   /** 叠加的水平参考线（均线/压力线等） */
   lines?: { name: string; value: number; color: string }[];
+  /** 叠加的形态骨架折线（M顶/头肩顶/钻石顶轮廓与颈线） */
+  polylines?: PolyLine[];
   /** K 线周期，决定底部时间刻度粒度（当前先服务日 K） */
   period?: Period;
 }
@@ -91,8 +102,9 @@ interface Props {
 interface CandleGeo { key: string; d: string; color: string }
 interface VolGeo { key: string; x: number; y: number; w: number; h: number; color: string }
 interface SigGeo { key: string; d: string; color: string; text: string; tx: number; ty: number }
+interface PolyGeo { key: string; points: string; label: string; lx: number; ly: number; color: string; closed: boolean }
 
-export default function KLineChartSVG({ data, signals = [], height = 420, lines = [], period = 'day' }: Props) {
+export default function KLineChartSVG({ data, signals = [], height = 420, lines = [], polylines = [], period = 'day' }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const clipId = useId();
@@ -222,8 +234,23 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
       });
     }
     const tickIdxs = computeTickIdxs(winData, period);
-    return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs };
-  }, [width, height, data, view, curSize, signals, period]);
+    // 形态骨架折线：日期→窗口索引映射（窗口外的点跳过，窗口内 ≥2 点才画）
+    const polyGeo: PolyGeo[] = [];
+    for (const pl of polylines) {
+      const segs: string[] = [];
+      let lx = 0, ly = 0;
+      for (const p of pl.points) {
+        const i = dateIdx.get(p.date);
+        if (i === undefined) continue;
+        const px = x(i), py = y(p.value);
+        segs.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+        lx = px; ly = py;
+      }
+      if (segs.length < 2) continue;
+      polyGeo.push({ key: pl.key, points: segs.join(' '), label: pl.label ?? '', lx, ly, color: pl.color, closed: pl.closed === true });
+    }
+    return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo };
+  }, [width, height, data, view, curSize, signals, period, polylines]);
 
   // 事件处理器使用的 barW 镜像（窗口变化后 px↔idx 换算需最新值）
   useEffect(() => { barWRef.current = geo.barW; }, [geo]);
@@ -312,7 +339,7 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
     };
   }, [len, width]);
 
-  const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs } = geo;
+  const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo } = geo;
   const W = width;
 
   // 悬停项（窗口平移后索引可能越界，渲染期钳制）
@@ -370,6 +397,20 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
               })}
               {pts.map((p) => (
                 <path key={p.key} d={p.d} fill={p.color} />
+              ))}
+              {/* 形态骨架折线：closed 画半透明多边形（钻石轮廓），否则虚线连线（颈线/M顶轨迹） */}
+              {polyGeo.map((pg) => (
+                <g key={`pg-${pg.key}`}>
+                  {pg.closed ? (
+                    <polygon points={pg.points} fill={pg.color} fillOpacity={0.1} stroke="none" />
+                  ) : null}
+                  <polyline points={pg.points} fill="none" stroke={pg.color} strokeWidth={1.6}
+                    strokeDasharray={pg.closed ? undefined : '5 3'} />
+                  {pg.label ? (
+                    <text x={pg.lx + 6} y={pg.ly - 6} fontSize={10} fontWeight={600} fill={pg.color}
+                      stroke="#0b0e14" strokeWidth={3} paintOrder="stroke">{pg.label}</text>
+                  ) : null}
+                </g>
               ))}
             </g>
             {pts.map((p) => (

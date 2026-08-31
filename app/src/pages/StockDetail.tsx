@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm } from 'antd';
 import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-design/icons';
-import KLineChartSVG from '../components/KLineChartSVG';
+import KLineChartSVG, { type PolyLine } from '../components/KLineChartSVG';
 import IntradayChartSVG from '../components/IntradayChartSVG';
 import DataStateView from '../components/DataStateView';
 import { resistanceLevels, resToRefLine, type ResLevel } from '../core/resistance';
+import { topDivergences, type DivergenceSignal } from '../core/divergence';
+import { detectTopPatterns, type TopPattern } from '../core/patterns';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../core/types';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../core/indicators';
@@ -26,6 +28,12 @@ type TabKey = Period | 'intraday';
 /** 空数组常量：日K/分时未就绪时的稳定引用，避免 useMemo 依赖随渲染抖动 */
 const EMPTY_KLINE: KLineItem[] = [];
 const EMPTY_INTRADAY: IntradayItem[] = [];
+
+/** 量价背离的量值格式：大值折算万手 */
+const fmtDvVol = (v1: number, v2: number) =>
+  v1 >= 10000
+    ? `${(v1 / 10000).toFixed(1)}→${(v2 / 10000).toFixed(1)}万手`
+    : `${Math.round(v1)}→${Math.round(v2)}手`;
 
 const PERIODS: { key: TabKey; label: string }[] = [
   { key: 'intraday', label: '分时' },
@@ -279,6 +287,29 @@ export default function StockDetail() {
   // V4.2 P0 压力位：基于日 K 计算（前高聚类/整数关口/均线/成交密集区），与参考线独立开关
   const resLevels = useMemo(() => resistanceLevels(daily, curPrice > 0 ? curPrice : undefined), [daily, curPrice]);
   const [showRes, setShowRes] = useState(true);
+  // V4.2 P1 顶背离 + 顶部形态：均基于日 K（形态是周期级结构，分时图已决策不纳入）
+  const divergences = useMemo(() => topDivergences(daily), [daily]);
+  const topPatterns = useMemo(() => detectTopPatterns(daily), [daily]);
+  const [showPattern, setShowPattern] = useState(true);
+  // 形态骨架折线：仅在日 K 周期叠加（形态基于日 K 计算，周/月/年切换时隐藏避免错位）
+  const patternPolylines = useMemo<PolyLine[]>(() => {
+    if (!showPattern || period !== 'day') return [];
+    const out: PolyLine[] = [];
+    for (const p of topPatterns) {
+      const color = p.status === 'confirmed' ? '#f6465d' : '#9d7cff';
+      out.push({
+        key: p.key,
+        label: `${p.name}${p.status === 'confirmed' ? '·已确认' : ''}`,
+        color,
+        points: p.points,
+        closed: p.type === 'DIAMOND',
+      });
+      if (p.necklinePts) {
+        out.push({ key: `${p.key}-nl`, color: p.status === 'confirmed' ? '#f6465d' : '#9d7cff', points: p.necklinePts });
+      }
+    }
+    return out;
+  }, [showPattern, period, topPatterns]);
   const overlayLines = useMemo<RefLine[]>(
     () => [
       ...allLines.filter((l) => checkedLines.includes(l.key)),
@@ -554,7 +585,7 @@ export default function StockDetail() {
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
                 // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加
-                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={signals} lines={overlayLines} height={420} />
+                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={signals} lines={overlayLines} polylines={patternPolylines} height={420} />
                 : <DataStateView state={klineView.state === 'ok' ? 'empty' : klineView.state} kind="chart" height={420} onRetry={retryFetch} emptyText="暂无 K 线数据" />}
           </div>
           {orderBook && (
@@ -607,6 +638,62 @@ export default function StockDetail() {
             ))}
             <div className="res-note num">
               强度 = 触及次数/量能集中度/均线周期归一（0-100）· 距离相对现价 · 虚线为图表叠加压力线 · 仅供参考非交易指令
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* V4.2 P1 顶背离 + 顶部形态：持仓风险预警（非做空信号），形态骨架折线仅日 K 叠加 */}
+      <section className="panel sec" style={{ marginBottom: 16 }}>
+        <div className="sec-title">
+          顶背离与顶部形态
+          <span className="tag tag-warn">V4.2 P1</span>
+          <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-dim)' }}>
+            <Checkbox checked={showPattern} onChange={(e) => setShowPattern(e.target.checked)} />
+            日K叠加形态骨架
+          </label>
+        </div>
+        {dailySt !== 'ok' || daily.length < 60 ? (
+          <div className="res-empty">
+            {dailySt === 'loading' ? '日 K 加载中…' : dailySt === 'empty' ? '暂无日 K 数据' : dailySt === 'fail' ? '日 K 拉取失败，无法检测背离与形态' : '数据不足（需 ≥60 根日K）'}
+          </div>
+        ) : divergences.length === 0 && topPatterns.length === 0 ? (
+          <div className="res-empty">近 120 根未检测到顶背离与顶部形态（动能健康或数据不满足结构条件）</div>
+        ) : (
+          <div className="dv-list">
+            {topPatterns.map((p: TopPattern) => (
+              <div key={p.key} className={`dv-item ${p.status === 'confirmed' ? 'st-confirmed' : 'st-forming'}`}>
+                <span className="dv-tag">
+                  {p.name}
+                </span>
+                <span className={`dv-status ${p.status}`}>
+                  {p.status === 'confirmed' ? `已确认·跌${p.declinePct.toFixed(1)}%` : '形成中'}
+                </span>
+                {p.neckline != null && <span className="num dv-neck">颈线 {p.neckline.toFixed(2)}</span>}
+                <span className="num dv-date">{p.date}</span>
+                <div className="res-bar" title={`强度 ${p.strength}/100`}>
+                  <div className="res-bar-fill" style={{ width: `${p.strength}%` }} />
+                </div>
+              </div>
+            ))}
+            {divergences.map((d: DivergenceSignal) => (
+              <div key={d.key} className={`dv-item ${d.status === 'verified' ? 'st-confirmed' : 'st-forming'}`}>
+                <span className="dv-tag">{d.name}</span>
+                <span className={`dv-status ${d.status}`}>
+                  {d.status === 'verified' ? '已验证' : '观察中'}
+                </span>
+                <span className="num dv-range">
+                  {d.p1.price.toFixed(2)}→{d.p2.price.toFixed(2)} · {d.kind === 'volume' ? `量${fmtDvVol(d.v1, d.v2)}` : `${d.v1.toFixed(1)}→${d.v2.toFixed(1)}`}
+                </span>
+                <span className="num dv-date">{d.date}</span>
+                <div className="res-bar" title={`强度 ${d.strength}/100`}>
+                  <div className="res-bar-fill" style={{ width: `${d.strength}%` }} />
+                </div>
+              </div>
+            ))}
+            <div className="res-note num">
+              背离 = 价格新高而指标/量能未同步（动能衰减预警）· 形态 = M顶/头肩顶/钻石顶骨架（紫色形成中·红色已确认）
+              · 已确认 = 收盘跌破颈线或自背离点回落≥3% · 持仓风险预警，非做空指令
             </div>
           </div>
         )}
