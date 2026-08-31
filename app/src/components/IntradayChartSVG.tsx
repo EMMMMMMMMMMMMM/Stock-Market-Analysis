@@ -91,13 +91,14 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     for (const p of pts) bySlot.set(p.t, p);
 
     // 量柱副图：色按当分钟现价相对昨收；柱宽 = 槽宽 - 1px 间隙（最小 1px）
+    // vy 是副图局部坐标（0~subH），渲染时须 +mainH 平移到副图区（副图位于主图下方）
     const vMax = Math.max(1, ...data.map((d) => d.volume));
     const vy = (v: number) => subH - 2 - (v / vMax) * (subH - 4);
     const barW = Math.max(1, slotW - 1);
     const vols = pts.map((p) => ({
       key: `${p.time}-${p.t}`,
       x: x(p.t) - barW / 2,
-      y: vy(p.volume),
+      y: mainH + vy(p.volume),
       w: barW,
       h: Math.max(1, subH - 2 - vy(p.volume)),
       color: p.price >= prevClose ? UP_COLOR : DOWN_COLOR,

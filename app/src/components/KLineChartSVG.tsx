@@ -192,7 +192,8 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
       const color = d.close >= d.open ? UP_COLOR : DOWN_COLOR;
       const y2 = vy(d.volume);
       const vw = Math.max(1, barW - 1.2);
-      return { key: d.date, x: x(i) - vw / 2, y: y2, w: vw, h: Math.max(1, subH - 2 - y2), color };
+      // vy 是副图局部坐标（0~subH），渲染时须 +mainH 平移到副图区（否则被 clip-sub 整体裁掉不可见）
+      return { key: d.date, x: x(i) - vw / 2, y: mainH + y2, w: vw, h: Math.max(1, subH - 2 - y2), color };
     });
     // B/S 信号：B 朝上三角托在价格下方（买点），S 朝下三角压在价格上方（卖点），与 G2 版布局一致
     const dateIdx = new Map<string, number>();
