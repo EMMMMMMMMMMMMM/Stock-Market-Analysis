@@ -433,11 +433,15 @@ export async function fetchIntraday(code: string): Promise<IntradayItem[]> {
   const qt = node?.qt?.[sym];
   if (!Array.isArray(rows) || rows.length === 0 || !qt) throw new Error('分时数据为空');
   const prevClose = +qt[4];
+  // A 股分时仅保留 09:30~15:00：腾讯接口收盘后会追加盘后点（实测 600519 收盘后返回
+  // 15:06~15:30 共 25 点），它们会被时间轴钳到最右槽位，堆成"尾盘直线拉升"假象 +
+  // 末端巨量柱 + 盘后假信号（600519 2026-08-31 买点错位反馈的根源）
+  const liveRows = rows.filter((row) => row.slice(0, 4) <= '1500');
   // 指数（命中指数名表）量纲与个股不同：个股均价 = 累计额/累计量×100（量是手），指数用 VWAP
   const isIndex = indexNameOf(sym) != null;
   let prevCumVol = 0;
   let cumPV = 0;
-  return rows.map((row) => {
+  return liveRows.map((row) => {
     const [t, p, cumVol, cumAmount] = row.split(' ');
     const price = +p;
     const volume = Math.max(0, +cumVol - prevCumVol);
