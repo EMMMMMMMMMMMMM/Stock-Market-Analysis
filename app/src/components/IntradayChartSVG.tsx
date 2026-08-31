@@ -107,19 +107,27 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     // B/S 信号点：B 置价格下方 / S 置上方（偏移 5% 窗口高），近上下沿钳制避免裁切
     const off = (yHi - yLo) * 0.05;
     const clampY = (v: number) => Math.min(yHi - (yHi - yLo) * 0.03, Math.max(yLo + (yHi - yLo) * 0.03, v));
+    // 文字中心的安全边界（半高约 5px，留 4px 余量）
+    const tyTop = 9;
+    const tyBot = Math.max(tyTop, mainH - 9);
     const sigs = signals.map((s) => {
       const t = axis.sigT(s.time);
       const sy = clampY(s.type === 'B' ? s.price - off : s.price + off);
       const buy = s.type === 'B';
+      const triY = y(sy);
+      // 文字默认在三角外侧（B 下 / S 上）；信号贴日内高低点时外侧越出主图 → 翻到三角内侧，兜底钳制
+      const tyOut = buy ? triY + 24 : triY - 24;
+      const tyFlip = buy ? triY - 18 : triY + 18;
+      const ty = Math.max(tyTop, Math.min(tyBot, tyOut < tyTop || tyOut > tyBot ? tyFlip : tyOut));
       return {
         key: `${s.time}-${s.type}`,
         d: buy
-          ? `M${x(t)},${y(sy) + 4}L${x(t) - 4.5},${y(sy) + 13}L${x(t) + 4.5},${y(sy) + 13}Z`
-          : `M${x(t)},${y(sy) - 4}L${x(t) - 4.5},${y(sy) - 13}L${x(t) + 4.5},${y(sy) - 13}Z`,
+          ? `M${x(t)},${triY + 4}L${x(t) - 4.5},${triY + 13}L${x(t) + 4.5},${triY + 13}Z`
+          : `M${x(t)},${triY - 4}L${x(t) - 4.5},${triY - 13}L${x(t) + 4.5},${triY - 13}Z`,
         color: buy ? DOWN_COLOR : UP_COLOR,
         text: buy ? '买' : '卖',
         tx: x(t),
-        ty: buy ? y(sy) + 24 : y(sy) - 24,
+        ty,
       };
     });
 
@@ -178,11 +186,12 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
       <div ref={boxRef} style={{ position: 'relative', width: '100%', height }}>
         {W > 0 && (
           <svg ref={svgRef} width={W} height={height} style={{ display: 'block' }}>
-            {/* 主图 y 轴：五档网格线 + 左侧百分比标签（0% 即昨收基准） */}
+            {/* 主图 y 轴：五档网格线 + 左侧百分比标签（0% 即昨收基准；顶/底档贴沿时文字中心钳制防裁切——
+                该字号渲染盒高约 16px，middle 对齐下中心偏上约 9px，余量取 10） */}
             {yTicks.map((t) => (
               <g key={`y-${t}`}>
                 <line x1={PLOT_PAD_LEFT} y1={y(t)} x2={W - PLOT_PAD_RIGHT} y2={y(t)} stroke={GRID} />
-                <text x={PLOT_PAD_LEFT - 6} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize={11} fill={LABEL}>
+                <text x={PLOT_PAD_LEFT - 6} y={Math.max(10, Math.min(mainH - 10, y(t)))} textAnchor="end" dominantBaseline="middle" fontSize={11} fill={LABEL}>
                   {fmtPct(((t - prevClose) / prevClose) * 100)}
                 </text>
               </g>

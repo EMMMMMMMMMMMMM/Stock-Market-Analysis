@@ -102,7 +102,7 @@ interface Props {
 interface CandleGeo { key: string; d: string; color: string }
 interface VolGeo { key: string; x: number; y: number; w: number; h: number; color: string }
 interface SigGeo { key: string; d: string; color: string; text: string; tx: number; ty: number }
-interface PolyGeo { key: string; points: string; label: string; lx: number; ly: number; color: string; closed: boolean }
+interface PolyGeo { key: string; points: string; label: string; lx: number; ly: number; labelAnchor: 'start' | 'middle' | 'end'; color: string; closed: boolean }
 
 export default function KLineChartSVG({ data, signals = [], height = 420, lines = [], polylines = [], period = 'day' }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -213,6 +213,9 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
     const first = winData[0]?.date ?? '';
     const lastDate = winData[winData.length - 1]?.date ?? '';
     const sigByDate = new Map<string, SignalPoint>();
+    // 文字中心的安全边界（fontSize 10 渲染盒高约 14.5px，middle 对齐下中心偏上约 8.3px，余量取 9）
+    const tyTop = 9;
+    const tyBot = Math.max(tyTop, mainH - 9);
     const pts: SigGeo[] = [];
     for (const sg of signals) {
       if (sg.date < first || sg.date > lastDate) continue;
@@ -222,6 +225,10 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
       const cx = x(i);
       const py = y(sg.price);
       const buy = sg.type === 'B';
+      // 文字默认在三角外侧（B 下 / S 上）；信号贴窗口高低点时外侧越出主图 → 翻到三角内侧，兜底钳制
+      const tyOut = buy ? py + 23 : py - 23;
+      const tyFlip = buy ? py - 17 : py + 17;
+      const ty = Math.max(tyTop, Math.min(tyBot, tyOut < tyTop || tyOut > tyBot ? tyFlip : tyOut));
       pts.push({
         key: `${sg.date}-${sg.type}`,
         d: buy
@@ -230,7 +237,7 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
         color: buy ? DOWN_COLOR : UP_COLOR,
         text: buy ? '买' : '卖',
         tx: cx,
-        ty: buy ? py + 23 : py - 23,
+        ty,
       });
     }
     const tickIdxs = computeTickIdxs(winData, period);
@@ -247,7 +254,15 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
         lx = px; ly = py;
       }
       if (segs.length < 2) continue;
-      polyGeo.push({ key: pl.key, points: segs.join(' '), label: pl.label ?? '', lx, ly, color: pl.color, closed: pl.closed === true });
+      // 标签默认在末端点右上（外 6px）；右沿/顶沿越界时翻转（右→end 锚左移 / 顶→点下方），钳制在主图内
+      const estW = (pl.label?.length ?? 0) * 10;
+      let labelAnchor: 'start' | 'middle' | 'end' = 'start';
+      let labelX = lx + 6;
+      if (labelX + estW > width - PLOT_PAD_RIGHT) { labelAnchor = 'end'; labelX = lx - 6; }
+      if (labelAnchor === 'end' && labelX - estW < PLOT_PAD_LEFT) { labelAnchor = 'middle'; labelX = lx; }
+      let labelY = ly - 6;
+      if (labelY < 12) labelY = Math.min(mainH - 3, ly + 12);
+      polyGeo.push({ key: pl.key, points: segs.join(' '), label: pl.label ?? '', lx: labelX, ly: labelY, labelAnchor, color: pl.color, closed: pl.closed === true });
     }
     return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo };
   }, [width, height, data, view, curSize, signals, period, polylines]);
@@ -370,11 +385,11 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
               </clipPath>
             </defs>
 
-            {/* 主图 y 轴：网格线 + 左侧价格标签 */}
+            {/* 主图 y 轴：网格线 + 左侧价格标签（顶/底档贴沿时文字中心钳制防裁切——该字号渲染盒高约 16px，余量取 10） */}
             {ticks.map((t) => (
               <g key={`y-${t}`}>
                 <line x1={PLOT_PAD_LEFT} y1={y(t)} x2={W - PLOT_PAD_RIGHT} y2={y(t)} stroke={GRID} />
-                <text x={PLOT_PAD_LEFT - 6} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize={11} fill={LABEL}>{t.toFixed(2)}</text>
+                <text x={PLOT_PAD_LEFT - 6} y={Math.max(10, Math.min(mainH - 10, y(t)))} textAnchor="end" dominantBaseline="middle" fontSize={11} fill={LABEL}>{t.toFixed(2)}</text>
               </g>
             ))}
 
@@ -385,10 +400,12 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
               ))}
               {lines.map((ln) => {
                 const ly = y(ln.value);
+                // 标签默认在参考线上方；贴主图顶沿（压力线贴近窗口最高价常见）翻到线下方，避免被裁
+                const labelY = ly - 5 < 11 ? Math.min(mainH - 2, ly + 13) : ly - 5;
                 return (
                   <g key={`ln-${ln.name}-${ln.value}`}>
                     <line x1={PLOT_PAD_LEFT} y1={ly} x2={W - PLOT_PAD_RIGHT} y2={ly} stroke={ln.color} strokeWidth={1.6} strokeDasharray="6 4" />
-                    <text x={W - PLOT_PAD_RIGHT - 4} y={ly - 5} textAnchor="end" fontSize={10} fontWeight={600}
+                    <text x={W - PLOT_PAD_RIGHT - 4} y={labelY} textAnchor="end" fontSize={10} fontWeight={600}
                       fill={ln.color} stroke="#0b0e14" strokeWidth={3} paintOrder="stroke">
                       {ln.name} {ln.value}
                     </text>
@@ -407,7 +424,7 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
                   <polyline points={pg.points} fill="none" stroke={pg.color} strokeWidth={1.6}
                     strokeDasharray={pg.closed ? undefined : '5 3'} />
                   {pg.label ? (
-                    <text x={pg.lx + 6} y={pg.ly - 6} fontSize={10} fontWeight={600} fill={pg.color}
+                    <text x={pg.lx} y={pg.ly} textAnchor={pg.labelAnchor} fontSize={10} fontWeight={600} fill={pg.color}
                       stroke="#0b0e14" strokeWidth={3} paintOrder="stroke">{pg.label}</text>
                   ) : null}
                 </g>
