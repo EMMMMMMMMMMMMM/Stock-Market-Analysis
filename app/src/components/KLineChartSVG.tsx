@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KLineItem, Period, SignalPoint } from '../core/types';
-import { UP_COLOR, DOWN_COLOR } from './KLineChart';
+import { UP_COLOR, DOWN_COLOR } from '../core/colors';
 
 /**
  * 纯 SVG K 线图（V4.2 全量 SVG 重写第一弹，先服务日 K 周期）

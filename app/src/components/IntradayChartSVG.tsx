@@ -3,7 +3,7 @@ import type { IntradayItem } from '../core/types';
 import type { IntradaySignalPoint } from '../core/indicators';
 import { limitPctOf } from '../api/market';
 import { buildAxis } from '../core/intradayAxis';
-import { UP_COLOR, DOWN_COLOR } from './KLineChart';
+import { UP_COLOR, DOWN_COLOR } from '../core/colors';
 
 /**
  * 纯 SVG 分时图（V4.2 方案 A：自 G2 版 IntradayChart 全量迁移）
