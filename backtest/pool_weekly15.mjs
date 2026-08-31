@@ -9,7 +9,11 @@
  *   1) OOS（2010-08~2021-07）vs IS（2021-08~2026-08）vs 全期
  *   2) 5 个 3 年滚动窗口稳定性
  *   3) 参数平原重扫（15/18/20/22/25周 × 2.0/2.5/3.0ATR，OOS/IS PF）
- *   4) 分年统计（20周/2.5ATR）
+ *   4) 分年统计（20周/2.5ATR，含 mark-to-market 在持仓浮动并入信号年——3I 节报告层修复，2026-08-31）
+ * 报告层修复（3I 节，2026-08-31）：
+ *   - 同股去重：在持仓交易（数据末端未平仓）阻塞同股后续信号（实盘单持仓约束），
+ *     消除数据边缘并发仓（如 2026 美的 04/07 两笔）；
+ *   - 分年 MTM：在持仓按最新收盘计浮动盈亏并入信号年，消除"进行中年份被系统性低估"的删失偏差
  * 用法：node backtest/pool_weekly15.mjs [tr]  （tr = 用 data15tr 自建总回报数据）
  */
 import fs from 'node:fs';
@@ -156,7 +160,7 @@ function simulateWeekly(bars, sig, entryIdx, entryRaw, stopAtr, timeExit) {
     if (hi >= entryRaw + 2 * R) stop = Math.max(stop, hi - R);
   }
   if (exitIdx < 0) {
-    if (last >= bars.length) return { status: '持仓中' };
+    if (last >= bars.length) return { status: '持仓中', entry };
     exitIdx = last; exitRaw = bars[last].close; reason = '时间退出';
   }
   const exitNet = exitRaw * (1 - BASE.slippage) * (1 - BASE.sellCost);
@@ -193,6 +197,7 @@ const pfmt = (st) => st ? `${st.n}笔 ${(st.wr * 100).toFixed(0)}% 期望${(st.m
 
 function run(stopAtr, timeExit, zeroOnly) {
   const trades = [];
+  const openTrades = [];
   for (const s of stocks) {
     const fired = applyCooldown(s.cands.map((c) => ({ ...c })), TIERS);
     let lastExitI = -Infinity;
@@ -203,19 +208,28 @@ function run(stopAtr, timeExit, zeroOnly) {
       if (sig.i + 1 >= s.bars.length) continue;
       const e = s.bars[sig.i + 1];
       const tr = simulateWeekly(s.bars, sig, sig.i + 1, e.open, stopAtr, timeExit);
-      if (tr.status !== '成交') continue;
+      if (tr.status !== '成交') {
+        // 数据边缘在持仓：实盘单持仓约束下该仓位占据至数据末端，阻塞同股后续信号（3I 节同股去重）
+        lastExitI = s.bars.length - 1;
+        const lastClose = s.bars[s.bars.length - 1].close;
+        openTrades.push({
+          date: sig.date, code: s.code, name: s.name, entryDate: e.date,
+          unreal: (lastClose * (1 - BASE.slippage) * (1 - BASE.sellCost)) / tr.entry - 1,
+        });
+        continue;
+      }
       lastExitI = tr.exitIdx;
       trades.push({ netReturn: tr.netReturn, reason: tr.reason, date: sig.date, code: s.code, name: s.name });
     }
   }
-  return trades;
+  return { trades, openTrades };
 }
 
 console.log(`周K 15 年验证（${stocks.length}股，样本 ${stocks[0].bars[0].date} ~ ${stocks.at(-1).bars.at(-1).date}）`);
 console.log(`OOS 段 = 2010 ~ ${OOS_END}（参数选择前的全部历史，真样本外）\n`);
 
 // ---- 1) 主配置：零轴上 20周/2.5ATR ----
-const main = run(2.5, 20, true);
+const { trades: main, openTrades: mainOpen } = run(2.5, 20, true);
 const oos = stat(main.filter((t) => t.date < OOS_END).map((t) => t.netReturn));
 const is_ = stat(main.filter((t) => t.date >= OOS_END).map((t) => t.netReturn));
 const all = stat(main.map((t) => t.netReturn));
@@ -234,18 +248,36 @@ for (const [label, b, e] of WINDOWS) {
 }
 
 // ---- 3) 分年 ----
-console.log('\n===== 3) 分年统计 =====');
+console.log('\n===== 3) 分年统计（含 mark-to-market：在持仓按最新收盘计浮动盈亏，并入信号年）=====');
 const byYear = {};
 for (const t of main) (byYear[t.date.slice(0, 4)] ??= []).push(t.netReturn);
+const openByYear = {};
+for (const t of mainOpen) (openByYear[t.date.slice(0, 4)] ??= []).push(t.unreal);
 const yearStats = {};
-for (const [y, list] of Object.entries(byYear)) { yearStats[y] = stat(list); console.log(`${y}: ${pfmt(stat(list))}`); }
+for (const [y, list] of Object.entries(byYear)) {
+  const st = stat(list);
+  yearStats[y] = st;
+  const o = openByYear[y];
+  if (o && o.length) {
+    const oMean = o.reduce((a, b) => a + b, 0) / o.length;
+    const mtmMean = (list.reduce((a, b) => a + b, 0) + o.reduce((a, b) => a + b, 0)) / (list.length + o.length);
+    yearStats[y].mtm = { openN: o.length, openMean: oMean, combinedMean: mtmMean };
+    console.log(`${y}: ${pfmt(st)} | 在持仓${o.length}笔 浮动均${(oMean * 100).toFixed(2)}% → 含浮动${list.length + o.length}笔 期望${(mtmMean * 100).toFixed(2)}%`);
+  } else {
+    console.log(`${y}: ${pfmt(st)}`);
+  }
+}
+if (mainOpen.length) {
+  console.log(`在持仓明细（数据末端未平仓，${mainOpen.length} 笔，去重后每股仅最早一笔）:`);
+  for (const t of mainOpen) console.log(`  ${t.date} ${t.name} 入场${t.entryDate} 浮动${(t.unreal * 100).toFixed(2)}%`);
+}
 
 // ---- 4) 参数平原（OOS / IS）----
 console.log('\n===== 4) 参数平原（OOS段PF / IS段PF）=====');
 const plateau = [];
 for (const te of [15, 18, 20, 22, 25]) {
   for (const sa of [2.0, 2.5, 3.0]) {
-    const tr = run(sa, te, true);
+    const { trades: tr } = run(sa, te, true);
     const o = stat(tr.filter((t) => t.date < OOS_END).map((t) => t.netReturn));
     const i = stat(tr.filter((t) => t.date >= OOS_END).map((t) => t.netReturn));
     const a = stat(tr.map((t) => t.netReturn));
@@ -302,8 +334,9 @@ fs.writeFileSync(path.resolve(`backtest/output_v33/pool_weekly15${USE_TR ? '_tr'
   main: { oos, is: is_, all, n: main.length },
   windows: winStats.map((w) => ({ label: w.label, n: w.n, wr: w.wr, mean: w.mean, pf: w.pf })),
   years: yearStats,
+  openTrades: mainOpen,
   plateau: plateau.map((r) => ({ te: r.te, sa: r.sa, oos: r.oos, is: r.is, all: r.all })),
   worst10: oosTrades,
   regimeFilter: filterRows.map((r) => ({ n: r.n, oos: r.oos, is: r.is, all: r.all })),
 }, null, 2));
-console.log('\n已导出: backtest/output_v33/pool_weekly15.json');
+console.log(`\n已导出: backtest/output_v33/pool_weekly15${USE_TR ? '_tr' : ''}.json`);

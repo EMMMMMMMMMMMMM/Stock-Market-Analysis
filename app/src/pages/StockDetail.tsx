@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm, Segmented } from 'antd';
 import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-design/icons';
 import KLineChartSVG, { type PolyLine } from '../components/KLineChartSVG';
@@ -80,6 +80,7 @@ export default function StockDetail() {
   const { code: rawCode = '' } = useParams();
   const code = /^(sh|sz)\d{6}$/.test(rawCode) ? rawCode.slice(2) : rawCode; // 展示/存储用纯代码
   const navigate = useNavigate();
+  const navType = useNavigationType();
   const { addRule } = useAlerts();
   // 默认落在分时 tab（盘中场景最常用），日/周/月 K 仍可手动切换
   const [period, setPeriod] = useState<TabKey>('intraday');
@@ -558,7 +559,7 @@ export default function StockDetail() {
     <div className="page-wrap">
       {/* 头部：返回 + 股票信息 + 预警按钮 */}
       <div className="detail-head">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/stock')} />
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => (navType === 'PUSH' ? navigate(-1) : navigate('/stock'))} />
         <div>
           <div className="detail-title">
             {name} <span className="num detail-code">{code}</span>
