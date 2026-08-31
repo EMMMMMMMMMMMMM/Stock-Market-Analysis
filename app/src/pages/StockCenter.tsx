@@ -1,19 +1,15 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal, Form, Input, Popconfirm, Button, Dropdown } from 'antd';
-import { CheckOutlined, DownOutlined, PlusOutlined, RightOutlined, SettingOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons';
 import { useWatchlist, validateGroupName, MAX_GROUPS } from '../stores/watchlist';
 import { antd } from '../antd-static';
 import { lookupName } from '../core/dict';
 import type { IntradayItem, StockInfo } from '../core/types';
-import { emDelayed, fetchIntraday, fetchOrderBook, fetchQuotes, isMarketOpen, queryStock, type LiveQuote, type OrderLevel } from '../api/market';
-import { intradaySignals } from '../core/indicators';
-import IntradayChartSVG from '../components/IntradayChartSVG';
+import { emDelayed, fetchIntraday, fetchQuotes, isMarketOpen, queryStock, type LiveQuote } from '../api/market';
 import Sparkline from '../components/Sparkline';
-import OrderBook from '../components/OrderBook';
 import IndexBar from '../components/IndexBar';
 import GroupSelect from '../components/GroupSelect';
-import DataStateView from '../components/DataStateView';
 
 /** 代码查询结果：ok 已识别 / notfound 接口未收录 / offline 接口不可达 */
 type QueryResult = { status: 'ok'; quote: LiveQuote } | { status: 'notfound' } | { status: 'offline' };
@@ -36,18 +32,12 @@ export default function StockCenter() {
   const [newGroupTarget, setNewGroupTarget] = useState<string | null>(null);
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupErr, setNewGroupErr] = useState<string | null>(null);
-  // 行内展开分时图的股票代码集合（可同时展开多个，点击行切换）
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // 实时行情快照（30s 轮询；拉取失败保持模拟数据）
   const [live, setLive] = useState<Record<string, LiveQuote>>({});
   const [liveOk, setLiveOk] = useState(false);
   // 实时源被网络拦截时自动回退 15 分钟延迟源，标签如实标注
   const [delayed, setDelayed] = useState(false);
-  // 已展开股票的真实分时（null = 拉取失败，回退模拟）
-  const [intraday, setIntraday] = useState<Record<string, IntradayItem[] | null>>({});
-  // 已展开股票的五档买卖盘（null = 接口无数据，不渲染侧栏；与详情页同口径）
-  const [orderBooks, setOrderBooks] = useState<Record<string, { bids: OrderLevel[]; asks: OrderLevel[] } | null>>({});
-  // 行内迷你分时走势数据（全部列表股票，与展开行无关；null = 拉取失败显示占位线）
+  // 行内迷你分时走势数据（全部列表股票；null = 拉取失败显示占位线）
   const [spark, setSpark] = useState<Record<string, IntradayItem[] | null>>({});
 
   const codes = useMemo(() => stocks.map((s) => s.code), [stocks]);
@@ -115,93 +105,6 @@ export default function StockCenter() {
     }, 60_000);
     return () => clearInterval(id);
   }, [codes]);
-
-  // 展开行懒加载真实分时（失败记 null 回退模拟；收起后再展开用缓存）
-  // intraday 用 ref 镜像读取，避免其进入依赖导致 setState 后重复拉取
-  const intradayRef = useRef(intraday);
-  useEffect(() => {
-    intradayRef.current = intraday;
-  }, [intraday]);
-  useEffect(() => {
-    const missing = [...expanded].filter((c) => !(c in intradayRef.current));
-    if (missing.length === 0) return;
-    let alive = true;
-    missing.forEach(async (c) => {
-      try {
-        const d = await fetchIntraday(c);
-        if (alive) setIntraday((prev) => ({ ...prev, [c]: d }));
-      } catch {
-        if (alive) setIntraday((prev) => ({ ...prev, [c]: null }));
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [expanded]);
-
-  // 盘中分时实时刷新：展开变化立即取一次，之后每 30s 轮询；
-  // 休市时段 tick 直接跳过（保留缓存），跨午休/收盘无需重建定时器
-  useEffect(() => {
-    if (expanded.size === 0) return;
-    const tick = () => {
-      if (!isMarketOpen()) return;
-      expanded.forEach(async (c) => {
-        try {
-          const d = await fetchIntraday(c);
-          setIntraday((prev) => ({ ...prev, [c]: d }));
-        } catch {
-          /* 盘中偶发失败保留旧数据，下轮重试 */
-        }
-      });
-    };
-    tick();
-    const id = setInterval(tick, 30_000);
-    return () => clearInterval(id);
-  }, [expanded]);
-
-  // 展开行懒加载五档（首次展开即取一次，与详情页初始加载同口径；失败记 null 不渲染侧栏）
-  const booksRef = useRef(orderBooks);
-  useEffect(() => { booksRef.current = orderBooks; }, [orderBooks]);
-  useEffect(() => {
-    const missing = [...expanded].filter((c) => !(c in booksRef.current));
-    if (missing.length === 0) return;
-    let alive = true;
-    missing.forEach(async (c) => {
-      try {
-        const ob = await fetchOrderBook(c);
-        if (alive) setOrderBooks((prev) => ({ ...prev, [c]: ob }));
-      } catch {
-        if (alive) setOrderBooks((prev) => ({ ...prev, [c]: null }));
-      }
-    });
-    return () => { alive = false; };
-  }, [expanded]);
-
-  // 五档高频轮询：盘中独立 5s 节奏（与详情页一致，腾讯单源），休市跳过保留快照
-  useEffect(() => {
-    if (expanded.size === 0) return;
-    const id = setInterval(() => {
-      if (!isMarketOpen()) return;
-      expanded.forEach(async (c) => {
-        try {
-          const ob = await fetchOrderBook(c);
-          if (ob) setOrderBooks((prev) => ({ ...prev, [c]: ob }));
-        } catch {
-          /* 盘中偶发失败保留旧数据，下轮重试 */
-        }
-      });
-    }, 5_000);
-    return () => clearInterval(id);
-  }, [expanded]);
-
-  const toggle = (c: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(c)) next.delete(c);
-      else next.add(c);
-      return next;
-    });
-  };
 
   /** 实时行情覆盖展示字段（名称/分组等保留用户配置） */
   const rowOf = (s: StockInfo): StockInfo => {
@@ -315,7 +218,7 @@ export default function StockCenter() {
         <div>
           <div className="page-title">个股中心 · 自选股</div>
           <div className="page-sub">
-            共 {stocks.length} 只 · 行内迷你分时走势（盘中 60s 刷新）· 点击行展开/收起分时与五档盘，可多只同时展开
+            共 {stocks.length} 只 · 行内迷你分时走势（盘中 60s 刷新）· 点击行跳转详情页查看完整分时图
             <span className={`tag ${liveOk ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
               {liveOk ? (delayed ? '延迟行情 L15 · 30s 自动刷新' : '实时行情 · 30s 自动刷新') : '模拟数据（行情接口不可达）'}
             </span>
@@ -363,10 +266,10 @@ export default function StockCenter() {
             {list.map((raw) => {
               const s = rowOf(raw);
               return (
-              <Fragment key={s.code}>
                 <tr
-                  className={`row-click ${expanded.has(s.code) ? 'row-active' : ''}`}
-                  onClick={() => toggle(s.code)}
+                  key={s.code}
+                  className="row-click"
+                  onClick={() => navigate(`/stock/${s.code}`)}
                 >
                   <td className="num">{s.code}</td>
                   <td>{s.name}</td>
@@ -415,82 +318,6 @@ export default function StockCenter() {
                     </Popconfirm>
                   </td>
                 </tr>
-                {/* 行内分时图 + 五档盘：点击行展开（可多只同时展开），再点收起 */}
-                {expanded.has(s.code) && (() => {
-                  // undefined = 加载中 / null = 拉取失败 / 数组 = 实时分时（不再回退模拟数据）
-                  const chartData = intraday[s.code];
-                  // 分时 B/S 信号：与详情页同口径（MACD/KDJ/RSI 按分钟现价计算）
-                  const sigs = chartData ? intradaySignals(chartData) : [];
-                  const ob = orderBooks[s.code];
-                  // 重试：删掉该股分时缓存键，缺失重拉 effect 会重新发起请求
-                  const retryIntraday = () => setIntraday((m) => {
-                    const next = { ...m };
-                    delete next[s.code];
-                    return next;
-                  });
-                  return (
-                  <tr className="peek-row">
-                    <td colSpan={10}>
-                      <div className="kline-ob-wrap">
-                        <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
-                          {/* 行情头部与图表同列同宽：右侧五档盘从顶部与图表列对齐（同详情页布局） */}
-                          <div className="peek-quote">
-                            <span className={`num peek-price ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</span>
-                            <span className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>
-                              {s.changePct >= 0 ? '+' : ''}{s.changePct.toFixed(2)}%
-                            </span>
-                            {s.group ? <span className="tag tag-accent">{s.group}</span> : <span className="tag">未分组</span>}
-                            {s.signal && (
-                              <span className={`tag ${s.signal === 'B' ? 'tag-down' : 'tag-up'}`}>
-                                {s.signal === 'B' ? 'B 买入信号' : 'S 卖出信号'}
-                              </span>
-                            )}
-                            {chartData ? (
-                              <span className="tag tag-accent">实时分时</span>
-                            ) : chartData === null ? (
-                              <span className="tag tag-warn">分时获取失败</span>
-                            ) : (
-                              <span className="tag">分时加载中</span>
-                            )}
-                            {sigs.length > 0 && (
-                              <span className="tag tag-warn">
-                                分时信号 {sigs.filter((p) => p.type === 'B').length}B / {sigs.filter((p) => p.type === 'S').length}S
-                              </span>
-                            )}
-                            <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>今日分时</span>
-                          </div>
-                          {/* 高度 340：头部 38 + 图表 340 + 刻度 18 ≈ 五档盘列高，两列上下沿对齐 */}
-                          {chartData ? (
-                            <IntradayChartSVG data={chartData} height={340} code={s.code} signals={sigs} />
-                          ) : (
-                            <DataStateView
-                              state={chartData === null ? 'fail' : 'loading'}
-                              kind="chart"
-                              height={340}
-                              onRetry={retryIntraday}
-                            />
-                          )}
-                        </div>
-                        {ob && (
-                          <div className="kline-ob-side">
-                            <div className="ob-side-title">
-                              五档买卖盘
-                              <span className="tag tag-accent" style={{ marginLeft: 6 }}>实时 · 5s</span>
-                            </div>
-                            <OrderBook bids={ob.bids} asks={ob.asks} currentPrice={s.price} layout="vertical" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="peek-foot">
-                        <Button type="primary" icon={<RightOutlined />} onClick={() => navigate(`/stock/${s.code}`)}>
-                          查看完整详情（K 线 / 指标 / 资金 / 消息面）
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                  );
-                })()}
-              </Fragment>
               );
             })}
             {list.length === 0 && (

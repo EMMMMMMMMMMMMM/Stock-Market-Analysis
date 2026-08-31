@@ -297,10 +297,6 @@ a:hover { opacity: .85; }
 /* ============ 个股中心操作列与分时弹窗 ============ */
 .op-cell { white-space: nowrap; display: flex; gap: 10px; align-items: center; }
 
-/* 行内展开的分时图行（个股中心） */
-.stock-table tr.row-active td { background: var(--panel-2); }
-.peek-row > td { background: var(--panel-2); border-bottom: 1px solid var(--border-soft); padding: 14px 16px 16px; }
-.peek-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
 .k-chart-tip { font-size: 11px; color: var(--text-faint); text-align: right; margin-top: 2px; }
 
 /* 图表底部 HTML 时间刻度行（分时三刻度 / K线月年刻度） */
@@ -488,8 +484,6 @@ a:hover { opacity: .85; }
   font-size: 12px; cursor: pointer; font-family: inherit;
 }
 .res-scroll-hint:hover { background: rgba(76, 141, 255, .22); }
-.peek-quote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
-.peek-price { font-size: 24px; font-weight: 700; }
 
 /* ============ 详情页持仓条 / 参考线 / 资金面板 ============ */
 .pos-bar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; margin-bottom: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-dim); }
