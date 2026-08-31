@@ -8,6 +8,9 @@ import DataStateView from '../components/DataStateView';
 import { resistanceLevels, resToRefLine, type ResLevel } from '../core/resistance';
 import { topDivergences, type DivergenceSignal } from '../core/divergence';
 import { detectTopPatterns, type TopPattern } from '../core/patterns';
+import { topSignal, type TopSignal } from '../core/top_scoring';
+import TopWarningPanel from '../components/TopWarningPanel';
+import TopWarningBadge from '../components/TopWarningBadge';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../core/types';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../core/indicators';
@@ -319,6 +322,15 @@ export default function StockDetail() {
     ],
     [allLines, checkedLines, tLine, engineStopLine, showRes, period, resLevels],
   );
+  // V4.2 P2 登顶概率：消费 P0 压力位 + P1 形态/背离 + 日K 动量/量能，五因子加权
+  const topSig = useMemo<TopSignal>(
+    () => topSignal(daily, resLevels, topPatterns, divergences),
+    [daily, resLevels, topPatterns, divergences],
+  );
+  // 评分面板数据三态提示（与压力位/形态卡片同款口径）
+  const topSigStateText = dailySt !== 'ok'
+    ? dailySt === 'loading' ? '日 K 加载中…' : dailySt === 'empty' ? '暂无日 K 数据' : '日 K 拉取失败，无法评分'
+    : daily.length < 40 ? '数据不足（需 ≥40 根日K）' : undefined;
   const nearest = nearestRefLine(allLines, curPrice);
   const headQuote = liveQuote ?? (info ? { price: info.price, changePct: info.changePct } : null);
 
@@ -577,6 +589,8 @@ export default function StockDetail() {
           )}
         </div>
         )}
+        {/* V4.2 P2 顶部预警状态条：登顶概率 ≥ 中时显示，点击锚点滚动到评分面板 */}
+        <TopWarningBadge signal={topSig} />
         <div className="kline-ob-wrap">
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
@@ -630,10 +644,10 @@ export default function StockDetail() {
                 </span>
                 <b className="num res-val">{l.value.toFixed(2)}</b>
                 <span className="num res-dist">{l.distPct.toFixed(2)}%</span>
-                <div className="res-bar" title={`强度 ${l.strength}/100${l.touches > 0 ? ` · 触及 ${l.touches} 次` : ''}`}>
+                <div className="res-bar" title={`强度 ${l.strength}/100${l.touches > 0 ? ` · 触及 ${l.touches} 次${l.touchDates?.length ? `，最近：${l.touchDates.join('、')}` : ''}` : ''}`}>
                   <div className="res-bar-fill" style={{ width: `${l.strength}%` }} />
                 </div>
-                <span className="res-name">{l.name}</span>
+                <span className="res-name">{l.name}{l.touchDates?.length ? ` · 近触${l.touchDates[0].slice(5)}` : ''}</span>
               </div>
             ))}
             <div className="res-note num">
@@ -698,6 +712,9 @@ export default function StockDetail() {
           </div>
         )}
       </section>
+
+      {/* V4.2 P2 登顶概率评分：五因子加权（形态30%/压力位20%/背离20%/动量15%/量能15%），可折叠 */}
+      <TopWarningPanel signal={topSig} stateText={topSigStateText} />
 
       {/* V4.1 信号分级：周K 决策层 → 日K 观察层 → 分时 执行层（BS信号计算逻辑.md 3D/3E 节） */}
       <section className="panel sec" style={{ marginBottom: 16 }}>

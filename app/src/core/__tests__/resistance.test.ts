@@ -25,6 +25,13 @@ describe('resistanceLevels · 最小样本保护', () => {
   });
 });
 
+/** 生成 n 根指定起日的顺序日期 K 线（围绕 base 微幅震荡，量恒定） */
+const seq = (n: number, base: number, ymd: string): KLineItem[] => {
+  const t = Date.parse(`${ymd}T00:00:00Z`);
+  return Array.from({ length: n }, (_, i) =>
+    bar(new Date(t + i * 86400000).toISOString().slice(0, 10), base, base + 0.5, base - 0.5, base));
+};
+
 describe('resistanceLevels · 前高聚类', () => {
   test('历史高点在现价上方形成前高密集区压力', () => {
     // 30 根 100 元平台 → 拉到 113 回落 → 现价 105（前高距离 +7.6%，在 15% 内）
@@ -38,6 +45,18 @@ describe('resistanceLevels · 前高聚类', () => {
     expect(hh.length).toBeGreaterThanOrEqual(1);
     expect(hh[0].touches).toBeGreaterThan(0);
     expect(hh[0].value).toBeGreaterThan(105);
+  });
+  test('记录最近 3 次触及日期（倒序，最近在前）', () => {
+    // 113 平台 10 根（2025-02-01~02-10）全部落入簇价 ±1% 带 → touches=10，日期取末 3 根倒序
+    const items = [
+      ...seq(30, 100, '2025-01-01'),
+      ...seq(10, 113, '2025-02-01'),
+      ...seq(25, 105, '2025-03-01'),
+    ];
+    const hh = resistanceLevels(items).find((l) => l.name.startsWith('前高'));
+    expect(hh).toBeDefined();
+    expect(hh?.touches).toBe(10);
+    expect(hh?.touchDates).toEqual(['2025-02-10', '2025-02-09', '2025-02-08']);
   });
   test('相近高点聚为一簇（成交量加权）', () => {
     // 两个 120 左右的高点

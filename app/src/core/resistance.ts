@@ -20,6 +20,8 @@ export interface ResLevel {
   strength: number;
   /** 触及次数：该价位被 high/low 穿越或触碰的根数（整数关口与均线无触及概念，为 0） */
   touches: number;
+  /** 最近触及日期（最多 3 个，配合 touches 做 tooltip 详情；整数关口/均线为空） */
+  touchDates?: string[];
   /** 与现价的距离百分比（正数，现价上方） */
   distPct: number;
 }
@@ -68,11 +70,15 @@ function prevHighClusters(items: KLineItem[], price: number): ResLevel[] {
   return clusters.map((c, idx) => {
     const vSum = volSumOf(c.bars);
     const value = +(c.bars.reduce((a, b) => a + b.high * Math.max(1, b.volume), 0) / vSum).toFixed(2);
-    // 触碰计数：簇价 ±1% 带内被 high 穿越的根数（含簇内高点本身）
+    // 触碰计数：簇价 ±1% 带内被 high 穿越的根数（含簇内高点本身），并记最近 3 次日期
     const bandLo = value * 0.99, bandHi = value * 1.01;
     let touches = 0;
+    const touchDates: string[] = [];
     for (const b of items) {
-      if (b.high >= bandLo && b.high <= bandHi) touches++;
+      if (b.high >= bandLo && b.high <= bandHi) {
+        touches++;
+        touchDates.push(b.date);
+      }
     }
     const strength = Math.round(
       Math.min(100, 25 + (touches / 10) * 40 + (c.bars.length / 3) * 15 + (vSum / maxVol) * 20),
@@ -84,6 +90,7 @@ function prevHighClusters(items: KLineItem[], price: number): ResLevel[] {
       type: 'static' as const,
       strength,
       touches,
+      touchDates: touchDates.slice(-3).reverse(),
       distPct: +(((value - price) / price) * 100).toFixed(2),
     };
   });
@@ -221,11 +228,11 @@ export function resistanceLevels(items: KLineItem[], livePrice?: number): ResLev
 /** 压力线统一颜色（KLineChartSVG lines 叠加用） */
 export const RESISTANCE_COLOR = RES_COLOR;
 
-/** ResLevel → KLineChartSVG 参考线（悬停 tooltip 显示类型/强度/触及次数/距离） */
+/** ResLevel → KLineChartSVG 参考线（悬停 tooltip 显示类型/触及次数与日期/强度/距离） */
 export function resToRefLine(l: ResLevel) {
   return {
     key: l.key,
-    name: `${l.name}${l.touches > 0 ? `·触及${l.touches}次` : ''}·强度${l.strength}·距${l.distPct}%`,
+    name: `${l.name}${l.touches > 0 ? `·触及${l.touches}次${l.touchDates?.length ? `(${l.touchDates[0]})` : ''}` : ''}·强度${l.strength}·距${l.distPct}%`,
     value: l.value,
     color: RES_COLOR,
   };
