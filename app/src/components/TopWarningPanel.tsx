@@ -25,7 +25,7 @@ export default function TopWarningPanel({ signal, stateText }: Props) {
   const showData = signal != null && signal.factors.length > 0;
 
   return (
-    <section id="top-warning" className="panel sec" style={{ marginBottom: 16 }}>
+    <section id="top-warning" className="panel sec tw-panel">
       <div className="sec-title">
         登顶概率评分
         <span className="tag tag-warn">V4.2 P2</span>

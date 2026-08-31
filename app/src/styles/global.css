@@ -444,6 +444,16 @@ a:hover { opacity: .85; }
 }
 
 .link-btn:hover { opacity: .8; }
+
+/* V4.2 P0/P2 并排布局：上方压力位（数据）与登顶概率评分（结论）左右对照；
+   窄屏（≤960px）折叠为单列，两面板各自内部流式布局自适应半宽 */
+.v42-pair {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+  margin-bottom: 16px; align-items: start;
+}
+@media (max-width: 960px) { .v42-pair { grid-template-columns: 1fr; } }
+.tw-panel { margin-bottom: 16px; }
+.v42-pair > .tw-panel { margin-bottom: 0; }
 .peek-quote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .peek-price { font-size: 24px; font-weight: 700; }
 

@@ -653,8 +653,10 @@ export default function StockDetail() {
         </div>
       </section>
 
-      {/* V4.2 P0 压力位：现价上方压力带（十路来源），与 K 线图橙色虚线联动；范围档位过滤展示密度 */}
-      <section className="panel sec" style={{ marginBottom: 16 }}>
+      {/* V4.2 P0+P2 并排：上方压力位（数据）| 登顶概率评分（结论）左右对照，窄屏折叠单列 */}
+      <div className="v42-pair">
+        {/* V4.2 P0 压力位：现价上方压力带（十路来源），与 K 线图橙色虚线联动；范围档位过滤展示密度 */}
+        <section className="panel sec">
         <div className="sec-title">
           上方压力位
           <span className="tag tag-warn">V4.2 P0</span>
@@ -697,7 +699,11 @@ export default function StockDetail() {
             </div>
           </div>
         )}
-      </section>
+        </section>
+
+        {/* V4.2 P2 登顶概率评分：五因子加权（形态30%/压力位20%/背离20%/动量15%/量能15%），可折叠 */}
+        <TopWarningPanel signal={topSig} stateText={topSigStateText} />
+      </div>
 
       {/* V4.2 P1 顶背离 + 顶部形态：持仓风险预警（非做空信号），形态骨架折线仅日 K 叠加 */}
       <section className="panel sec" style={{ marginBottom: 16 }}>
@@ -754,9 +760,6 @@ export default function StockDetail() {
           </div>
         )}
       </section>
-
-      {/* V4.2 P2 登顶概率评分：五因子加权（形态30%/压力位20%/背离20%/动量15%/量能15%），可折叠 */}
-      <TopWarningPanel signal={topSig} stateText={topSigStateText} />
 
       {/* V4.1 信号分级：周K 决策层 → 日K 观察层 → 分时 执行层（BS信号计算逻辑.md 3D/3E 节） */}
       <section className="panel sec" style={{ marginBottom: 16 }}>
