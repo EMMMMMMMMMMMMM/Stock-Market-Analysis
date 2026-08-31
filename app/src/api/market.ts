@@ -439,6 +439,9 @@ export async function fetchIntraday(code: string): Promise<IntradayItem[]> {
   const liveRows = rows.filter((row) => row.slice(0, 4) <= '1500');
   // 指数（命中指数名表）量纲与个股不同：个股均价 = 累计额/累计量×100（量是手），指数用 VWAP
   const isIndex = indexNameOf(sym) != null;
+  // 科创板（688/689）腾讯分时累计量单位是"股"而非"手"（实测 688981 均价按手算仅 1.23、
+  // 偏离 99% 把分时 y 轴窗口撑到满 ±20%）；北交所行缺累计额列（3 列），用分钟价×量 VWAP 兜底
+  const isSTAR = /^68[89]/.test(code);
   let prevCumVol = 0;
   let cumPV = 0;
   return liveRows.map((row) => {
@@ -446,12 +449,16 @@ export async function fetchIntraday(code: string): Promise<IntradayItem[]> {
     const price = +p;
     const volume = Math.max(0, +cumVol - prevCumVol);
     prevCumVol = +cumVol;
+    const amount = +cumAmount;
     let avg: number;
     if (isIndex) {
       cumPV += price * volume;
       avg = +cumVol > 0 ? cumPV / +cumVol : price;
+    } else if (+cumVol > 0 && isFinite(amount) && amount > 0) {
+      avg = amount / (+cumVol * (isSTAR ? 1 : 100));
     } else {
-      avg = +cumVol > 0 ? +cumAmount / (+cumVol * 100) : price;
+      cumPV += price * volume;
+      avg = +cumVol > 0 ? cumPV / +cumVol : price;
     }
     return {
       time: `${t.slice(0, 2)}:${t.slice(2)}`,
