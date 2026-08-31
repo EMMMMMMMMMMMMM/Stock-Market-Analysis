@@ -331,6 +331,31 @@ a:hover { opacity: .85; }
   border-bottom: 1px dashed #232b3d; max-width: 260px; overflow: hidden; text-overflow: ellipsis;
 }
 .link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; }
+
+/* V4.2 P0 上方压力位卡片 */
+.res-empty { color: var(--text-dim); font-size: 12px; padding: 14px 4px; }
+.res-list { display: flex; flex-direction: column; gap: 6px; }
+.res-item {
+  display: grid; align-items: center; gap: 10px;
+  grid-template-columns: 44px 76px 56px 1fr auto;
+  padding: 6px 8px; border: 1px solid #232b3d; border-radius: 6px; background: rgba(28,36,54,0.35);
+}
+.res-tag {
+  font-size: 10px; text-align: center; padding: 2px 0; border-radius: 3px; font-weight: 600;
+}
+.res-tag.t-static { color: #ff8a4c; background: rgba(255,138,76,0.12); }
+.res-tag.t-dynamic { color: #7aa2ff; background: rgba(122,162,255,0.12); }
+.res-tag.t-volume { color: #f5c518; background: rgba(245,197,24,0.12); }
+.res-val { font-size: 15px; font-weight: 700; color: var(--up); text-align: right; }
+.res-dist { font-size: 11px; color: var(--text-dim); text-align: right; }
+.res-bar { height: 5px; border-radius: 3px; background: #1c2436; overflow: hidden; min-width: 80px; }
+.res-bar-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #ff8a4c, #f6465d); }
+.res-name { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+.res-note { margin-top: 6px; font-size: 10px; color: var(--text-dim); opacity: 0.7; }
+@media (max-width: 640px) {
+  .res-item { grid-template-columns: 40px 70px 50px 1fr; }
+  .res-name { display: none; }
+}
 .link-btn:hover { opacity: .8; }
 .peek-quote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .peek-price { font-size: 24px; font-weight: 700; }

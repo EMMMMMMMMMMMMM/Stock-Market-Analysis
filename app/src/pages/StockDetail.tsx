@@ -5,6 +5,7 @@ import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-
 import KLineChartSVG from '../components/KLineChartSVG';
 import IntradayChartSVG from '../components/IntradayChartSVG';
 import DataStateView from '../components/DataStateView';
+import { resistanceLevels, resToRefLine, type ResLevel } from '../core/resistance';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../core/types';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../core/indicators';
@@ -275,9 +276,17 @@ export default function StockDetail() {
   // 压力/支撑参考线（基于日 K 计算，勾选后叠加到当前周期图上；做T 触发线与引擎止损线自动附带）
   const allLines = useMemo(() => refLines(daily), [daily]);
   const [checkedLines, setCheckedLines] = useState<string[]>(['ma20']);
+  // V4.2 P0 压力位：基于日 K 计算（前高聚类/整数关口/均线/成交密集区），与参考线独立开关
+  const resLevels = useMemo(() => resistanceLevels(daily, curPrice > 0 ? curPrice : undefined), [daily, curPrice]);
+  const [showRes, setShowRes] = useState(true);
   const overlayLines = useMemo<RefLine[]>(
-    () => [...allLines.filter((l) => checkedLines.includes(l.key)), ...(tLine ? [tLine] : []), ...(engineStopLine ? [engineStopLine] : [])],
-    [allLines, checkedLines, tLine, engineStopLine],
+    () => [
+      ...allLines.filter((l) => checkedLines.includes(l.key)),
+      ...(tLine ? [tLine] : []),
+      ...(engineStopLine ? [engineStopLine] : []),
+      ...(showRes && period !== 'intraday' ? resLevels.map(resToRefLine) : []),
+    ],
+    [allLines, checkedLines, tLine, engineStopLine, showRes, period, resLevels],
   );
   const nearest = nearestRefLine(allLines, curPrice);
   const headQuote = liveQuote ?? (info ? { price: info.price, changePct: info.changePct } : null);
@@ -563,6 +572,44 @@ export default function StockDetail() {
             </div>
           )}
         </div>
+      </section>
+
+      {/* V4.2 P0 压力位：现价上方压力带（前高聚类/整数关口/均线/成交密集区），与 K 线图橙色虚线联动 */}
+      <section className="panel sec" style={{ marginBottom: 16 }}>
+        <div className="sec-title">
+          上方压力位
+          <span className="tag tag-warn">V4.2 P0</span>
+          <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-dim)' }}>
+            <Checkbox checked={showRes} onChange={(e) => setShowRes(e.target.checked)} />
+            图表叠加压力线
+          </label>
+        </div>
+        {dailySt !== 'ok' || daily.length < 25 ? (
+          <div className="res-empty">
+            {dailySt === 'loading' ? '日 K 加载中…' : dailySt === 'empty' ? '暂无日 K 数据' : dailySt === 'fail' ? '日 K 拉取失败，无法计算压力位' : '数据不足（需 ≥25 根日K）'}
+          </div>
+        ) : resLevels.length === 0 ? (
+          <div className="res-empty">现价上方 15% 内未识别到显著压力位（强势突破形态）</div>
+        ) : (
+          <div className="res-list">
+            {resLevels.map((l: ResLevel) => (
+              <div key={l.key} className="res-item">
+                <span className={`res-tag t-${l.type}`}>
+                  {l.type === 'static' ? (l.name.startsWith('整数') ? '整数' : '前高') : l.type === 'dynamic' ? '均线' : '量价'}
+                </span>
+                <b className="num res-val">{l.value.toFixed(2)}</b>
+                <span className="num res-dist">{l.distPct.toFixed(2)}%</span>
+                <div className="res-bar" title={`强度 ${l.strength}/100${l.touches > 0 ? ` · 触及 ${l.touches} 次` : ''}`}>
+                  <div className="res-bar-fill" style={{ width: `${l.strength}%` }} />
+                </div>
+                <span className="res-name">{l.name}</span>
+              </div>
+            ))}
+            <div className="res-note num">
+              强度 = 触及次数/量能集中度/均线周期归一（0-100）· 距离相对现价 · 虚线为图表叠加压力线 · 仅供参考非交易指令
+            </div>
+          </div>
+        )}
       </section>
 
       {/* V4.1 信号分级：周K 决策层 → 日K 观察层 → 分时 执行层（BS信号计算逻辑.md 3D/3E 节） */}
