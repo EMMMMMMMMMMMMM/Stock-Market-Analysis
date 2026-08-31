@@ -184,7 +184,7 @@ a:hover { opacity: .85; }
 @media (max-width: 960px) { .dash-grid-2 { grid-template-columns: 1fr; } }
 
 .sec { padding: 16px; }
-.sec-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.sec-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sec-title::before { content: ''; width: 3px; height: 14px; background: var(--accent); border-radius: 2px; }
 
 .q-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
@@ -337,6 +337,11 @@ a:hover { opacity: .85; }
 
 /* V4.2 P0 上方压力位卡片 */
 .res-empty { color: var(--text-dim); font-size: 12px; padding: 14px 4px; }
+/* 标题行右侧控制组：范围档位（Segmented）+ 图表叠加开关，窄屏自动换行避免挤压标题 */
+.res-range-ctrl {
+  margin-left: auto; display: flex; align-items: center; gap: 12px;
+  flex-wrap: wrap; justify-content: flex-end;
+}
 .res-list { display: flex; flex-direction: column; gap: 6px; }
 .res-item {
   display: grid; align-items: center; gap: 10px;

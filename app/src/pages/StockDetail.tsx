@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm } from 'antd';
+import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm, Segmented } from 'antd';
 import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-design/icons';
 import KLineChartSVG, { type PolyLine } from '../components/KLineChartSVG';
 import IntradayChartSVG from '../components/IntradayChartSVG';
@@ -50,6 +50,20 @@ const resTagOf = (l: ResLevel): string =>
                 : l.name.startsWith('巨量') ? '巨量'
                   : l.name.startsWith('持仓成本') ? '成本'
                     : '量价';
+
+/** 压力位显示范围档位：控制卡片与图表叠加线的距离上限（评分仍用全量） */
+type ResRangeKey = 'near' | 'mid' | 'all';
+const RES_RANGE_MAX: Record<ResRangeKey, number> = { near: 5, mid: 10, all: Infinity };
+const RES_RANGE_OPTIONS: { label: string; value: ResRangeKey }[] = [
+  { label: '近距≤5%', value: 'near' },
+  { label: '中距≤10%', value: 'mid' },
+  { label: '全部', value: 'all' },
+];
+const RES_RANGE_KEY = 'sr-res-range';          // 档位持久化键（记忆上次选择）
+const loadResRange = (): ResRangeKey => {
+  const v = localStorage.getItem(RES_RANGE_KEY);
+  return v === 'near' || v === 'mid' || v === 'all' ? v : 'near';
+};
 
 const PERIODS: { key: TabKey; label: string }[] = [
   { key: 'intraday', label: '分时' },
@@ -300,9 +314,16 @@ export default function StockDetail() {
   // 压力/支撑参考线（基于日 K 计算，勾选后叠加到当前周期图上；做T 触发线与引擎止损线自动附带）
   const allLines = useMemo(() => refLines(daily), [daily]);
   const [checkedLines, setCheckedLines] = useState<string[]>(['ma20']);
-  // V4.2 P0 压力位：基于日 K 计算（前高聚类/整数关口/均线/成交密集区），与参考线独立开关
+  // V4.2 P0 压力位：基于日 K 计算（十路来源聚合），与参考线独立开关
   const resLevels = useMemo(() => resistanceLevels(daily, curPrice > 0 ? curPrice : undefined), [daily, curPrice]);
   const [showRes, setShowRes] = useState(true);
+  // 显示范围档位（记忆上次选择）：卡片与图表叠加线共用，评分用全量不受影响
+  const [resRange, setResRange] = useState<ResRangeKey>(loadResRange);
+  useEffect(() => { localStorage.setItem(RES_RANGE_KEY, resRange); }, [resRange]);
+  const shownRes = useMemo(
+    () => resLevels.filter((l) => l.distPct <= RES_RANGE_MAX[resRange]),
+    [resLevels, resRange],
+  );
   // V4.2 P1 顶背离 + 顶部形态：均基于日 K（形态是周期级结构，分时图已决策不纳入）
   const divergences = useMemo(() => topDivergences(daily), [daily]);
   const topPatterns = useMemo(() => detectTopPatterns(daily), [daily]);
@@ -331,9 +352,9 @@ export default function StockDetail() {
       ...allLines.filter((l) => checkedLines.includes(l.key)),
       ...(tLine ? [tLine] : []),
       ...(engineStopLine ? [engineStopLine] : []),
-      ...(showRes && period !== 'intraday' ? resLevels.map(resToRefLine) : []),
+      ...(showRes && period !== 'intraday' ? shownRes.map(resToRefLine) : []),
     ],
-    [allLines, checkedLines, tLine, engineStopLine, showRes, period, resLevels],
+    [allLines, checkedLines, tLine, engineStopLine, showRes, period, shownRes],
   );
   // V4.2 P2 登顶概率：消费 P0 压力位 + P1 形态/背离 + 日K 动量/量能，五因子加权
   const topSig = useMemo<TopSignal>(
@@ -632,15 +653,23 @@ export default function StockDetail() {
         </div>
       </section>
 
-      {/* V4.2 P0 压力位：现价上方压力带（前高聚类/整数关口/均线/成交密集区），与 K 线图橙色虚线联动 */}
+      {/* V4.2 P0 压力位：现价上方压力带（十路来源），与 K 线图橙色虚线联动；范围档位过滤展示密度 */}
       <section className="panel sec" style={{ marginBottom: 16 }}>
         <div className="sec-title">
           上方压力位
           <span className="tag tag-warn">V4.2 P0</span>
-          <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-dim)' }}>
-            <Checkbox checked={showRes} onChange={(e) => setShowRes(e.target.checked)} />
-            图表叠加压力线
-          </label>
+          <div className="res-range-ctrl">
+            <Segmented
+              size="small"
+              value={resRange}
+              onChange={(v) => setResRange(v as ResRangeKey)}
+              options={RES_RANGE_OPTIONS}
+            />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-dim)' }}>
+              <Checkbox checked={showRes} onChange={(e) => setShowRes(e.target.checked)} />
+              图表叠加压力线
+            </label>
+          </div>
         </div>
         {dailySt !== 'ok' || daily.length < 25 ? (
           <div className="res-empty">
@@ -648,9 +677,11 @@ export default function StockDetail() {
           </div>
         ) : resLevels.length === 0 ? (
           <div className="res-empty">现价上方 15% 内未识别到显著压力位（强势突破形态）</div>
+        ) : shownRes.length === 0 ? (
+          <div className="res-empty">当前范围档位内无压力位（共识别 {resLevels.length} 条），可切换右上「中距/全部」查看更远压力</div>
         ) : (
           <div className="res-list">
-            {resLevels.map((l: ResLevel) => (
+            {shownRes.map((l: ResLevel) => (
               <div key={l.key} className="res-item">
                 <span className={`res-tag t-${l.type}`}>{resTagOf(l)}</span>
                 <b className="num res-val">{l.value.toFixed(2)}</b>
@@ -662,7 +693,7 @@ export default function StockDetail() {
               </div>
             ))}
             <div className="res-note num">
-              十路来源：前高/整数/缺口 · 均线/布林/斐波/趋势线 · 密集区/巨量K线/成本线 · 强度归一（0-100）· 距离相对现价 · 虚线为图表叠加压力线 · 仅供参考非交易指令
+              显示 {shownRes.length}/{resLevels.length} 条（范围档位可调，图表叠加线同步）· 十路来源：前高/整数/缺口 · 均线/布林/斐波/趋势线 · 密集区/巨量K线/成本线 · 强度归一（0-100）· 距离相对现价 · 仅供参考非交易指令
             </div>
           </div>
         )}
