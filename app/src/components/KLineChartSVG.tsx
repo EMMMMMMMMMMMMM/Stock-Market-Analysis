@@ -1,0 +1,452 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { KLineItem, Period, SignalPoint } from '../core/types';
+import { UP_COLOR, DOWN_COLOR } from './KLineChart';
+
+/**
+ * 纯 SVG K 线图（V4.2 全量 SVG 重写第一弹，先服务日 K 周期）
+ * 动机：G2 5 每次窗口变化销毁重建 Chart 实例（解析 spec → 场景图 → 布局 → 渲染），
+ *      拖拽/缩放开销固定且偏大；纯 SVG 由 React 直接管理 DOM 节点做增量更新，
+ *      无实例重建开销，后续顶部形态标注（菱形/颈线/压力线）也可用原生 SVG 元素直接叠加
+ * 平移自 G2 版（KLineChart.tsx）的全部能力：最近 90 根初始窗口、滚轮缩放、拖拽平移、
+ * 控制条按钮、十字星 + 中文行情 tooltip（含 B/S 信号行）、参考线虚线 + 右端标签、
+ * 月/年时间刻度、量柱副图（无 y 轴、左缘与主图对齐，同花顺风格）
+ */
+
+/** 可见窗口：数据切片索引 [start, end) */
+interface Win {
+  start: number;
+  end: number;
+}
+
+const MIN_BARS = 20;        // 缩放下限：最少同时显示根数
+const INIT_BARS = 90;       // 初始只显示最近根数（约一个季度，避免过密）
+const PLOT_PAD_LEFT = 52;   // 主/副图统一左内边距：价格轴占位，量柱区左缘与主图对齐
+const PLOT_PAD_RIGHT = 10;  // 右侧留白：参考线右端标签绘制在绘图区内侧
+const TICK_H = 18;          // 底部时间刻度行高
+const MAIN_PAD_V = 6;       // 主图上下内边距：蜡烛不顶格
+const GRID = '#1c2436';     // 网格线色
+const AXIS = '#232b3d';     // 轴线色
+const LABEL = '#8b93a7';    // 轴标签色
+const CROSS = 'rgba(170,180,200,0.85)'; // 十字星色（与 G2 版一致）
+
+/** 窗口钳制：起点与大小都限制在 [0, len] 内，不越界 */
+const clampWin = (len: number, start: number, size: number): Win => {
+  const s = Math.max(0, Math.min(len - size, Math.round(start)));
+  return { start: s, end: s + size };
+};
+/** 根数钳制：不小于下限、不超过总量 */
+const clampSize = (size: number, len: number) => Math.max(MIN_BARS, Math.min(len, Math.round(size)));
+
+/** 主图 y 轴整洁刻度：约 4~5 档，步长取 1/2/2.5/5×10^k */
+function yTicks(min: number, max: number): number[] {
+  const span = max - min;
+  if (!(span > 0)) return [min];
+  const raw = span / 4;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  const step = (norm >= 5 ? 5 : norm >= 2.5 ? 2.5 : norm >= 2 ? 2 : 1) * mag;
+  const out: number[] = [];
+  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-6; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+/** 同花顺风格时间刻度索引：日K/周K 按月、月K/年K 按年；过密时均匀抽样 */
+function computeTickIdxs(items: KLineItem[], period: Period): number[] {
+  if (items.length === 0) return [];
+  const idxs = [0];
+  let last = items[0].date;
+  const byYear = period === 'month' || period === 'year';
+  for (let i = 1; i < items.length; i++) {
+    const d = items[i].date;
+    if (d.slice(0, byYear ? 4 : 7) !== last.slice(0, byYear ? 4 : 7)) {
+      idxs.push(i);
+      last = d;
+    }
+  }
+  if (idxs.length > 12) {
+    const step = Math.ceil(idxs.length / 12);
+    return idxs.filter((_, i) => i % step === 0);
+  }
+  return idxs;
+}
+
+/** 刻度文案：日K/周K → YY/MM；月K/年K → YYYY */
+const fmtTick = (d: string, period: Period) =>
+  period === 'month' || period === 'year' ? d.slice(0, 4) : d.slice(2, 7).replace('-', '/');
+
+/** 成交量格式：大手数折算为万手 */
+const fmtVol = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(2)}万手` : `${v}手`);
+
+interface Props {
+  data: KLineItem[];
+  signals?: SignalPoint[];
+  height?: number;
+  /** 叠加的水平参考线（均线/压力线等） */
+  lines?: { name: string; value: number; color: string }[];
+  /** K 线周期，决定底部时间刻度粒度（当前先服务日 K） */
+  period?: Period;
+}
+
+/** 预计算的窗口内派生几何（蜡烛 path / 量柱 / 信号点 / 刻度） */
+interface CandleGeo { key: string; d: string; color: string }
+interface VolGeo { key: string; x: number; y: number; w: number; h: number; color: string }
+interface SigGeo { key: string; d: string; color: string; text: string; tx: number; ty: number }
+
+export default function KLineChartSVG({ data, signals = [], height = 420, lines = [], period = 'day' }: Props) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const clipId = useId();
+  const [width, setWidth] = useState(0);
+
+  // 窗口状态与其归属的 data 绑定；data 变化时渲染阶段重置（derived-state 模式，与 G2 版一致）
+  const [state, setState] = useState<{ data: KLineItem[]; win: Win }>(() => ({
+    data,
+    win: { start: Math.max(0, data.length - INIT_BARS), end: data.length },
+  }));
+  if (state.data !== data) {
+    setState({ data, win: { start: Math.max(0, data.length - INIT_BARS), end: data.length } });
+  }
+  const view = state.win;
+  const len = data.length;
+  const curSize = view.end - view.start;
+
+  // 悬停状态：窗口内索引 + 鼠标像素位置（十字星贴最近 K 线，tooltip 跟随鼠标）
+  const [hover, setHover] = useState<number | null>(null);
+  const [mouse, setMouse] = useState<{ px: number; py: number } | null>(null);
+
+  // 窗口镜像与 barW 镜像：事件回调内读写（render 期不访问）
+  const winRef = useRef(view);
+  useEffect(() => { winRef.current = view; }, [view]);
+  const barWRef = useRef(1);
+  const pendingRef = useRef(view);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // 容器宽度响应式：ResizeObserver（初始渲染同步读一次，flex 布局下首帧可能为 0）
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const ro = new ResizeObserver((es) => setWidth(Math.round(es[0].contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  /** 控制条按钮：左右平移（每次移动可见根数的 1/4），与拖拽同逻辑 */
+  const shiftBy = (dir: number) => {
+    const step = Math.max(1, Math.round(curSize * 0.25));
+    setState((s) => ({ ...s, win: clampWin(len, view.start + dir * step, curSize) }));
+  };
+  /** 控制条按钮：缩放（与滚轮同系数），+ 放大 - 缩小 */
+  const zoomBy = (factor: number) => {
+    const size = clampSize(curSize * factor, len);
+    const center = (view.start + view.end) / 2;
+    setState((s) => ({ ...s, win: clampWin(len, center - size / 2, size) }));
+  };
+  /** 重置为默认窗口（最近 INIT_BARS 根） */
+  const resetWin = () => {
+    const size = clampSize(INIT_BARS, len);
+    setState((s) => ({ ...s, win: clampWin(len, len - size, size) }));
+  };
+
+  // 布局几何与窗口内派生数据：拖拽/缩放只改窗口，memo 保证 hover 不触发重算
+  const geo = useMemo(() => {
+    const chartH = height - TICK_H;
+    const mainH = Math.round(chartH * 0.7);
+    const subH = chartH - mainH;
+    const plotW = Math.max(10, width - PLOT_PAD_LEFT - PLOT_PAD_RIGHT);
+    const n = Math.max(1, curSize);
+    const barW = plotW / n;
+    const x = (i: number) => PLOT_PAD_LEFT + (i + 0.5) * barW;
+    const winData = data.slice(view.start, view.end);
+    let hi = -Infinity, lo = Infinity, vMax = 0;
+    for (const d of winData) {
+      if (d.high > hi) hi = d.high;
+      if (d.low < lo) lo = d.low;
+      if (d.volume > vMax) vMax = d.volume;
+    }
+    if (!Number.isFinite(hi)) { hi = 1; lo = 0; }
+    if (vMax <= 0) vMax = 1;
+    // 价格域上下各扩 4%：蜡烛不顶格
+    const pad = (hi - lo) * 0.04 || hi * 0.02 || 1;
+    const yMin = lo - pad;
+    const yMax = hi + pad;
+    const mainPlotH = mainH - MAIN_PAD_V * 2;
+    const y = (p: number) => MAIN_PAD_V + ((yMax - p) / (yMax - yMin)) * mainPlotH;
+    // 量柱：顶部留 2px、底部贴副图底线上 2px
+    const vy = (v: number) => subH - 2 - (v / vMax) * (subH - 4);
+    const ticks = yTicks(yMin, yMax);
+    // 蜡烛：一条 path 画影线 + 实体（影线子路径零面积不影响填充；实体闭合矩形）
+    const bodyW = Math.max(1, barW - 1.2);
+    const hw = bodyW / 2;
+    const candles: CandleGeo[] = winData.map((d, i) => {
+      const color = d.close >= d.open ? UP_COLOR : DOWN_COLOR;
+      const cx = x(i);
+      const top = Math.min(y(d.open), y(d.close));
+      const bh = Math.max(1, Math.abs(y(d.close) - y(d.open)));
+      const dPath =
+        `M${cx.toFixed(1)},${y(d.high).toFixed(1)}L${cx.toFixed(1)},${y(d.low).toFixed(1)}` +
+        `M${(cx - hw).toFixed(1)},${top.toFixed(1)}h${bodyW.toFixed(1)}v${bh.toFixed(1)}h${(-bodyW).toFixed(1)}Z`;
+      return { key: d.date, d: dPath, color };
+    });
+    const vols: VolGeo[] = winData.map((d, i) => {
+      const color = d.close >= d.open ? UP_COLOR : DOWN_COLOR;
+      const y2 = vy(d.volume);
+      const vw = Math.max(1, barW - 1.2);
+      return { key: d.date, x: x(i) - vw / 2, y: y2, w: vw, h: Math.max(1, subH - 2 - y2), color };
+    });
+    // B/S 信号：B 朝上三角托在价格下方（买点），S 朝下三角压在价格上方（卖点），与 G2 版布局一致
+    const dateIdx = new Map<string, number>();
+    winData.forEach((d, i) => dateIdx.set(d.date, i));
+    const first = winData[0]?.date ?? '';
+    const lastDate = winData[winData.length - 1]?.date ?? '';
+    const sigByDate = new Map<string, SignalPoint>();
+    const pts: SigGeo[] = [];
+    for (const sg of signals) {
+      if (sg.date < first || sg.date > lastDate) continue;
+      sigByDate.set(sg.date, sg);
+      const i = dateIdx.get(sg.date);
+      if (i === undefined) continue;
+      const cx = x(i);
+      const py = y(sg.price);
+      const buy = sg.type === 'B';
+      pts.push({
+        key: `${sg.date}-${sg.type}`,
+        d: buy
+          ? `M${cx},${py + 3}L${cx - 4.5},${py + 12}L${cx + 4.5},${py + 12}Z`
+          : `M${cx},${py - 3}L${cx - 4.5},${py - 12}L${cx + 4.5},${py - 12}Z`,
+        color: buy ? DOWN_COLOR : UP_COLOR,
+        text: buy ? '买' : '卖',
+        tx: cx,
+        ty: buy ? py + 23 : py - 23,
+      });
+    }
+    const tickIdxs = computeTickIdxs(winData, period);
+    return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs };
+  }, [width, height, data, view, curSize, signals, period]);
+
+  // 事件处理器使用的 barW 镜像（窗口变化后 px↔idx 换算需最新值）
+  useEffect(() => { barWRef.current = geo.barW; }, [geo]);
+
+  // 滚轮缩放 + 拖拽平移 + 悬停十字星（setTimeout 节流 16ms，与 G2 版同参数）
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || len === 0 || width === 0) return;
+
+    const applyWin = (w: Win) => {
+      pendingRef.current = w;
+      if (timerRef.current === undefined) {
+        timerRef.current = setTimeout(() => {
+          timerRef.current = undefined;
+          setState((s) => ({ ...s, win: pendingRef.current }));
+        }, 16);
+      }
+    };
+    const clamp = (start: number, size: number): Win => clampWin(len, start, size);
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const cur = winRef.current;
+      // 滚轮向下 = 缩小（显示更多根数），向上 = 放大（显示更少）
+      const factor = e.deltaY > 0 ? 1.2 : 1 / 1.2;
+      const size = clampSize((cur.end - cur.start) * factor, len);
+      const center = (cur.start + cur.end) / 2;
+      applyWin(clamp(center - size / 2, size));
+    };
+
+    let dragging = false;
+    let lastX = 0;
+    const onDown = (e: PointerEvent) => {
+      dragging = true;
+      lastX = e.clientX;
+      // 合成/异常环境下 setPointerCapture 可能抛错，不影响拖拽主流程
+      try { el.setPointerCapture?.(e.pointerId); } catch { /* 忽略 */ }
+      el.style.cursor = 'grabbing';
+    };
+    const onMove = (e: PointerEvent) => {
+      const rect = el.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const cur = winRef.current;
+      const n = cur.end - cur.start;
+      const i = Math.floor((px - PLOT_PAD_LEFT) / Math.max(0.5, barWRef.current));
+      if (!dragging) {
+        setMouse({ px, py });
+        setHover(px >= PLOT_PAD_LEFT && i >= 0 && i < n ? i : null);
+        return;
+      }
+      const dx = e.clientX - lastX;
+      lastX = e.clientX;
+      if (dx === 0) return;
+      const dIdx = Math.round(dx / (barWRef.current || 5));
+      if (dIdx === 0) return;
+      // 向右拖 → 查看更早历史
+      applyWin(clamp(cur.start - dIdx, cur.end - cur.start));
+    };
+    const onUp = () => {
+      dragging = false;
+      el.style.cursor = 'grab';
+    };
+    const onLeave = () => {
+      setHover(null);
+      setMouse(null);
+    };
+
+    el.style.cursor = 'grab';
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+    el.addEventListener('pointerleave', onLeave);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      el.removeEventListener('pointerleave', onLeave);
+      if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+      el.style.cursor = '';
+    };
+  }, [len, width]);
+
+  const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs } = geo;
+  const W = width;
+
+  // 悬停项（窗口平移后索引可能越界，渲染期钳制）
+  const hIdx = hover != null && hover >= 0 && hover < winData.length ? hover : null;
+  const hoverItem = hIdx != null ? winData[hIdx] : undefined;
+  const hoverSig = hoverItem ? sigByDate.get(hoverItem.date) : undefined;
+  // tooltip 前收盘价：窗口首根取窗口外一根，再无则退化为开盘价（与 G2 版一致）
+  const prevClose = hIdx != null && hoverItem
+    ? hIdx > 0 ? winData[hIdx - 1].close : view.start > 0 ? data[view.start - 1].close : hoverItem.open
+    : 0;
+  const diff = hoverItem ? hoverItem.close - prevClose : 0;
+  const pct = prevClose > 0 ? (diff / prevClose) * 100 : 0;
+  const diffCls = diff >= 0 ? 'up' : 'down';
+
+  if (len === 0) return null;
+
+  return (
+    <div>
+      <div ref={boxRef} style={{ position: 'relative', width: '100%', height }}>
+        {W > 0 && (
+          <svg ref={svgRef} width={W} height={height} style={{ display: 'block', touchAction: 'none' }}>
+            <defs>
+              <clipPath id={`${clipId}-main`}>
+                <rect x={PLOT_PAD_LEFT} y={0} width={plotW} height={mainH} />
+              </clipPath>
+              <clipPath id={`${clipId}-sub`}>
+                <rect x={PLOT_PAD_LEFT} y={mainH} width={plotW} height={subH} />
+              </clipPath>
+            </defs>
+
+            {/* 主图 y 轴：网格线 + 左侧价格标签 */}
+            {ticks.map((t) => (
+              <g key={`y-${t}`}>
+                <line x1={PLOT_PAD_LEFT} y1={y(t)} x2={W - PLOT_PAD_RIGHT} y2={y(t)} stroke={GRID} />
+                <text x={PLOT_PAD_LEFT - 6} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize={11} fill={LABEL}>{t.toFixed(2)}</text>
+              </g>
+            ))}
+
+            {/* 主图：蜡烛 + 参考线 + 信号点（clip 保证超域元素不出绘图区） */}
+            <g clipPath={`url(#${clipId}-main)`}>
+              {candles.map((c) => (
+                <path key={c.key} d={c.d} fill={c.color} stroke={c.color} strokeWidth={1} />
+              ))}
+              {lines.map((ln) => {
+                const ly = y(ln.value);
+                return (
+                  <g key={`ln-${ln.name}-${ln.value}`}>
+                    <line x1={PLOT_PAD_LEFT} y1={ly} x2={W - PLOT_PAD_RIGHT} y2={ly} stroke={ln.color} strokeWidth={1.6} strokeDasharray="6 4" />
+                    <text x={W - PLOT_PAD_RIGHT - 4} y={ly - 5} textAnchor="end" fontSize={10} fontWeight={600}
+                      fill={ln.color} stroke="#0b0e14" strokeWidth={3} paintOrder="stroke">
+                      {ln.name} {ln.value}
+                    </text>
+                  </g>
+                );
+              })}
+              {pts.map((p) => (
+                <path key={p.key} d={p.d} fill={p.color} />
+              ))}
+            </g>
+            {pts.map((p) => (
+              <text key={`pt-${p.key}`} x={p.tx} y={p.ty} textAnchor="middle" dominantBaseline="middle" fontSize={10} fill="#e6eaf2">{p.text}</text>
+            ))}
+
+            {/* 主图 x 轴底线（无刻度小竖线，同花顺风格） */}
+            <line x1={PLOT_PAD_LEFT} y1={mainH} x2={W - PLOT_PAD_RIGHT} y2={mainH} stroke={AXIS} />
+
+            {/* 副图：量柱（无 y 轴无数值无网格，左缘与主图对齐） */}
+            <g clipPath={`url(#${clipId}-sub)`}>
+              {vols.map((v) => (
+                <rect key={v.key} x={v.x} y={v.y} width={v.w} height={v.h} fill={v.color} fillOpacity={0.75} />
+              ))}
+            </g>
+            <line x1={PLOT_PAD_LEFT} y1={mainH + subH} x2={W - PLOT_PAD_RIGHT} y2={mainH + subH} stroke={AXIS} />
+
+            {/* 底部时间刻度（SVG 内自绘，无需 HTML 层对齐） */}
+            {tickIdxs.map((i) => {
+              const cx = x(i);
+              const anchor = cx < PLOT_PAD_LEFT + 24 ? 'start' : cx > W - PLOT_PAD_RIGHT - 24 ? 'end' : 'middle';
+              return (
+                <text key={`tk-${i}`} x={cx} y={height - 5} textAnchor={anchor} fontSize={11} fill={LABEL}>
+                  {fmtTick(winData[i].date, period)}
+                </text>
+              );
+            })}
+
+            {/* 十字星：竖线贯穿主副图贴最近 K 线中心，横线贴该 K 线收盘价 */}
+            {hIdx != null && hoverItem && (
+              <g pointerEvents="none">
+                <line x1={x(hIdx)} y1={0} x2={x(hIdx)} y2={mainH + subH} stroke={CROSS} strokeWidth={1} strokeDasharray="4 4" />
+                <line x1={PLOT_PAD_LEFT} y1={y(hoverItem.close)} x2={W - PLOT_PAD_RIGHT} y2={y(hoverItem.close)} stroke={CROSS} strokeWidth={1} strokeDasharray="4 4" />
+              </g>
+            )}
+          </svg>
+        )}
+
+        {/* 中文行情 tooltip：跟随鼠标，右半屏翻转到左侧防溢出 */}
+        {hoverItem && mouse && (
+          <div
+            className="k-tip"
+            style={{
+              top: Math.max(6, Math.min(mouse.py - 12, height - 190)),
+              ...(mouse.px > W * 0.55
+                ? { left: mouse.px - 14, transform: 'translateX(-100%)' }
+                : { left: mouse.px + 14 }),
+            }}
+          >
+            <div className="k-tip-date">
+              {hoverItem.date}
+              {hoverSig && (
+                <span style={{ marginLeft: 8, color: hoverSig.type === 'B' ? DOWN_COLOR : UP_COLOR }}>
+                  {hoverSig.type === 'B' ? '买入信号' : '卖出信号'} · {hoverSig.reason}
+                </span>
+              )}
+            </div>
+            <div>开盘<b className="num">{hoverItem.open.toFixed(2)}</b></div>
+            <div>收盘<b className={`num ${diffCls}`}>{hoverItem.close.toFixed(2)}</b></div>
+            <div>最高<b className="num">{hoverItem.high.toFixed(2)}</b></div>
+            <div>最低<b className="num">{hoverItem.low.toFixed(2)}</b></div>
+            <div>涨跌额<b className={`num ${diffCls}`}>{diff >= 0 ? '+' : ''}{diff.toFixed(2)}</b></div>
+            <div>涨跌幅<b className={`num ${diffCls}`}>{pct >= 0 ? '+' : ''}{pct.toFixed(2)}%</b></div>
+            <div>成交量<b className="num">{fmtVol(hoverItem.volume)}</b></div>
+          </div>
+        )}
+      </div>
+      <div className="k-ctrl-bar">
+        <div className="k-ctrl">
+          <button type="button" title="向左查看更早" aria-label="向左平移" onClick={() => shiftBy(-1)}>◀</button>
+          <button type="button" title="缩小（显示更多）" aria-label="缩小" onClick={() => zoomBy(1.25)}>−</button>
+          <span className="k-ctrl-count num">{curSize}/{len}</span>
+          <button type="button" title="放大（显示更少）" aria-label="放大" onClick={() => zoomBy(0.8)}>＋</button>
+          <button type="button" title="向右查看更新" aria-label="向右平移" onClick={() => shiftBy(1)}>▶</button>
+          <button type="button" className="k-ctrl-reset" title="恢复默认（最近 90 根）" onClick={resetWin}>重置</button>
+        </div>
+        <span className="k-chart-tip">滚轮缩放 · 按住拖动查看历史 · 当前显示 {curSize}/{len} 根</span>
+      </div>
+    </div>
+  );
+}

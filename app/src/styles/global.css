@@ -315,6 +315,21 @@ a:hover { opacity: .85; }
 .k-ctrl button:hover { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
 .k-ctrl .k-ctrl-reset { min-width: auto; padding: 0 10px; font-size: 12px; }
 .k-ctrl-count { font-size: 11px; color: var(--text-dim); min-width: 44px; text-align: center; }
+
+/* SVG K 线图悬停行情 tooltip（纯 SVG 版自带，替代 G2 tooltip） */
+.k-tip {
+  position: absolute; z-index: 6; pointer-events: none;
+  background: rgba(13,17,25,0.94); border: 1px solid #232b3d; border-radius: 5px;
+  padding: 6px 9px; font-size: 11px; line-height: 1.75; white-space: nowrap;
+  color: var(--text-dim); box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+}
+.k-tip b { color: var(--text); font-weight: 600; margin-left: 10px; font-variant-numeric: tabular-nums; float: right; }
+.k-tip b.up { color: var(--up); }
+.k-tip b.down { color: var(--down); }
+.k-tip .k-tip-date {
+  color: var(--text-dim); font-size: 10px; padding-bottom: 2px; margin-bottom: 3px;
+  border-bottom: 1px dashed #232b3d; max-width: 260px; overflow: hidden; text-overflow: ellipsis;
+}
 .link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; }
 .link-btn:hover { opacity: .8; }
 .peek-quote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }

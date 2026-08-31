@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm } from 'antd';
 import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
+import KLineChartSVG from '../components/KLineChartSVG';
 import IntradayChart from '../components/IntradayChart';
 import DataStateView from '../components/DataStateView';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../core/types';
@@ -544,7 +545,10 @@ export default function StockDetail() {
                 ? <IntradayChart data={intraday} height={420} code={code} signals={intradaySigs} />
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
-                ? <KLineChart key={period} period={period} data={klineView.data} signals={signals} lines={overlayLines} height={420} />
+                ? (period === 'day'
+                  // 日 K 已迁移纯 SVG（V4.2 方案 A 第一弹）：无 G2 实例重建开销，拖拽/缩放流畅
+                  ? <KLineChartSVG period="day" data={klineView.data} signals={signals} lines={overlayLines} height={420} />
+                  : <KLineChart key={period} period={period} data={klineView.data} signals={signals} lines={overlayLines} height={420} />)
                 : <DataStateView state={klineView.state === 'ok' ? 'empty' : klineView.state} kind="chart" height={420} onRetry={retryFetch} emptyText="暂无 K 线数据" />}
           </div>
           {orderBook && (
