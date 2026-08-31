@@ -38,6 +38,19 @@ const fmtDvVol = (v1: number, v2: number) =>
     ? `${(v1 / 10000).toFixed(1)}→${(v2 / 10000).toFixed(1)}万手`
     : `${Math.round(v1)}→${Math.round(v2)}手`;
 
+/** 压力位卡片左侧类型短标签：按名称前缀映射十路来源（两字宽对齐网格列） */
+const resTagOf = (l: ResLevel): string =>
+  l.name.startsWith('整数') ? '整数'
+    : l.name.startsWith('前高') ? '前高'
+      : l.name.startsWith('未回补') ? '缺口'
+        : l.name.startsWith('MA') ? '均线'
+          : l.name.startsWith('布林') ? '布林'
+            : l.name.startsWith('斐波') ? '斐波'
+              : l.name.startsWith('下降趋势') ? '趋势'
+                : l.name.startsWith('巨量') ? '巨量'
+                  : l.name.startsWith('持仓成本') ? '成本'
+                    : '量价';
+
 const PERIODS: { key: TabKey; label: string }[] = [
   { key: 'intraday', label: '分时' },
   { key: 'day', label: '日K' },
@@ -639,9 +652,7 @@ export default function StockDetail() {
           <div className="res-list">
             {resLevels.map((l: ResLevel) => (
               <div key={l.key} className="res-item">
-                <span className={`res-tag t-${l.type}`}>
-                  {l.type === 'static' ? (l.name.startsWith('整数') ? '整数' : '前高') : l.type === 'dynamic' ? '均线' : '量价'}
-                </span>
+                <span className={`res-tag t-${l.type}`}>{resTagOf(l)}</span>
                 <b className="num res-val">{l.value.toFixed(2)}</b>
                 <span className="num res-dist">{l.distPct.toFixed(2)}%</span>
                 <div className="res-bar" title={`强度 ${l.strength}/100${l.touches > 0 ? ` · 触及 ${l.touches} 次${l.touchDates?.length ? `，最近：${l.touchDates.join('、')}` : ''}` : ''}`}>
@@ -651,7 +662,7 @@ export default function StockDetail() {
               </div>
             ))}
             <div className="res-note num">
-              强度 = 触及次数/量能集中度/均线周期归一（0-100）· 距离相对现价 · 虚线为图表叠加压力线 · 仅供参考非交易指令
+              十路来源：前高/整数/缺口 · 均线/布林/斐波/趋势线 · 密集区/巨量K线/成本线 · 强度归一（0-100）· 距离相对现价 · 虚线为图表叠加压力线 · 仅供参考非交易指令
             </div>
           </div>
         )}

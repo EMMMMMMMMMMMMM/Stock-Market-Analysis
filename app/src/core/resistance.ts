@@ -1,14 +1,14 @@
 /**
- * 压力位计算（V4.2 P0，纯函数，无副作用）
- * 三类来源：
- * - 静态：前高聚类（摆动高点聚合）、整数关口
- * - 动态：均线压力（仅价格在均线下方时计入）
- * - 量价：成交密集区（典型价 × 成交量分布，套牢盘集中带）
+ * 压力位计算（V4.2 P0/P2 扩展，纯函数，无副作用）
+ * 十路来源分三类：
+ * - 静态：前高聚类（摆动高点聚合）、整数关口、未回补缺口（向上跳空磁力位）
+ * - 动态：均线压力（仅价格在均线下方时计入）、布林带上轨、斐波那契回撤位、下降趋势线
+ * - 量价：成交密集区（典型价 × 成交量分布）、巨量K线高点、持仓成本线（VWAP）
  * 输出统一 ResLevel：按与现价距离排序，强度 0~100，仅返回现价上方的压力位
  * 输入须为复权 K 线（与图表同口径），函数只读不持有状态
  */
 import type { KLineItem } from './types';
-import { MA } from './indicators';
+import { MA, BOLL } from './indicators';
 
 /** 压力位等级 */
 export interface ResLevel {
@@ -196,8 +196,187 @@ function volumeProfile(items: KLineItem[], price: number): ResLevel[] {
 }
 
 /**
+ * 未回补缺口（静态）：向上跳空（昨 high < 今 low）且幅度 ≥1% 的缺口，
+ * 此后任何 low 都未跌破缺口下沿（经典回补口径：跌破下沿才失效；价格进入
+ * 缺口区但守住下沿属于部分回补，磁力仍在）——压力位即缺口上沿，回补目标。
+ * 价格已站上缺口上沿的转为支撑不输出；强度随缺口幅度与存续交易日数增大
+ */
+function gapLevels(items: KLineItem[], price: number): ResLevel[] {
+  const out: ResLevel[] = [];
+  const n = items.length;
+  // 从近到远找：最远回看一年（250 根），旧的缺口长期未回补意义仍在
+  for (let i = n - 1; i >= Math.max(1, n - 250); i--) {
+    const gapLo = items[i - 1].high;        // 缺口下沿（昨 high）
+    const gapHi = items[i].low;             // 缺口上沿（今 low）
+    const gapPct = (gapHi - gapLo) / gapLo;
+    if (gapPct < 0.01) continue;            // 小于 1% 的跳空无磁力意义
+    // 未回补：缺口之后任何 low 都未跌破缺口下沿（部分回补允许）
+    let intact = true;
+    for (let j = i + 1; j < n; j++) {
+      if (items[j].low <= gapLo) { intact = false; break; }
+    }
+    if (!intact) continue;
+    if (gapHi < price * 1.005) continue;    // 缺口上沿须在现价上方（已站上则转支撑）
+    const survived = n - 1 - i;             // 缺口存续交易日数
+    out.push({
+      key: `gap-${items[i].date}`,
+      name: `未回补缺口(${(gapPct * 100).toFixed(1)}%)`,
+      value: +gapHi.toFixed(2),
+      type: 'static',
+      // 强度封顶 80：缺口是磁力目标位而非密集成交压力，过强会在同价位合并时
+      // 吞并前高聚类/巨量K线等更高信息量的来源（大跳空公式天然冲高）
+      strength: Math.round(Math.min(80, 25 + gapPct * 500 + Math.min(30, survived * 0.3))),
+      touches: 0,
+      distPct: +(((gapHi - price) / price) * 100).toFixed(2),
+    });
+    if (out.length >= 2) break;             // 最多 2 条，避免多缺口刷屏
+  }
+  return out;
+}
+
+/** 布林带上轨（动态）：BOLL(20) 上沿，价格在带内/带下方时的通道压力 */
+function bollLevel(items: KLineItem[], price: number): ResLevel[] {
+  if (items.length < 20) return [];
+  const { upper } = BOLL(items.map((b) => b.close), 20);
+  if (!(upper > price * 1.005)) return [];  // 已突破上沿（超强）则不构成压力
+  const distPct = ((upper - price) / price) * 100;
+  return [{
+    key: 'boll-20-upper',
+    name: '布林上轨(20)',
+    value: +upper.toFixed(2),
+    type: 'dynamic',
+    strength: Math.round(Math.min(100, 55 + (distPct <= 3 ? 15 : 0))),
+    touches: 0,
+    distPct: +distPct.toFixed(2),
+  }];
+}
+
+/**
+ * 斐波那契回撤位（动态）：近 120 根的最低→最高区间，回撤位 = 高 − 区间×比例。
+ * 价格自高位回调后再上行时，上方未及的回撤位是反弹目标压力/解套压力；
+ * 价格已创新高时全部回撤位都在下方，自然无输出
+ */
+function fibLevels(items: KLineItem[], price: number): ResLevel[] {
+  const win = items.slice(-120);
+  if (win.length < 30) return [];
+  const hi = Math.max(...win.map((b) => b.high));
+  const lo = Math.min(...win.map((b) => b.low));
+  const range = hi - lo;
+  if (!(range > lo * 0.08)) return [];      // 区间太窄（<8%）无回撤意义
+  const out: ResLevel[] = [];
+  const defs: [number, number][] = [        // [回撤比例, 强度]：0.618 黄金位最强、0.5 中枢次之
+    [0.382, 48], [0.5, 55], [0.618, 60], [0.786, 45],
+  ];
+  for (const [r, strength] of defs) {
+    const v = +(hi - range * r).toFixed(2);
+    if (v <= price * 1.005) continue;
+    out.push({
+      key: `fib-${r}`,
+      name: `斐波那契${r}回撤位`,
+      value: v,
+      type: 'dynamic',
+      strength,
+      touches: 0,
+      distPct: +(((v - price) / price) * 100).toFixed(2),
+    });
+  }
+  return out;
+}
+
+/**
+ * 巨量K线高点（量价）：近 120 根量最大的 K 线的 high——主力集中出货/建仓的
+ * 成本区上界，量能相对均量的倍数越高压力越有效
+ */
+function giantVolLevels(items: KLineItem[], price: number): ResLevel[] {
+  const win = items.slice(-120);
+  if (win.length < 30) return [];
+  const avgVol = win.reduce((a, b) => a + Math.max(1, b.volume), 0) / win.length;
+  let giant: KLineItem | null = null;
+  for (const b of win) {
+    if (!giant || b.volume > giant.volume) giant = b;
+  }
+  if (!giant || giant.high < price * 1.005) return [];
+  const ratio = giant.volume / Math.max(1, avgVol);
+  if (ratio < 2) return [];                 // 不足 2 倍均量不算巨量
+  return [{
+    key: `gv-${giant.date}`,
+    name: `巨量K线高点(${ratio.toFixed(1)}倍量)`,
+    value: +giant.high.toFixed(2),
+    type: 'volume',
+    strength: Math.round(Math.min(100, 30 + (ratio - 1) * 20)),
+    touches: 0,
+    distPct: +(((giant.high - price) / price) * 100).toFixed(2),
+  }];
+}
+
+/** 持仓成本线（量价）：近 120 根典型价 × 量加权均价（VWAP）——上方即套牢成本压力 */
+function vwapLevel(items: KLineItem[], price: number): ResLevel[] {
+  const win = items.slice(-120);
+  if (win.length < 30) return [];
+  let pv = 0, vv = 0;
+  for (const b of win) {
+    const tp = (b.high + b.low + b.close) / 3;
+    const v = Math.max(1, b.volume);
+    pv += tp * v;
+    vv += v;
+  }
+  const vwap = pv / vv;
+  if (vwap <= price * 1.005) return [];
+  return [{
+    key: 'vwap-120',
+    name: '持仓成本线(120日)',
+    value: +vwap.toFixed(2),
+    type: 'volume',
+    strength: 55,                           // 半年平均成本，中等强度（常与密集区合并）
+    touches: 0,
+    distPct: +(((vwap - price) / price) * 100).toFixed(2),
+  }];
+}
+
+/**
+ * 下降趋势线（动态）：显著顶 = 从右往左扫描时"其后无更高高点"的摆动高点
+ * （右向记录高点——平台等高连排只留首个、峰间谷底的次级高点被更高后顶吸收）；
+ * 从最近一对显著顶连线外推到最新一根，线在现价上方才是有效反弹压力，
+ * 否则回退尝试更早一对。触及次数=2（连线两触点）
+ */
+function downTrendLevels(items: KLineItem[], price: number): ResLevel[] {
+  const hs = swingHighs(items);
+  const n = items.length;
+  // 从右往左提取显著顶：只保留比"其后所有摆动高点"更高的（时间升序输出）
+  const tops: number[] = [];
+  let maxAfter = -Infinity;
+  for (let k = hs.length - 1; k >= 0; k--) {
+    const h = items[hs[k]].high;
+    if (h > maxAfter) { tops.unshift(hs[k]); maxAfter = h; }
+  }
+  for (let k = tops.length - 1; k >= 1; k--) {
+    const i1 = tops[k - 1];                 // 更早且更高（记录顶天然递增）
+    const i2 = tops[k];                     // 更近且更低
+    const p1 = items[i1].high;
+    const p2 = items[i2].high;
+    if ((p1 - p2) / p1 < 0.015) continue;   // 顶价差不显著：近乎平顶非下降趋势
+    const slope = (p2 - p1) / (i2 - i1);    // 单位根数降价幅度（负）
+    const trend = p2 + slope * (n - 1 - i2); // 外推到最新一根
+    if (trend <= price * 1.005) continue;   // 线已落到现价下方，换更早一对试
+    return [{
+      key: `dt-${items[i1].date}-${items[i2].date}`,
+      name: '下降趋势线',
+      value: +trend.toFixed(2),
+      type: 'dynamic',
+      strength: 65,
+      touches: 2,
+      touchDates: [items[i2].date, items[i1].date],
+      distPct: +(((trend - price) / price) * 100).toFixed(2),
+    }];
+  }
+  return [];
+}
+
+/**
  * 压力位总入口：现价取最后一根收盘（调用方也可传实时价覆盖）。
- * 聚合四路来源 → 剔除远端（普通压力 15%、量价密集区 25%——套牢盘带即使较远仍是有效压力）→
+ * 聚合十路来源（静态：前高聚类/整数关口/未回补缺口；动态：均线/布林上轨/
+ * 斐波那契回撤/下降趋势线；量价：成交密集区/巨量K线/持仓成本线）→
+ * 剔除远端（普通压力 15%、量价类 25%——套牢盘带即使较远仍是有效压力）→
  * 同价位 1% 内合并保强度最高者 → 按距离升序输出（最多 8 条，避免视觉噪音）
  */
 export function resistanceLevels(items: KLineItem[], livePrice?: number): ResLevel[] {
@@ -208,6 +387,12 @@ export function resistanceLevels(items: KLineItem[], livePrice?: number): ResLev
     ...integerLevels(price),
     ...maLevels(items, price),
     ...volumeProfile(items, price),
+    ...gapLevels(items, price),
+    ...bollLevel(items, price),
+    ...fibLevels(items, price),
+    ...downTrendLevels(items, price),
+    ...giantVolLevels(items, price),
+    ...vwapLevel(items, price),
   ];
   const near = all.filter((l) => l.distPct <= (l.type === 'volume' ? 25 : 15));
   // 同价位合并：1% 内视为一条线，保留强度更高/距离更近的

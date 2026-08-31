@@ -41,7 +41,8 @@ describe('resistanceLevels · 前高聚类', () => {
       ...flat(25, 105),
     ];
     const levels = resistanceLevels(items);
-    const hh = levels.filter((l) => l.type === 'static' && l.value > 110 && !l.name.startsWith('整数'));
+    // 只看前高聚类（100→113 跳空同点位也产生缺口压力，须从断言中排除）
+    const hh = levels.filter((l) => l.type === 'static' && l.value > 110 && !l.name.startsWith('整数') && !l.name.startsWith('未回补'));
     expect(hh.length).toBeGreaterThanOrEqual(1);
     expect(hh[0].touches).toBeGreaterThan(0);
     expect(hh[0].value).toBeGreaterThan(105);
@@ -101,12 +102,13 @@ describe('resistanceLevels · 均线压力', () => {
     expect(ma.every((l) => l.value > 100)).toBe(true);
   });
   test('价格强势在均线上方时无均线压力', () => {
-    // 单边上行：收盘一直创新高，所有 MA 都在价格下方
+    // 单边上行：收盘一直创新高，所有 MA 都在价格下方（布林上轨随价格扩张仍在
+    // 上方属正常通道压力，不属均线压力范畴，故只断言 MA/趋势线）
     const items = Array.from({ length: 60 }, (_, i) =>
       bar(`2025-${String((Math.floor(i / 28) % 12) + 1).padStart(2, '0')}-${String((i % 28) + 1).padStart(2, '0')}`,
         100 + i, 100 + i + 0.5, 99 + i, 100 + i));
     const levels = resistanceLevels(items);
-    expect(levels.filter((l) => l.type === 'dynamic').length).toBe(0);
+    expect(levels.filter((l) => l.name.startsWith('MA') || l.name.startsWith('下降趋势')).length).toBe(0);
   });
 });
 
@@ -123,6 +125,134 @@ describe('resistanceLevels · 成交密集区', () => {
     const vp = levels.filter((l) => l.type === 'volume');
     expect(vp.length).toBeGreaterThanOrEqual(1);
     expect(vp[0].value).toBeGreaterThan(95);
+  });
+});
+
+describe('resistanceLevels · 未回补缺口', () => {
+  test('向上跳空守住下沿 → 缺口上沿成压力', () => {
+    // 100 平台（high 100.5）→ 跳空日低开 106（缺口 5.5%）、盘中冲 108 收 107 →
+    // 阴跌至 102.7 现价：低点始终 > 缺口下沿 100.5（守住下沿，部分回补不算失效）。
+    // 跳空日高点 108 距缺口上沿 1.9%，避开前高簇 1% 合并带，缺口得以独立输出
+    const tail = Array.from({ length: 30 }, (_, j) => {
+      const p = 105 - 0.08 * j;
+      return bar(new Date(Date.parse('2025-02-02T00:00:00Z') + j * 86400000).toISOString().slice(0, 10), p, p + 0.5, p - 0.5, p);
+    });
+    const items = [
+      ...flat(30, 100),
+      bar('2025-02-01', 106, 108, 106, 107),
+      ...tail,
+    ];
+    const gap = resistanceLevels(items).find((l) => l.name.startsWith('未回补'));
+    expect(gap).toBeDefined();
+    expect(gap?.value).toBe(106);
+    expect(gap?.type).toBe('static');
+    expect(gap?.distPct).toBeCloseTo(3.23, 1);
+  });
+  test('跌破缺口下沿（完全回补）→ 不输出', () => {
+    const items = [
+      ...flat(30, 100),
+      bar('2025-02-01', 103.5, 104, 103.5, 103.8),
+      ...flat(30, 102),
+      // 跌破缺口下沿 100.5 → 缺口失效
+      ...flat(10, 99),
+    ];
+    expect(resistanceLevels(items).some((l) => l.name.startsWith('未回补'))).toBe(false);
+  });
+  test('价格已站上缺口上沿 → 转支撑不输出', () => {
+    const items = [
+      ...flat(30, 100),
+      bar('2025-02-01', 103.5, 104, 103.5, 103.8),
+      ...flat(30, 105),
+    ];
+    expect(resistanceLevels(items).some((l) => l.name.startsWith('未回补'))).toBe(false);
+  });
+});
+
+describe('resistanceLevels · 布林上轨', () => {
+  test('震荡序列 → 上轨在现价上方成通道压力', () => {
+    // close 交替 100.6/99.4 → σ≈0.6 → 上轨 ≈ 101.2，现价（末根 close 99.4）在带内
+    const items = Array.from({ length: 40 }, (_, i) => {
+      const c = 100 + (i % 2 ? 0.6 : -0.6);
+      return bar(`2025-01-${String((i % 28) + 1).padStart(2, '0')}`, c, c + 0.4, c - 0.4, c);
+    });
+    const boll = resistanceLevels(items).find((l) => l.name.startsWith('布林'));
+    expect(boll).toBeDefined();
+    expect(boll?.type).toBe('dynamic');
+    expect(boll?.value).toBeGreaterThan(100);
+  });
+});
+
+describe('resistanceLevels · 斐波那契回撤位', () => {
+  test('高位回调 → 上方回撤位成反弹压力', () => {
+    // 100 平台 40 根 → 150 高位 20 根 → 回落 120：区间 99.5~150.5，
+    // 0.382 位 131.0、0.5 位 125.0 在现价 120 上方；0.618/0.786 位在下方
+    const items = [...flat(40, 100), ...flat(20, 150), ...flat(30, 120)];
+    const fibs = resistanceLevels(items).filter((l) => l.name.startsWith('斐波'));
+    expect(fibs.some((l) => Math.abs(l.value - 131) < 1)).toBe(true);
+    expect(fibs.some((l) => Math.abs(l.value - 125) < 1)).toBe(true);
+    expect(fibs.every((l) => l.type === 'dynamic')).toBe(true);
+  });
+  test('价格创新高 → 全部回撤位在下方，无输出', () => {
+    const items = [...flat(40, 100), ...flat(30, 120)];
+    expect(resistanceLevels(items).some((l) => l.name.startsWith('斐波'))).toBe(false);
+  });
+});
+
+describe('resistanceLevels · 巨量K线高点', () => {
+  test('2 倍以上均量的 K 线高点成量价压力', () => {
+    // 40 根量 1000 + 1 根量 5000@110（≈4.7 倍均量）+ 30 根量 1000@105
+    const items = [
+      ...flat(40, 100),
+      bar('2025-02-15', 110, 110.5, 109.5, 110, 5000),
+      ...flat(30, 105),
+    ];
+    const gv = resistanceLevels(items).find((l) => l.name.startsWith('巨量'));
+    expect(gv).toBeDefined();
+    expect(gv?.value).toBe(110.5);
+    expect(gv?.type).toBe('volume');
+  });
+  test('量能均匀（不足 2 倍）→ 不输出', () => {
+    const items = [...flat(70, 105)];
+    expect(resistanceLevels(items).some((l) => l.name.startsWith('巨量'))).toBe(false);
+  });
+});
+
+describe('resistanceLevels · 持仓成本线', () => {
+  test('半年 VWAP 在现价上方成套牢压力', () => {
+    // 等量三平台 100/115/105 各 30 根 → 典型价 VWAP = 106.67 > 105×1.005
+    const items = [...flat(30, 100), ...flat(30, 115), ...flat(30, 105)];
+    const vw = resistanceLevels(items).find((l) => l.name.startsWith('持仓成本'));
+    expect(vw).toBeDefined();
+    expect(vw?.value).toBeCloseTo(106.67, 1);
+    expect(vw?.type).toBe('volume');
+  });
+});
+
+describe('resistanceLevels · 下降趋势线', () => {
+  test('递降双顶连线外推 → 现价上方趋势压力', () => {
+    // 100 平台 20 根 → 冲 120 递增 10 根（顶 120.45@02-10）→ 回落 100 蓄势 10 根 →
+    // 冲 113 递增 10 根（次顶 113.2@03-10，较前顶递降 6%）→ 回落 105（现价）。
+    // 显著顶取右向记录高点（120.45、113.2），谷底平台/尾段平台的噪声摆动高点被吸收；
+    // 双顶连线外推到最新一根 ≈ 107.8，在现价 105 上方构成反弹压力
+    const items = [
+      ...flat(20, 100),
+      ...Array.from({ length: 10 }, (_, j) => {
+        const p = 115 + j * 0.55;
+        return bar(`2025-02-${String(j + 1).padStart(2, '0')}`, p, p + 0.5, p - 0.5, p);
+      }),
+      ...flat(10, 100),
+      ...Array.from({ length: 10 }, (_, j) => {
+        const p = 110 + j * 0.3;
+        return bar(`2025-03-${String(j + 1).padStart(2, '0')}`, p, p + 0.5, p - 0.5, p);
+      }),
+      ...flat(15, 105),
+    ];
+    const dt = resistanceLevels(items).find((l) => l.name.startsWith('下降趋势'));
+    expect(dt).toBeDefined();
+    expect(dt?.touches).toBe(2);
+    expect(dt?.touchDates?.length).toBe(2);
+    expect(dt?.value).toBeGreaterThan(105);
+    expect(dt?.type).toBe('dynamic');
   });
 });
 
