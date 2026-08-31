@@ -446,14 +446,29 @@ a:hover { opacity: .85; }
 .link-btn:hover { opacity: .8; }
 
 /* V4.2 P0/P2 并排布局：上方压力位（数据）与登顶概率评分（结论）左右对照；
-   窄屏（≤960px）折叠为单列，两面板各自内部流式布局自适应半宽 */
+   宽屏下压力位高度由 JS 依评分面板实测高度同步（等高 + 超出内部滚动）；
+   窄屏（≤960px）折叠为单列，压力位恢复自然高度（上限 480px 后滚动） */
 .v42-pair {
   display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
-  margin-bottom: 16px; align-items: start;
+  margin-bottom: 16px; align-items: start;   /* start：高度由 JS 同步，避免 stretch 正反馈 */
 }
-@media (max-width: 960px) { .v42-pair { grid-template-columns: 1fr; } }
+@media (max-width: 960px) {
+  .v42-pair { grid-template-columns: 1fr; }
+  .res-panel { height: auto !important; max-height: 480px; }
+}
 .tw-panel { margin-bottom: 16px; }
 .v42-pair > .tw-panel { margin-bottom: 0; }
+
+/* 压力位面板：列表面板内部滚动（标题与滚动提示条固定不滚） */
+.res-panel { display: flex; flex-direction: column; }
+.res-panel > .res-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.res-scroll-hint {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  margin-top: 8px; padding: 5px 10px; border: none; border-radius: var(--radius-sm);
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 12px; cursor: pointer; font-family: inherit;
+}
+.res-scroll-hint:hover { background: rgba(76, 141, 255, .22); }
 .peek-quote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .peek-price { font-size: 24px; font-weight: 700; }
 

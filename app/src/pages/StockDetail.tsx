@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm, Segmented } from 'antd';
 import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-design/icons';
@@ -324,6 +324,30 @@ export default function StockDetail() {
     () => resLevels.filter((l) => l.distPct <= RES_RANGE_MAX[resRange]),
     [resLevels, resRange],
   );
+  // 压力位列表内部滚动（与评分面板并排等高，超出部分滚）：提示条在未滚到底时显示
+  const resScrollRef = useRef<HTMLDivElement>(null);
+  const [resMore, setResMore] = useState(false);
+  useLayoutEffect(() => {
+    const el = resScrollRef.current;
+    if (!el) { setResMore(false); return; }
+    const check = () => setResMore(el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+    check();
+    const ro = new ResizeObserver(check);  // 面板宽度变化导致卡片换行/scrollHeight 变化
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [shownRes, resRange, dailySt]);
+  // 高度与登顶概率评分一致：观察评分面板（id=top-warning）实测高度同步为压力位面板高度
+  // （评分折叠/展开、数据就绪、窗口 resize 均触发重测；压力位内容超出时列表区内部滚动）
+  const [twH, setTwH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = document.getElementById('top-warning');
+    if (!el) return;
+    const apply = () => setTwH(Math.round(el.getBoundingClientRect().height));
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // V4.2 P1 顶背离 + 顶部形态：均基于日 K（形态是周期级结构，分时图已决策不纳入）
   const divergences = useMemo(() => topDivergences(daily), [daily]);
   const topPatterns = useMemo(() => detectTopPatterns(daily), [daily]);
@@ -653,10 +677,11 @@ export default function StockDetail() {
         </div>
       </section>
 
-      {/* V4.2 P0+P2 并排：上方压力位（数据）| 登顶概率评分（结论）左右对照，窄屏折叠单列 */}
+      {/* V4.2 P0+P2 并排：上方压力位（数据）| 登顶概率评分（结论）左右对照等高，窄屏折叠单列 */}
       <div className="v42-pair">
-        {/* V4.2 P0 压力位：现价上方压力带（十路来源），与 K 线图橙色虚线联动；范围档位过滤展示密度 */}
-        <section className="panel sec">
+        {/* V4.2 P0 压力位：现价上方压力带（十路来源），与 K 线图橙色虚线联动；范围档位过滤展示密度；
+            面板高度与右侧评分面板一致（twH 同步），内容超出时列表区内部滚动，底部提示条明示剩余内容 */}
+        <section className="panel sec res-panel" style={{ height: twH ?? undefined }}>
         <div className="sec-title">
           上方压力位
           <span className="tag tag-warn">V4.2 P0</span>
@@ -682,7 +707,15 @@ export default function StockDetail() {
         ) : shownRes.length === 0 ? (
           <div className="res-empty">当前范围档位内无压力位（共识别 {resLevels.length} 条），可切换右上「中距/全部」查看更远压力</div>
         ) : (
-          <div className="res-list">
+          <div
+            className="res-scroll"
+            ref={resScrollRef}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              setResMore(el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+            }}
+          >
+            <div className="res-list">
             {shownRes.map((l: ResLevel) => (
               <div key={l.key} className="res-item">
                 <span className={`res-tag t-${l.type}`}>{resTagOf(l)}</span>
@@ -697,7 +730,17 @@ export default function StockDetail() {
             <div className="res-note num">
               显示 {shownRes.length}/{resLevels.length} 条（范围档位可调，图表叠加线同步）· 十路来源：前高/整数/缺口 · 均线/布林/斐波/趋势线 · 密集区/巨量K线/成本线 · 强度经 49 股 15 年回测校准（=历史守住率）· 距离相对现价 · 仅供参考非交易指令
             </div>
+            </div>
           </div>
+        )}
+        {resMore && (
+          <button
+            type="button"
+            className="res-scroll-hint"
+            onClick={() => resScrollRef.current?.scrollTo({ top: resScrollRef.current.scrollHeight, behavior: 'smooth' })}
+          >
+            ↓ 下方还有压力位（共 {shownRes.length} 条）· 点击滚动到底
+          </button>
         )}
         </section>
 
