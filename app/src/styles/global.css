@@ -471,6 +471,10 @@ a:hover { opacity: .85; }
   .v42-pair { grid-template-columns: 1fr; }
   .res-panel { height: auto !important; max-height: 480px; }
 }
+/* 等高滚动面板（消息面/预警记录等两栏）：等高靠 grid 默认 stretch（勿用 start），
+   上限 480px 防长列表拉长页面，超出部分列表区内部滚动 */
+.esp-panel { display: flex; flex-direction: column; max-height: 480px; }
+.esp-panel > .res-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .tw-panel { margin-bottom: 16px; }
 .v42-pair > .tw-panel { margin-bottom: 0; }
 

@@ -5,6 +5,7 @@ import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-
 import KLineChartSVG, { type PolyLine } from '../components/KLineChartSVG';
 import IntradayChartSVG from '../components/IntradayChartSVG';
 import DataStateView from '../components/DataStateView';
+import EqualScrollPanel from '../components/EqualScrollPanel';
 import { resistanceLevels, resToRefLine, type ResLevel } from '../core/resistance';
 import { topDivergences, type DivergenceSignal } from '../core/divergence';
 import { detectTopPatterns, type TopPattern } from '../core/patterns';
@@ -1118,15 +1119,20 @@ export default function StockDetail() {
         </section>
       </div>
 
-      {/* 消息面 + 该股预警记录 两栏 */}
+      {/* 消息面 + 该股预警记录 两栏：grid stretch 自动等高（上限 480），超出时内部滚动 + 底部提示条 */}
       <div className="dash-grid-2" style={{ marginTop: 16 }}>
-        <section className="panel sec">
-          <div className="sec-title">
-            个股消息面
-            <span className={`tag ${newsReal ? 'tag-accent' : news === null ? 'tag-warn' : ''}`} style={{ marginLeft: 8 }}>
-              {newsReal ? '真实' : news === null ? '获取失败' : '加载中'}
-            </span>
-          </div>
+        <EqualScrollPanel
+          count={news?.length ?? 0}
+          unit="消息"
+          titleExtra={(
+            <>
+              个股消息面
+              <span className={`tag ${newsReal ? 'tag-accent' : news === null ? 'tag-warn' : ''}`} style={{ marginLeft: 8 }}>
+                {newsReal ? '真实' : news === null ? '获取失败' : '加载中'}
+              </span>
+            </>
+          )}
+        >
           {news == null ? (
             <DataStateView
               state={news === null ? 'fail' : 'loading'}
@@ -1154,10 +1160,9 @@ export default function StockDetail() {
               ))}
             </ul>
           )}
-        </section>
+        </EqualScrollPanel>
 
-        <section className="panel sec">
-          <div className="sec-title">该股预警与触发记录</div>
+        <EqualScrollPanel count={stockEvents.length} unit="触发记录" titleExtra="该股预警与触发记录">
           {stockEvents.length === 0 ? (
             <div className="placeholder-box" style={{ padding: 20 }}>
               <p>暂无触发记录，点击右上角「设预警」创建规则</p>
@@ -1175,7 +1180,7 @@ export default function StockDetail() {
               ))}
             </ul>
           )}
-        </section>
+        </EqualScrollPanel>
       </div>
 
       {/* 个股笔记（交易工作台写入，此处只读展示） */}
