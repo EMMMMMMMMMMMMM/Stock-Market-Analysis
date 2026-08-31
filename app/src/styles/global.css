@@ -320,10 +320,13 @@ a:hover { opacity: .85; }
 .k-tip {
   position: absolute; z-index: 6; pointer-events: none;
   background: rgba(13,17,25,0.94); border: 1px solid #232b3d; border-radius: 5px;
-  padding: 6px 9px; font-size: 11px; line-height: 1.75; white-space: nowrap;
+  padding: 7px 10px; font-size: 11px; line-height: 1.7; white-space: nowrap;
   color: var(--text-dim); box-shadow: 0 4px 18px rgba(0,0,0,0.45);
 }
-.k-tip b { color: var(--text); font-weight: 600; margin-left: 10px; font-variant-numeric: tabular-nums; float: right; }
+/* 数据行：label 左、数值右的两端对齐（flex）——原 float: right 方案下 float 元素不参与
+   容器宽度计算，容器只被左侧 label 撑窄，数值溢出边框与相邻行挤压成一团 */
+.k-tip > div:not(.k-tip-date) { display: flex; justify-content: space-between; gap: 18px; }
+.k-tip b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
 .k-tip b.up { color: var(--up); }
 .k-tip b.down { color: var(--down); }
 .k-tip .k-tip-date {
