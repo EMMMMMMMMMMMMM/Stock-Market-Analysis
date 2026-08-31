@@ -239,6 +239,9 @@ a:hover { opacity: .85; }
 /* 不写 color：让 td 继承默认文字色，避免覆盖 .up/.down 涨跌色 */
 .stock-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-soft); }
 .stock-table tr:last-child td { border-bottom: none; }
+/* 行内迷你分时列：固定宽防挤压（走势形态不随列宽伸缩），点击走行的展开/收起逻辑 */
+.spark-cell { width: 112px; padding: 6px 12px; white-space: nowrap; }
+.spark-svg { display: block; }
 .empty-cell { text-align: center; color: var(--text-faint); padding: 28px 0 !important; }
 .link-danger { background: none; border: none; color: var(--up); cursor: pointer; font-size: 12px; }
 .link-danger:hover { opacity: .8; }

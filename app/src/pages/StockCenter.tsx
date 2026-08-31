@@ -9,6 +9,7 @@ import type { IntradayItem, StockInfo } from '../core/types';
 import { emDelayed, fetchIntraday, fetchOrderBook, fetchQuotes, isMarketOpen, queryStock, type LiveQuote, type OrderLevel } from '../api/market';
 import { intradaySignals } from '../core/indicators';
 import IntradayChartSVG from '../components/IntradayChartSVG';
+import Sparkline from '../components/Sparkline';
 import OrderBook from '../components/OrderBook';
 import IndexBar from '../components/IndexBar';
 import GroupSelect from '../components/GroupSelect';
@@ -46,6 +47,8 @@ export default function StockCenter() {
   const [intraday, setIntraday] = useState<Record<string, IntradayItem[] | null>>({});
   // 已展开股票的五档买卖盘（null = 接口无数据，不渲染侧栏；与详情页同口径）
   const [orderBooks, setOrderBooks] = useState<Record<string, { bids: OrderLevel[]; asks: OrderLevel[] } | null>>({});
+  // 行内迷你分时走势数据（全部列表股票，与展开行无关；null = 拉取失败显示占位线）
+  const [spark, setSpark] = useState<Record<string, IntradayItem[] | null>>({});
 
   const codes = useMemo(() => stocks.map((s) => s.code), [stocks]);
 
@@ -70,6 +73,47 @@ export default function StockCenter() {
       alive = false;
       clearInterval(id);
     };
+  }, [codes]);
+
+  // 行内迷你分时：列表股票全量懒加载（ref 镜像防重复拉取；每批 5 只限并发避免瞬间并发轰炸接口）
+  const sparkRef = useRef(spark);
+  useEffect(() => { sparkRef.current = spark; }, [spark]);
+  useEffect(() => {
+    if (codes.length === 0) return;
+    const missing = codes.filter((c) => !(c in sparkRef.current));
+    if (missing.length === 0) return;
+    let alive = true;
+    (async () => {
+      for (let i = 0; i < missing.length; i += 5) {
+        const batch = missing.slice(i, i + 5);
+        await Promise.all(batch.map(async (c) => {
+          try {
+            const d = await fetchIntraday(c);
+            if (alive) setSpark((prev) => ({ ...prev, [c]: d }));
+          } catch {
+            if (alive) setSpark((prev) => ({ ...prev, [c]: null }));
+          }
+        }));
+      }
+    })();
+    return () => { alive = false; };
+  }, [codes]);
+
+  // 盘中迷你走势刷新：60s 节奏（走势形态变化慢于报价），休市跳过保留快照
+  useEffect(() => {
+    if (codes.length === 0) return;
+    const id = setInterval(() => {
+      if (!isMarketOpen()) return;
+      codes.forEach(async (c) => {
+        try {
+          const d = await fetchIntraday(c);
+          setSpark((prev) => ({ ...prev, [c]: d }));
+        } catch {
+          /* 盘中偶发失败保留旧走势，下轮重试 */
+        }
+      });
+    }, 60_000);
+    return () => clearInterval(id);
   }, [codes]);
 
   // 展开行懒加载真实分时（失败记 null 回退模拟；收起后再展开用缓存）
@@ -271,7 +315,7 @@ export default function StockCenter() {
         <div>
           <div className="page-title">个股中心 · 自选股</div>
           <div className="page-sub">
-            共 {stocks.length} 只 · 点击行展开/收起分时与五档盘（含分时买卖点），可多只同时展开
+            共 {stocks.length} 只 · 行内迷你分时走势（盘中 60s 刷新）· 点击行展开/收起分时与五档盘，可多只同时展开
             <span className={`tag ${liveOk ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
               {liveOk ? (delayed ? '延迟行情 L15 · 30s 自动刷新' : '实时行情 · 30s 自动刷新') : '模拟数据（行情接口不可达）'}
             </span>
@@ -310,7 +354,7 @@ export default function StockCenter() {
         <table className="stock-table">
           <thead>
             <tr>
-              <th>代码</th><th>名称</th><th className="num">现价</th>
+              <th>代码</th><th>名称</th><th>分时</th><th className="num">现价</th>
               <th className="num">涨跌幅</th><th className="num">量比</th>
               <th className="num">换手率</th><th>信号</th><th>分组</th><th>操作</th>
             </tr>
@@ -326,6 +370,10 @@ export default function StockCenter() {
                 >
                   <td className="num">{s.code}</td>
                   <td>{s.name}</td>
+                  {/* 行内迷你分时（同花顺自选样式）：纯现价走势，红涨绿跌；加载中/失败画灰占位线 */}
+                  <td className="spark-cell">
+                    {spark[s.code] ? <Sparkline data={spark[s.code] as IntradayItem[]} /> : <Sparkline data={[]} />}
+                  </td>
                   <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</td>
                   <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>
                     {s.changePct >= 0 ? '+' : ''}{s.changePct.toFixed(2)}%
@@ -382,7 +430,7 @@ export default function StockCenter() {
                   });
                   return (
                   <tr className="peek-row">
-                    <td colSpan={9}>
+                    <td colSpan={10}>
                       <div className="kline-ob-wrap">
                         <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
                           {/* 行情头部与图表同列同宽：右侧五档盘从顶部与图表列对齐（同详情页布局） */}
@@ -446,7 +494,7 @@ export default function StockCenter() {
               );
             })}
             {list.length === 0 && (
-              <tr><td colSpan={9} className="empty-cell">该分组暂无股票，点击右上角添加</td></tr>
+              <tr><td colSpan={10} className="empty-cell">该分组暂无股票，点击右上角添加</td></tr>
             )}
           </tbody>
         </table>
