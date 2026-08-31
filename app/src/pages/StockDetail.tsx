@@ -4,7 +4,7 @@ import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm } from '
 import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-design/icons';
 import KLineChart from '../components/KLineChart';
 import KLineChartSVG from '../components/KLineChartSVG';
-import IntradayChart from '../components/IntradayChart';
+import IntradayChartSVG from '../components/IntradayChartSVG';
 import DataStateView from '../components/DataStateView';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../core/types';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
@@ -542,7 +542,7 @@ export default function StockDetail() {
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
               ? intradaySt === 'ok'
-                ? <IntradayChart data={intraday} height={420} code={code} signals={intradaySigs} />
+                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} />
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
                 ? (period === 'day'

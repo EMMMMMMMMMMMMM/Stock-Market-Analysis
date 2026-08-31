@@ -8,7 +8,7 @@ import { lookupName } from '../core/dict';
 import type { IntradayItem, StockInfo } from '../core/types';
 import { emDelayed, fetchIntraday, fetchOrderBook, fetchQuotes, isMarketOpen, queryStock, type LiveQuote, type OrderLevel } from '../api/market';
 import { intradaySignals } from '../core/indicators';
-import IntradayChart from '../components/IntradayChart';
+import IntradayChartSVG from '../components/IntradayChartSVG';
 import OrderBook from '../components/OrderBook';
 import IndexBar from '../components/IndexBar';
 import GroupSelect from '../components/GroupSelect';
@@ -413,7 +413,7 @@ export default function StockCenter() {
                           </div>
                           {/* 高度 340：头部 38 + 图表 340 + 刻度 18 ≈ 五档盘列高，两列上下沿对齐 */}
                           {chartData ? (
-                            <IntradayChart data={chartData} height={340} code={s.code} signals={sigs} />
+                            <IntradayChartSVG data={chartData} height={340} code={s.code} signals={sigs} />
                           ) : (
                             <DataStateView
                               state={chartData === null ? 'fail' : 'loading'}
