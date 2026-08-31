@@ -701,7 +701,10 @@ export default function StockDetail() {
         </div>
         {/* 筛选行：整体居左并排（标题正下方），控制叠加总开关与显示范围；逐条显隐在下方各卡片前的复选框 */}
         <div className="res-filter-row">
-          <label className="res-filter-check">
+          <label
+            className="res-filter-check"
+            title={period === 'intraday' ? '分时图不叠加压力线，勾选对日K/周K/月K/年K生效' : undefined}
+          >
             <Checkbox checked={showRes} onChange={(e) => setShowRes(e.target.checked)} />
             图表叠加压力线
           </label>
@@ -715,6 +718,10 @@ export default function StockDetail() {
             <Button size="small" type="text" onClick={() => setHiddenRes(new Set())}>
               恢复全部（已隐藏 {hiddenRes.size} 条）
             </Button>
+          ) : null}
+          {/* 分时档常驻提示：勾选/开关在分时图上无视觉反馈（按设计不叠加），明示原因避免误解为失效 */}
+          {period === 'intraday' ? (
+            <span className="res-period-hint">分时图不叠加压力线 · 切到日K/周K/月K/年K生效</span>
           ) : null}
         </div>
         {dailySt !== 'ok' || daily.length < 25 ? (
@@ -744,8 +751,8 @@ export default function StockDetail() {
                 onMouseEnter={() => setHoverResKey(l.key)}
                 onMouseLeave={() => setHoverResKey(null)}
               >
-                <span className="res-check">
-                  <Checkbox checked={!off} onChange={() => toggleRes(l.key)} title={off ? '勾选后叠加到日K图' : '取消后从日K图移除'} />
+                <span className="res-check" title={period === 'intraday' ? '分时图不叠加压力线，切到日K生效' : undefined}>
+                  <Checkbox checked={!off} onChange={() => toggleRes(l.key)} title={period === 'intraday' ? '分时图不叠加压力线，切到日K生效' : off ? '勾选后叠加到日K图' : '取消后从日K图移除'} />
                 </span>
                 <span className={`res-tag t-${l.type}`}>{resTagOf(l)}</span>
                 <b className="num res-val">{l.value.toFixed(2)}</b>

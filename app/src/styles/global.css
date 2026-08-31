@@ -346,6 +346,11 @@ a:hover { opacity: .85; }
   display: flex; align-items: center; gap: 6px;
   font-size: 12px; color: var(--text-dim); cursor: pointer;
 }
+/* 分时档常驻提示：勾选在分时图上无视觉反馈（按设计不叠加），徽标明示避免误解为失效 */
+.res-period-hint {
+  font-size: 11px; color: var(--warn); background: var(--warn-soft);
+  padding: 2px 8px; border-radius: 4px; white-space: nowrap;
+}
 .res-list { display: flex; flex-direction: column; gap: 6px; }
 .res-item {
   display: grid; align-items: center; gap: 10px;
