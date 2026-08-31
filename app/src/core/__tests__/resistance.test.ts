@@ -84,10 +84,10 @@ describe('resistanceLevels · 整数关口', () => {
     expect(int.length).toBeGreaterThanOrEqual(1);
     expect(int.some((l) => l.value === 100)).toBe(true);
   });
-  test('强度固定 20（心理价位无触及概念）', () => {
+  test('强度固定 60（回测校准：实测守住率 62.2%，心理价位无触及概念）', () => {
     const items = [...flat(40, 96), bar('2025-03-01', 96, 96.5, 95.5, 96)];
     const int = resistanceLevels(items).find((l) => l.name === '整数关口');
-    expect(int?.strength).toBe(20);
+    expect(int?.strength).toBe(60);
     expect(int?.touches).toBe(0);
   });
 });
@@ -200,16 +200,20 @@ describe('resistanceLevels · 斐波那契回撤位', () => {
 
 describe('resistanceLevels · 巨量K线高点', () => {
   test('2 倍以上均量的 K 线高点成量价压力', () => {
-    // 40 根量 1000 + 1 根量 5000@110（≈4.7 倍均量）+ 30 根量 1000@105
+    // 40 根量 1000@100 → 冲高 112 平台（量 1000）→ 巨量滞涨阴线 109.5（量 5000，
+    // ≈4.8 倍均量，高点独立于缺口上沿 111.5/前高簇 112.5 均 >1%，避开同价位合并）→
+    // 回落 105 平台：巨量K线高点 109.5 在现价上方成量价压力
     const items = [
       ...flat(40, 100),
-      bar('2025-02-15', 110, 110.5, 109.5, 110, 5000),
+      ...flat(10, 112),
+      bar('2025-02-15', 109, 109.5, 108.5, 109, 5000),
       ...flat(30, 105),
     ];
     const gv = resistanceLevels(items).find((l) => l.name.startsWith('巨量'));
     expect(gv).toBeDefined();
-    expect(gv?.value).toBe(110.5);
+    expect(gv?.value).toBe(109.5);
     expect(gv?.type).toBe('volume');
+    expect(gv?.strength).toBeGreaterThanOrEqual(75);   // 4.8 倍量 → 强度≈80（52+(r-2)×10）
   });
   test('量能均匀（不足 2 倍）→ 不输出', () => {
     const items = [...flat(70, 105)];

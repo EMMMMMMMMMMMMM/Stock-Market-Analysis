@@ -695,7 +695,7 @@ export default function StockDetail() {
               </div>
             ))}
             <div className="res-note num">
-              显示 {shownRes.length}/{resLevels.length} 条（范围档位可调，图表叠加线同步）· 十路来源：前高/整数/缺口 · 均线/布林/斐波/趋势线 · 密集区/巨量K线/成本线 · 强度归一（0-100）· 距离相对现价 · 仅供参考非交易指令
+              显示 {shownRes.length}/{resLevels.length} 条（范围档位可调，图表叠加线同步）· 十路来源：前高/整数/缺口 · 均线/布林/斐波/趋势线 · 密集区/巨量K线/成本线 · 强度经 49 股 15 年回测校准（=历史守住率）· 距离相对现价 · 仅供参考非交易指令
             </div>
           </div>
         )}

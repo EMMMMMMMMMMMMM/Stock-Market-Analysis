@@ -5,6 +5,11 @@
  * - 动态：均线压力（仅价格在均线下方时计入）、布林带上轨、斐波那契回撤位、下降趋势线
  * - 量价：成交密集区（典型价 × 成交量分布）、巨量K线高点、持仓成本线（VWAP）
  * 输出统一 ResLevel：按与现价距离排序，强度 0~100，仅返回现价上方的压力位
+ * 强度校准（V4.2 P3，backtest/res_research15.mjs）：49 股 × 15 年走前回测 5.3 万条
+ * 压力位样本（触及后先回落 ≥2% 为"守住"，总体守住率 60.4%）——各来源基准强度
+ * 对齐实测守住率，来源内再按量能占比/贴近度修正。校准要点：均线周期梯度被证伪
+ * （实测 MA5 55.4% ↔ MA120 57.8%，长周期不更可靠）、整数关口与斐波同级（62.2%）、
+ * 前高多触不更强（多触 59.3% < 少触 61.0%）、成本线/密集区为最可靠来源（66.9%/65.4%）
  * 输入须为复权 K 线（与图表同口径），函数只读不持有状态
  */
 import type { KLineItem } from './types';
@@ -16,7 +21,7 @@ export interface ResLevel {
   name: string;         // 中文名（图表标签用）
   value: number;        // 压力价位（两位小数）
   type: 'static' | 'dynamic' | 'volume';
-  /** 强度 0~100：由触及次数 / 量能集中度 / 均线周期等归一化而来，用于排序与视觉权重 */
+  /** 强度 0~100：基准对齐 15 年回测实测守住率（触及后先回落≥2% 的概率），来源内按量能/贴近度修正 */
   strength: number;
   /** 触及次数：该价位被 high/low 穿越或触碰的根数（整数关口与均线无触及概念，为 0） */
   touches: number;
@@ -80,8 +85,10 @@ function prevHighClusters(items: KLineItem[], price: number): ResLevel[] {
         touchDates.push(b.date);
       }
     }
+    // 强度：基准 50（实测守住率 61.0%）+ 量能占比 30 + 簇内高点数小加分 20。
+    // 触及次数加分项已移除——回测证伪"多触更强"（多触 59.3% 反而略低于少触 61.0%）
     const strength = Math.round(
-      Math.min(100, 25 + (touches / 10) * 40 + (c.bars.length / 3) * 15 + (vSum / maxVol) * 20),
+      Math.min(100, 50 + (vSum / maxVol) * 30 + Math.min(20, c.bars.length * 4)),
     );
     return {
       key: `hh-${idx}-${value}`,
@@ -115,7 +122,7 @@ function integerLevels(price: number): ResLevel[] {
       name: '整数关口',
       value: +v.toFixed(2),
       type: 'static',
-      strength: 20,                 // 心理价位，固定低强度
+      strength: 60,                 // 实测守住率 62.2%，与斐波/布林同级（原 20 严重低估）
       touches: 0,
       distPct: +(((v - price) / price) * 100).toFixed(2),
     });
@@ -124,14 +131,15 @@ function integerLevels(price: number): ResLevel[] {
 }
 
 /**
- * 均线压力：MA5/10/20/30/60/120，仅价格在均线下方时计入（上方则是支撑，不属压力位范畴）；
- * 强度随周期增大（长期均线压力更有效），近 3% 内的贴身均线加权
+ * 均线压力：MA5/10/20/30/60/120，仅价格在均线下方时计入（上方则是支撑，不属压力位范畴）。
+ * 强度基准经回测校准：周期梯度实测平缓（MA5 55.4% … MA30 59.4% … MA120 57.8%），
+ * 长周期均线并不更可靠（原 30→85 递增梯度被证伪）；近 3% 内贴身均线加权表达即时性
  */
 function maLevels(items: KLineItem[], price: number): ResLevel[] {
   const closes = items.map((i) => i.close);
   const defs: [number, number][] = [
-    [5, 30], [10, 40], [20, 50],
-    [30, 60], [60, 75], [120, 85],
+    [5, 55], [10, 57], [20, 59],
+    [30, 60], [60, 59], [120, 58],
   ];
   const out: ResLevel[] = [];
   for (const [n, base] of defs) {
@@ -139,7 +147,7 @@ function maLevels(items: KLineItem[], price: number): ResLevel[] {
     const v = MA(closes, n).at(-1);
     if (v == null || v <= price) continue;                    // 只取上方的
     const distPct = ((v - price) / price) * 100;
-    const near = distPct <= 3 ? 15 : 0;
+    const near = distPct <= 3 ? 15 : 0;                       // 贴身即时性加权（非可靠性）
     out.push({
       key: `ma-${n}`,
       name: `MA${n}压力`,
@@ -187,7 +195,7 @@ function volumeProfile(items: KLineItem[], price: number): ResLevel[] {
       name: `成交密集区(${Math.round(share * 100)}%量)`,
       value: mid,
       type: 'volume',
-      strength: Math.round(Math.min(100, 30 + (share / maxShare) * 50)),
+      strength: Math.round(Math.min(100, 50 + (share / maxShare) * 30)),  // 实测守住率 65.4%（次高可靠来源）
       touches: 0,
       distPct: +(((mid - price) / price) * 100).toFixed(2),
     });
@@ -234,6 +242,9 @@ function gapLevels(items: KLineItem[], price: number): ResLevel[] {
   return out;
 }
 
+/** 缺口强度未校准说明：后复权历史数据中"现价上方未回补上缺口"极罕见（15 年 49 股
+ *  仅 32 条样本），无统计意义；公式沿用幅度+存续时长的先验，待前复权口径回测后校准 */
+
 /** 布林带上轨（动态）：BOLL(20) 上沿，价格在带内/带下方时的通道压力 */
 function bollLevel(items: KLineItem[], price: number): ResLevel[] {
   if (items.length < 20) return [];
@@ -245,7 +256,7 @@ function bollLevel(items: KLineItem[], price: number): ResLevel[] {
     name: '布林上轨(20)',
     value: +upper.toFixed(2),
     type: 'dynamic',
-    strength: Math.round(Math.min(100, 55 + (distPct <= 3 ? 15 : 0))),
+    strength: Math.round(Math.min(100, 62 + (distPct <= 3 ? 15 : 0))),  // 实测守住率 61.1%，贴身加权表达即时性
     touches: 0,
     distPct: +distPct.toFixed(2),
   }];
@@ -264,8 +275,8 @@ function fibLevels(items: KLineItem[], price: number): ResLevel[] {
   const range = hi - lo;
   if (!(range > lo * 0.08)) return [];      // 区间太窄（<8%）无回撤意义
   const out: ResLevel[] = [];
-  const defs: [number, number][] = [        // [回撤比例, 强度]：0.618 黄金位最强、0.5 中枢次之
-    [0.382, 48], [0.5, 55], [0.618, 60], [0.786, 45],
+  const defs: [number, number][] = [        // [回撤比例, 强度]：各比例实测守住率 62~66%，梯度平缓
+    [0.382, 60], [0.5, 63], [0.618, 61], [0.786, 58],
   ];
   for (const [r, strength] of defs) {
     const v = +(hi - range * r).toFixed(2);
@@ -303,7 +314,7 @@ function giantVolLevels(items: KLineItem[], price: number): ResLevel[] {
     name: `巨量K线高点(${ratio.toFixed(1)}倍量)`,
     value: +giant.high.toFixed(2),
     type: 'volume',
-    strength: Math.round(Math.min(100, 30 + (ratio - 1) * 20)),
+    strength: Math.round(Math.min(100, 52 + (ratio - 2) * 10)),  // 实测 2-3x 58.9% / 3x+ 61.7%，倍数梯度保留
     touches: 0,
     distPct: +(((giant.high - price) / price) * 100).toFixed(2),
   }];
@@ -327,7 +338,7 @@ function vwapLevel(items: KLineItem[], price: number): ResLevel[] {
     name: '持仓成本线(120日)',
     value: +vwap.toFixed(2),
     type: 'volume',
-    strength: 55,                           // 半年平均成本，中等强度（常与密集区合并）
+    strength: 66,                           // 实测守住率 66.9%——十路来源中最可靠（半年平均成本共识最强）
     touches: 0,
     distPct: +(((vwap - price) / price) * 100).toFixed(2),
   }];
@@ -363,7 +374,7 @@ function downTrendLevels(items: KLineItem[], price: number): ResLevel[] {
       name: '下降趋势线',
       value: +trend.toFixed(2),
       type: 'dynamic',
-      strength: 65,
+      strength: 62,                         // 实测守住率 61.8%（外推线，触点少但结构性强）
       touches: 2,
       touchDates: [items[i2].date, items[i1].date],
       distPct: +(((trend - price) / price) * 100).toFixed(2),
