@@ -96,6 +96,10 @@ interface Props {
   polylines?: PolyLine[];
   /** K 线周期，决定底部时间刻度粒度（当前先服务日 K） */
   period?: Period;
+  /** 高亮线 key（压力线/形态悬浮联动）：非空时其余参考线与形态骨架降半透明、命中线加亮加粗 */
+  activeLineKey?: string | null;
+  /** 参考线悬浮回调（key 为压力位 ResLevel key，鼠标贴线时回调高亮联动） */
+  onLineHover?: (key: string | null) => void;
 }
 
 /** 预计算的窗口内派生几何（蜡烛 path / 量柱 / 信号点 / 刻度） */
@@ -104,7 +108,7 @@ interface VolGeo { key: string; x: number; y: number; w: number; h: number; colo
 interface SigGeo { key: string; d: string; color: string; text: string; tx: number; ty: number }
 interface PolyGeo { key: string; points: string; label: string; lx: number; ly: number; labelAnchor: 'start' | 'middle' | 'end'; color: string; closed: boolean }
 
-export default function KLineChartSVG({ data, signals = [], height = 420, lines = [], polylines = [], period = 'day' }: Props) {
+export default function KLineChartSVG({ data, signals = [], height = 420, lines = [], polylines = [], period = 'day', activeLineKey = null, onLineHover }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const clipId = useId();
@@ -402,33 +406,47 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
                 const ly = y(ln.value);
                 // 标签默认在参考线上方；贴主图顶沿（压力线贴近窗口最高价常见）翻到线下方，避免被裁
                 const labelY = ly - 5 < 11 ? Math.min(mainH - 2, ly + 13) : ly - 5;
+                // 悬浮联动降透明：非命中线在 activeLineKey 非空时淡化（命中线保持全亮加粗）
+                const lineKey = (ln as { key?: string }).key;
+                const active = activeLineKey != null && lineKey === activeLineKey;
+                const dim = activeLineKey != null && !active;
+                const tip = (ln as { tooltip?: string }).tooltip;
                 return (
-                  <g key={`ln-${ln.name}-${ln.value}`}>
-                    <line x1={PLOT_PAD_LEFT} y1={ly} x2={W - PLOT_PAD_RIGHT} y2={ly} stroke={ln.color} strokeWidth={1.6} strokeDasharray="6 4" />
-                    <text x={W - PLOT_PAD_RIGHT - 4} y={labelY} textAnchor="end" fontSize={10} fontWeight={600}
+                  <g key={`ln-${ln.name}-${ln.value}`} opacity={dim ? 0.25 : 1}
+                    onMouseEnter={() => onLineHover?.(lineKey ?? null)}
+                    onMouseLeave={() => onLineHover?.(null)}>
+                    <line x1={PLOT_PAD_LEFT} y1={ly} x2={W - PLOT_PAD_RIGHT} y2={ly} stroke={ln.color}
+                      strokeWidth={active ? 2.4 : 1.6} strokeDasharray="6 4"
+                      style={{ cursor: 'pointer' }} />
+                    <text x={W - PLOT_PAD_RIGHT - 4} y={labelY} textAnchor="end" fontSize={active ? 11 : 10} fontWeight={600}
                       fill={ln.color} stroke="#0b0e14" strokeWidth={3} paintOrder="stroke">
-                      {ln.name} {ln.value}
+                      {active && tip ? tip : `${ln.name} ${ln.value}`}
                     </text>
+                    {tip ? <title>{tip}</title> : null}
                   </g>
                 );
               })}
               {pts.map((p) => (
                 <path key={p.key} d={p.d} fill={p.color} />
               ))}
-              {/* 形态骨架折线：closed 画半透明多边形（钻石轮廓），否则虚线连线（颈线/M顶轨迹） */}
-              {polyGeo.map((pg) => (
-                <g key={`pg-${pg.key}`}>
-                  {pg.closed ? (
-                    <polygon points={pg.points} fill={pg.color} fillOpacity={0.1} stroke="none" />
-                  ) : null}
-                  <polyline points={pg.points} fill="none" stroke={pg.color} strokeWidth={1.6}
-                    strokeDasharray={pg.closed ? undefined : '5 3'} />
-                  {pg.label ? (
-                    <text x={pg.lx} y={pg.ly} textAnchor={pg.labelAnchor} fontSize={10} fontWeight={600} fill={pg.color}
-                      stroke="#0b0e14" strokeWidth={3} paintOrder="stroke">{pg.label}</text>
-                  ) : null}
-                </g>
-              ))}
+              {/* 形态骨架折线：closed 画半透明多边形（钻石轮廓），否则虚线连线（颈线/M顶轨迹）；
+                  压力线悬浮联动时整体降透明（当前没有任何骨架被命中，全部淡化） */}
+              {polyGeo.map((pg) => {
+                const dim = activeLineKey != null;
+                return (
+                  <g key={`pg-${pg.key}`} opacity={dim ? 0.25 : 1}>
+                    {pg.closed ? (
+                      <polygon points={pg.points} fill={pg.color} fillOpacity={0.1} stroke="none" />
+                    ) : null}
+                    <polyline points={pg.points} fill="none" stroke={pg.color} strokeWidth={1.6}
+                      strokeDasharray={pg.closed ? undefined : '5 3'} />
+                    {pg.label ? (
+                      <text x={pg.lx} y={pg.ly} textAnchor={pg.labelAnchor} fontSize={10} fontWeight={600} fill={pg.color}
+                        stroke="#0b0e14" strokeWidth={3} paintOrder="stroke">{pg.label}</text>
+                    ) : null}
+                  </g>
+                );
+              })}
             </g>
             {pts.map((p) => (
               <text key={`pt-${p.key}`} x={p.tx} y={p.ty} textAnchor="middle" dominantBaseline="middle" fontSize={10} fill="#e6eaf2">{p.text}</text>

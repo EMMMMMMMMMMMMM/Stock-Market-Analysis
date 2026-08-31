@@ -4,7 +4,7 @@
  * 成交密集区（量能集中带）、总入口（合并/排序/上限/最小样本保护）
  */
 import { describe, expect, test } from 'vitest';
-import { resistanceLevels } from '../resistance';
+import { resistanceLevels, resToRefLine } from '../resistance';
 import type { KLineItem } from '../types';
 
 /** 构造一根 K 线（量默认 1000） */
@@ -288,6 +288,35 @@ describe('resistanceLevels · 总入口', () => {
     if (near100.length > 1) {
       const vals = near100.map((l) => l.value);
       expect(Math.abs(vals[0] - vals[1]) / vals[0]).toBeGreaterThanOrEqual(0.01);
+    }
+  });
+});
+
+describe('resToRefLine · 悬浮高亮联动标签（V4.2 来源筛选 + 悬浮交互）', () => {
+  const items = [...flat(40, 120), ...flat(30, 99)];
+  const levels = resistanceLevels(items, 99);
+
+  test('常驻 name 只保留来源短名（多线标签不互挤）', () => {
+    for (const l of levels) {
+      const ln = resToRefLine(l);
+      expect(ln.name).toBe(l.name);
+      expect(ln.name).not.toContain('强度');
+    }
+  });
+
+  test('tooltip 编入完整信息：价格 + 强度 + 距离（有触及时含次数）', () => {
+    for (const l of levels) {
+      const ln = resToRefLine(l);
+      expect(ln.tooltip).toContain(l.value.toFixed(2));
+      expect(ln.tooltip).toContain(`强度${l.strength}`);
+      expect(ln.tooltip).toContain(`距现价${l.distPct}%`);
+      if (l.touches > 0) expect(ln.tooltip).toContain(`触及${l.touches}次`);
+    }
+  });
+
+  test('key 透传 ResLevel.key（图表线与卡片悬浮联动对齐用）', () => {
+    for (const l of levels) {
+      expect(resToRefLine(l).key).toBe(l.key);
     }
   });
 });

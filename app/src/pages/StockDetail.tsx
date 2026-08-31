@@ -51,6 +51,25 @@ const resTagOf = (l: ResLevel): string =>
                   : l.name.startsWith('持仓成本') ? '成本'
                     : '量价';
 
+/** 压力位来源分组：十路来源收三组多选（卡片标签映射同款前缀判定），与距离档位正交 */
+type ResSourceKey = 'static' | 'dynamic' | 'volume';
+const RES_SOURCE_OPTIONS: { label: string; value: ResSourceKey }[] = [
+  { label: '静态·前高/整数/缺口', value: 'static' },
+  { label: '动态·均线/布林/斐波/趋势线', value: 'dynamic' },
+  { label: '量价·密集区/巨量K/成本线', value: 'volume' },
+];
+const RES_SOURCE_KEY = 'sr-res-source';          // 来源分组持久化键（记忆上次选择）
+const loadResSource = (): ResSourceKey[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(RES_SOURCE_KEY) ?? '[]');
+    const keys = ['static', 'dynamic', 'volume'] as const;
+    const picked = keys.filter((k) => Array.isArray(v) && v.includes(k));
+    return picked.length > 0 ? picked : [...keys];
+  } catch {
+    return ['static', 'dynamic', 'volume'];
+  }
+};
+
 /** 压力位显示范围档位：控制卡片与图表叠加线的距离上限（评分仍用全量） */
 type ResRangeKey = 'near' | 'mid' | 'all';
 const RES_RANGE_MAX: Record<ResRangeKey, number> = { near: 5, mid: 10, all: Infinity };
@@ -320,10 +339,15 @@ export default function StockDetail() {
   // 显示范围档位（记忆上次选择）：卡片与图表叠加线共用，评分用全量不受影响
   const [resRange, setResRange] = useState<ResRangeKey>(loadResRange);
   useEffect(() => { localStorage.setItem(RES_RANGE_KEY, resRange); }, [resRange]);
+  // 来源分组多选（记忆上次选择）：与距离档位正交过滤卡片与图表线
+  const [resSource, setResSource] = useState<ResSourceKey[]>(loadResSource);
+  useEffect(() => { localStorage.setItem(RES_SOURCE_KEY, JSON.stringify(resSource)); }, [resSource]);
   const shownRes = useMemo(
-    () => resLevels.filter((l) => l.distPct <= RES_RANGE_MAX[resRange]),
-    [resLevels, resRange],
+    () => resLevels.filter((l) => l.distPct <= RES_RANGE_MAX[resRange] && resSource.includes(l.type)),
+    [resLevels, resRange, resSource],
   );
+  // 悬浮高亮联动：悬浮图表压力线或左侧卡片时，其他压力线与形态骨架降半透明、命中线加亮
+  const [hoverResKey, setHoverResKey] = useState<string | null>(null);
   // 压力位列表内部滚动（与评分面板并排等高，超出部分滚）：提示条在未滚到底时显示
   const resScrollRef = useRef<HTMLDivElement>(null);
   const [resMore, setResMore] = useState(false);
@@ -656,8 +680,9 @@ export default function StockDetail() {
                 ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} />
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
-                // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加
-                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={signals} lines={overlayLines} polylines={patternPolylines} height={420} />
+                // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加；
+                // 压力线悬浮联动（activeLineKey）实现"贴线高亮其余淡化"
+                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={signals} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} />
                 : <DataStateView state={klineView.state === 'ok' ? 'empty' : klineView.state} kind="chart" height={420} onRetry={retryFetch} emptyText="暂无 K 线数据" />}
           </div>
           {orderBook && (
@@ -686,6 +711,17 @@ export default function StockDetail() {
           上方压力位
           <span className="tag tag-warn">V4.2 P0</span>
           <div className="res-range-ctrl">
+            <Select
+              size="small"
+              mode="multiple"
+              maxTagCount="responsive"
+              placeholder="来源"
+              value={resSource}
+              onChange={(v: ResSourceKey[]) => setResSource(v.length > 0 ? v : ['static', 'dynamic', 'volume'])}
+              options={RES_SOURCE_OPTIONS}
+              style={{ minWidth: 150 }}
+              popupMatchSelectWidth={false}
+            />
             <Segmented
               size="small"
               value={resRange}
@@ -705,7 +741,7 @@ export default function StockDetail() {
         ) : resLevels.length === 0 ? (
           <div className="res-empty">现价上方 15% 内未识别到显著压力位（强势突破形态）</div>
         ) : shownRes.length === 0 ? (
-          <div className="res-empty">当前范围档位内无压力位（共识别 {resLevels.length} 条），可切换右上「中距/全部」查看更远压力</div>
+          <div className="res-empty">当前来源/范围组合下无压力位（共识别 {resLevels.length} 条），可调整右上来源筛选或切换「中距/全部」</div>
         ) : (
           <div
             className="res-scroll"
@@ -717,7 +753,12 @@ export default function StockDetail() {
           >
             <div className="res-list">
             {shownRes.map((l: ResLevel) => (
-              <div key={l.key} className="res-item">
+              <div
+                key={l.key}
+                className={`res-item${hoverResKey === l.key ? ' res-item-active' : ''}`}
+                onMouseEnter={() => setHoverResKey(l.key)}
+                onMouseLeave={() => setHoverResKey(null)}
+              >
                 <span className={`res-tag t-${l.type}`}>{resTagOf(l)}</span>
                 <b className="num res-val">{l.value.toFixed(2)}</b>
                 <span className="num res-dist">{l.distPct.toFixed(2)}%</span>
@@ -728,7 +769,7 @@ export default function StockDetail() {
               </div>
             ))}
             <div className="res-note num">
-              显示 {shownRes.length}/{resLevels.length} 条（范围档位可调，图表叠加线同步）· 十路来源：前高/整数/缺口 · 均线/布林/斐波/趋势线 · 密集区/巨量K线/成本线 · 强度经 49 股 15 年回测校准（=历史守住率）· 距离相对现价 · 仅供参考非交易指令
+              显示 {shownRes.length}/{resLevels.length} 条（来源/范围可调，图表线同步）· 悬浮卡片或图中压力线可高亮对应线 · 十路来源：前高/整数/缺口 · 均线/布林/斐波/趋势线 · 密集区/巨量K线/成本线 · 强度经 49 股 15 年回测校准（=历史守住率）· 仅供参考非交易指令
             </div>
             </div>
           </div>

@@ -424,11 +424,13 @@ export function resistanceLevels(items: KLineItem[], livePrice?: number): ResLev
 /** 压力线统一颜色（KLineChartSVG lines 叠加用） */
 export const RESISTANCE_COLOR = RES_COLOR;
 
-/** ResLevel → KLineChartSVG 参考线（悬停 tooltip 显示类型/触及次数与日期/强度/距离） */
+/** ResLevel → KLineChartSVG 参考线：常驻标签只留来源短名（防多线标签互挤），
+ *  完整信息（触及次数与日期/强度/距离）编入 tooltip，悬浮高亮时由图表线标签全量展示 */
 export function resToRefLine(l: ResLevel) {
   return {
     key: l.key,
-    name: `${l.name}${l.touches > 0 ? `·触及${l.touches}次${l.touchDates?.length ? `(${l.touchDates[0]})` : ''}` : ''}·强度${l.strength}·距${l.distPct}%`,
+    name: l.name,
+    tooltip: `${l.name} ${l.value.toFixed(2)} · 强度${l.strength}${l.touches > 0 ? ` · 触及${l.touches}次${l.touchDates?.length ? `（${l.touchDates.join('、')}）` : ''}` : ''} · 距现价${l.distPct}%`,
     value: l.value,
     color: RES_COLOR,
   };
