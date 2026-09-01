@@ -390,21 +390,21 @@ export function createEngine(deps) {
       if (!t) continue;
       const name = nameOf(code, watch, positions);
 
-      // T 买入触发：盘中现价触及触发线（锚 × 92%）
+      // T 买入触发：盘中现价触及触发线（锚 × 97%，k3/j5 为 2026-09-01 起 V4.1 正式方案）
       if (quote.price <= t.triggerPrice) {
         const r = await emitEvent({
           key: `t|${code}|buy|${today}`,
           event: {
             id: `e${Date.now()}_t_${code}`, time: timeStr(),
             code, name, level: 'info',
-            message: `【做T】${name} 现价 ${quote.price.toFixed(2)} 触及 T 买入触发线 ${t.triggerPrice}（锚 ${t.anchor} × 92%）`,
+            message: `【做T】${name} 现价 ${quote.price.toFixed(2)} 触及 T 买入触发线 ${t.triggerPrice}（锚 ${t.anchor} × 97%）`,
             read: false,
           },
         });
         if (r.created) {
           tFired++; status.stats.events++;
           addEnginePlan(code, name, 'T-buy',
-            `【引擎·做T】${name}(${code}) 现价触及 T 买入触发线 ${t.triggerPrice}，可挂 T 买单（锚定 ${t.anchor}，回落 8% 接刀）`);
+            `【引擎·做T】${name}(${code}) 现价触及 T 买入触发线 ${t.triggerPrice}，可挂 T 买单（锚定 ${t.anchor}，回落 3% 接刀）`);
         }
       }
       // T 卖出触发：持有 T 单位且现价达到目标卖价（买价 × 105%）

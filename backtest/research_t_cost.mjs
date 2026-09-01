@@ -15,7 +15,9 @@
  *   4) 2026 实况：5 笔开T 9 轮合计 +10.6%（+1.77%/笔）——全亏年里 T 是唯一正贡献层
  *   5) 无规则变更：官方 V4.1 已用最保守 tMean×1.0 记账（IS 贡献仅 +0.22%/笔，真实执行更好）
  *
- * 口径：与 3D/3F 同——锚B k8%/j5%，收盘出信号次日开盘成交，T 单位=主仓同规模；
+ * 口径：与 3D/3F 同构——锚B 收盘出信号次日开盘成交，T 单位=主仓同规模；
+ *       2026-09-01 起正式参数由 k8%/j5% 改为 k3%/j5%（3N 采纳，用户决策），本脚本同步重跑
+ *       成本敏感性与 IS 盈亏平衡滑点（k3 单轮毛收益更薄，此项为关键风险验证）
  *       主配置 354 笔（data15tr 总回报），V4.1 分级固定阈值 0.053/0.069，A/B 开T、C 免T
  * 设计：T 路径（买卖触发）与成本无关 → 先跑一遍路径记录每轮 (买价,卖价)，再按不同成本假设重结算
  * 用法：node backtest/research_t_cost.mjs
@@ -212,7 +214,7 @@ for (const s of stocks) {
 }
 for (const t of trades) {
   t.tier = T41(t.sig.atrRatio);
-  t.rounds = tOverlayPath(t, 0.08, 0.05);
+  t.rounds = tOverlayPath(t, 0.03, 0.05);
 }
 
 function stat(list) {
@@ -237,7 +239,7 @@ const cur = {
   oos: stat(trades.filter((t) => t.date < OOS_END).flatMap((t) => t.rounds).map((r) => settle(r, CUR))),
   is: stat(trades.filter((t) => t.date >= OOS_END).flatMap((t) => t.rounds).map((r) => settle(r, CUR))),
 };
-console.log('===== 0) 口径验证（现行成本，应复现 3D：450次 69% +1.76% / IS 93次 61% +0.89%）=====');
+console.log('===== 0) 口径验证（现行成本，k3/j5 应复现 3N·A3：833次 71% +1.98% / IS 177次 62% +1.07%）=====');
 console.log(`全部 ${pfmt(cur.all)} | OOS ${pfmt(cur.oos)} | IS ${pfmt(cur.is)}`);
 
 // ---- 1) 每笔主仓的 T 次数分布 ----

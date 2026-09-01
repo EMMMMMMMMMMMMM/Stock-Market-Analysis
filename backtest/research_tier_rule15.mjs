@@ -21,8 +21,10 @@ const BASE = {
 const DATA_DIR = path.resolve('backtest/data15tr');
 const FILE_RE = /^(d|idx)_\d{6}_.*_日K_总回报\.csv$/;
 const OOS_END = '2021-08-01';
-// 任务 5 做T参数：锚B（持仓期最高收盘上移）、回撤 8% 买、反弹 5% 卖、次日开盘成交
-const T_K = 0.08, T_J = 0.05;
+// 任务 5 做T参数：锚B（持仓期最高收盘上移）、回撤 3% 买、反弹 5% 卖、次日开盘成交
+// 2026-09-01 起正式方案由 k8 改为 k3（3N 设计空间研究：k3~k10 宽平原，k3/j5 总贡献最强，
+// 833 轮单轮 +1.98%）；分级阈值/仓位映射不变
+const T_K = 0.03, T_J = 0.05;
 
 function readCsv(file) {
   const raw = fs.readFileSync(path.join(DATA_DIR, file), 'utf8').replace(/^\uFEFF/, '');
@@ -264,18 +266,33 @@ for (const [rname, rule] of Object.entries(RULES)) {
     console.log(`    分年PF: ${byYear(gTrades)}`);
     r.groups[g] = { all: sAll, oos: sOos, is: sIs, n: gTrades.length };
   }
-  // 加权组合（分级仓位 + A/B 级开T，T 单位 = 1 个主仓单位 × 1.0）
-  const port = (list, useT) => list.map((t) => {
+  // 加权组合（分级仓位 + A/B 级开T）
+  // 三种 T 记账口径（k3 多轮结构下 tMean×1.0 不再是保守下界，须并列报告）：
+  //   tSum×1.0  全量真实执行（T 单位=主仓等额，上界）
+  //   tSum×0.5  全量半仓执行（现实规模，T 单位=半主仓）
+  //   tMean×1.0 历史口径（k8 时代选定，仅作连续性对照——对多轮结构失真：健康持仓多轮小赚被
+  //             1/n 折扣、衰败持仓单轮强平大亏全额计入，k3 下 IS 贡献被系统性低估）
+  const port = (list, tAcc) => list.map((t) => {
     const g = rule(t);
     const size = SIZING[g];
-    const tContribution = useT && T_ON[g] && t.tMean != null ? t.tMean * 1.0 : 0;
+    let tContribution = 0;
+    if (tAcc && T_ON[g] && t.tReturns.length) {
+      const tSum = t.tReturns.reduce((a, b) => a + b, 0);
+      tContribution = tAcc === 'tSum1' ? tSum : tAcc === 'tSum05' ? tSum * 0.5 : t.tMean * 1.0;
+    }
     return t.netReturn * size + tContribution;
   });
-  const pa = port(trades, true), pn = port(trades, false);
-  console.log(`加权组合（含T） 全期: ${pfmt(stat(pa))} | OOS: ${pfmt(stat(seg2(port(seg(trades, '0000', OOS_END), true))))} | IS: ${pfmt(stat(seg2(port(seg(trades, OOS_END, '9999'), true))))}`);
-  console.log(`加权组合（无T） 全期: ${pfmt(stat(pn))} | OOS: ${pfmt(stat(seg2(port(seg(trades, '0000', OOS_END), false))))} | IS: ${pfmt(stat(seg2(port(seg(trades, OOS_END, '9999'), false))))}`);
-  r.comboWithT = { all: stat(pa), oos: stat(seg2(port(seg(trades, '0000', OOS_END), true))), is: stat(seg2(port(seg(trades, OOS_END, '9999'), true))) };
-  r.comboNoT = { all: stat(pn), oos: stat(seg2(port(seg(trades, '0000', OOS_END), false))), is: stat(seg2(port(seg(trades, OOS_END, '9999'), false))) };
+  const accs = [['tSum1', '含T·全量w=1（真实执行上界）'], ['tSum05', '含T·全量w=0.5（现实规模）'], ['tMean', '含T·tMean×1.0（k8历史口径，对照）']];
+  for (const [acc, label] of accs) {
+    const pa = port(trades, acc);
+    const c = { all: stat(pa), oos: stat(port(seg(trades, '0000', OOS_END), acc)), is: stat(port(seg(trades, OOS_END, '9999'), acc)) };
+    console.log(`加权组合（${label}） 全期: ${pfmt(c.all)} | OOS: ${pfmt(c.oos)} | IS: ${pfmt(c.is)}`);
+    if (acc === 'tSum1') r.comboWithT = c;
+    if (acc === 'tMean') r.comboTMean = c;
+  }
+  const pn = port(trades, null);
+  console.log(`加权组合（无T） 全期: ${pfmt(stat(pn))} | OOS: ${pfmt(stat(port(seg(trades, '0000', OOS_END), null)))} | IS: ${pfmt(stat(port(seg(trades, OOS_END, '9999'), null)))}`);
+  r.comboNoT = { all: stat(pn), oos: stat(port(seg(trades, '0000', OOS_END), null)), is: stat(port(seg(trades, OOS_END, '9999'), null)) };
   out.rules[rname] = r;
 }
 function seg2(list) { return list; }

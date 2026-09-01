@@ -465,10 +465,10 @@ export function tier41(atrRatio: number | null, etf = false): Tier41 {
   return { level: 'C', atrRatio, size: 0.4, tOn: false, t1, t2 };
 }
 
-/** 做T 叠加当前状态（3D 节：锚B = 入场以来最高收盘随新高上移；回撤 8% 买、反弹 5% 卖、次日开盘成交） */
+/** 做T 叠加当前状态（3D 节：锚B = 入场价与持仓期最高收盘取高、随新高上移；回撤 3% 买、反弹 5% 卖、次日开盘成交——k3/j5 为 2026-09-01 起 V4.1 正式方案，3N 采纳；锚初始 = 入场日开盘，与回测引擎逐行同构） */
 export interface TOverlay {
-  anchor: number;             // 入场以来最高收盘（锚B）
-  triggerPrice: number;       // T 买入触发价 = 锚 × (1 - 8%)
+  anchor: number;             // 锚B：入场日开盘与入场以来最高收盘取高
+  triggerPrice: number;       // T 买入触发价 = 锚 × (1 - 3%)
   buyPrice: number | null;    // 当前 T 单位买价（未持有为 null）
   targetPrice: number | null; // T 卖出目标价 = 买价 × (1 + 5%)
   state: 'idle' | 'buy-signal' | 'holding' | 'sell-signal';
@@ -481,12 +481,12 @@ export interface TOverlay {
  * 从入场日起逐日推进，收盘 ≤ 锚×(1-k) 挂买单、收盘 ≥ 买价×(1+j) 挂卖单，次日开盘成交；
  * 每笔主仓同时至多 1 个 T 单位
  */
-export function tOverlay(daily: KLineItem[], entryDate: string, k = 0.08, j = 0.05): TOverlay | null {
+export function tOverlay(daily: KLineItem[], entryDate: string, k = 0.03, j = 0.05): TOverlay | null {
   if (daily.length < 2 || !entryDate) return null;
   const di = daily.findIndex((b) => b.date >= entryDate);
   if (di < 0) return null;
   const truncated = daily[0].date > entryDate;
-  let peak = daily[di].close;
+  let peak = daily[di].open;
   let pending: 'buy' | 'sell' | null = null;
   let buyPrice: number | null = null;
   let done = 0;

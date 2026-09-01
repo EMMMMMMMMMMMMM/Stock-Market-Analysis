@@ -300,9 +300,9 @@ export default function StockDetail() {
     return tier41(r == null ? null : +(r * Math.sqrt(5)).toFixed(4), etf);
   }, [daily, etf]);
 
-  // 做T 状态回放（3D 节锚B · 回撤 8% 买 / 反弹 5% 卖 · 次日开盘成交；C 级免T）
+  // 做T 状态回放（3D 节锚B · 回撤 3% 买 / 反弹 5% 卖 · 次日开盘成交；C 级免T——k3/j5 为 2026-09-01 起正式方案）
   const tState = position && entryDate && weekTier.tOn ? tOverlay(daily, entryDate) : null;
-  // 做T 接刀提示线（锚 × 92%）：持仓且开T 时自动叠加到 K 线
+  // 做T 接刀提示线（锚 × 97%）：持仓且开T 时自动叠加到 K 线
   const tLine = useMemo<RefLine | null>(
     () => (tState ? { key: 't-trigger', name: '做T触发线', value: tState.triggerPrice, color: '#ff5c8a' } : null),
     [tState],
@@ -649,7 +649,7 @@ export default function StockDetail() {
             </Checkbox>
           ))}
           {tLine && (
-            <span className="tag t-line-tag">做T触发线 {tLine.value.toFixed(2)}（锚 × 92%）</span>
+            <span className="tag t-line-tag">做T触发线 {tLine.value.toFixed(2)}（锚 × 97%）</span>
           )}
           {engineStopLine && engine.openTrade && (
             <span className="tag tag-warn">引擎止损线 {engineStopLine.value.toFixed(2)}（2.5ATR · 第 {engine.openTrade.weeksHeld}/20 周）</span>
@@ -937,7 +937,7 @@ export default function StockDetail() {
         {position && (
           <div className="t-panel">
             <div className="t-panel-head">
-              <span className="chain-label">做T 增强（锚B · 回撤 8% 买 / 反弹 5% 卖 · 次日开盘成交）</span>
+              <span className="chain-label">做T 增强（锚B · 回撤 3% 买 / 反弹 5% 卖 · 次日开盘成交）</span>
               <span className={`tag ${weekTier.tOn ? 'tag-accent' : 'tag-warn'}`}>
                 {weekTier.tOn ? `${weekTier.level} 级 · 开T` : 'C 级 · 免T'}
               </span>
@@ -946,11 +946,11 @@ export default function StockDetail() {
             {tState && (
               <div className="t-stats">
                 <div className="fund-cell">
-                  <div className="stat-label">锚定（入场以来最高收盘）</div>
+                  <div className="stat-label">锚定（入场价与持仓期最高收盘取高）</div>
                   <div className="num stat-value">{tState.anchor.toFixed(2)}</div>
                 </div>
                 <div className="fund-cell">
-                  <div className="stat-label">T 买入触发价（锚 × 92%）</div>
+                  <div className="stat-label">T 买入触发价（锚 × 97%）</div>
                   <div className="num stat-value">{tState.triggerPrice.toFixed(2)}</div>
                 </div>
                 <div className="fund-cell">
