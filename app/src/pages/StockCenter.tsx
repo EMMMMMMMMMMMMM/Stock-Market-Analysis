@@ -7,6 +7,7 @@ import { antd } from '../antd-static';
 import { lookupName } from '../core/dict';
 import type { IntradayItem, StockInfo } from '../core/types';
 import { emDelayed, fetchIntraday, fetchQuotes, isMarketOpen, queryStock, type LiveQuote } from '../api/market';
+import { startFreshPoll } from '../utils/poll';
 import Sparkline from '../components/Sparkline';
 import IndexBar from '../components/IndexBar';
 import GroupSelect from '../components/GroupSelect';
@@ -32,7 +33,7 @@ export default function StockCenter() {
   const [newGroupTarget, setNewGroupTarget] = useState<string | null>(null);
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupErr, setNewGroupErr] = useState<string | null>(null);
-  // 实时行情快照（30s 轮询；拉取失败保持模拟数据）
+  // 实时行情快照（3s 轮询 + 新鲜度保底，全部股票拼一个批量请求；急剧行情下行内价格/涨跌幅第一时间跟随）
   const [live, setLive] = useState<Record<string, LiveQuote>>({});
   const [liveOk, setLiveOk] = useState(false);
   // 实时源被网络拦截时自动回退 15 分钟延迟源，标签如实标注
@@ -44,25 +45,17 @@ export default function StockCenter() {
 
   useEffect(() => {
     if (codes.length === 0) return;
-    let alive = true;
-    const load = async () => {
+    return startFreshPoll(async (signal) => {
       try {
-        const q = await fetchQuotes(codes);
-        if (alive) {
-          setLive(q);
-          setLiveOk(true);
-          setDelayed(emDelayed());
-        }
+        const q = await fetchQuotes(codes, signal);
+        if (signal.aborted) return;
+        setLive(q);
+        setLiveOk(true);
+        setDelayed(emDelayed());
       } catch {
-        if (alive) setLiveOk(false);
+        if (!signal.aborted) setLiveOk(false);
       }
-    };
-    load();
-    const id = setInterval(load, 30_000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
+    }, 3_000, { immediate: true });
   }, [codes]);
 
   // 行内迷你分时：列表股票全量懒加载（ref 镜像防重复拉取；每批 5 只限并发避免瞬间并发轰炸接口）
@@ -89,21 +82,22 @@ export default function StockCenter() {
     return () => { alive = false; };
   }, [codes]);
 
-  // 盘中迷你走势刷新：60s 节奏（走势形态变化慢于报价），休市跳过保留快照
+  // 盘中迷你走势刷新：10s 节奏 + 新鲜度保底（整轮超时取消重发；分时数据源为分钟粒度聚合，
+  // 一轮 = 全部股票按 5 只分批刷新，批间检测取消及时终止整轮），休市跳过保留快照
   useEffect(() => {
     if (codes.length === 0) return;
-    const id = setInterval(() => {
-      if (!isMarketOpen()) return;
-      codes.forEach(async (c) => {
-        try {
-          const d = await fetchIntraday(c);
-          setSpark((prev) => ({ ...prev, [c]: d }));
-        } catch {
-          /* 盘中偶发失败保留旧走势，下轮重试 */
-        }
-      });
-    }, 60_000);
-    return () => clearInterval(id);
+    return startFreshPoll(async (signal) => {
+      for (let i = 0; i < codes.length && !signal.aborted; i += 5) {
+        await Promise.all(codes.slice(i, i + 5).map(async (c) => {
+          try {
+            const d = await fetchIntraday(c, signal);
+            if (!signal.aborted) setSpark((prev) => ({ ...prev, [c]: d }));
+          } catch {
+            /* 盘中偶发失败保留旧走势，下轮重试 */
+          }
+        }));
+      }
+    }, 10_000, { active: isMarketOpen });
   }, [codes]);
 
   /** 实时行情覆盖展示字段（名称/分组等保留用户配置） */
@@ -189,7 +183,7 @@ export default function StockCenter() {
   const onSubmit = async () => {
     const v = await form.validateFields();
     const name = (resolvedName ?? v.name) as string;
-    // 行情优先取接口查询结果；接口失败才用占位值（列表 30s 轮询会随即覆盖为真实行情）
+    // 行情优先取接口查询结果；接口失败才用占位值（列表 3s 轮询会随即覆盖为真实行情）
     const q = query.status === 'ok' ? query.quote : null;
     addStock({
       code: v.code,
@@ -218,9 +212,9 @@ export default function StockCenter() {
         <div>
           <div className="page-title">个股中心 · 自选股</div>
           <div className="page-sub">
-            共 {stocks.length} 只 · 行内迷你分时走势（盘中 60s 刷新）· 点击行跳转详情页查看完整分时图
+            共 {stocks.length} 只 · 行内迷你分时走势（盘中 10s 刷新）· 点击行跳转详情页查看完整分时图
             <span className={`tag ${liveOk ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
-              {liveOk ? (delayed ? '延迟行情 L15 · 30s 自动刷新' : '实时行情 · 30s 自动刷新') : '模拟数据（行情接口不可达）'}
+              {liveOk ? (delayed ? '延迟行情 L15 · 3s 自动刷新' : '实时行情 · 3s 自动刷新') : '模拟数据（行情接口不可达）'}
             </span>
           </div>
         </div>

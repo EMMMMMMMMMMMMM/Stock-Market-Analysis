@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useAlerts, type AlertRule, type AlertEvent } from '../stores/alerts';
 import { fetchQuotes, fetchDailyKLine, isMarketOpen, type LiveQuote } from '../api/market';
+import { startFreshPoll } from '../utils/poll';
 import { MACD, KDJ, RSI } from '../core/indicators';
 import type { KLineItem } from '../core/types';
 import { antd } from '../antd-static';
@@ -134,9 +135,7 @@ export default function AlertEngine() {
   }, []);
 
   useEffect(() => {
-    const tick = async () => {
-      if (!isMarketOpen()) return;
-
+    return startFreshPoll(async (signal) => {
       const activeRules = rules.filter((r) => r.enabled && !UNSUPPORTED.includes(r.condition));
       if (activeRules.length === 0) return;
 
@@ -152,25 +151,28 @@ export default function AlertEngine() {
       // 批量拉取行情
       let quotes: Record<string, LiveQuote> = {};
       try {
-        quotes = await fetchQuotes(codes);
+        quotes = await fetchQuotes(codes, signal);
       } catch {
         return;
       }
+      if (signal.aborted) return; // 已被取消重发：不用过期报价触发预警
 
       // 对需要 K 线的代码，懒加载日 K（每天只拉一次）
       const klineCodes = codes.filter((code) =>
         activeRules.some((r) => r.code === code && KLINE_CONDITIONS.includes(r.condition)),
       );
       for (const code of klineCodes) {
+        if (signal.aborted) return;
         const cached = klineCache.current.get(code);
         if (cached && cached.date === today) continue;
         try {
-          const data = await fetchDailyKLine(code, 120);
+          const data = await fetchDailyKLine(code, 120, signal);
           klineCache.current.set(code, { date: today, data });
         } catch {
           // K 线拉取失败，该代码的指标类条件跳过
         }
       }
+      if (signal.aborted) return;
 
       // 逐条评估规则
       for (const rule of activeRules) {
@@ -207,10 +209,7 @@ export default function AlertEngine() {
           duration: 5,
         });
       }
-    };
-
-    const id = setInterval(tick, 30_000);
-    return () => clearInterval(id);
+    }, 5_000, { active: isMarketOpen });
   }, [rules, addEvent]);
 
   return null;

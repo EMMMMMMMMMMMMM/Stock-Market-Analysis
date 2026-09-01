@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LeftOutlined, RightOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { fetchIndexQuotes, type IndexQuote } from '../api/market';
+import { startFreshPoll } from '../utils/poll';
 
 /** 涨跌着色类名：红涨绿跌 */
 const cls = (v: number) => (v >= 0 ? 'up' : 'down');
@@ -12,7 +13,7 @@ const signed = (v: number, digits = 2) => `${v >= 0 ? '+' : ''}${v.toFixed(digit
  * - 收起态：一行小 chip「简称 点位」，横向拖动或箭头切换
  * - 展开态：完整卡片「全名 + 点位 + 涨跌额 + 涨跌幅」
  * - 点击任一指数跳详情页（路由带市场前缀消歧，如 /stock/sh000001）
- * - 30s 自动轮询，拉取失败显示占位不阻塞页面
+ * - 5s 自动轮询 + 新鲜度保底（批量单请求），拉取失败显示占位不阻塞页面
  */
 export default function IndexBar() {
   const navigate = useNavigate();
@@ -22,15 +23,16 @@ export default function IndexBar() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let alive = true;
-    const load = () => {
-      fetchIndexQuotes()
-        .then((d) => { if (alive) { setItems(d); setStatus('ok'); } })
-        .catch(() => { if (alive) setStatus('fail'); });
-    };
-    load();
-    const id = setInterval(load, 30_000);
-    return () => { alive = false; clearInterval(id); };
+    return startFreshPoll(async (signal) => {
+      try {
+        const d = await fetchIndexQuotes(signal);
+        if (signal.aborted) return;
+        setItems(d);
+        setStatus('ok');
+      } catch {
+        if (!signal.aborted) setStatus('fail');
+      }
+    }, 5_000, { immediate: true });
   }, []);
 
   // 鼠标按住拖动横向滚动（触摸板/触摸设备的原生滚动天然支持）

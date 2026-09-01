@@ -14,6 +14,7 @@ import TopWarningPanel from '../components/TopWarningPanel';
 import TopWarningBadge from '../components/TopWarningBadge';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../core/types';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
+import { startFreshPoll } from '../utils/poll';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../core/indicators';
 import { getChain, getChainAsync, hasLocalChain, type ChainResult, type StockNews } from '../core/sector';
 import { llmChat } from '../api/llm';
@@ -139,25 +140,29 @@ export default function StockDetail() {
     setFundCache(null);
     setReloadKey((k) => k + 1);
   };
-  // 盘中 30s 轮询：头部现价持续刷新；停在分时 tab 时同步刷新分时（休市时段跳过）
+  // 盘中现价轮询：3s 节奏 + 新鲜度保底（常规超时立即取消换新 / 替补宽限一轮 / 两周期强制重发；休市跳过）
   useEffect(() => {
     if (!validCode) return;
-    const tick = () => {
-      if (!isMarketOpen()) return;
-      fetchQuotes([rawCode]).then((q) => { if (q[rawCode]) setLiveQuote(q[rawCode]); }).catch(() => {});
-      if (period === 'intraday') fetchIntraday(rawCode).then(setRealIntraday).catch(() => {});
-    };
-    const id = setInterval(tick, 30_000);
-    return () => clearInterval(id);
+    return startFreshPoll(async (signal) => {
+      const q = await fetchQuotes([rawCode], signal);
+      if (!signal.aborted && q[rawCode]) setLiveQuote(q[rawCode]);
+    }, 3_000, { active: isMarketOpen });
+  }, [rawCode, validCode]);
+  // 盘中分时轮询：5s 节奏 + 新鲜度保底（分钟粒度数据源；停在分时 tab 时才刷新，离开即停）
+  useEffect(() => {
+    if (!validCode || period !== 'intraday') return;
+    return startFreshPoll(async (signal) => {
+      const d = await fetchIntraday(rawCode, signal);
+      if (!signal.aborted) setRealIntraday(d);
+    }, 5_000, { active: isMarketOpen });
   }, [rawCode, validCode, period]);
-  // 五档高频轮询：独立 5s 节奏（仅详情页 + 盘中生效），腾讯单源（东财 f11-f40 实测无数据，备源已移除）
+  // 五档高频轮询：3s 节奏 + 新鲜度保底（仅详情页 + 盘中生效），腾讯单源（东财 f11-f40 实测无数据，备源已移除）
   useEffect(() => {
     if (!validCode) return;
-    const id = setInterval(() => {
-      if (!isMarketOpen()) return;
-      fetchOrderBook(rawCode).then((ob) => { if (ob) setOrderBook(ob); }).catch(() => {});
-    }, 5_000);
-    return () => clearInterval(id);
+    return startFreshPoll(async (signal) => {
+      const ob = await fetchOrderBook(rawCode, signal);
+      if (!signal.aborted && ob) setOrderBook(ob);
+    }, 3_000, { active: isMarketOpen });
   }, [rawCode, validCode]);
   const daily = realDaily ?? EMPTY_KLINE;
   const intraday = realIntraday ?? EMPTY_INTRADAY;
@@ -209,7 +214,7 @@ export default function StockDetail() {
     () => (period === 'week' ? engine.points : realSignals(period === 'intraday' ? [] : klineView.data ?? [])),
     [period, klineView, engine],
   );
-  // 分时 B/S 信号：同一套指标逻辑按分钟现价计算（30s 轮询数据更新后自动重算）
+  // 分时 B/S 信号：同一套指标逻辑按分钟现价计算（分时数据 5s 轮询更新后自动重算）
   const intradaySigs = useMemo(() => intradaySignals(intraday), [intraday]);
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
   // 个股消息面：真实东财新闻列表（关键词情感分类）；data 为 null 表示拉取失败（不再回退模拟数据）

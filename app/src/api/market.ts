@@ -90,15 +90,16 @@ export async function getJSON<T>(url: string, init?: RequestInit): Promise<T> {
 const EM_HOSTS = ['https://push2.eastmoney.com', 'https://push2delay.eastmoney.com'];
 let emHostIdx = 0;
 
-export async function emGet<T>(path: string): Promise<T> {
+export async function emGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   let firstErr: unknown;
   for (let i = 0; i < EM_HOSTS.length; i++) {
     try {
-      const r = await fetch(EM_HOSTS[i] + path);
+      const r = await fetch(EM_HOSTS[i] + path, { signal });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       emHostIdx = i;
       return (await r.json()) as T;
     } catch (e) {
+      if (signal?.aborted) throw e; // 主动取消不算源不可达，不触发备源回退
       if (i === 0) firstErr = e;
     }
   }
@@ -135,14 +136,14 @@ export interface LiveQuote {
   asks?: OrderLevel[];
 }
 
-export async function fetchQuotes(codes: string[]): Promise<Record<string, LiveQuote>> {
+export async function fetchQuotes(codes: string[], signal?: AbortSignal): Promise<Record<string, LiveQuote>> {
   if (codes.length === 0) return {};
   const out: Record<string, LiveQuote> = {};
   const jobs: Promise<void>[] = [];
   // 全球品种（secid 路由）：fltt=2 浮点直取，f8/f10（换手/量比）多为 "-" 占位按 0 处理
   const globals = codes.filter(isGlobalCode);
   if (globals.length > 0) {
-    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${globals.join(',')}&fltt=2&fields=f2,f3,f8,f10,f12,f14`)
+    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${globals.join(',')}&fltt=2&fields=f2,f3,f8,f10,f12,f14`, signal)
       .then((j) => {
         const inputOf = new Map(globals.map((c) => [c.split('.')[1], c]));
         for (const d of j.data?.diff ?? []) {
@@ -161,7 +162,7 @@ export async function fetchQuotes(codes: string[]): Promise<Record<string, LiveQ
   // A 股（含带路由前缀）：定点模式（f2/f3/f8/f10 放大 100 倍）
   const cns = codes.filter((c) => !isGlobalCode(c));
   if (cns.length > 0) {
-    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${cns.map(secidOf).join(',')}&fields=f2,f3,f8,f10,f12,f14`)
+    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${cns.map(secidOf).join(',')}&fields=f2,f3,f8,f10,f12,f14`, signal)
       .then((j) => {
         const inputOf = new Map(cns.map((c) => [bareCode(c), c]));
         for (const d of j.data?.diff ?? []) {
@@ -215,10 +216,11 @@ const INDEX_ROUTE_NAMES: Map<string, string> = new Map(
 export const indexNameOf = (route: string): string | null => INDEX_ROUTE_NAMES.get(route) ?? null;
 
 /** 批量拉取 A 股主要指数（一次请求，按配置顺序返回，失败抛错） */
-export async function fetchIndexQuotes(): Promise<IndexQuote[]> {
+export async function fetchIndexQuotes(signal?: AbortSignal): Promise<IndexQuote[]> {
   const secids = INDEX_SECIDS.map(([s]) => s).join(',');
   const j = await emGet<EmUlistResp>(
     `/api/qt/ulist.np/get?secids=${secids}&fltt=2&fields=f2,f3,f4,f12,f14`,
+    signal,
   );
   const byCode = new Map<string, Record<string, number | string>>();
   for (const d of j.data?.diff ?? []) byCode.set(String(d.f12 ?? ''), d);
@@ -253,9 +255,10 @@ interface EmKlineResp {
 const EM_KLT: Record<KPeriod, number> = { day: 101, week: 102, month: 103 };
 
 /** 全球品种 K 线（东财 push2his 按 secid 直查，日期升序，量纲与 A 股一致） */
-async function emGlobalKLine(code: string, period: KPeriod, count: number): Promise<KLineItem[]> {
+async function emGlobalKLine(code: string, period: KPeriod, count: number, signal?: AbortSignal): Promise<KLineItem[]> {
   const j = await getJSON<EmKlineResp>(
     `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${code}&klt=${EM_KLT[period]}&fqt=1&lmt=${count}&end=20500101&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57`,
+    { signal },
   );
   const rows = j.data?.klines ?? [];
   if (rows.length === 0) throw new Error(`${period}K数据为空`);
@@ -265,11 +268,11 @@ async function emGlobalKLine(code: string, period: KPeriod, count: number): Prom
   });
 }
 
-export async function fetchKLine(code: string, period: KPeriod = 'day', count = 320): Promise<KLineItem[]> {
-  if (isGlobalCode(code)) return emGlobalKLine(code, period, count);
+export async function fetchKLine(code: string, period: KPeriod = 'day', count = 320, signal?: AbortSignal): Promise<KLineItem[]> {
+  if (isGlobalCode(code)) return emGlobalKLine(code, period, count, signal);
   const sym = txSymOf(code);
   const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count},qfq`;
-  const j = await getJSON<TxKlineResp>(url);
+  const j = await getJSON<TxKlineResp>(url, { signal });
   const node = j.data?.[sym] ?? {};
   const rows = node[`qfq${period}`] ?? node[period];
   if (!Array.isArray(rows) || rows.length === 0) throw new Error(`${period}K数据为空`);
@@ -284,8 +287,8 @@ export async function fetchKLine(code: string, period: KPeriod = 'day', count = 
 }
 
 /** 日 K（前复权，元素为 [date, open, close, high, low, volume(手)]） */
-export async function fetchDailyKLine(code: string, count = 320): Promise<KLineItem[]> {
-  return fetchKLine(code, 'day', count);
+export async function fetchDailyKLine(code: string, count = 320, signal?: AbortSignal): Promise<KLineItem[]> {
+  return fetchKLine(code, 'day', count, signal);
 }
 
 /** 按代码实时查询单只股票（添加自选用）：东财优先，查无/停牌/不可达均回退腾讯；
@@ -355,10 +358,10 @@ function parseOrderBook(f: string[]): { bids: OrderLevel[]; asks: OrderLevel[] }
  * 腾讯单股原始字段数组拉取（GBK 文本协议）：字段序号 1 名称 / 3 现价 / 32 涨跌幅% / 38 换手率% / 49 量比
  * 9-28 为五档买卖盘价量。停牌股现价沿用停牌前收盘价，名称为空(已切换/退市代码)视为无效返回 null；网络失败抛错
  */
-async function txFields(code: string): Promise<string[] | null> {
+async function txFields(code: string, signal?: AbortSignal): Promise<string[] | null> {
   if (isGlobalCode(code)) return null; // 腾讯源不支持全球品种
   const sym = txSymOf(code);
-  const r = await fetch(`https://qt.gtimg.cn/q=${sym}`);
+  const r = await fetch(`https://qt.gtimg.cn/q=${sym}`, { signal });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const buf = await r.arrayBuffer();
   const txt = new TextDecoder('gbk').decode(buf);
@@ -393,8 +396,8 @@ async function queryStockByTx(code: string): Promise<LiveQuote | null> {
  * 独立拉取五档买卖盘（详情页 5s 高频轮询用，腾讯源）
  * 返回 null 表示接口可达但停牌/无盘口；不可达抛错
  */
-export async function fetchOrderBook(code: string): Promise<{ bids: OrderLevel[]; asks: OrderLevel[] } | null> {
-  const f = await txFields(code);
+export async function fetchOrderBook(code: string, signal?: AbortSignal): Promise<{ bids: OrderLevel[]; asks: OrderLevel[] } | null> {
+  const f = await txFields(code, signal);
   if (!f) return null;
   return parseOrderBook(f);
 }
@@ -409,9 +412,10 @@ interface EmTrendsResp {
 }
 
 /** 全球品种分时（东财 trends2 按 secid 直查；外汇均价列为 0 时回退现价） */
-async function emGlobalIntraday(code: string): Promise<IntradayItem[]> {
+async function emGlobalIntraday(code: string, signal?: AbortSignal): Promise<IntradayItem[]> {
   const j = await getJSON<EmTrendsResp>(
     `https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=${code}&ndays=1&iscr=0&fields1=f1,f2,f3,f7,f8&fields2=f51,f53,f56,f57,f58`,
+    { signal },
   );
   const rows = j.data?.trends ?? [];
   if (rows.length === 0) throw new Error('分时数据为空');
@@ -423,11 +427,11 @@ async function emGlobalIntraday(code: string): Promise<IntradayItem[]> {
   });
 }
 
-export async function fetchIntraday(code: string): Promise<IntradayItem[]> {
-  if (isGlobalCode(code)) return emGlobalIntraday(code);
+export async function fetchIntraday(code: string, signal?: AbortSignal): Promise<IntradayItem[]> {
+  if (isGlobalCode(code)) return emGlobalIntraday(code, signal);
   const sym = txSymOf(code);
   const url = `https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${sym}`;
-  const j = await getJSON<TxMinuteResp>(url);
+  const j = await getJSON<TxMinuteResp>(url, { signal });
   const node = j.data?.[sym];
   const rows = node?.data?.data;
   const qt = node?.qt?.[sym];
