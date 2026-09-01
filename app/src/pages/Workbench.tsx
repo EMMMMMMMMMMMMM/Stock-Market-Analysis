@@ -16,7 +16,9 @@ import { useAlerts } from '../stores/alerts';
 import { useWatchlist } from '../stores/watchlist';
 import { useWorkbench } from '../stores/workbench';
 import { PositionSizerCard } from '../components/PositionSizer';
-import { fetchQuotes, type LiveQuote } from '../api/market';
+import { fetchQuotes, fetchKLine, type LiveQuote } from '../api/market';
+import { injectLiveWeek, engineWeeklySignals, atrRatioOf } from '../core/indicators';
+import type { KLineItem } from '../core/types';
 import { fetchGlobalQuotes, type OverseasItem } from '../api/dashboard';
 import {
   fetchEarnings, fetchLifts, fetchDividends, todayStr,
@@ -163,6 +165,58 @@ function usePositionQuotes(codesKey: string): { quotes: Record<string, LiveQuote
   return { quotes, loading, refresh: () => { if (codesKey) fetchQuotes(codesKey.split(',')).then(setQuotes).catch(() => {}); } };
 }
 
+/** 周K 每日缓存（止损线口径与详情页/服务端引擎同源：320 根周K） */
+const weekKCache = new Map<string, { date: string; data: KLineItem[] | null }>();
+
+/**
+ * 持仓止损线（设计方案 4.4）：引擎持仓线 live 注入重算优先（含 1R 保本、2R 追踪上移），
+ * 无引擎线降级静态初始线（入场均价 − 2.5×周ATR14）；周K 当日拉取一次，现价每次行情刷新重算
+ */
+function useStopLines(positions: PositionRow[], quotes: Record<string, LiveQuote>): Map<string, { stop: number; kind: 'engine' | 'static' }> {
+  const codesKey = useMemo(() => positions.map((p) => p.code).join(','), [positions]);
+  const [weeks, setWeeks] = useState<Record<string, KLineItem[] | null>>({});
+  useEffect(() => {
+    if (!codesKey) return;
+    let cancelled = false;
+    (async () => {
+      const today = todayStr();
+      const out: Record<string, KLineItem[] | null> = {};
+      for (const code of codesKey.split(',')) {
+        const slot = weekKCache.get(code);
+        if (slot && slot.date === today) { out[code] = slot.data; continue; }
+        try {
+          const data = await fetchKLine(code, 'week', 320);
+          out[code] = data;
+          weekKCache.set(code, { date: today, data });
+        } catch {
+          out[code] = null;
+          weekKCache.set(code, { date: today, data: null }); // 失败当日不再重试，避免刷新风暴
+        }
+      }
+      if (!cancelled) setWeeks(out);
+    })();
+    return () => { cancelled = true; };
+  }, [codesKey]);
+
+  return useMemo(() => {
+    const m = new Map<string, { stop: number; kind: 'engine' | 'static' }>();
+    for (const p of positions) {
+      const price = quotes[p.code]?.price;
+      const week = weeks[p.code];
+      if (!(price > 0) || !week?.length) continue;
+      const weekLive = injectLiveWeek(week, price, todayStr());
+      const open = engineWeeklySignals(weekLive).openTrade;
+      if (open) { m.set(p.code, { stop: open.stop, kind: 'engine' }); continue; }
+      const ratio = atrRatioOf(weekLive);
+      if (ratio != null && p.avgCost > 0) {
+        const stop = +(p.avgCost - 2.5 * ratio * price).toFixed(2);
+        if (stop > 0) m.set(p.code, { stop, kind: 'static' });
+      }
+    }
+    return m;
+  }, [positions, quotes, weeks]);
+}
+
 /** 引擎信号类型徽标（P3-3：B/S 周K 信号与做T 触发的计划项来源标记） */
 const SIGNAL_META: Record<string, { label: string; cls: string }> = {
   B: { label: 'B 信号', cls: 'sig-tag-B' },
@@ -197,6 +251,7 @@ function PreChecklist({ onToDiary }: { onToDiary: (text: string) => void }) {
     () => computePositions(trades, stocks, quotes, fee),
     [trades, stocks, quotes, fee],
   );
+  const stopLines = useStopLines(livePositions, quotes);
   const totalMarket = livePositions.reduce((a, p) => a + p.market, 0);
   const [calItems, setCalItems] = useState<CalendarItem[]>([]);
   useEffect(() => {
@@ -324,27 +379,39 @@ function PreChecklist({ onToDiary }: { onToDiary: (text: string) => void }) {
         ) : (
           <>
             <table className="mini-table">
-              <thead><tr><th>股票</th><th className="num">现价</th><th className="num">涨跌幅</th><th className="num">浮盈</th><th className="num">占比</th><th>风险提示</th></tr></thead>
+              <thead><tr><th>股票</th><th className="num">现价</th><th className="num">涨跌幅</th><th className="num">浮盈</th><th className="num">占比</th><th className="num">距止损</th><th>风险提示</th></tr></thead>
               <tbody>
-                {livePositions.map((p) => (
-                  <tr key={p.code}>
-                    <td>{p.name}</td>
-                    <td className="num">
-                      {p.price.toFixed(2)}
-                      {!p.real && <span className="tag tag-warn" style={{ marginLeft: 4, fontSize: 10 }}>模拟</span>}
-                    </td>
-                    <td className={`num ${p.changePct == null ? '' : p.changePct >= 0 ? 'up' : 'down'}`}>
-                      {p.changePct != null ? `${p.changePct >= 0 ? '+' : ''}${p.changePct.toFixed(2)}%` : '—'}
-                    </td>
-                    <td className={`num ${p.pnl >= 0 ? 'up' : 'down'}`}>{p.pnl >= 0 ? '+' : ''}{p.pnl.toFixed(0)}</td>
-                    <td className="num">{((p.market / totalMarket) * 100).toFixed(1)}%</td>
-                    <td>{riskTags(p, totalMarket, calItems, notes)}</td>
-                  </tr>
-                ))}
+                {livePositions.map((p) => {
+                  const s = stopLines.get(p.code);
+                  const dist = s && p.price > 0 ? +(((p.price - s.stop) / p.price) * 100).toFixed(1) : null;
+                  return (
+                    <tr key={p.code}>
+                      <td>{p.name}</td>
+                      <td className="num">
+                        {p.price.toFixed(2)}
+                        {!p.real && <span className="tag tag-warn" style={{ marginLeft: 4, fontSize: 10 }}>模拟</span>}
+                      </td>
+                      <td className={`num ${p.changePct == null ? '' : p.changePct >= 0 ? 'up' : 'down'}`}>
+                        {p.changePct != null ? `${p.changePct >= 0 ? '+' : ''}${p.changePct.toFixed(2)}%` : '—'}
+                      </td>
+                      <td className={`num ${p.pnl >= 0 ? 'up' : 'down'}`}>{p.pnl >= 0 ? '+' : ''}{p.pnl.toFixed(0)}</td>
+                      <td className="num">{((p.market / totalMarket) * 100).toFixed(1)}%</td>
+                      <td className="num" title={s == null ? '周K 未加载'
+                        : s.kind === 'engine' ? `引擎止损线 ${s.stop.toFixed(2)}（2.5ATR 追踪止损，含保本/追踪上移）`
+                        : `静态初始线 ${s.stop.toFixed(2)}（入场均价 − 2.5×周ATR14，未含保本/追踪上移）`}>
+                        {dist == null ? '—'
+                          : dist <= 0 ? <span className="up" style={{ fontWeight: 700 }}>已破线</span>
+                          : <span className={dist <= 2 ? 'up' : ''}>{dist}%{s?.kind === 'static' ? '*' : ''}</span>}
+                      </td>
+                      <td>{riskTags(p, totalMarket, calItems, notes)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             <p style={{ fontSize: 12, color: 'var(--text-faint)', margin: '8px 0 0' }}>
               市值合计 {totalMarket.toLocaleString()} 元 · 集中度阈值 40% · 事件窗口扫描未来财报/解禁/除权（自选+持仓口径）
+              · 距止损 = 现价距止损线 %（* 为静态初始线，≤2% 标红）
             </p>
           </>
         )}

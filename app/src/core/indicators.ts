@@ -1,7 +1,10 @@
 /**
  * 技术指标计算与 BS 信号引擎（前端纯函数；2026-08-28 由 mock/indicators.ts 迁移，服务端 engine.mjs 同构加载本文件）
  */
-import type { IntradayItem, KLineItem, SignalPoint } from './types';
+import type { IntradayItem, KLineItem, SignalPoint, SignalSource } from './types';
+
+/** 类型再导出（types.ts 定义，供调用方从 indicators 统一引入；signals/stopWatch 计算与类型同源） */
+export type { SignalPoint, SignalSource } from './types';
 
 /** 简单移动平均：返回最近 n 期均值数组（与输入等长，不足为 null） */
 export function MA(closes: number[], n: number): (number | null)[] {
@@ -324,27 +327,28 @@ export function realSignals(items: KLineItem[]): SignalPoint[] {
   const pts: SignalPoint[] = [];
   for (let i = 1; i < items.length; i++) {
     const b: string[] = [], s: string[] = [];
+    const bSrc: SignalSource[] = [], sSrc: SignalSource[] = [];
     // MACD 暖机段（EMA26 尚未收敛）跳过，避免起步期虚假交叉
     if (i >= 33) {
-      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) b.push('MACD 金叉');
-      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) s.push('MACD 死叉');
+      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) { b.push('MACD 金叉'); bSrc.push('MACD'); }
+      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) { s.push('MACD 死叉'); sSrc.push('MACD'); }
     }
-    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) b.push('KDJ 低位金叉');
-    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) s.push('KDJ 高位死叉');
+    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) { b.push('KDJ 低位金叉'); bSrc.push('KDJ'); }
+    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) { s.push('KDJ 高位死叉'); sSrc.push('KDJ'); }
     const prev = rsi[i - 1], cur = rsi[i];
     if (prev != null && cur != null) {
-      if (cur > 30 && prev <= 30) b.push('RSI 超卖回升');
-      if (cur < 70 && prev >= 70) s.push('RSI 超买回落');
+      if (cur > 30 && prev <= 30) { b.push('RSI 超卖回升'); bSrc.push('RSI'); }
+      if (cur < 70 && prev >= 70) { s.push('RSI 超买回落'); sSrc.push('RSI'); }
     }
     if (b.length > 0 && s.length > 0) continue; // 多空同现，中性不标注
     if (b.length > 0) {
       if (i - lastB < COOLDOWN) continue;
       lastB = i;
-      pts.push({ date: items[i].date, type: 'B', price: +(items[i].low * 0.995).toFixed(2), reason: b.join(' + ') });
+      pts.push({ date: items[i].date, type: 'B', price: +(items[i].low * 0.995).toFixed(2), reason: b.join(' + '), sources: bSrc });
     } else if (s.length > 0) {
       if (i - lastS < COOLDOWN) continue;
       lastS = i;
-      pts.push({ date: items[i].date, type: 'S', price: +(items[i].high * 1.005).toFixed(2), reason: s.join(' + ') });
+      pts.push({ date: items[i].date, type: 'S', price: +(items[i].high * 1.005).toFixed(2), reason: s.join(' + '), sources: sSrc });
     }
   }
   return pts;
@@ -356,6 +360,8 @@ export interface IntradaySignalPoint {
   type: 'B' | 'S';
   price: number;
   reason: string;
+  provisional?: boolean;                    // 信号落在形成中分钟上（未收盘，渲染层空心预备样式）
+  sources?: SignalSource[];                 // 结构化触发源，供 KDJ-only 弱化展示判定
 }
 
 /**
@@ -377,30 +383,148 @@ export function intradaySignals(items: IntradayItem[]): IntradaySignalPoint[] {
   const pts: IntradaySignalPoint[] = [];
   for (let i = 1; i < items.length; i++) {
     const b: string[] = [], s: string[] = [];
+    const bSrc: SignalSource[] = [], sSrc: SignalSource[] = [];
     // MACD 暖机段（EMA26 尚未收敛）跳过，避免开盘初虚假交叉
     if (i >= 33) {
-      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) b.push('MACD 金叉');
-      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) s.push('MACD 死叉');
+      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) { b.push('MACD 金叉'); bSrc.push('MACD'); }
+      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) { s.push('MACD 死叉'); sSrc.push('MACD'); }
     }
-    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) b.push('KDJ 低位金叉');
-    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) s.push('KDJ 高位死叉');
+    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) { b.push('KDJ 低位金叉'); bSrc.push('KDJ'); }
+    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) { s.push('KDJ 高位死叉'); sSrc.push('KDJ'); }
     const prev = rsi[i - 1], cur = rsi[i];
     if (prev != null && cur != null) {
-      if (cur > 30 && prev <= 30) b.push('RSI 超卖回升');
-      if (cur < 70 && prev >= 70) s.push('RSI 超买回落');
+      if (cur > 30 && prev <= 30) { b.push('RSI 超卖回升'); bSrc.push('RSI'); }
+      if (cur < 70 && prev >= 70) { s.push('RSI 超买回落'); sSrc.push('RSI'); }
     }
     if (b.length > 0 && s.length > 0) continue; // 多空同现，中性不标注
     if (b.length > 0) {
       if (i - lastB < COOLDOWN) continue;
       lastB = i;
-      pts.push({ time: items[i].time, type: 'B', price: items[i].price, reason: b.join(' + ') });
+      pts.push({ time: items[i].time, type: 'B', price: items[i].price, reason: b.join(' + '), sources: bSrc });
     } else if (s.length > 0) {
       if (i - lastS < COOLDOWN) continue;
       lastS = i;
-      pts.push({ time: items[i].time, type: 'S', price: items[i].price, reason: s.join(' + ') });
+      pts.push({ time: items[i].time, type: 'S', price: items[i].price, reason: s.join(' + '), sources: sSrc });
     }
   }
   return pts;
+}
+
+/* ============ 盘中 live 注入与止损盯守（3O 落地：docs/设计方案_分时级预备信号徽章与止损线盘中监控.md） ============ */
+
+/** 本地时区 YYYY-MM-DD（engine.mjs / 前端共用口径） */
+export function dateStrLocal(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** 日期串所在周的周一（YYYY-MM-DD，周K 形成中根判定用） */
+export function mondayOf(ds: string): string {
+  const d = new Date(`${ds}T00:00:00`);
+  const day = d.getDay();
+  d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
+  return dateStrLocal(d);
+}
+
+/**
+ * 周K live 注入：末根为本周形成中周K 时，以现价修正 high/low/close（high/low 取并集极值），
+ * 重算引擎即得"若本周以现价定型"的 openTrade 与止损线——与周五 15:05 记账同一回放逻辑，零口径漂移；
+ * 末根非本周（已定型/跨周）或现价无效时原样返回
+ */
+export function injectLiveWeek(items: KLineItem[], price: number, today?: string): KLineItem[] {
+  if (items.length === 0 || !(price > 0)) return items;
+  const t = today ?? dateStrLocal();
+  const last = items[items.length - 1];
+  if (mondayOf(last.date) !== mondayOf(t)) return items;
+  return [...items.slice(0, -1), {
+    ...last,
+    high: Math.max(last.high, price),
+    low: Math.min(last.low, price),
+    close: price,
+  }];
+}
+
+/**
+ * 盘中预备信号（日K 口径）：现价充当当日未收盘K线，预演 realSignals 的触发。
+ * 复用 realSignals 原函数（含冷却、多空同现中性、暖机段的全部既有逻辑），零口径漂移；
+ * 末根即当日形成中K线时替换而非追加，避免重复；返回信号 date 恒为 liveBar.date（当日）
+ */
+export function pendingDailySignal(daily: KLineItem[], liveBar: KLineItem): SignalPoint[] {
+  const base = daily.length > 0 && daily[daily.length - 1].date === liveBar.date
+    ? daily.slice(0, -1) : daily;
+  return realSignals([...base, liveBar]).filter((p) => p.date === liveBar.date);
+}
+
+/** 引擎止损类退出原因（触发止损线的全部变体：初始止损/跳空/保本/追踪） */
+export const STOP_EXIT_REASONS = ['止损', '跳空止损', '保本退出', '追踪止盈'] as const;
+
+/** 止损盯守跨周期状态（棘轮：lastStop 只升不降，触及瞬间回放平仓后保留"触线前"的值） */
+export interface StopWatchState {
+  entryDate: string;
+  lastStop: number;
+}
+
+export interface StopWatchCtx {
+  open: EngineTrade | null;    // live 注入回放后的引擎持仓（触及后回放即平仓 → null）
+  trades: EngineTrade[];       // 引擎回放交易序列（open 为空时看末笔判定退出原因）
+  price: number;               // 现价
+  today: string;               // YYYY-MM-DD
+  nearPct?: number;            // 接近预警阈值 %（默认 2）
+  todayOpen?: number | null;   // 当日开盘价（跳空判定；缺省按触及处理）
+}
+
+export type StopWatchAction =
+  | { kind: 'watch'; stop: number; distPct: number }                 // 持仓盯守（距止损尚远）
+  | { kind: 'near'; stop: number; distPct: number }                  // 接近预警（≤ nearPct）
+  | { kind: 'hit'; stop: number; replay?: boolean }                  // 触及（replay=回放识别：本周期/停机期间已发生）
+  | { kind: 'gap'; stop: number; open: number }                      // 跳空破线（开盘价即 ≤ 止损线）
+  | { kind: 'clear' }                                                // 清除状态（时间退出/跨周重建）
+  | { kind: 'none' };                                                // 无持仓无状态
+
+/**
+ * 止损盯守状态机单步（服务端 60s / 详情页 3s 每周期调用一次）：
+ * open 非空 → 棘轮更新 lastStop（live 重算值含本周新高上移）→ 跳空/触及/接近/盯守判定（跳空优先，同引擎回放顺序）；
+ * open 为空且状态存在 → 看 trades 末笔：本周止损类退出 = 触及（跳空止损映射 gap 按开盘价，其余 replay hit 供停机补记）；
+ *   本周时间退出 = 第 20 周，冻结 lastStop 继续盯守（引擎同周止损检查优先于时间退出记账）；其余 = 清状态
+ */
+export function stopWatchStep(prev: StopWatchState | null, ctx: StopWatchCtx): { state: StopWatchState | null; action: StopWatchAction } {
+  const nearPct = ctx.nearPct ?? 2;
+  if (ctx.open) {
+    const st: StopWatchState = prev && prev.entryDate === ctx.open.entryDate
+      ? { entryDate: prev.entryDate, lastStop: Math.max(prev.lastStop, ctx.open.stop) }
+      : { entryDate: ctx.open.entryDate, lastStop: ctx.open.stop };
+    const stop = st.lastStop;
+    if (ctx.todayOpen != null && ctx.todayOpen <= stop) return { state: st, action: { kind: 'gap', stop, open: ctx.todayOpen } };
+    if (ctx.price <= stop) return { state: st, action: { kind: 'hit', stop } };
+    const distPct = +(((ctx.price - stop) / ctx.price) * 100).toFixed(2);
+    if (distPct <= nearPct) return { state: st, action: { kind: 'near', stop, distPct } };
+    return { state: st, action: { kind: 'watch', stop, distPct } };
+  }
+  if (prev) {
+    const last = ctx.trades[ctx.trades.length - 1];
+    if (last?.exitDate != null && mondayOf(last.exitDate) === mondayOf(ctx.today)) {
+      if ((STOP_EXIT_REASONS as readonly string[]).includes(last.exitReason)) {
+        // 回放已记账本周出场：跳空止损（引擎按开盘价执行）映射为 gap 事件；
+        // 其余止损类退出（周内低点已触及）为 replay hit——无 key 仅补记（停机补扫/跨 tick 场景）
+        if (last.exitReason === '跳空止损' && typeof last.exitPrice === 'number') {
+          return { state: null, action: { kind: 'gap', stop: prev.lastStop, open: last.exitPrice } };
+        }
+        return { state: null, action: { kind: 'hit', stop: prev.lastStop, replay: true } };
+      }
+      if (last.exitReason === '时间退出') {
+        // 第 20 周（时间退出周）：官方记账在周五收盘扫描，而引擎同周止损检查优先于时间退出记账
+        // （b.low ≤ stop 先于 exitIdx=-1 的时间退出分支）——本周内冻结 lastStop（= 引擎本周检查用的
+        // stop(上周定型值)）继续盯守，周末后由下方 clear 分支清理
+        const stop = prev.lastStop;
+        if (ctx.todayOpen != null && ctx.todayOpen <= stop) return { state: prev, action: { kind: 'gap', stop, open: ctx.todayOpen } };
+        if (ctx.price <= stop) return { state: prev, action: { kind: 'hit', stop } };
+        const distPct = +(((ctx.price - stop) / ctx.price) * 100).toFixed(2);
+        if (distPct <= nearPct) return { state: prev, action: { kind: 'near', stop, distPct } };
+        return { state: prev, action: { kind: 'watch', stop, distPct } };
+      }
+    }
+    return { state: null, action: { kind: 'clear' } };
+  }
+  return { state: null, action: { kind: 'none' } };
 }
 
 /* ============ V4.1 分级体系与做T叠加（docs/BS信号计算逻辑.md 3D/3E 节，15 年已验证） ============ */
@@ -744,7 +868,10 @@ export function engineWeeklySignals(items: KLineItem[]): { points: SignalPoint[]
       const last = entryIdx + TIME_EXIT - 1;
       if (last >= items.length) {
         // 未满 20 周且数据用尽：引擎不计入统计；前端标注为持仓中并展示当前止损线
+        // 数据边缘在持仓：单持仓约束下该仓位占据至数据末端，阻塞同股后续信号（pool_weekly15 3I 节同股去重同构；
+        // 截断回放/live 注入场景下避免重叠幽灵仓覆盖 openTrade，保证止损盯守口径与全量记账一致）
         openTrade = trade;
+        lastExitI = items.length - 1;
       } else {
         exitIdx = last; exitRaw = items[last].close; reason = '时间退出';
       }

@@ -350,6 +350,29 @@ a:hover { opacity: .85; }
   font-size: 11px; color: var(--warn); background: var(--warn-soft);
   padding: 2px 8px; border-radius: 4px; white-space: nowrap;
 }
+
+/* ============ 3O 盘中预备信号徽章（设计方案_分时级预备信号徽章与止损线盘中监控） ============ */
+/* 两级口径纵向排布：日K 口径在上（更慢更稳），行距 ≥8px */
+.prov-badges { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+/* 呼吸点（"未确认"的视觉语言，与已确认信号的静态实心三角对照）：2s 循环透明度渐变 */
+@keyframes provBreath { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.prov-dot { display: inline-block; animation: provBreath 2s ease-in-out infinite; margin-right: 2px; }
+/* 预备徽章：B 绿 / S 红（与三角同色系）；分时口径略小 */
+.prov-badge { font-size: 12px; padding: 3px 10px; }
+.prov-minute { font-size: 11px; }
+.prov-b { background: var(--down-soft); color: var(--down); }
+.prov-s { background: var(--up-soft); color: var(--up); }
+/* 仅 KDJ 触发（3O 最大噪声源）：灰阶小一号、无动效不点亮 */
+.prov-kdj { background: var(--panel-2); color: var(--text-dim); font-size: 11px; }
+/* 止损盯守徽章：默认琥珀；接近/触及/跳空转红加呼吸点 */
+.stop-badge { background: var(--warn-soft); color: var(--warn); }
+.stop-alert { background: var(--up-soft); color: var(--up); }
+.stop-dot { margin-right: 4px; }
+/* 分时图图例（图角一行小字）：空心=分钟预备 · 实心=已确认 · 淡显=KDJ 弱化 */
+.intra-legend {
+  position: absolute; top: 2px; right: 14px;
+  font-size: 11px; color: var(--text-faint); pointer-events: none; white-space: nowrap;
+}
 .res-list { display: flex; flex-direction: column; gap: 6px; }
 .res-item {
   display: grid; align-items: center; gap: 10px;

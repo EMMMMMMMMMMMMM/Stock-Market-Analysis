@@ -22,6 +22,7 @@ const GRID = '#1c2436';       // 网格线色
 const AXIS = '#232b3d';       // 轴线色
 const LABEL = '#8b93a7';      // 轴标签色
 const CROSS = 'rgba(170,180,200,0.85)'; // 十字星色（与 K 线 SVG 版一致）
+const STOP_COLOR = '#ffb020'; // 止损盯守线（琥珀，与 K 线引擎止损线同色）
 const PLOT_PAD_LEFT = 48;     // 主/副图统一左内边距：容纳百分比标签，两图左缘对齐
 const PLOT_PAD_RIGHT = 10;    // 右侧留白
 const TICK_H = 18;            // 底部时间刻度行高
@@ -33,6 +34,10 @@ const fmtPct = (pct: number) => {
   return `${pct < 0 ? '-' : ''}${txt}%`;
 };
 
+/** 仅 KDJ 触发（3O 最大噪声源）→ 弱化展示：透明度 0.45、尺寸 ×0.8（不删除不调整口径） */
+const isKdjOnly = (srcs?: IntradaySignalPoint['sources']) =>
+  srcs != null && srcs.length > 0 && srcs.every((s) => s === 'KDJ');
+
 interface Props {
   data: IntradayItem[];
   height?: number;
@@ -40,9 +45,11 @@ interface Props {
   code?: string;
   /** 分时 B/S 信号点（缺省不渲染） */
   signals?: IntradaySignalPoint[];
+  /** 止损盯守线（仅持仓股传入）：仅当落在 y 轴动态窗口内才绘制，不参与 y 域扩展 */
+  stopLine?: { value: number } | null;
 }
 
-export default function IntradayChartSVG({ data, height = 360, code, signals = [] }: Props) {
+export default function IntradayChartSVG({ data, height = 360, code, signals = [], stopLine = null }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(0);
@@ -105,16 +112,19 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     }));
 
     // B/S 信号点：B 置价格下方 / S 置上方（偏移 5% 窗口高），近上下沿钳制避免裁切
+    // 3O 分级：形成中分钟（末根）上的信号为"分钟预备"（空心+虚线描边）；仅 KDJ 触发弱化（透明度 0.45、尺寸 ×0.8）
     const off = (yHi - yLo) * 0.05;
     const clampY = (v: number) => Math.min(yHi - (yHi - yLo) * 0.03, Math.max(yLo + (yHi - yLo) * 0.03, v));
     // 文字中心的安全边界（半高约 5px，留 4px 余量）
     const tyTop = 9;
     const tyBot = Math.max(tyTop, mainH - 9);
+    const lastTime = data[data.length - 1]?.time;
     const sigs = signals.map((s) => {
       const t = axis.sigT(s.time);
       const sy = clampY(s.type === 'B' ? s.price - off : s.price + off);
       const buy = s.type === 'B';
       const triY = y(sy);
+      const sc = isKdjOnly(s.sources) ? 0.8 : 1;
       // 文字默认在三角外侧（B 下 / S 上）；信号贴日内高低点时外侧越出主图 → 翻到三角内侧，兜底钳制
       const tyOut = buy ? triY + 24 : triY - 24;
       const tyFlip = buy ? triY - 18 : triY + 18;
@@ -122,14 +132,21 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
       return {
         key: `${s.time}-${s.type}`,
         d: buy
-          ? `M${x(t)},${triY + 4}L${x(t) - 4.5},${triY + 13}L${x(t) + 4.5},${triY + 13}Z`
-          : `M${x(t)},${triY - 4}L${x(t) - 4.5},${triY - 13}L${x(t) + 4.5},${triY - 13}Z`,
+          ? `M${x(t)},${triY + 4 * sc}L${x(t) - 4.5 * sc},${triY + 13 * sc}L${x(t) + 4.5 * sc},${triY + 13 * sc}Z`
+          : `M${x(t)},${triY - 4 * sc}L${x(t) - 4.5 * sc},${triY - 13 * sc}L${x(t) + 4.5 * sc},${triY - 13 * sc}Z`,
         color: buy ? DOWN_COLOR : UP_COLOR,
         text: buy ? '买' : '卖',
         tx: x(t),
         ty,
+        prov: s.time === lastTime,   // 分钟预备：信号落在形成中分钟上（未收盘）
+        kdj: isKdjOnly(s.sources),
       };
     });
+
+    // 止损盯守线：仅持仓股传入；仅当落在 y 轴动态窗口内才绘制（不参与 y 域扩展，窗口外由徽章承载）
+    const stopGeo = stopLine && stopLine.value >= yLo && stopLine.value <= yHi
+      ? { value: stopLine.value, y: y(stopLine.value) }
+      : null;
 
     // 分时/均价折线 points 串
     const linePts = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.price).toFixed(1)}`).join(' ');
@@ -138,8 +155,8 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     // 信号时间 → 信号点（tooltip 随行展示触发原因）
     const sigOf = (time: string) => signals.find((s) => s.time === time);
 
-    return { mainH, subH, plotW, total, x, slotW, yTicks, prevClose, y, pts, bySlot, vols, sigs, linePts, avgPts, lineColor, sigOf, axis, rangePct };
-  }, [data, height, code, signals, width]);
+    return { mainH, subH, plotW, total, x, slotW, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis, rangePct };
+  }, [data, height, code, signals, stopLine, width]);
 
   // 悬停：槽位吸附 + 越界钳制到最后一根已成交分钟（G2 closest 语义）
   const slotRef = useRef(geo.slotW);
@@ -169,7 +186,7 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     };
   }, [data, width, geo]);
 
-  const { mainH, subH, x, yTicks, prevClose, y, pts, bySlot, vols, sigs, linePts, avgPts, lineColor, sigOf, axis } = geo;
+  const { mainH, subH, x, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis } = geo;
   const W = width;
   if (data.length === 0) return null;
 
@@ -202,12 +219,31 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
             <polyline points={linePts} fill="none" stroke={lineColor} strokeWidth={1.4} />
             <polyline points={avgPts} fill="none" stroke={AVG_COLOR} strokeWidth={1.2} />
 
-            {/* B/S 信号点 + 中文买/卖标签 */}
+            {/* 止损盯守线（仅持仓股 + 仅窗口内）：虚线琥珀水平线 + 右缘小标签，不参与 y 域扩展 */}
+            {stopGeo && (
+              <g>
+                <line x1={PLOT_PAD_LEFT} y1={stopGeo.y} x2={W - PLOT_PAD_RIGHT} y2={stopGeo.y}
+                  stroke={STOP_COLOR} strokeWidth={1.4} strokeDasharray="6 4" />
+                <text x={W - PLOT_PAD_RIGHT - 4} y={stopGeo.y - 5 < 11 ? stopGeo.y + 13 : stopGeo.y - 5}
+                  textAnchor="end" fontSize={10} fontWeight={600} fill={STOP_COLOR}
+                  stroke="#0b0e14" strokeWidth={3} paintOrder="stroke">
+                  止损 {stopGeo.value.toFixed(2)}
+                </text>
+              </g>
+            )}
+
+            {/* B/S 信号点 + 中文买/卖标签：形成中分钟 = 空心虚线描边（分钟预备）；仅 KDJ 触发弱化淡显 */}
             {sigs.map((s) => (
-              <path key={s.key} d={s.d} fill={s.color} />
+              <path key={s.key} d={s.d} fill={s.color}
+                fillOpacity={s.prov ? 0.25 : 1}
+                stroke={s.prov ? s.color : 'none'}
+                strokeWidth={s.prov ? 1.2 : 0}
+                strokeDasharray={s.prov ? '4 2' : undefined}
+                opacity={s.kdj ? 0.45 : 1} />
             ))}
             {sigs.map((s) => (
-              <text key={`st-${s.key}`} x={s.tx} y={s.ty} textAnchor="middle" dominantBaseline="middle" fontSize={10} fill="#e6eaf2">{s.text}</text>
+              <text key={`st-${s.key}`} x={s.tx} y={s.ty} textAnchor="middle" dominantBaseline="middle" fontSize={10}
+                fill="#e6eaf2" opacity={s.kdj ? 0.45 : 1}>{s.text}</text>
             ))}
 
             {/* 主/副图分隔线 + x 轴底线（无刻度小竖线，同花顺风格） */}
@@ -236,6 +272,11 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
               </g>
             )}
           </svg>
+        )}
+
+        {/* 图例（图角一行小字，仅有信号时展示）：空心=分钟预备 · 实心=已确认 · 淡显=KDJ 弱化 */}
+        {signals.length > 0 && (
+          <div className="intra-legend">空心=分钟预备（未收盘） · 实心=已确认 · 淡显=KDJ 弱化</div>
         )}
 
         {/* 中文行情 tooltip：跟随鼠标，右半屏翻转到左侧防溢出（复用 K 线 SVG 版样式） */}

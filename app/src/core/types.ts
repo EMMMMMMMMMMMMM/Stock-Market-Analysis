@@ -57,12 +57,17 @@ export function aggregateKLine(items: KLineItem[], period: Period): KLineItem[] 
   return [...map.values()];
 }
 
+/** B/S 信号触发源（3O 画像：RSI 类正贡献、KDJ 类为最大噪声源，供分级展示） */
+export type SignalSource = 'MACD' | 'KDJ' | 'RSI';
+
 /** B/S 信号点（由 indicators.realSignals 基于真实指标计算得出） */
 export interface SignalPoint {
   date: string;
   type: 'B' | 'S';
   price: number;
   reason: string;
+  /** 结构化触发源（多源合并信号含多值），供 KDJ-only 弱化展示判定 */
+  sources?: SignalSource[];
 }
 
 /** 分时单点数据（9:30~15:00 每分钟一根，共 240 根） */

@@ -1,7 +1,8 @@
 /**
  * 服务端常驻盯盘引擎（P3-1）
  * - 同构加载前端 app/src/core/indicators.ts（Node ≥23.6 原生 TS 类型剥离），信号/分级/做T 与前端单一实现源
- * - 盘中 60s 轮询：预警规则评估 + 做T 触发线监控（实际持仓 + 引擎持仓中的自选股）
+ * - 盘中 60s 轮询：预警规则评估 + 止损线盯守（引擎持仓线 live 注入重算 + 静态初始线兜底，设计方案 4.1~4.5）
+ *   + 做T 触发线监控（实际持仓 + 引擎持仓中的自选股；当日已触发止损的股票跳过 T 买入提示）
  * - 收盘扫描（交易日 15:05）：周K B/S 信号 + V4.1 分级变动
  *   信号检测用滚动窗口（最近 16 天内、已完成周K 的信号点，跨日持久去重 sigKeys）：
  *   engineWeeklySignals 对"最后一根上的信号"不生成点（需次周K 确认入场），信号点在其入场周
@@ -112,7 +113,7 @@ async function fetchText(url, ms = 8000) {
 async function fetchQuotes(codes) {
   if (!codes.length) return {};
   const secids = codes.map((c) => `${mktOf(c) === 'sh' ? 1 : 0}.${c}`).join(',');
-  const pathQ = `/api/qt/ulist.np/get?secids=${secids}&fields=f2,f3,f8,f10,f12,f14`;
+  const pathQ = `/api/qt/ulist.np/get?secids=${secids}&fields=f2,f3,f8,f10,f12,f14,f17`;
   let firstErr;
   for (const host of EM_HOSTS) {
     try {
@@ -127,6 +128,7 @@ async function fetchQuotes(codes) {
           changePct: (d.f3 ?? 0) / 100,
           volumeRatio: (d.f10 ?? 0) / 100,
           turnover: (d.f8 ?? 0) / 100,
+          open: typeof d.f17 === 'number' && d.f17 > 0 ? (isFundCode(code) ? d.f17 / 1000 : d.f17 / 100) : null,
         };
       }
       if (Object.keys(out).length === 0) throw new Error('行情数据为空');
@@ -320,6 +322,151 @@ export function createEngine(deps) {
       ?? code;
   }
 
+  /* ---------------- 止损线盯守（设计方案 4.1~4.3）：引擎持仓线 + 静态初始线兜底 ---------------- */
+
+  const STOP_NEAR_PCT = 2;  // 接近预警阈值 %（设计方案 4.3 可调参数，默认 2）
+  const STATIC_ATR = 2.5;   // ③静态初始线：入场均价 − 2.5×周ATR14（与 P3 仓位计算器缺省口径一致）
+
+  /** 当日止损触发股（跨周期保留至当日结束：当日后续做T 买入提示一律跳过，止损纪律优先） */
+  const stopHitByDay = new Map();
+
+  /** 跌停限价幅度 %（创业板/科创板 20、主板 10、ST 5；ETF 品种繁杂不附注返回 null） */
+  function limitDownPctOf(code, name) {
+    if (ind.isEtfCode(code)) return null;
+    if (/^(30|68)/.test(code)) return 20;
+    if (/ST/i.test(String(name ?? ''))) return 5;
+    return 10;
+  }
+
+  /**
+   * 止损盯守单轮（设计方案 4.5）：三源合并——①②引擎持仓线（live 注入重算，棘轮只升不降）
+   * + ③用户实际持仓但无引擎线的静态初始线；复用本轮已拉取的 quotes 与周K（kCache 命中，零新增请求）
+   * 返回 { watched, fired, hitSet }；hitSet 供做T 块跳过当日已止损股的买入提示
+   */
+  async function scanStops(today, quotes, positions, watch) {
+    for (const d of stopHitByDay.keys()) if (d !== today) stopHitByDay.delete(d);
+    const hitSet = stopHitByDay.get(today) ?? new Set();
+    stopHitByDay.set(today, hitSet);
+
+    const es = loadEngineState();
+    if (!es.stopWatch || typeof es.stopWatch !== 'object') es.stopWatch = {};
+    const posByCode = new Map(positions.map((p) => [p.code, p]));
+    const stopCodes = [...new Set([...watch.map((s) => s.code), ...positions.map((p) => p.code)])];
+    let fired = 0;
+    let watched = 0;
+
+    const limitNote = (code, name, quote) => {
+      const ld = limitDownPctOf(code, name);
+      return ld != null && quote.changePct <= -ld + 0.02 ? '｜已跌停，止损单或无法成交，需排队卖出' : '';
+    };
+
+    for (const code of stopCodes) {
+      const quote = quotes[code];
+      if (!quote) continue;
+      const week = await getK(code, 'week', 320);
+      if (!week) continue;
+      const name = nameOf(code, watch, positions);
+      const pos = posByCode.get(code) ?? null;
+      const weekLive = ind.injectLiveWeek(week, quote.price, today);
+      const eng = ind.engineWeeklySignals(weekLive);
+      const prev = es.stopWatch[code] ?? null;
+
+      // ③静态初始线盯守（每轮重算，无棘轮无跨周期状态；仅在引擎线缺失时启用，key 与引擎线同模式当日去重）
+      const watchStatic = async () => {
+        const ratio = ind.atrRatioOf(weekLive);
+        const avgCost = pos && pos.qty > 0 ? pos.cost / pos.qty : 0;
+        if (ratio == null || !(avgCost > 0)) return;
+        const stop = +(avgCost - STATIC_ATR * ratio * quote.price).toFixed(2);
+        if (!(stop > 0)) return;
+        const distPct = +(((quote.price - stop) / quote.price) * 100).toFixed(2);
+        const kind = quote.open != null && quote.open <= stop ? 'gap'
+          : quote.price <= stop ? 'hit'
+          : distPct <= STOP_NEAR_PCT ? 'near' : null;
+        if (!kind) return;
+        if (kind !== 'near') hitSet.add(code);
+        const tag = '静态初始线，未含保本/追踪上移';
+        const msg = kind === 'gap'
+          ? `【止损·跳空】${name} 开盘 ${quote.open.toFixed(2)} 跳空跌破静态止损线 ${stop}（入场均价 − 2.5×周ATR14，${tag}），请开盘离场${limitNote(code, name, quote)}`
+          : kind === 'hit'
+            ? `【止损】${name} 现价 ${quote.price.toFixed(2)} 跌破静态止损线 ${stop}（入场均价 − 2.5×周ATR14，${tag}），请按纪律离场${limitNote(code, name, quote)}`
+            : `【止损·接近】${name} 现价 ${quote.price.toFixed(2)} 距静态止损线 ${stop} 仅 ${distPct}%，请预备离场挂单（${tag}）`;
+        const r = await emitEvent({
+          key: `stop|${code}|${kind}|${today}`,
+          event: {
+            id: `e${Date.now()}_stops_${code}_${kind}`, time: timeStr(),
+            code, name, level: kind === 'near' ? 'warn' : 'critical',
+            message: msg, read: false,
+          },
+        });
+        if (r.created) {
+          fired++; status.stats.events++;
+          if (kind !== 'near') {
+            addEnginePlan(code, name, 'S',
+              `【引擎·止损】${name}(${code}) 现价跌破静态止损线 ${stop}（入场均价 − 2.5×周ATR14），按纪律离场评估`);
+          }
+        }
+      };
+
+      // ①②引擎持仓线：openTrade live 注入重算（含 1R 保本、2R 追踪上移）；触及瞬间回放平仓、state 棘轮保留触线前值
+      if (eng.openTrade || prev) {
+        watched++;
+        const { state, action } = ind.stopWatchStep(prev, {
+          open: eng.openTrade, trades: eng.trades, price: quote.price, today,
+          nearPct: STOP_NEAR_PCT, todayOpen: quote.open,
+        });
+        if (state) es.stopWatch[code] = state;
+        else delete es.stopWatch[code];
+
+        const held = !!pos;
+        const note = held ? '' : '（引擎口径持仓，你未持有此股）';
+        if (action.kind === 'gap' || action.kind === 'hit') {
+          hitSet.add(code);
+          const gap = action.kind === 'gap';
+          const msg = gap
+            ? `【止损·跳空】${name} 开盘 ${action.open.toFixed(2)} 跳空跌破止损线 ${action.stop}（2.5ATR 追踪止损），引擎口径按开盘价执行，请开盘离场${limitNote(code, name, quote)}${note}`
+            : action.replay
+              ? `【止损·补记】${name} 本周已触发止损离场（${eng.trades[eng.trades.length - 1]?.exitReason ?? '止损'}），停机期间发生，仅入库补记`
+              : `【止损】${name} 现价 ${quote.price.toFixed(2)} 跌破止损线 ${action.stop}（2.5ATR 追踪止损${eng.openTrade && action.stop >= eng.openTrade.entryPrice ? '，已上移至保本/追踪线' : ''}），请按纪律离场${limitNote(code, name, quote)}${note}`;
+          const r = await emitEvent({
+            key: action.replay ? undefined : `stop|${code}|${gap ? 'gap' : 'hit'}|${today}`,
+            event: {
+              id: `e${Date.now()}_stop_${code}_${gap ? 'gap' : action.replay ? 'replay' : 'hit'}`, time: timeStr(),
+              code, name, level: action.replay ? 'info' : held ? 'critical' : 'info',
+              message: msg, read: false,
+            },
+          });
+          if (r.created) {
+            fired++; status.stats.events++;
+            if (held && !action.replay) {
+              addEnginePlan(code, name, 'S',
+                `【引擎·止损】${name}(${code}) 现价跌破引擎止损线 ${action.stop}（2.5ATR 追踪止损${eng.openTrade && action.stop >= eng.openTrade.entryPrice ? '，已上移至保本/追踪线' : ''}），按纪律离场评估`);
+            }
+          }
+        } else if (action.kind === 'near') {
+          const r = await emitEvent({
+            key: `stop|${code}|near|${today}`,
+            event: {
+              id: `e${Date.now()}_stop_${code}_near`, time: timeStr(),
+              code, name, level: held ? 'warn' : 'info',
+              message: `【止损·接近】${name} 现价 ${quote.price.toFixed(2)} 距止损线 ${action.stop} 仅 ${action.distPct}%，请预备离场挂单${note}`,
+              read: false,
+            },
+          });
+          if (r.created) { fired++; status.stats.events++; }
+        }
+
+        // 引擎线缺失（止损已平仓/无引擎持仓）且用户实际持有 → ③静态线兜底；本周期已判触及的不再叠加
+        if (!eng.openTrade && pos && action.kind !== 'hit') await watchStatic();
+      } else if (pos) {
+        watched++;
+        await watchStatic();
+      }
+    }
+
+    saveEngineState(es);
+    return { watched, fired, hitSet };
+  }
+
   /* ---------------- 盘中扫描：预警规则 + 做T 触发线 ---------------- */
   async function scanIntraday() {
     const today = dateStr();
@@ -366,7 +513,10 @@ export function createEngine(deps) {
       if (r.created) { fired++; status.stats.events++; }
     }
 
-    // 2) 做T 触发线监控：实际持仓 + 引擎持仓中的自选股（周K openTrade 提供锚定起点）
+    // 2) 止损线盯守（设计方案 4.1~4.5）：先于做T 执行——止损纪律优先，当日触发止损的股票跳过 T 买入提示
+    const stops = await scanStops(today, quotes, positions, watch);
+
+    // 3) 做T 触发线监控：实际持仓 + 引擎持仓中的自选股（周K openTrade 提供锚定起点）
     const tEntries = [];
     for (const p of positions) tEntries.push({ code: p.code, entryDate: p.firstBuy });
     for (const s of watch) {
@@ -390,8 +540,9 @@ export function createEngine(deps) {
       if (!t) continue;
       const name = nameOf(code, watch, positions);
 
-      // T 买入触发：盘中现价触及触发线（锚 × 97%，k3/j5 为 2026-09-01 起 V4.1 正式方案）
-      if (quote.price <= t.triggerPrice) {
+      // T 买入触发：盘中现价触及触发线（锚 × 97%，k3/j5 为 2026-09-01 起 V4.1 正式方案）；
+      // 当日已触发止损的股票跳过买入提示（设计方案 4.3：止损纪律优先，跌到锚×97% 场景两者易同时满足）
+      if (quote.price <= t.triggerPrice && !stops.hitSet.has(code)) {
         const r = await emitEvent({
           key: `t|${code}|buy|${today}`,
           event: {
@@ -428,7 +579,11 @@ export function createEngine(deps) {
 
     status.stats.intradayScans++;
     status.lastScan.intraday = new Date().toISOString();
-    return { codes: codes.length, rules: rules.length, fired, tWatched: tEntries.length, tFired };
+    return {
+      codes: codes.length, rules: rules.length, fired,
+      stopWatched: stops.watched, stopFired: stops.fired,
+      tWatched: tEntries.length, tFired,
+    };
   }
 
   /* ---------------- 收盘扫描：周K 信号 + 分级变动 ---------------- */

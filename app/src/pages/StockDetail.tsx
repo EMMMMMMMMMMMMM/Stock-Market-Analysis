@@ -15,7 +15,7 @@ import TopWarningBadge from '../components/TopWarningBadge';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../core/types';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { startFreshPoll } from '../utils/poll';
-import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, type RefLine } from '../core/indicators';
+import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, pendingDailySignal, injectLiveWeek, dateStrLocal, mondayOf, STOP_EXIT_REASONS, type RefLine, type SignalPoint, type SignalSource, type IntradaySignalPoint } from '../core/indicators';
 import { getChain, getChainAsync, hasLocalChain, type ChainResult, type StockNews } from '../core/sector';
 import { llmChat } from '../api/llm';
 import OrderBook from '../components/OrderBook';
@@ -74,6 +74,33 @@ const PERIODS: { key: TabKey; label: string }[] = [
   { key: 'month', label: '月K' },
   { key: 'year', label: '年K' },
 ];
+
+/** 仅 KDJ 触发（3O 最大噪声源：占 B 信号 63%、净贡献 −0.17%）→ 弱化展示；多源合并按最强源定级不算弱化 */
+const isKdjOnly = (srcs?: SignalSource[]) =>
+  srcs != null && srcs.length > 0 && srcs.every((s) => s === 'KDJ');
+
+/** 预备徽章分级提示（tooltip，注明 3O 分级依据） */
+const PROV_TIP = '盘中指标随现价实时变动，尾盘跳水可能使信号消失（重绘属性，非缺陷）；收盘确认后才计入信号序列。观察层定位，不构成交易依据（3O）。触发源分级：RSI 类 15 年净贡献 +0.26%、KDJ 类 −0.17%，故 KDJ 类弱化展示。';
+
+/**
+ * 预备信号去抖（滞回）：点亮需连续 n 个轮询周期命中、熄灭需连续 n 个周期未命中（防秒级闪烁）。
+ * raw 为 useMemo 产物（每轮询周期新引用）作周期 tick；resetKey 变化（切股/开闭市转换）清零重来
+ */
+function usePendingDebounce(raw: unknown[], resetKey: string, n = 2): boolean {
+  const [on, setOn] = useState(false);
+  const c = useRef({ hit: 0, miss: 0, on: false });
+  useEffect(() => {
+    c.current = { hit: 0, miss: 0, on: false };
+    setOn(false);
+  }, [resetKey]);
+  useEffect(() => {
+    const st = c.current;
+    if (raw.length > 0) { st.miss = 0; st.hit += 1; } else { st.hit = 0; st.miss += 1; }
+    const next = st.hit >= n || (st.on && st.miss < n);
+    if (next !== st.on) { st.on = next; setOn(next); }
+  }, [raw, n]);
+  return on;
+}
 
 /** 个股详情 · 全景视图 */
 export default function StockDetail() {
@@ -156,7 +183,7 @@ export default function StockDetail() {
       if (!signal.aborted) setRealIntraday(d);
     }, 5_000, { active: isMarketOpen });
   }, [rawCode, validCode, period]);
-  // 五档高频轮询：3s 节奏 + 新鲜度保底（仅详情页 + 盘中生效），腾讯单源（东财 f11-f40 实测无数据，备源已移除）
+  // 盘中五档高频轮询：3s 节奏 + 新鲜度保底（仅详情页 + 盘中生效），腾讯单源（东财 f11-f40 实测无数据，备源已移除）
   useEffect(() => {
     if (!validCode) return;
     return startFreshPoll(async (signal) => {
@@ -164,6 +191,24 @@ export default function StockDetail() {
       if (!signal.aborted && ob) setOrderBook(ob);
     }, 3_000, { active: isMarketOpen });
   }, [rawCode, validCode]);
+  // 交易时段时钟（30s 检查，仅在开闭市/尾盘边界翻转时 setState，无数据轮询）：
+  // 预备徽章与止损盯守的开市门控 + 14:45 尾盘收敛标注共用
+  const [mktClock, setMktClock] = useState(() => ({ open: isMarketOpen(), tail: false }));
+  useEffect(() => {
+    const tickClock = () => {
+      const d = new Date();
+      const open = isMarketOpen(d);
+      const m = d.getHours() * 60 + d.getMinutes();
+      setMktClock((prev) => {
+        const next = { open, tail: open && m >= 14 * 60 + 45 };
+        return prev.open === next.open && prev.tail === next.tail ? prev : next;
+      });
+    };
+    tickClock();
+    const id = setInterval(tickClock, 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const marketOpen = mktClock.open;
   const daily = realDaily ?? EMPTY_KLINE;
   const intraday = realIntraday ?? EMPTY_INTRADAY;
   // 日 K/分时综合状态（无效代码直接判失败避免骨架屏常驻；ok 但数据为空归入 empty）
@@ -253,6 +298,56 @@ export default function StockDetail() {
   // 现价（压力线判断与持仓盈亏共用）
   const curPrice = liveQuote?.price ?? daily[daily.length - 1]?.close ?? 0;
 
+  /* ===== 3O 功能一：盘中预备信号（现价充当未收盘 K 线，零口径漂移） ===== */
+  // 盘中累积高低（渲染期幂等极值合并，每日重置）：live bar 三处合成源之二
+  const dayHiLoRef = useRef<{ date: string; hi: number; lo: number } | null>(null);
+  if (liveQuote && liveQuote.price > 0) {
+    const today = dateStrLocal();
+    const cur = dayHiLoRef.current;
+    dayHiLoRef.current = cur?.date === today
+      ? { date: today, hi: Math.max(cur.hi, liveQuote.price), lo: Math.min(cur.lo, liveQuote.price) }
+      : { date: today, hi: liveQuote.price, lo: liveQuote.price };
+  }
+  // live bar：date=今日，high/low = 日线末根快照 ∪ 盘中累积 ∪ 分时极值 ∪ 现价，close=现价（RSI/KDJ/MACD 不用 volume）
+  const liveBar = useMemo<KLineItem | null>(() => {
+    if (!marketOpen || !(curPrice > 0) || daily.length === 0) return null;
+    const today = dateStrLocal();
+    const last = daily[daily.length - 1];
+    const snap = last.date === today ? last : null;
+    const hiLo = dayHiLoRef.current?.date === today ? dayHiLoRef.current : null;
+    const intraHi = intraday.length ? Math.max(...intraday.map((d) => d.price)) : null;
+    const intraLo = intraday.length ? Math.min(...intraday.map((d) => d.price)) : null;
+    return {
+      date: today,
+      open: snap?.open ?? curPrice,
+      high: Math.max(snap?.high ?? curPrice, hiLo?.hi ?? curPrice, intraHi ?? curPrice, curPrice),
+      low: Math.min(snap?.low ?? curPrice, hiLo?.lo ?? curPrice, intraLo ?? curPrice, curPrice),
+      close: curPrice,
+      volume: snap?.volume ?? 0,
+    };
+  }, [marketOpen, curPrice, daily, intraday]);
+  // 日K 口径预备：realSignals 原函数直调（冷却/多空中性/暖机全量继承），A股（含指数/ETF）专属——全球品种收盘时点不同不出
+  const rawDailyPend = useMemo<SignalPoint[]>(
+    () => (liveBar && !isGlobalCode(rawCode) && dailySt === 'ok' ? pendingDailySignal(daily, liveBar) : []),
+    [liveBar, daily, dailySt, rawCode],
+  );
+  // 分时口径预备：形成中分钟（末根）上的信号即"分钟预备"（渲染层判定语义，不写入信号序列）
+  const rawIntraPend = useMemo(() => {
+    if (!marketOpen || intraday.length === 0) return [];
+    const lastT = intraday[intraday.length - 1].time;
+    return intradaySigs.filter((s) => s.time === lastT);
+  }, [marketOpen, intraday, intradaySigs]);
+  // 去抖滞回（点亮/熄灭各需连续 2 个轮询周期）；休市立即熄灭（&& marketOpen）；切股/开闭市清零
+  const dailyPendOn = usePendingDebounce(rawDailyPend, `${rawCode}|${marketOpen}`) && marketOpen;
+  const intraPendOn = usePendingDebounce(rawIntraPend, `${rawCode}|${marketOpen}`) && marketOpen;
+  // 熄灭宽限期内的展示值取最近一次命中（渲染期幂等写 ref）
+  const lastDailyPendRef = useRef<SignalPoint | null>(null);
+  if (rawDailyPend.length > 0) lastDailyPendRef.current = rawDailyPend[0];
+  const dailyPend = dailyPendOn ? lastDailyPendRef.current : null;
+  const lastIntraPendRef = useRef<IntradaySignalPoint | null>(null);
+  if (rawIntraPend.length > 0) lastIntraPendRef.current = rawIntraPend[0];
+  const intraPend = intraPendOn ? lastIntraPendRef.current : null;
+
   // 持仓信息（有买入该股才显示）
   const { trades, loadAll } = useAccount();
   useEffect(() => {
@@ -305,6 +400,53 @@ export default function StockDetail() {
     return tier41(r == null ? null : +(r * Math.sqrt(5)).toFixed(4), etf);
   }, [daily, etf]);
 
+  /* ===== 3O 功能二：2.5ATR 止损线盘中盯守（只提示不执行，官方记账仍由周五 15:05 引擎闭环） ===== */
+  // 周K live 注入：末根为本周形成中周K 时以现价修正 high/low/close，回放即得"若本周以现价定型"的止损线，
+  // 与周五 15:05 记账同一回放逻辑（零口径漂移）；休市时回退挂载快照的静态回放
+  const liveWeek = useMemo(
+    () => (curPrice > 0 && weeklyK.length ? injectLiveWeek(weeklyK, curPrice) : []),
+    [weeklyK, curPrice],
+  );
+  // 静态初始线的 live ATR 口径（与 Workbench/服务端 scanStops 一致：ratio × 现价还原周 ATR14）
+  const liveWeekAtrRatio = useMemo(() => (liveWeek.length ? atrRatioOf(liveWeek) : null), [liveWeek]);
+  const engineLive = useMemo(
+    () => (liveWeek.length ? engineWeeklySignals(liveWeek) : null),
+    [liveWeek],
+  );
+  const liveOpenTrade = engineLive?.openTrade ?? engine.openTrade;
+  // 当日开盘价（跳空判定）：分时首笔（集合竞价）优先，日线末根快照兜底
+  const todayOpen = intraday.length > 0
+    ? intraday[0].price
+    : (daily.length > 0 && daily[daily.length - 1].date === dateStrLocal() ? daily[daily.length - 1].open : null);
+  // 止损盯守视图（纯派生，语义与 stopWatchStep 状态机一致）：
+  // live 回放持仓 → 棘轮线；live 回放已平仓且为本周止损类退出 → 取回放末笔 stop（触线瞬间回放即平仓，
+  // 该值含本周新高棘轮上移，即被跌破的那根线）；live 不可用时回退挂载快照回放；
+  // 引擎无持仓但用户持有 → 静态初始线（入场均价 − 2.5×周ATR14，未含保本/追踪上移）
+  const stopWatch: { stop: number; distPct: number; kind: 'watch' | 'near' | 'hit' | 'gap'; lineKind: 'engine' | 'static' } | null = (() => {
+    if (!(curPrice > 0)) return null;
+    let stop: number | null = null;
+    let lineKind: 'engine' | 'static' = 'engine';
+    if (engineLive?.openTrade) {
+      stop = engineLive.openTrade.stop;
+    } else if (engineLive) {
+      const last = engineLive.trades[engineLive.trades.length - 1];
+      if (last?.exitDate != null && mondayOf(last.exitDate) === mondayOf(dateStrLocal())
+        && (STOP_EXIT_REASONS as readonly string[]).includes(last.exitReason)) {
+        stop = last.stop;
+      }
+    }
+    if (stop == null && engine.openTrade) stop = engine.openTrade.stop;
+    if (stop == null && position && liveWeekAtrRatio != null) {
+      stop = +(position.avgCost - 2.5 * liveWeekAtrRatio * curPrice).toFixed(2);
+      lineKind = 'static';
+    }
+    if (stop == null || !(stop > 0)) return null;
+    const distPct = +(((curPrice - stop) / curPrice) * 100).toFixed(2);
+    if (todayOpen != null && todayOpen <= stop) return { stop, distPct, kind: 'gap', lineKind };
+    if (curPrice <= stop) return { stop, distPct, kind: 'hit', lineKind };
+    return { stop, distPct, kind: distPct <= 2 ? 'near' : 'watch', lineKind };
+  })();
+
   // 做T 状态回放（3D 节锚B · 回撤 3% 买 / 反弹 5% 卖 · 次日开盘成交；C 级免T——k3/j5 为 2026-09-01 起正式方案）
   const tState = position && entryDate && weekTier.tOn ? tOverlay(daily, entryDate) : null;
   // 做T 接刀提示线（锚 × 97%）：持仓且开T 时自动叠加到 K 线
@@ -312,11 +454,14 @@ export default function StockDetail() {
     () => (tState ? { key: 't-trigger', name: '做T触发线', value: tState.triggerPrice, color: '#ff5c8a' } : null),
     [tState],
   );
-  // 引擎止损线（2.5 ATR · 保本/追踪上移后）：周K 引擎当前持仓中交易自动叠加
-  const engineStopLine = useMemo<RefLine | null>(
-    () => (engine.openTrade ? { key: 'engine-stop', name: '引擎止损线', value: engine.openTrade.stop, color: '#ffb020' } : null),
-    [engine],
-  );
+  // 止损线叠加（2.5ATR · 保本/追踪上移后，随 live 注入实时重算）：引擎线优先；
+  // 引擎无持仓但用户持有 → 静态初始线（入场均价 − 2.5×周ATR14，图上标注"静态"）
+  const engineStopLine = useMemo<RefLine | null>(() => {
+    if (!stopWatch) return null;
+    return stopWatch.lineKind === 'engine'
+      ? { key: 'engine-stop', name: '引擎止损线', value: stopWatch.stop, color: '#ffb020' }
+      : { key: 'engine-stop-static', name: '静态止损线', value: stopWatch.stop, color: '#ffb020' };
+  }, [stopWatch]);
 
   // 压力/支撑参考线（基于日 K 计算，勾选后叠加到当前周期图上；做T 触发线与引擎止损线自动附带）
   const allLines = useMemo(() => refLines(daily), [daily]);
@@ -611,6 +756,22 @@ export default function StockDetail() {
           <span className={`num ${position.pnl >= 0 ? 'up' : 'down'}`}>
             浮动盈亏 {position.pnl >= 0 ? '+' : ''}{position.pnl.toLocaleString()}
           </span>
+          {stopWatch && (
+            <span
+              className={`tag stop-badge ${stopWatch.kind === 'watch' ? '' : 'stop-alert'}`}
+              title={stopWatch.lineKind === 'static'
+                ? '静态初始止损线：入场均价 − 2.5×周ATR14（未含保本/追踪上移，引擎无此股持仓时的降级口径）'
+                : '引擎 2.5ATR 追踪止损线（含保本/追踪上移，随本周新高棘轮上移），与周五 15:05 引擎记账同源；只提示不执行'}
+            >
+              {stopWatch.kind !== 'watch' && <span className="prov-dot stop-dot">●</span>}
+              {stopWatch.kind === 'gap' ? '跳空破线' : stopWatch.kind === 'hit' ? '已触及止损' : '止损盯守'}
+              {' '}<b className="num">{stopWatch.stop.toFixed(2)}</b>
+              {stopWatch.kind === 'gap'
+                ? ` · 开盘 ${todayOpen?.toFixed(2)}`
+                : ` · 距离 ${stopWatch.distPct}%`}
+              {stopWatch.lineKind === 'static' ? '（静态初始线）' : ''}
+            </span>
+          )}
         </div>
       )}
 
@@ -656,8 +817,13 @@ export default function StockDetail() {
           {tLine && (
             <span className="tag t-line-tag">做T触发线 {tLine.value.toFixed(2)}（锚 × 97%）</span>
           )}
-          {engineStopLine && engine.openTrade && (
-            <span className="tag tag-warn">引擎止损线 {engineStopLine.value.toFixed(2)}（2.5ATR · 第 {engine.openTrade.weeksHeld}/20 周）</span>
+          {engineStopLine && (
+            <span className="tag tag-warn">
+              {engineStopLine.name} {engineStopLine.value.toFixed(2)}
+              {stopWatch?.lineKind === 'engine'
+                ? `（2.5ATR · 第 ${liveOpenTrade?.weeksHeld ?? '—'}/20 周）`
+                : '（入场均价 − 2.5×周ATR · 未含追踪上移）'}
+            </span>
           )}
           {nearest && (
             <span className="tag tag-accent" style={{ marginLeft: 'auto' }}>
@@ -672,7 +838,7 @@ export default function StockDetail() {
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
               ? intradaySt === 'ok'
-                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} />
+                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} />
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
                 // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加；
@@ -729,6 +895,31 @@ export default function StockDetail() {
           {/* 分时档常驻提示：勾选/开关在分时图上无视觉反馈（按设计不叠加），明示原因避免误解为失效 */}
           {period === 'intraday' ? (
             <span className="res-period-hint">分时图不叠加压力线 · 切到日K/周K/月K/年K生效</span>
+          ) : null}
+          {/* 3O 功能一：盘中预备信号徽章（分时 tab 两级口径并存·日K 在上 / 日K tab 仅日K 口径；KDJ-only 灰阶弱化不点亮） */}
+          {period === 'intraday' || period === 'day' ? (
+            <div className="prov-badges">
+              {dailyPend && (
+                <span
+                  className={`tag prov-badge ${isKdjOnly(dailyPend.sources) ? 'prov-kdj' : dailyPend.type === 'B' ? 'prov-b' : 'prov-s'}`}
+                  title={PROV_TIP}
+                >
+                  {isKdjOnly(dailyPend.sources)
+                    ? `${dailyPend.reason}（弱化展示）`
+                    : <><span className="prov-dot">◉</span> 预备 {dailyPend.type} · {dailyPend.reason} · 若维持至 15:00 收盘将确认{mktClock.tail ? ' · 距收盘 ≤15 分钟，重绘风险收敛' : ''}</>}
+                </span>
+              )}
+              {intraPend && (
+                <span
+                  className={`tag prov-badge prov-minute ${isKdjOnly(intraPend.sources) ? 'prov-kdj' : intraPend.type === 'B' ? 'prov-b' : 'prov-s'}`}
+                  title={PROV_TIP}
+                >
+                  {isKdjOnly(intraPend.sources)
+                    ? `${intraPend.reason}（弱化展示）`
+                    : <><span className="prov-dot">◌</span> 分钟预备 {intraPend.type} · {intraPend.reason} · 本分钟收盘确认</>}
+                </span>
+              )}
+            </div>
           ) : null}
         </div>
         {dailySt !== 'ok' || daily.length < 25 ? (

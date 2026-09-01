@@ -294,13 +294,17 @@ function loadAlerts() {
 
 function saveAlerts(db) { saveJson(ALERTS_FILE, db); }
 
-/** 引擎持久化状态（closeScanDate/lastReportDate 防重启重扫，lastGrades 分级变动检测基准，sigKeys 信号终身去重） */
+/** 引擎持久化状态（closeScanDate/lastReportDate 防重启重扫，lastGrades 分级变动检测基准，sigKeys 信号终身去重，stopWatch 止损盯守棘轮状态） */
 function loadEngineState() {
   return loadJson(ENGINE_FILE, { closeScanDate: '', lastReportDate: '', lastGrades: {}, sigKeys: [] }, (p) => ({
     closeScanDate: String(p.closeScanDate ?? ''),
     lastReportDate: String(p.lastReportDate ?? ''),
     lastGrades: p.lastGrades && typeof p.lastGrades === 'object' ? p.lastGrades : {},
     sigKeys: Array.isArray(p.sigKeys) ? p.sigKeys.filter((k) => typeof k === 'string') : [],
+    stopWatch: p.stopWatch && typeof p.stopWatch === 'object'
+      ? Object.fromEntries(Object.entries(p.stopWatch).filter(([, v]) =>
+          v && typeof v.entryDate === 'string' && typeof v.lastStop === 'number'))
+      : {},
   }));
 }
 

@@ -77,6 +77,10 @@ const fmtTick = (d: string, period: Period) =>
 /** 成交量格式：大手数折算为万手 */
 const fmtVol = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(2)}万手` : `${v}手`);
 
+/** 仅 KDJ 触发（3O 最大噪声源：占 B 信号 63%、净贡献 −0.17%）→ 弱化展示：透明度 0.45、尺寸 ×0.8（不删除不调整口径） */
+const isKdjOnly = (srcs?: SignalPoint['sources']) =>
+  srcs != null && srcs.length > 0 && srcs.every((s) => s === 'KDJ');
+
 /** 形态骨架折线（顶部形态/背离连线标注），点为日期+价格，closed 时闭合填充 */
 export interface PolyLine {
   key: string;
@@ -105,7 +109,7 @@ interface Props {
 /** 预计算的窗口内派生几何（蜡烛 path / 量柱 / 信号点 / 刻度） */
 interface CandleGeo { key: string; d: string; color: string }
 interface VolGeo { key: string; x: number; y: number; w: number; h: number; color: string }
-interface SigGeo { key: string; d: string; color: string; text: string; tx: number; ty: number }
+interface SigGeo { key: string; d: string; color: string; text: string; tx: number; ty: number; kdj: boolean }
 interface PolyGeo { key: string; points: string; label: string; lx: number; ly: number; labelAnchor: 'start' | 'middle' | 'end'; color: string; closed: boolean }
 
 export default function KLineChartSVG({ data, signals = [], height = 420, lines = [], polylines = [], period = 'day', activeLineKey = null, onLineHover }: Props) {
@@ -229,6 +233,8 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
       const cx = x(i);
       const py = y(sg.price);
       const buy = sg.type === 'B';
+      // 3O 分级：仅 KDJ 触发的已确认三角弱化（透明度 0.45、尺寸 ×0.8，不删除不调整口径）
+      const sc = isKdjOnly(sg.sources) ? 0.8 : 1;
       // 文字默认在三角外侧（B 下 / S 上）；信号贴窗口高低点时外侧越出主图 → 翻到三角内侧，兜底钳制
       const tyOut = buy ? py + 23 : py - 23;
       const tyFlip = buy ? py - 17 : py + 17;
@@ -236,12 +242,13 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
       pts.push({
         key: `${sg.date}-${sg.type}`,
         d: buy
-          ? `M${cx},${py + 3}L${cx - 4.5},${py + 12}L${cx + 4.5},${py + 12}Z`
-          : `M${cx},${py - 3}L${cx - 4.5},${py - 12}L${cx + 4.5},${py - 12}Z`,
+          ? `M${cx},${py + 3 * sc}L${cx - 4.5 * sc},${py + 12 * sc}L${cx + 4.5 * sc},${py + 12 * sc}Z`
+          : `M${cx},${py - 3 * sc}L${cx - 4.5 * sc},${py - 12 * sc}L${cx + 4.5 * sc},${py - 12 * sc}Z`,
         color: buy ? DOWN_COLOR : UP_COLOR,
         text: buy ? '买' : '卖',
         tx: cx,
         ty,
+        kdj: isKdjOnly(sg.sources),
       });
     }
     const tickIdxs = computeTickIdxs(winData, period);
@@ -427,7 +434,7 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
                 );
               })}
               {pts.map((p) => (
-                <path key={p.key} d={p.d} fill={p.color} />
+                <path key={p.key} d={p.d} fill={p.color} opacity={p.kdj ? 0.45 : 1} />
               ))}
               {/* 形态骨架折线：closed 画半透明多边形（钻石轮廓），否则虚线连线（颈线/M顶轨迹）；
                   压力线悬浮联动时整体降透明（当前没有任何骨架被命中，全部淡化） */}
@@ -449,7 +456,8 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
               })}
             </g>
             {pts.map((p) => (
-              <text key={`pt-${p.key}`} x={p.tx} y={p.ty} textAnchor="middle" dominantBaseline="middle" fontSize={10} fill="#e6eaf2">{p.text}</text>
+              <text key={`pt-${p.key}`} x={p.tx} y={p.ty} textAnchor="middle" dominantBaseline="middle" fontSize={10}
+                fill="#e6eaf2" opacity={p.kdj ? 0.45 : 1}>{p.text}</text>
             ))}
 
             {/* 主图 x 轴底线（无刻度小竖线，同花顺风格） */}
