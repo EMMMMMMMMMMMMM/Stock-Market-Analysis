@@ -1070,10 +1070,10 @@ export function createEngine(deps) {
   }
 
   /**
-   * 3O ④ 回放分析摘要（15:20 巡检后自动重跑，全量分钟数据 → 关键指标对象写入状态面）：
-   * 与 scripts/replay_minutes.mjs 同口径——intradaySignals 回放、四窗口、全点基线 sum/cnt 加权、
-   * 双边摩擦 0.15%；粒度自动识别（granularity 字段缺失按 1 分钟）。结果不落盘仅状态面，
-   * 明细分析仍用脚本跑（含变体/分股/bootstrap 等重计算不宜常驻）
+   * 3O ④ 回放分析摘要（仅 manualScan('replay') 手动触发，不进 tick——结论已定稿，
+   * 日常自动跑无人消费；真要复核时跑脚本 replay_minutes/replay_variants 更全）：
+   * 全量分钟数据 → intradaySignals 回放四窗口关键指标写入状态面 lastReplay。
+   * 与 scripts/replay_minutes.mjs 同口径——四窗口、全点基线 sum/cnt 加权、双边摩擦 0.15%
    */
   async function replaySummary() {
     const FEE = 0.0015;
@@ -1186,15 +1186,6 @@ export function createEngine(deps) {
       if (m >= 15 * 60 + 15 && loadEngineState().lastMinutesAuditDate !== dateStr()) {
         try { await auditMinutes(); } catch (err) { status.lastError = `分钟落盘巡检异常：${err.message}`; }
       }
-      // 3O ④ 回放分析（15:20，巡检之后）：重跑全量分钟数据 → 摘要写入状态面供日报/前端引用
-      if (m >= 15 * 60 + 20 && loadEngineState().lastReplayDate !== dateStr()) {
-        try {
-          status.lastReplay = await replaySummary();
-          const es2 = loadEngineState();
-          es2.lastReplayDate = dateStr();
-          saveEngineState(es2);
-        } catch (err) { status.lastError = `回放分析异常：${err.message}`; }
-      }
     } finally {
       ticking = false;
     }
@@ -1238,7 +1229,7 @@ export function createEngine(deps) {
       lastMinutesBackfill: status.lastMinutesBackfill,
       lastMinutesAudit: status.lastMinutesAudit,
       lastReplay: status.lastReplay,
-      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10', minutesAuditAt: '15:15', replayAt: '15:20' },
+      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10', minutesAuditAt: '15:15' },
     };
   }
 
