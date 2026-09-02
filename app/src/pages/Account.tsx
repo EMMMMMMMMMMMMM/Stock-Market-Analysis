@@ -426,7 +426,7 @@ export default function Account() {
               <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" allowClear={false} />
             </Form.Item>
             <Form.Item name="clock" label="成交时刻（选填）" extra="填后分时图标记精确落位该分钟，留空按开盘位示意" style={{ flex: 1 }}>
-              <TimePicker style={{ width: '100%' }} format="HH:mm" placeholder="HH:mm" />
+              <TimePicker style={{ width: '100%' }} format="HH:mm" placeholder="如 14:00" />
             </Form.Item>
           </div>
           {feeCalc && (
