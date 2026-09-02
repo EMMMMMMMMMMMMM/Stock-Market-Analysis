@@ -1,9 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { IntradayItem } from '../core/types';
+import type { IntradayItem, TradeMark } from '../core/types';
 import type { IntradaySignalPoint } from '../core/indicators';
 import { limitPctOf } from '../api/market';
 import { buildAxis } from '../core/intradayAxis';
 import { UP_COLOR, DOWN_COLOR } from '../core/colors';
+
+/** 我的交易标记配色：蓝=买入 / 橙=卖出（与信号三角红绿区分，避免混淆） */
+const TRADE_BUY = '#35a0ff';
+const TRADE_SELL = '#ff9f43';
 
 /**
  * 纯 SVG 分时图（V4.2 方案 A：自 G2 版 IntradayChart 全量迁移）
@@ -49,9 +53,11 @@ interface Props {
   stopLine?: { value: number } | null;
   /** 形成中分钟的时间（仅开市时为末根分钟；休市传 null——收盘后末根已闭合，不再标空心预备） */
   formingTime?: string | null;
+  /** 我的交易标记（须为当日交易，调用方按日期过滤）：按 HH:mm 定位到分钟槽（无时刻按首分钟） */
+  tradeMarks?: TradeMark[];
 }
 
-export default function IntradayChartSVG({ data, height = 360, code, signals = [], stopLine = null, formingTime = null }: Props) {
+export default function IntradayChartSVG({ data, height = 360, code, signals = [], stopLine = null, formingTime = null, tradeMarks = [] }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(0);
@@ -149,6 +155,28 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
       ? { value: stopLine.value, y: y(stopLine.value) }
       : null;
 
+    // 我的交易标记：圈形 B/S 徽章（蓝买/橙卖）；按 HH:mm 槽位定位（无时刻按首分钟），
+    // 价格锚定成交价并钳制在 y 轴窗口内；买挂下方、卖挂上方，同分钟多笔错开 18px
+    const perSlot = new Map<number, number>();
+    const tradeGeo = tradeMarks.map((m) => {
+      const t = m.time ? axis.sigT(m.time) : 0;
+      const nth = perSlot.get(t) ?? 0;
+      perSlot.set(t, nth + 1);
+      const buy = m.direction === 'buy';
+      const r = 7.5;
+      const py = y(clampY(m.price));
+      const cy = Math.max(r + 2, Math.min(mainH - r - 2, buy ? py + r + 10 + nth * 18 : py - r - 10 - nth * 18));
+      return {
+        key: `${m.date}-${m.time ?? ''}-${m.direction}-${nth}`,
+        cx: x(t),
+        cy,
+        r,
+        color: buy ? TRADE_BUY : TRADE_SELL,
+        letter: buy ? 'B' : 'S',
+        tip: `${m.date}${m.time ? ` ${m.time}` : '（未记录时刻，按开盘位示意）'} ${buy ? '买入' : '卖出'} ${m.price} × ${m.qty} 股`,
+      };
+    });
+
     // 分时/均价折线 points 串
     const linePts = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.price).toFixed(1)}`).join(' ');
     const avgPts = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.avg).toFixed(1)}`).join(' ');
@@ -156,8 +184,8 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     // 信号时间 → 信号点（tooltip 随行展示触发原因）
     const sigOf = (time: string) => signals.find((s) => s.time === time);
 
-    return { mainH, subH, plotW, total, x, slotW, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis, rangePct };
-  }, [data, height, code, signals, stopLine, formingTime, width]);
+    return { mainH, subH, plotW, total, x, slotW, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis, rangePct, tradeGeo };
+  }, [data, height, code, signals, stopLine, formingTime, width, tradeMarks]);
 
   // 悬停：槽位吸附 + 越界钳制到最后一根已成交分钟（G2 closest 语义）
   const slotRef = useRef(geo.slotW);
@@ -187,7 +215,7 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     };
   }, [data, width, geo]);
 
-  const { mainH, subH, x, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis } = geo;
+  const { mainH, subH, x, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis, tradeGeo } = geo;
   const W = width;
   if (data.length === 0) return null;
 
@@ -247,6 +275,18 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
                 fill="#e6eaf2" opacity={s.kdj ? 0.45 : 1}>{s.text}</text>
             ))}
 
+            {/* 我的交易标记：圈形 B/S 徽章（蓝买/橙卖），悬浮显示时刻/价格/数量 */}
+            {tradeGeo.map((t) => (
+              <g key={`tm-${t.key}`}>
+                <circle cx={t.cx} cy={t.cy} r={t.r} fill={t.color} fillOpacity={0.18} stroke={t.color} strokeWidth={1.6}>
+                  <title>{t.tip}</title>
+                </circle>
+                <text x={t.cx} y={t.cy} textAnchor="middle" dominantBaseline="middle" fontSize={9.5} fontWeight={700} fill={t.color}>
+                  {t.letter}
+                </text>
+              </g>
+            ))}
+
             {/* 主/副图分隔线 + x 轴底线（无刻度小竖线，同花顺风格） */}
             <line x1={PLOT_PAD_LEFT} y1={mainH} x2={W - PLOT_PAD_RIGHT} y2={mainH} stroke={AXIS} />
             <line x1={PLOT_PAD_LEFT} y1={mainH + subH} x2={W - PLOT_PAD_RIGHT} y2={mainH + subH} stroke={AXIS} />
@@ -275,9 +315,9 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
           </svg>
         )}
 
-        {/* 图例（图角一行小字，仅有信号时展示）：空心=分钟预备 · 实心=已确认 · 淡显=KDJ 弱化 */}
-        {signals.length > 0 && (
-          <div className="intra-legend">空心=分钟预备（未收盘） · 实心=已确认 · 淡显=KDJ 弱化</div>
+        {/* 图例（图角一行小字）：空心=分钟预备 · 实心=已确认 · 淡显=KDJ 弱化 · 圈B/圈S=我的交易 */}
+        {(signals.length > 0 || tradeGeo.length > 0) && (
+          <div className="intra-legend">空心=分钟预备（未收盘） · 实心=已确认 · 淡显=KDJ 弱化 · 圈B/圈S=我的交易（蓝买/橙卖）</div>
         )}
 
         {/* 中文行情 tooltip：跟随鼠标，右半屏翻转到左侧防溢出（复用 K 线 SVG 版样式） */}

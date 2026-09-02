@@ -70,6 +70,15 @@ export interface SignalPoint {
   sources?: SignalSource[];
 }
 
+/** 我的交易标记（账户交易记录映射到图表：K 线各周期与分时；圈形 B/S 徽章与信号三角区分） */
+export interface TradeMark {
+  date: string;              // YYYY-MM-DD
+  time?: string;             // HH:mm（可选，分时图精确定位用；无则按首分钟）
+  direction: 'buy' | 'sell';
+  price: number;
+  qty: number;
+}
+
 /** 分时单点数据（9:30~15:00 每分钟一根，共 240 根） */
 export interface IntradayItem {
   time: string;   // HH:mm

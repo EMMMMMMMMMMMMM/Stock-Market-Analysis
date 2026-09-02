@@ -12,7 +12,7 @@ import { detectTopPatterns, type TopPattern } from '../core/patterns';
 import { topSignal, type TopSignal } from '../core/top_scoring';
 import TopWarningPanel from '../components/TopWarningPanel';
 import TopWarningBadge from '../components/TopWarningBadge';
-import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay } from '../core/types';
+import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay, type TradeMark } from '../core/types';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { startFreshPoll } from '../utils/poll';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, pendingDailySignal, injectLiveWeek, dateStrLocal, mondayOf, STOP_EXIT_REASONS, type RefLine, type SignalPoint, type SignalSource, type IntradaySignalPoint } from '../core/indicators';
@@ -261,6 +261,27 @@ export default function StockDetail() {
   );
   // 分时 B/S 信号：同一套指标逻辑按分钟现价计算（分时数据 5s 轮询更新后自动重算）
   const intradaySigs = useMemo(() => intradaySignals(intraday), [intraday]);
+  // 账户数据（交易标记与持仓计算的数据源；直进个股页也要加载，故在此先行拉取）
+  const { trades, loadAll } = useAccount();
+  useEffect(() => {
+    loadAll().catch(() => {/* 服务未启动时静默，账户页会给出提示 */});
+  }, [loadAll]);
+  // 我的交易标记：账户买卖记录映射到 K 线各周期（圈形 B/S 徽章，与信号三角区分）
+  const tradeMarks = useMemo<TradeMark[]>(
+    () => trades
+      .filter((t) => t.code === code)
+      .map((t) => {
+        const [d, tm] = String(t.time).split(' ');
+        return { date: d, time: tm, direction: t.direction, price: t.price, qty: t.qty };
+      })
+      .filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m.date)),
+    [trades, code],
+  );
+  // 分时图标记仅取当日交易（分时数据为当日分钟流；历史交易在 K 线图上体现）
+  const intradayMarks = useMemo(
+    () => tradeMarks.filter((m) => m.date === dateStrLocal()),
+    [tradeMarks],
+  );
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
   // 个股消息面：真实东财新闻列表（关键词情感分类）；data 为 null 表示拉取失败（不再回退模拟数据）
   // 缓存与代码绑定（切换股票不串台），与周/月 K 缓存同款模式
@@ -349,10 +370,6 @@ export default function StockDetail() {
   const intraPend = intraPendOn ? lastIntraPendRef.current : null;
 
   // 持仓信息（有买入该股才显示）
-  const { trades, loadAll } = useAccount();
-  useEffect(() => {
-    loadAll().catch(() => {/* 服务未启动时静默，账户页会给出提示 */});
-  }, [loadAll]);
   const position = (() => {
     let qty = 0, cost = 0;
     for (const t of trades.filter((x) => x.code === code)) {
@@ -488,7 +505,7 @@ export default function StockDetail() {
   const chartRes = useMemo(() => shownRes.filter((l) => !hiddenRes.has(l.key)), [shownRes, hiddenRes]);
   // 悬浮高亮联动：悬浮图表压力线或左侧卡片时，其他压力线与形态骨架降半透明、命中线加亮
   const [hoverResKey, setHoverResKey] = useState<string | null>(null);
-  // 压力位列表内部滚动（与评分面板并排等高，超出部分滚）：提示条在未滚到底时显示
+  // 压力位列表内部滚动（三栏等高，超出部分滚）：提示条在未滚到底时显示
   const resScrollRef = useRef<HTMLDivElement>(null);
   const [resMore, setResMore] = useState(false);
   useLayoutEffect(() => {
@@ -500,18 +517,6 @@ export default function StockDetail() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [shownRes, resRange, dailySt]);
-  // 高度与登顶概率评分一致：观察评分面板（id=top-warning）实测高度同步为压力位面板高度
-  // （评分折叠/展开、数据就绪、窗口 resize 均触发重测；压力位内容超出时列表区内部滚动）
-  const [twH, setTwH] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = document.getElementById('top-warning');
-    if (!el) return;
-    const apply = () => setTwH(Math.round(el.getBoundingClientRect().height));
-    apply();
-    const ro = new ResizeObserver(apply);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   // V4.2 P1 顶背离 + 顶部形态：均基于日 K（形态是周期级结构，分时图已决策不纳入）
   const divergences = useMemo(() => topDivergences(daily), [daily]);
   const topPatterns = useMemo(() => detectTopPatterns(daily), [daily]);
@@ -838,12 +843,12 @@ export default function StockDetail() {
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
               ? intradaySt === 'ok'
-                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} formingTime={marketOpen ? intraday[intraday.length - 1]?.time ?? null : null} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} />
+                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} formingTime={marketOpen ? intraday[intraday.length - 1]?.time ?? null : null} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} tradeMarks={intradayMarks} />
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
                 // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加；
                 // 压力线悬浮联动（activeLineKey）实现"贴线高亮其余淡化"
-                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={signals} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} />
+                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={signals} tradeMarks={tradeMarks} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} />
                 : <DataStateView state={klineView.state === 'ok' ? 'empty' : klineView.state} kind="chart" height={420} onRetry={retryFetch} emptyText="暂无 K 线数据" />}
           </div>
           {orderBook && (
@@ -863,11 +868,12 @@ export default function StockDetail() {
         </div>
       </section>
 
-      {/* V4.2 P0+P2 并排：上方压力位（数据）| 登顶概率评分（结论）左右对照等高，窄屏折叠单列 */}
-      <div className="v42-pair">
+      {/* V4.2 P0+P1+P2 三栏并排：上方压力位（数据）| 登顶概率评分（结论）| 顶背离与顶部形态（风险），
+          grid stretch 等高（上限 480px 内部滚动），窄屏折叠单列 */}
+      <div className="v42-pair v42-trio">
         {/* V4.2 P0 压力位：现价上方压力带（十路来源），与 K 线图橙色虚线联动；范围档位过滤展示密度；
-            面板高度与右侧评分面板一致（twH 同步），内容超出时列表区内部滚动，底部提示条明示剩余内容 */}
-        <section className="panel sec res-panel" style={{ height: twH ?? undefined }}>
+            内容超出面板高度时列表区内部滚动，底部提示条明示剩余内容 */}
+        <section className="panel sec res-panel">
         <div className="sec-title">
           上方压力位
           <span className="tag tag-warn">V4.2 P0</span>
@@ -981,10 +987,9 @@ export default function StockDetail() {
 
         {/* V4.2 P2 登顶概率评分：五因子加权（形态30%/压力位20%/背离20%/动量15%/量能15%），可折叠 */}
         <TopWarningPanel signal={topSig} stateText={topSigStateText} />
-      </div>
 
-      {/* V4.2 P1 顶背离 + 顶部形态：持仓风险预警（非做空信号），形态骨架折线仅日 K 叠加 */}
-      <section className="panel sec" style={{ marginBottom: 16 }}>
+        {/* V4.2 P1 顶背离 + 顶部形态：持仓风险预警（非做空信号），形态骨架折线仅日 K 叠加；超出面板高度内部滚动 */}
+        <section className="panel sec res-panel dv-panel">
         <div className="sec-title">
           顶背离与顶部形态
           <span className="tag tag-warn">V4.2 P1</span>
@@ -1000,7 +1005,8 @@ export default function StockDetail() {
         ) : divergences.length === 0 && topPatterns.length === 0 ? (
           <div className="res-empty">近 120 根未检测到顶背离与顶部形态（动能健康或数据不满足结构条件）</div>
         ) : (
-          <div className="dv-list">
+          <div className="res-scroll">
+            <div className="dv-list">
             {topPatterns.map((p: TopPattern) => (
               <div key={p.key} className={`dv-item ${p.status === 'confirmed' ? 'st-confirmed' : 'st-forming'}`}>
                 <span className="dv-tag">
@@ -1035,9 +1041,11 @@ export default function StockDetail() {
               背离 = 价格新高而指标/量能未同步（动能衰减预警）· 形态 = M顶/头肩顶/钻石顶骨架（紫色形成中·红色已确认）
               · 已确认 = 收盘跌破颈线或自背离点回落≥3% · 持仓风险预警，非做空指令
             </div>
+            </div>
           </div>
         )}
-      </section>
+        </section>
+      </div>
 
       {/* V4.1 信号分级：周K 决策层 → 日K 观察层 → 分时 执行层（BS信号计算逻辑.md 3D/3E 节） */}
       <section className="panel sec" style={{ marginBottom: 16 }}>

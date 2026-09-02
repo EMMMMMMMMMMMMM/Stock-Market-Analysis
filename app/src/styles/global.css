@@ -483,12 +483,25 @@ a:hover { opacity: .85; }
 
 .link-btn:hover { opacity: .8; }
 
-/* V4.2 P0/P2 并排布局：上方压力位（数据）与登顶概率评分（结论）左右对照；
-   宽屏下压力位高度由 JS 依评分面板实测高度同步（等高 + 超出内部滚动）；
-   窄屏（≤960px）折叠为单列，压力位恢复自然高度（上限 480px 后滚动） */
+/* V4.2 P0/P1/P2 三栏并排布局：上方压力位（数据）| 登顶概率评分（结论）| 顶背离与顶部形态（风险）；
+   grid stretch 等高（评分折叠/数据变化自动跟随），压力位与形态面板上限 480px 内部滚动；
+   中栏评分因子行紧凑化（隐藏权重副标题与命中详情列，进度条自适应收窄）；
+   ≤1180px 折叠为单列（三窄列不可读），≤960px 沿用旧断点样式 */
 .v42-pair {
   display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
-  margin-bottom: 16px; align-items: start;   /* start：高度由 JS 同步，避免 stretch 正反馈 */
+  margin-bottom: 16px; align-items: start;   /* start：两栏时高度由 JS 同步，避免 stretch 正反馈 */
+}
+.v42-trio { grid-template-columns: 1.08fr 1fr 1.08fr; align-items: stretch; }
+.v42-trio > .dv-panel { margin-bottom: 0; max-height: 480px; }
+.v42-trio > .res-panel { max-height: 480px; }
+.v42-trio .tw-sub { display: none; }
+.v42-trio .tw-factor { grid-template-columns: 56px 26px 1fr 24px; }
+.v42-trio .tw-f-detail { display: none; }
+.v42-trio .tw-momentum { max-width: none; }
+.v42-trio .dv-item { grid-template-columns: 76px 62px 1fr 84px; }
+.v42-trio .dv-date { display: none; }
+@media (max-width: 1180px) {
+  .v42-trio { grid-template-columns: 1fr; }
 }
 @media (max-width: 960px) {
   .v42-pair { grid-template-columns: 1fr; }

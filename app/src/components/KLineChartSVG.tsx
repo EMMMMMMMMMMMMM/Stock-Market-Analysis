@@ -1,6 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KLineItem, Period, SignalPoint } from '../core/types';
+import type { KLineItem, Period, SignalPoint, TradeMark } from '../core/types';
 import { UP_COLOR, DOWN_COLOR } from '../core/colors';
+
+/** 我的交易标记配色：蓝=买入 / 橙=卖出（与信号三角红绿区分，避免混淆） */
+const TRADE_BUY = '#35a0ff';
+const TRADE_SELL = '#ff9f43';
 
 /**
  * 纯 SVG K 线图（V4.2 全量 SVG 重写第一弹，先服务日 K 周期）
@@ -93,6 +97,8 @@ export interface PolyLine {
 interface Props {
   data: KLineItem[];
   signals?: SignalPoint[];
+  /** 我的交易标记（账户买卖记录）：圈形 B/S 徽章，按周期归属挂到对应蜡烛 */
+  tradeMarks?: TradeMark[];
   height?: number;
   /** 叠加的水平参考线（均线/压力线等） */
   lines?: { name: string; value: number; color: string }[];
@@ -111,8 +117,26 @@ interface CandleGeo { key: string; d: string; color: string }
 interface VolGeo { key: string; x: number; y: number; w: number; h: number; color: string }
 interface SigGeo { key: string; d: string; color: string; text: string; tx: number; ty: number; kdj: boolean }
 interface PolyGeo { key: string; points: string; label: string; lx: number; ly: number; labelAnchor: 'start' | 'middle' | 'end'; color: string; closed: boolean }
+/** 我的交易标记几何：圆徽章中心 + 字母 + 悬浮提示 */
+interface TradeGeo { key: string; cx: number; cy: number; r: number; color: string; letter: string; tip: string }
 
-export default function KLineChartSVG({ data, signals = [], height = 420, lines = [], polylines = [], period = 'day', activeLineKey = null, onLineHover }: Props) {
+/** 交易标记归属蜡烛：日K 精确匹配；周/月/年 蜡烛 date 为周期末日，取首个 date ≥ 标记日的蜡烛（窗口首根按周期跨度回看防误归属） */
+function matchTradeIdx(markDate: string, winData: KLineItem[], period: Period): number {
+  if (winData.length === 0) return -1;
+  if (period === 'day') return winData.findIndex((d) => d.date === markDate);
+  let idx = winData.findIndex((d) => d.date >= markDate);
+  if (idx === -1) return -1;
+  if (idx === 0) {
+    const span = period === 'week' ? 9 : period === 'month' ? 33 : 380;
+    const start = new Date(winData[0].date);
+    start.setDate(start.getDate() - span);
+    const ds = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+    if (markDate < ds) return -1;
+  }
+  return idx;
+}
+
+export default function KLineChartSVG({ data, signals = [], tradeMarks = [], height = 420, lines = [], polylines = [], period = 'day', activeLineKey = null, onLineHover }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const clipId = useId();
@@ -251,6 +275,30 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
         kdj: isKdjOnly(sg.sources),
       });
     }
+    // 我的交易标记：圈形 B/S 徽章（蓝买/橙卖，与信号三角区分）；买挂蜡烛下方、卖挂上方，
+    // 同蜡烛多笔向下/向上依次错开 18px；中心钳制在主图内防裁切
+    const perCandle = new Map<number, number>();
+    const tradeGeo: TradeGeo[] = [];
+    for (const m of tradeMarks) {
+      const i = matchTradeIdx(m.date, winData, period);
+      if (i < 0) continue;
+      const c = winData[i];
+      const nth = perCandle.get(i) ?? 0;
+      perCandle.set(i, nth + 1);
+      const buy = m.direction === 'buy';
+      const r = 7.5;
+      const rawY = buy ? y(c.low) + r + 8 + nth * 18 : y(c.high) - r - 8 - nth * 18;
+      const cy = Math.max(r + 2, Math.min(mainH - r - 2, rawY));
+      tradeGeo.push({
+        key: `${m.date}-${m.direction}-${nth}`,
+        cx: x(i),
+        cy,
+        r,
+        color: buy ? TRADE_BUY : TRADE_SELL,
+        letter: buy ? 'B' : 'S',
+        tip: `${m.date}${m.time ? ` ${m.time}` : ''} ${buy ? '买入' : '卖出'} ${m.price} × ${m.qty} 股`,
+      });
+    }
     const tickIdxs = computeTickIdxs(winData, period);
     // 形态骨架折线：日期→窗口索引映射（窗口外的点跳过，窗口内 ≥2 点才画）
     const polyGeo: PolyGeo[] = [];
@@ -275,8 +323,8 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
       if (labelY < 12) labelY = Math.min(mainH - 3, ly + 12);
       polyGeo.push({ key: pl.key, points: segs.join(' '), label: pl.label ?? '', lx: labelX, ly: labelY, labelAnchor, color: pl.color, closed: pl.closed === true });
     }
-    return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo };
-  }, [width, height, data, view, curSize, signals, period, polylines]);
+    return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo };
+  }, [width, height, data, view, curSize, signals, period, polylines, tradeMarks]);
 
   // 事件处理器使用的 barW 镜像（窗口变化后 px↔idx 换算需最新值）
   useEffect(() => { barWRef.current = geo.barW; }, [geo]);
@@ -365,7 +413,7 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
     };
   }, [len, width]);
 
-  const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo } = geo;
+  const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo } = geo;
   const W = width;
 
   // 悬停项（窗口平移后索引可能越界，渲染期钳制）
@@ -435,6 +483,17 @@ export default function KLineChartSVG({ data, signals = [], height = 420, lines 
               })}
               {pts.map((p) => (
                 <path key={p.key} d={p.d} fill={p.color} opacity={p.kdj ? 0.45 : 1} />
+              ))}
+              {/* 我的交易标记：圈形 B/S 徽章（蓝买/橙卖），悬浮显示日期/价格/数量 */}
+              {tradeGeo.map((t) => (
+                <g key={`tm-${t.key}`}>
+                  <circle cx={t.cx} cy={t.cy} r={t.r} fill={t.color} fillOpacity={0.18} stroke={t.color} strokeWidth={1.6}>
+                    <title>{t.tip}</title>
+                  </circle>
+                  <text x={t.cx} y={t.cy} textAnchor="middle" dominantBaseline="middle" fontSize={9.5} fontWeight={700} fill={t.color}>
+                    {t.letter}
+                  </text>
+                </g>
               ))}
               {/* 形态骨架折线：closed 画半透明多边形（钻石轮廓），否则虚线连线（颈线/M顶轨迹）；
                   压力线悬浮联动时整体降透明（当前没有任何骨架被命中，全部淡化） */}
