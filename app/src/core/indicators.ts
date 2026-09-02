@@ -272,14 +272,14 @@ export function crossSignals(items: KLineItem[]): CrossSignal[] {
   ];
 }
 
-/** MACD(12,26,9) 全序列（供金叉/死叉逐根检测） */
-function macdSeries(closes: number[]): { dif: number[]; dea: number[] } {
+/** MACD(12,26,9) 全序列（供金叉/死叉逐根检测；导出供回放变体脚本参数化复算） */
+export function macdSeries(closes: number[]): { dif: number[]; dea: number[] } {
   const dif = EMA(closes, 12).map((v, i) => v - EMA(closes, 26)[i]);
   return { dif, dea: EMA(dif, 9) };
 }
 
-/** KDJ(9,3,3) 全序列 */
-function kdjSeries(items: KLineItem[]): { k: number[]; d: number[] } {
+/** KDJ(9,3,3) 全序列（导出供回放变体脚本参数化复算） */
+export function kdjSeries(items: KLineItem[]): { k: number[]; d: number[] } {
   const k: number[] = [], d: number[] = [];
   let ck = 50, cd = 50;
   for (let i = 0; i < items.length; i++) {
@@ -294,8 +294,8 @@ function kdjSeries(items: KLineItem[]): { k: number[]; d: number[] } {
   return { k, d };
 }
 
-/** RSI 全序列（n 期简单均值法，暖机段为 null） */
-function rsiSeries(closes: number[], n = 14): (number | null)[] {
+/** RSI 全序列（n 期简单均值法，暖机段为 null；导出供回放变体脚本参数化复算） */
+export function rsiSeries(closes: number[], n = 14): (number | null)[] {
   const out: (number | null)[] = [];
   for (let i = 0; i < closes.length; i++) {
     if (i < n) { out.push(null); continue; }

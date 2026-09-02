@@ -21,6 +21,7 @@ import path from 'node:path';
 import * as ind from '../app/src/core/indicators.ts';
 
 const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
+const MINUTES_DIR = path.join(DATA_DIR, 'minutes');
 const HOLIDAYS_FILE = path.join(DATA_DIR, 'holidays.json');
 
 /* ==================== 时间与交易日 ==================== */
@@ -1068,6 +1069,96 @@ export function createEngine(deps) {
     return { date: today, checked: codes.length, ok: false, repaired, issues };
   }
 
+  /**
+   * 3O ④ 回放分析摘要（15:20 巡检后自动重跑，全量分钟数据 → 关键指标对象写入状态面）：
+   * 与 scripts/replay_minutes.mjs 同口径——intradaySignals 回放、四窗口、全点基线 sum/cnt 加权、
+   * 双边摩擦 0.15%；粒度自动识别（granularity 字段缺失按 1 分钟）。结果不落盘仅状态面，
+   * 明细分析仍用脚本跑（含变体/分股/bootstrap 等重计算不宜常驻）
+   */
+  async function replaySummary() {
+    const FEE = 0.0015;
+    const WINS = [
+      { key: '+15min', minutes: 15 },
+      { key: '+30min', minutes: 30 },
+      { key: 'close', minutes: null },
+      { key: 'nextOpen', minutes: null, next: true },
+    ];
+    const days = [];
+    const codes = fs.existsSync(MINUTES_DIR) ? fs.readdirSync(MINUTES_DIR) : [];
+    for (const code of codes) {
+      const dir = path.join(MINUTES_DIR, code);
+      if (!fs.statSync(dir).isDirectory()) continue;
+      for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
+        try { days.push(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))); } catch { /* 损坏文件跳过 */ }
+      }
+    }
+    // 按股分组排序（次日开盘需要跨天）
+    const byCode = new Map();
+    for (const d of days) {
+      const g = byCode.get(d.code) ?? [];
+      g.push(d);
+      byCode.set(d.code, g);
+    }
+
+    const base = {}; // win → {sum,cnt}
+    const sig = {}; // `${type}|${win}` → rets[]
+    let sigCount = 0;
+    for (const [, ds] of byCode) {
+      ds.sort((a, b) => (a.date < b.date ? -1 : 1));
+      for (let di = 0; di < ds.length; di++) {
+        const d = ds[di];
+        if (!Array.isArray(d.items) || d.items.length < 15) continue;
+        const step = d.granularity ?? 1;
+        const nextOpen = ds[di + 1]?.items?.[0]?.price ?? null;
+        const closeP = d.items[d.items.length - 1].price;
+        for (const w of WINS) {
+          const n = w.minutes ? Math.round(w.minutes / step) : null;
+          let sum = 0, cnt = 0;
+          for (let i = 0; i < d.items.length; i++) {
+            const future = w.next ? nextOpen : w.minutes ? d.items[i + n]?.price : closeP;
+            if (future == null) continue;
+            sum += (future - d.items[i].price) / d.items[i].price;
+            cnt++;
+          }
+          const b = base[w.key] ?? (base[w.key] = { sum: 0, cnt: 0 });
+          b.sum += sum; b.cnt += cnt;
+        }
+        const idxOf = new Map(d.items.map((it, i) => [it.time, i]));
+        for (const s of ind.intradaySignals(d.items)) {
+          sigCount++;
+          const i = idxOf.get(s.time);
+          if (i == null) continue;
+          for (const w of WINS) {
+            const n = w.minutes ? Math.round(w.minutes / step) : null;
+            const future = w.next ? nextOpen : w.minutes ? d.items[i + n]?.price : closeP;
+            if (future == null) continue;
+            const ret = (s.type === 'B' ? 1 : -1) * (future - s.price) / s.price;
+            const key = `${s.type}|${w.key}`;
+            (sig[key] ?? (sig[key] = [])).push(ret);
+          }
+        }
+      }
+    }
+
+    const pct = (x) => +(x * 100).toFixed(3);
+    const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+    const out = { date: dateStr(), stockDays: days.length, signals: sigCount, windows: {} };
+    for (const w of WINS) {
+      const b = base[w.key];
+      out.windows[w.key] = { baseline: b ? pct(b.sum / b.cnt) : null, B: null, S: null };
+      for (const type of ['B', 'S']) {
+        const a = sig[`${type}|${w.key}`];
+        if (!a) continue;
+        out.windows[w.key][type] = {
+          n: a.length,
+          net: pct(mean(a) - FEE),
+          winRate: +((a.filter((x) => x > 0).length / a.length) * 100).toFixed(1),
+        };
+      }
+    }
+    return out;
+  }
+
   /* ---------------- 调度循环 ---------------- */
 
   let timer = null;
@@ -1094,6 +1185,15 @@ export function createEngine(deps) {
       }
       if (m >= 15 * 60 + 15 && loadEngineState().lastMinutesAuditDate !== dateStr()) {
         try { await auditMinutes(); } catch (err) { status.lastError = `分钟落盘巡检异常：${err.message}`; }
+      }
+      // 3O ④ 回放分析（15:20，巡检之后）：重跑全量分钟数据 → 摘要写入状态面供日报/前端引用
+      if (m >= 15 * 60 + 20 && loadEngineState().lastReplayDate !== dateStr()) {
+        try {
+          status.lastReplay = await replaySummary();
+          const es2 = loadEngineState();
+          es2.lastReplayDate = dateStr();
+          saveEngineState(es2);
+        } catch (err) { status.lastError = `回放分析异常：${err.message}`; }
       }
     } finally {
       ticking = false;
@@ -1137,7 +1237,8 @@ export function createEngine(deps) {
       lastMinutesResults: status.lastMinutesResults,
       lastMinutesBackfill: status.lastMinutesBackfill,
       lastMinutesAudit: status.lastMinutesAudit,
-      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10', minutesAuditAt: '15:15' },
+      lastReplay: status.lastReplay,
+      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10', minutesAuditAt: '15:15', replayAt: '15:20' },
     };
   }
 
@@ -1151,6 +1252,7 @@ export function createEngine(deps) {
       case 'minutes-probe': return saveMinutes({ probe: true });
       case 'backfill': return backfillMinutes();
       case 'audit': return auditMinutes();
+      case 'replay': return replaySummary();
       case 'all': {
         const intraday = await scanIntraday();
         const close = await scanClose(true);
@@ -1160,7 +1262,7 @@ export function createEngine(deps) {
         return { intraday, close, report, minutes, audit };
       }
       default:
-        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / minutes / minutes-probe / backfill / audit / all）`);
+        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / minutes / minutes-probe / backfill / audit / replay / all）`);
     }
   }
 
