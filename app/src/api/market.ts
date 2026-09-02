@@ -132,6 +132,7 @@ export interface LiveQuote {
   changePct: number;
   volumeRatio: number;
   turnover: number;
+  open?: number | null; // 当日开盘价（止损盯守跳空判定用；停牌/无此字段为 null，缺失按触及处理）
   bids?: OrderLevel[];
   asks?: OrderLevel[];
 }
@@ -159,10 +160,10 @@ export async function fetchQuotes(codes: string[], signal?: AbortSignal): Promis
         }
       }));
   }
-  // A 股（含带路由前缀）：定点模式（f2/f3/f8/f10 放大 100 倍）
+  // A 股（含带路由前缀）：定点模式（f2/f3/f8/f10 放大 100 倍，f17 开盘价同定点）
   const cns = codes.filter((c) => !isGlobalCode(c));
   if (cns.length > 0) {
-    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${cns.map(secidOf).join(',')}&fields=f2,f3,f8,f10,f12,f14`, signal)
+    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${cns.map(secidOf).join(',')}&fields=f2,f3,f8,f10,f12,f14,f17`, signal)
       .then((j) => {
         const inputOf = new Map(cns.map((c) => [bareCode(c), c]));
         for (const d of j.data?.diff ?? []) {
@@ -174,6 +175,7 @@ export async function fetchQuotes(codes: string[], signal?: AbortSignal): Promis
             changePct: (d.f3 as number) / 100,
             volumeRatio: (d.f10 as number) / 100,
             turnover: (d.f8 as number) / 100,
+            open: typeof d.f17 === 'number' && d.f17 > 0 ? emPrice(bareCode(input), d.f17 as number) : null,
           };
         }
       }));

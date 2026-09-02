@@ -373,14 +373,6 @@ export function createEngine(deps) {
   /** 当日止损触发股（跨周期保留至当日结束：当日后续做T 买入提示一律跳过，止损纪律优先） */
   const stopHitByDay = new Map();
 
-  /** 跌停限价幅度 %（创业板/科创板 20、主板 10、ST 5；ETF 品种繁杂不附注返回 null） */
-  function limitDownPctOf(code, name) {
-    if (ind.isEtfCode(code)) return null;
-    if (/^(30|68)/.test(code)) return 20;
-    if (/ST/i.test(String(name ?? ''))) return 5;
-    return 10;
-  }
-
   /**
    * 止损盯守单轮（设计方案 4.5）：三源合并——①②引擎持仓线（live 注入重算，棘轮只升不降）
    * + ③用户实际持仓但无引擎线的静态初始线；复用本轮已拉取的 quotes 与周K（kCache 命中，零新增请求）
@@ -398,8 +390,9 @@ export function createEngine(deps) {
     let fired = 0;
     let watched = 0;
 
+    /** 跌停附注（limitDownPctOf 与前端 AlertEngine 共用 core/indicators.ts，单一实现源） */
     const limitNote = (code, name, quote) => {
-      const ld = limitDownPctOf(code, name);
+      const ld = ind.limitDownPctOf(code, name);
       return ld != null && quote.changePct <= -ld + 0.02 ? '｜已跌停，止损单或无法成交，需排队卖出' : '';
     };
 

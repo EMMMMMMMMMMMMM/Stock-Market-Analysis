@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { useAlerts, type AlertRule, type AlertEvent } from '../stores/alerts';
-import { fetchQuotes, fetchDailyKLine, isMarketOpen, type LiveQuote } from '../api/market';
+import { useAccount, computePositions } from '../stores/account';
+import { useWatchlist } from '../stores/watchlist';
+import { useFeeConfig } from '../stores/fees';
+import { fetchQuotes, fetchDailyKLine, fetchKLine, isMarketOpen, type LiveQuote } from '../api/market';
 import { startFreshPoll } from '../utils/poll';
-import { MACD, KDJ, RSI } from '../core/indicators';
+import { MACD, KDJ, RSI, injectLiveWeek, engineWeeklySignals, type StopWatchState } from '../core/indicators';
+import { evaluateStopAlerts } from '../core/stopAlerts';
 import type { KLineItem } from '../core/types';
 import { antd } from '../antd-static';
 
@@ -117,15 +121,26 @@ function levelOf(condition: string): AlertEvent['level'] {
 }
 
 /**
- * 预警引擎：全局轮询，逐条判断启用规则（页面内即时评估）
+ * 预警引擎：全局轮询，逐条判断启用规则 + 持仓止损盯守（页面内即时评估）
  * 与服务端常驻引擎并存：事件走同 key 的服务端统一入口，当日同触发只创建/推送一次
+ * - 预警规则：与用户自建规则共用既有评估逻辑
+ * - 止损盯守（P2-① 设计方案 4.6）：持仓股 5s 级引擎线/静态线判定（快于服务端 60s 扫描），
+ *   应用关闭时由服务端推送兜底；不占用用户规则
  * 挂在 MainLayout 内
  */
 export default function AlertEngine() {
   const rules = useAlerts((s) => s.rules);
   const addEvent = useAlerts((s) => s.addEvent);
+  const trades = useAccount((s) => s.trades);
+  const stocks = useWatchlist((s) => s.stocks);
+  const { fee } = useFeeConfig();
   const firedToday = useRef<Map<string, string>>(new Map());
   const klineCache = useRef<Map<string, { date: string; data: KLineItem[] }>>(new Map());
+  // 止损盯守：周K 日缓存 + 棘轮状态（进程内存，刷新后由事件 key 服务端去重兜底）
+  // + 浏览器/应用内通知当日守卫（事件层 key 已去重，通知层本地去重防重复弹窗）
+  const weekCache = useRef<Map<string, { date: string; data: KLineItem[] | null }>>(new Map());
+  const stopStates = useRef<Map<string, StopWatchState>>(new Map());
+  const stopNotified = useRef<Map<string, string>>(new Map());
 
   // 请求浏览器通知权限
   useEffect(() => {
@@ -134,19 +149,28 @@ export default function AlertEngine() {
     }
   }, []);
 
+  // 持仓数据兜底加载（幂等）：止损盯守依赖持仓，账户/详情等页面未访问时 trades 为空会静默失效
+  useEffect(() => {
+    useAccount.getState().loadAll().catch(() => {/* 服务未启动时静默，账户页会给出提示 */});
+  }, []);
+
   useEffect(() => {
     return startFreshPoll(async (signal) => {
       const activeRules = rules.filter((r) => r.enabled && !UNSUPPORTED.includes(r.condition));
-      if (activeRules.length === 0) return;
+      const positions = computePositions(trades, stocks, {}, fee);
+      if (activeRules.length === 0 && positions.length === 0) return;
 
       const today = todayStr();
       // 清理昨日冷却记录
       for (const [ruleId, date] of firedToday.current) {
         if (date !== today) firedToday.current.delete(ruleId);
       }
+      for (const [guard, date] of stopNotified.current) {
+        if (date !== today) stopNotified.current.delete(guard);
+      }
 
-      // 收集所有股票代码
-      const codes = [...new Set(activeRules.map((r) => r.code))];
+      // 收集所有股票代码（规则 + 持仓）
+      const codes = [...new Set([...activeRules.map((r) => r.code), ...positions.map((p) => p.code)])];
 
       // 批量拉取行情
       let quotes: Record<string, LiveQuote> = {};
@@ -172,9 +196,22 @@ export default function AlertEngine() {
           // K 线拉取失败，该代码的指标类条件跳过
         }
       }
+
+      // 止损盯守的周K 懒加载（持仓股每天一次；失败当日不再重试，避免轮询风暴）
+      for (const p of positions) {
+        if (signal.aborted) return;
+        const cached = weekCache.current.get(p.code);
+        if (cached && cached.date === today) continue;
+        try {
+          const data = await fetchKLine(p.code, 'week', 320, signal);
+          weekCache.current.set(p.code, { date: today, data });
+        } catch {
+          weekCache.current.set(p.code, { date: today, data: null });
+        }
+      }
       if (signal.aborted) return;
 
-      // 逐条评估规则
+      // 1) 预警规则评估
       for (const rule of activeRules) {
         if (firedToday.current.get(rule.id) === today) continue;
 
@@ -209,8 +246,51 @@ export default function AlertEngine() {
           duration: 5,
         });
       }
+
+      // 2) 持仓止损盯守（P2-①）：5s 级判定，事件 key 与服务端同源，双引擎当日只推一次
+      for (const p of positions) {
+        if (signal.aborted) return;
+        const quote = quotes[p.code];
+        const week = weekCache.current.get(p.code)?.data;
+        if (!quote || !week?.length) continue;
+
+        const weekLive = injectLiveWeek(week, quote.price, today);
+        const { state, alerts } = evaluateStopAlerts({
+          code: p.code, name: p.name, avgCost: p.avgCost,
+          price: quote.price, open: quote.open ?? null, changePct: quote.changePct,
+          eng: engineWeeklySignals(weekLive), weekLive,
+          prev: stopStates.current.get(p.code) ?? null, today,
+        });
+        if (state) stopStates.current.set(p.code, state);
+        else stopStates.current.delete(p.code);
+
+        for (const a of alerts) {
+          const guard = `${p.code}|${a.kind}`;
+          if (stopNotified.current.get(guard) === today) continue; // 事件层由服务端 key 去重，本地拦通知层重复
+          stopNotified.current.set(guard, today);
+          addEvent({
+            id: `e${Date.now()}_stop_${p.code}_${a.kind}`,
+            time: nowTimeStr(),
+            code: p.code,
+            name: p.name,
+            level: a.level,
+            message: a.message,
+            read: false,
+          }, a.key);
+
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification(`止损预警 · ${p.name}`, { body: a.message });
+          }
+          // 触及/跳空为纪律级事件驻留显示（duration 0 手动关闭），接近提醒 5s 自动关闭
+          antd.notification.open({
+            message: `止损预警 · ${p.name}`,
+            description: a.message,
+            duration: a.kind === 'near' ? 5 : 0,
+          });
+        }
+      }
     }, 5_000, { active: isMarketOpen });
-  }, [rules, addEvent]);
+  }, [rules, addEvent, trades, stocks, fee]);
 
   return null;
 }

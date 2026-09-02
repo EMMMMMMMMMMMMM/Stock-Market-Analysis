@@ -538,6 +538,14 @@ export function isEtfCode(code: string): boolean {
   return /^5\d{5}$/.test(code) || /^1[568]\d{4}$/.test(code);
 }
 
+/** 跌停限价幅度 %（创业板/科创板 20、主板 10、ST 5；ETF 品种繁杂不附注返回 null）——服务端引擎与前端 AlertEngine 共用 */
+export function limitDownPctOf(code: string, name: string): number | null {
+  if (isEtfCode(code)) return null;
+  if (/^(30|68)/.test(code)) return 20;
+  if (/ST/i.test(String(name ?? ''))) return 5;
+  return 10;
+}
+
 /** ATR(n) 全序列（Wilder 平滑），前 n 根暖机为 null */
 export function atrSeries(items: KLineItem[], n = 14): (number | null)[] {
   const out: (number | null)[] = new Array(items.length).fill(null);
