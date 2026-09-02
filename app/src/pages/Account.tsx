@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { Modal, Form, Input, InputNumber, Select, Popconfirm, Tabs, Button } from 'antd';
+import { Modal, Form, Input, InputNumber, Select, Popconfirm, Tabs, Button, DatePicker, TimePicker } from 'antd';
+import dayjs from 'dayjs';
 import { PlusOutlined, SettingOutlined, ReloadOutlined, DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { useAccount, calcFees, computePositions, type TradeRecord } from '../stores/account';
 import { useFeeConfig, DEFAULT_FEE, type FeeConfig } from '../stores/fees';
@@ -90,7 +91,7 @@ export default function Account() {
     const t: TradeRecord = {
       id: `t${Date.now()}`, accountId: v.accountId, code: v.code, name: v.name,
       direction: v.direction, price: v.price, qty: v.qty,
-      time: v.time || new Date().toISOString().slice(0, 16).replace('T', ' '),
+      time: `${v.date.format('YYYY-MM-DD')}${v.clock ? ` ${v.clock.format('HH:mm')}` : ''}`,
       stampTax: +fees.stampTax.toFixed(2), commission: +fees.commission.toFixed(2), transferFee: +fees.transferFee.toFixed(2),
     };
     try {
@@ -393,8 +394,8 @@ export default function Account() {
       </Modal>
 
       {/* 录入交易弹窗 */}
-      <Modal title="录入交易" open={tradeOpen} onOk={onAddTrade} onCancel={() => setTradeOpen(false)} okText="保存" cancelText="取消">
-        <Form form={tradeForm} layout="vertical" initialValues={{ direction: 'buy' }}>
+      <Modal title="录入交易" open={tradeOpen} onOk={onAddTrade} onCancel={() => setTradeOpen(false)} okText="保存" cancelText="取消" destroyOnHidden>
+        <Form form={tradeForm} layout="vertical" initialValues={{ direction: 'buy', date: dayjs() }}>
           <Form.Item name="accountId" label="关联账户" rules={[{ required: true, message: '请选择账户' }]}>
             <Select options={accounts.map((a) => ({ value: a.id, label: a.name }))} placeholder={accounts.length ? '选择账户' : '请先创建账户'} />
           </Form.Item>
@@ -420,9 +421,14 @@ export default function Account() {
               <InputNumber style={{ width: '100%' }} min={100} step={100} />
             </Form.Item>
           </div>
-          <Form.Item name="time" label="成交时间" extra="留空则自动使用当前时间">
-            <Input placeholder="如 2026-08-24 10:30" />
-          </Form.Item>
+          <div style={{ display: 'flex', gap: 12 }}>
+            <Form.Item name="date" label="成交日期" rules={[{ required: true, message: '请选择日期' }]} style={{ flex: 1 }}>
+              <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" allowClear={false} />
+            </Form.Item>
+            <Form.Item name="clock" label="成交时刻（选填）" extra="填后分时图标记精确落位该分钟，留空按开盘位示意" style={{ flex: 1 }}>
+              <TimePicker style={{ width: '100%' }} format="HH:mm" placeholder="HH:mm" />
+            </Form.Item>
+          </div>
           {feeCalc && (
             <div className="panel" style={{ padding: '8px 12px', fontSize: 12, color: 'var(--text-dim)' }}>
               税费预估：佣金 <span className="num">{feeCalc.commission.toFixed(2)}</span>
