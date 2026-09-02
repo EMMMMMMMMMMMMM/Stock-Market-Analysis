@@ -567,9 +567,13 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
               {hoverSig && (
                 <span style={{ marginLeft: 8, color: hoverSig.type === 'B' ? DOWN_COLOR : UP_COLOR }}>
                   {hoverSig.type === 'B' ? '买入信号' : '卖出信号'} · {hoverSig.reason}
+                  {isKdjOnly(hoverSig.sources) && '（KDJ 单源 · 弱信号）'}
                 </span>
               )}
             </div>
+            {hoverSig?.detail && (
+              <div style={{ color: 'var(--text-dim, #8b93a7)', fontSize: 11, lineHeight: '16px' }}>{hoverSig.detail}</div>
+            )}
             <div>开盘<b className="num">{hoverItem.open.toFixed(2)}</b></div>
             <div>收盘<b className={`num ${diffCls}`}>{hoverItem.close.toFixed(2)}</b></div>
             <div>最高<b className="num">{hoverItem.high.toFixed(2)}</b></div>

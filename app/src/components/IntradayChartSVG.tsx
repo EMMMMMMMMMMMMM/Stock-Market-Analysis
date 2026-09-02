@@ -336,9 +336,13 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
               {hoverSig && (
                 <span style={{ marginLeft: 8, color: hoverSig.type === 'B' ? DOWN_COLOR : UP_COLOR }}>
                   {hoverSig.type === 'B' ? '买入信号' : '卖出信号'} · {hoverSig.reason}
+                  {isKdjOnly(hoverSig.sources) && '（KDJ 单源 · 弱信号）'}
                 </span>
               )}
             </div>
+            {hoverSig?.detail && (
+              <div style={{ color: 'var(--text-dim, #8b93a7)', fontSize: 11, lineHeight: '16px' }}>{hoverSig.detail}</div>
+            )}
             <div>价格<b className={`num ${hoverCls}`}>{hoverPt.price.toFixed(2)}</b></div>
             <div>均价<b className="num" style={{ color: AVG_COLOR }}>{hoverPt.avg.toFixed(2)}</b></div>
             <div>涨跌幅<b className={`num ${hoverCls}`}>{hoverPct >= 0 ? '+' : ''}{hoverPct.toFixed(2)}%</b></div>

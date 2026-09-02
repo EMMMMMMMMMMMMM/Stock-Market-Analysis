@@ -255,6 +255,9 @@ export default function StockDetail() {
   // 日/月/年保留 V3.0 指标口径（文档定位：日K = 观察层）；分时 tab 下 K 线信号不参与渲染
   const weeklyK = useMemo(() => realWeek ?? aggregateKLine(daily, 'week'), [realWeek, daily]);
   const engine = useMemo(() => engineWeeklySignals(weeklyK), [weeklyK]);
+  // 周K 决策层自解释：最近信号 + 晚于它的最近被拒金叉（说明"为何近期没有新信号"）
+  const lastEngPt = engine.points.at(-1) ?? null;
+  const lastEngRej = engine.rejected.filter((r) => !lastEngPt || r.date > lastEngPt.date).at(-1) ?? null;
   const signals = useMemo(
     () => (period === 'week' ? engine.points : realSignals(period === 'intraday' ? [] : klineView.data ?? [])),
     [period, klineView, engine],
@@ -804,6 +807,21 @@ export default function StockDetail() {
             ))}
           </div>
         </div>
+        {/* 周K 决策层口径自解释：引擎只认零轴上金叉入场（信号稀疏属设计），最近信号/被拒金叉直接可见 */}
+        {period === 'week' && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: 12, color: 'var(--text-dim)', padding: '4px 0 6px' }}>
+            <span>周K · 决策层：仅「零轴上 MACD 金叉」才入场（V4.1 引擎 · 15 年回测口径），信号稀疏属设计而非数据缺失</span>
+            {lastEngPt && (
+              <span className="tag tag-accent">最近信号 {lastEngPt.date} {lastEngPt.type === 'B' ? '买' : '卖'} · {lastEngPt.reason}</span>
+            )}
+            {!lastEngPt && weeklyK.length <= 64 && (
+              <span className="tag tag-warn">周K 仅 {weeklyK.length} 根，不足引擎暖机（64 根），无信号</span>
+            )}
+            {lastEngRej && (
+              <span className="tag tag-warn">最近金叉 {lastEngRej.date} 未入场：{lastEngRej.note}</span>
+            )}
+          </div>
+        )}
         {/* 压力/支撑线勾选叠加（仅对 K 线周期生效）；做T 触发线持仓时自动叠加，无需勾选 */}
         {period !== 'intraday' && (
         <div className="line-checks">

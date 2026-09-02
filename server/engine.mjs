@@ -146,18 +146,41 @@ async function fetchQuotes(codes) {
 }
 
 /**
+ * 东财 push2his K 线（周K/月K 备源，与前端 market.ts emKLineBySecid 同口径：
+ * klt 101日/102周/103月、fqt=1 前复权、日期升序、volume 单位手）
+ */
+async function emKLine(code, period, count) {
+  const klt = { day: 101, week: 102, month: 103 }[period];
+  const secid = `${mktOf(code) === 'sh' ? 1 : 0}.${code}`;
+  const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&klt=${klt}&fqt=1&lmt=${count}&end=20500101&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57`;
+  const j = await fetchText(url);
+  const rows = j?.data?.klines ?? [];
+  if (rows.length === 0) throw new Error(`${period}K 数据为空`);
+  return rows.map((r) => {
+    const [date, open, close, high, low, volume] = r.split(',');
+    return { date, open: +open, close: +close, high: +high, low: +low, volume: +volume };
+  });
+}
+
+/**
  * K 线拉取（腾讯，元素为 [date, open, close, high, low, volume(手)]；导出供验证脚本对拍）。
  * adjust：'qfq' 前复权（引擎周K信号默认，与前端 getK 同口径）；'' 不复权（回补 prevClose 用，
- * 与分钟落盘真实价基准一致——fqkline 复权参数留空即返回不复权）
+ * 与分钟落盘真实价基准一致——fqkline 复权参数留空即返回不复权）。
+ * 周K/月K 腾讯失败时回退东财（与前端同口径）：日线聚合降级不足 V4.1 引擎 64 根暖机 + MACD 收敛，周K 信号会整体消失
  */
 export async function fetchKLine(code, period = 'week', count = 320, adjust = 'qfq') {
   const sym = mktOf(code) + code;
   const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count}${adjust === 'qfq' ? ',qfq' : ','}`;
-  const j = await fetchText(url);
-  const node = j?.data?.[sym] ?? {};
-  const rows = adjust === 'qfq' ? (node[`qfq${period}`] ?? node[period]) : node[period];
-  if (!Array.isArray(rows) || rows.length === 0) throw new Error(`${period}K 数据为空`);
-  return rows.map((r) => ({ date: r[0], open: +r[1], close: +r[2], high: +r[3], low: +r[4], volume: +r[5] }));
+  try {
+    const j = await fetchText(url);
+    const node = j?.data?.[sym] ?? {};
+    const rows = adjust === 'qfq' ? (node[`qfq${period}`] ?? node[period]) : node[period];
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error(`${period}K 数据为空`);
+    return rows.map((r) => ({ date: r[0], open: +r[1], close: +r[2], high: +r[3], low: +r[4], volume: +r[5] }));
+  } catch (err) {
+    if (period !== 'day' && adjust === 'qfq') return emKLine(code, period, count);
+    throw err;
+  }
 }
 
 /**

@@ -66,6 +66,8 @@ export interface SignalPoint {
   type: 'B' | 'S';
   price: number;
   reason: string;
+  /** 触发数值明细（如 "K 75.8→67.2 跌破 D 70.8"），供 tooltip 审计信号依据 */
+  detail?: string;
   /** 结构化触发源（多源合并信号含多值），供 KDJ-only 弱化展示判定 */
   sources?: SignalSource[];
 }

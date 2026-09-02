@@ -328,27 +328,28 @@ export function realSignals(items: KLineItem[]): SignalPoint[] {
   for (let i = 1; i < items.length; i++) {
     const b: string[] = [], s: string[] = [];
     const bSrc: SignalSource[] = [], sSrc: SignalSource[] = [];
+    const bDet: string[] = [], sDet: string[] = [];
     // MACD 暖机段（EMA26 尚未收敛）跳过，避免起步期虚假交叉
     if (i >= 33) {
-      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) { b.push('MACD 金叉'); bSrc.push('MACD'); }
-      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) { s.push('MACD 死叉'); sSrc.push('MACD'); }
+      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) { b.push('MACD 金叉'); bSrc.push('MACD'); bDet.push(`DIF ${dif[i - 1].toFixed(3)}→${dif[i].toFixed(3)} 上穿 DEA ${dea[i].toFixed(3)}`); }
+      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) { s.push('MACD 死叉'); sSrc.push('MACD'); sDet.push(`DIF ${dif[i - 1].toFixed(3)}→${dif[i].toFixed(3)} 跌破 DEA ${dea[i].toFixed(3)}`); }
     }
-    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) { b.push('KDJ 低位金叉'); bSrc.push('KDJ'); }
-    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) { s.push('KDJ 高位死叉'); sSrc.push('KDJ'); }
+    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) { b.push('KDJ 低位金叉'); bSrc.push('KDJ'); bDet.push(`K ${k[i - 1].toFixed(1)}→${k[i].toFixed(1)} 上穿 D ${d[i].toFixed(1)}（前 K<35）`); }
+    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) { s.push('KDJ 高位死叉'); sSrc.push('KDJ'); sDet.push(`K ${k[i - 1].toFixed(1)}→${k[i].toFixed(1)} 跌破 D ${d[i].toFixed(1)}（前 K>65）`); }
     const prev = rsi[i - 1], cur = rsi[i];
     if (prev != null && cur != null) {
-      if (cur > 30 && prev <= 30) { b.push('RSI 超卖回升'); bSrc.push('RSI'); }
-      if (cur < 70 && prev >= 70) { s.push('RSI 超买回落'); sSrc.push('RSI'); }
+      if (cur > 30 && prev <= 30) { b.push('RSI 超卖回升'); bSrc.push('RSI'); bDet.push(`RSI ${prev.toFixed(1)}→${cur.toFixed(1)} 上穿 30`); }
+      if (cur < 70 && prev >= 70) { s.push('RSI 超买回落'); sSrc.push('RSI'); sDet.push(`RSI ${prev.toFixed(1)}→${cur.toFixed(1)} 跌破 70`); }
     }
     if (b.length > 0 && s.length > 0) continue; // 多空同现，中性不标注
     if (b.length > 0) {
       if (i - lastB < COOLDOWN) continue;
       lastB = i;
-      pts.push({ date: items[i].date, type: 'B', price: +(items[i].low * 0.995).toFixed(2), reason: b.join(' + '), sources: bSrc });
+      pts.push({ date: items[i].date, type: 'B', price: +(items[i].low * 0.995).toFixed(2), reason: b.join(' + '), detail: bDet.join('；'), sources: bSrc });
     } else if (s.length > 0) {
       if (i - lastS < COOLDOWN) continue;
       lastS = i;
-      pts.push({ date: items[i].date, type: 'S', price: +(items[i].high * 1.005).toFixed(2), reason: s.join(' + '), sources: sSrc });
+      pts.push({ date: items[i].date, type: 'S', price: +(items[i].high * 1.005).toFixed(2), reason: s.join(' + '), detail: sDet.join('；'), sources: sSrc });
     }
   }
   return pts;
@@ -360,6 +361,7 @@ export interface IntradaySignalPoint {
   type: 'B' | 'S';
   price: number;
   reason: string;
+  detail?: string;                          // 触发数值明细（与 SignalPoint 同构，tooltip 审计用）
   provisional?: boolean;                    // 信号落在形成中分钟上（未收盘，渲染层空心预备样式）
   sources?: SignalSource[];                 // 结构化触发源，供 KDJ-only 弱化展示判定
 }
@@ -384,27 +386,28 @@ export function intradaySignals(items: IntradayItem[]): IntradaySignalPoint[] {
   for (let i = 1; i < items.length; i++) {
     const b: string[] = [], s: string[] = [];
     const bSrc: SignalSource[] = [], sSrc: SignalSource[] = [];
+    const bDet: string[] = [], sDet: string[] = [];
     // MACD 暖机段（EMA26 尚未收敛）跳过，避免开盘初虚假交叉
     if (i >= 33) {
-      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) { b.push('MACD 金叉'); bSrc.push('MACD'); }
-      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) { s.push('MACD 死叉'); sSrc.push('MACD'); }
+      if (dif[i] > dea[i] && dif[i - 1] <= dea[i - 1]) { b.push('MACD 金叉'); bSrc.push('MACD'); bDet.push(`DIF ${dif[i - 1].toFixed(3)}→${dif[i].toFixed(3)} 上穿 DEA ${dea[i].toFixed(3)}`); }
+      if (dif[i] < dea[i] && dif[i - 1] >= dea[i - 1]) { s.push('MACD 死叉'); sSrc.push('MACD'); sDet.push(`DIF ${dif[i - 1].toFixed(3)}→${dif[i].toFixed(3)} 跌破 DEA ${dea[i].toFixed(3)}`); }
     }
-    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) { b.push('KDJ 低位金叉'); bSrc.push('KDJ'); }
-    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) { s.push('KDJ 高位死叉'); sSrc.push('KDJ'); }
+    if (k[i] > d[i] && k[i - 1] <= d[i - 1] && k[i - 1] < 35) { b.push('KDJ 低位金叉'); bSrc.push('KDJ'); bDet.push(`K ${k[i - 1].toFixed(1)}→${k[i].toFixed(1)} 上穿 D ${d[i].toFixed(1)}（前 K<35）`); }
+    if (k[i] < d[i] && k[i - 1] >= d[i - 1] && k[i - 1] > 65) { s.push('KDJ 高位死叉'); sSrc.push('KDJ'); sDet.push(`K ${k[i - 1].toFixed(1)}→${k[i].toFixed(1)} 跌破 D ${d[i].toFixed(1)}（前 K>65）`); }
     const prev = rsi[i - 1], cur = rsi[i];
     if (prev != null && cur != null) {
-      if (cur > 30 && prev <= 30) { b.push('RSI 超卖回升'); bSrc.push('RSI'); }
-      if (cur < 70 && prev >= 70) { s.push('RSI 超买回落'); sSrc.push('RSI'); }
+      if (cur > 30 && prev <= 30) { b.push('RSI 超卖回升'); bSrc.push('RSI'); bDet.push(`RSI ${prev.toFixed(1)}→${cur.toFixed(1)} 上穿 30`); }
+      if (cur < 70 && prev >= 70) { s.push('RSI 超买回落'); sSrc.push('RSI'); sDet.push(`RSI ${prev.toFixed(1)}→${cur.toFixed(1)} 跌破 70`); }
     }
     if (b.length > 0 && s.length > 0) continue; // 多空同现，中性不标注
     if (b.length > 0) {
       if (i - lastB < COOLDOWN) continue;
       lastB = i;
-      pts.push({ time: items[i].time, type: 'B', price: items[i].price, reason: b.join(' + '), sources: bSrc });
+      pts.push({ time: items[i].time, type: 'B', price: items[i].price, reason: b.join(' + '), detail: bDet.join('；'), sources: bSrc });
     } else if (s.length > 0) {
       if (i - lastS < COOLDOWN) continue;
       lastS = i;
-      pts.push({ time: items[i].time, type: 'S', price: items[i].price, reason: s.join(' + '), sources: sSrc });
+      pts.push({ time: items[i].time, type: 'S', price: items[i].price, reason: s.join(' + '), detail: sDet.join('；'), sources: sSrc });
     }
   }
   return pts;
@@ -664,6 +667,12 @@ export interface EngineTrade {
   atrRatio: number | null;   // 信号周 ATR14 ÷ 收盘（与分级卡片同因子）
 }
 
+/** 引擎被拒金叉（展示诊断用）：金叉候选未转化为入场信号的原因（周K 决策层信号稀疏的自解释） */
+export interface EngineRejection {
+  date: string;              // 金叉周
+  note: string;              // 未入场原因（零轴下方/弱信号/冷却期/持仓重叠/待次周确认）
+}
+
 /** Wilder RSI（引擎口径，确认分的震荡事件用） */
 function rsiWilder(closes: number[], n = 14): (number | null)[] {
   const out: (number | null)[] = new Array(closes.length).fill(null);
@@ -758,12 +767,13 @@ function smaExact(values: number[], n: number): (number | null)[] {
  * 退出 = 20 周时间退出 / 2.5 ATR 止损（浮盈 1R 后止损上移保本，2R 后按高点追踪）；
  * 冷却分位阈值用 V4.1 固定档（0.053/0.069，引擎为全池分位，前端单股近似）
  */
-export function engineWeeklySignals(items: KLineItem[]): { points: SignalPoint[]; trades: EngineTrade[]; openTrade: EngineTrade | null } {
+export function engineWeeklySignals(items: KLineItem[]): { points: SignalPoint[]; trades: EngineTrade[]; openTrade: EngineTrade | null; rejected: EngineRejection[] } {
   const points: SignalPoint[] = [];
   const trades: EngineTrade[] = [];
+  const rejected: EngineRejection[] = [];
   let openTrade: EngineTrade | null = null;
   const WARMUP = 64, STOP_ATR = 2.5, TIME_EXIT = 20, CONFIRM_WIN = 6, STRONG_ADX = 20;
-  if (items.length <= WARMUP) return { points, trades, openTrade };
+  if (items.length <= WARMUP) return { points, trades, openTrade, rejected };
   const closes = items.map((i) => i.close);
   const { dif, dea } = macdSeries(closes);
   const { k, d } = kdjSeries(items);
@@ -782,8 +792,8 @@ export function engineWeeklySignals(items: KLineItem[]): { points: SignalPoint[]
       if (rsi[i - 1]! >= 75 && rsi[i]! < 75) osc.push({ i, dir: 'S', used: false });
     }
   }
-  // 候选与级别（引擎 buildAll 同构）
-  const cands: { i: number; side: 'B' | 'S'; level: 'strong' | 'mid' | 'weak'; atrRatio: number | null; zeroAbove: boolean }[] = [];
+  // 候选与级别（引擎 buildAll 同构；confirm/dea 为被拒诊断展示字段，不参与引擎判定）
+  const cands: { i: number; side: 'B' | 'S'; level: 'strong' | 'mid' | 'weak'; atrRatio: number | null; zeroAbove: boolean; confirm: number; dea: number }[] = [];
   for (let t = WARMUP; t < items.length; t++) {
     const golden = dif[t] > dea[t] && dif[t - 1] <= dea[t - 1];
     const dead = dif[t] < dea[t] && dif[t - 1] >= dea[t - 1];
@@ -816,8 +826,18 @@ export function engineWeeklySignals(items: KLineItem[]): { points: SignalPoint[]
       else if (!zeroBelow && confirm >= 2) level = 'mid';
       else level = 'weak';
     }
-    cands.push({ i: t, side, level, atrRatio, zeroAbove });
+    cands.push({ i: t, side, level, atrRatio, zeroAbove, confirm, dea: +dea[t].toFixed(3) });
   }
+  // 被拒金叉诊断（展示用）：B 候选未转化为入场信号的原因，近 104 周内的记入 rejected
+  const REJ_WIN = 104;
+  const rejBase = (c: typeof cands[number]): string | null =>
+    c.side !== 'B' ? null
+      : !c.zeroAbove ? `DEA ${c.dea} 零轴下方（确认分 ${c.confirm}/3）`
+        : c.level === 'weak' ? `弱信号（确认分 ${c.confirm}/3）`
+          : null;
+  const rejAdd = (c: typeof cands[number], note: string) => {
+    if (c.side === 'B' && c.i >= items.length - REJ_WIN) rejected.push({ date: items[c.i].date, note });
+  };
   // 冷却（引擎 applyCooldown 同构）：低/中/高波动档同向 6/8/10 周、反向 2/3/4 周，强信号豁免同向冷却
   const CD = { low: { same: 6, rev: 2 }, mid: { same: 8, rev: 3 }, high: { same: 10, rev: 4 } };
   const fired: typeof cands = [];
@@ -825,9 +845,9 @@ export function engineWeeklySignals(items: KLineItem[]): { points: SignalPoint[]
   for (const c of cands) {
     const tier = c.atrRatio == null ? 'mid' : c.atrRatio <= T41_STOCK[0] ? 'low' : c.atrRatio <= T41_STOCK[1] ? 'mid' : 'high';
     const r = CD[tier];
-    if (c.side === 'B' && c.i - lastS < r.rev) continue;
+    if (c.side === 'B' && c.i - lastS < r.rev) { rejAdd(c, `冷却期内（距上次 S ${c.i - lastS} 周 < ${r.rev}）`); continue; }
     if (c.side === 'S' && c.i - lastB < r.rev) continue;
-    if (c.side === 'B' && c.i - lastB < r.same && c.level !== 'strong') continue;
+    if (c.side === 'B' && c.i - lastB < r.same && c.level !== 'strong') { rejAdd(c, `同向冷却（距上次 B ${c.i - lastB} 周 < ${r.same}，非强信号）`); continue; }
     if (c.side === 'S' && c.i - lastS < r.same && c.level !== 'strong') continue;
     if (c.side === 'B') lastB = c.i; else lastS = c.i;
     fired.push(c);
@@ -836,10 +856,10 @@ export function engineWeeklySignals(items: KLineItem[]): { points: SignalPoint[]
   let lastExitI = -Infinity;
   const SLIP = 0.001, BUY_COST = 0.00025 + 0.00001, SELL_COST = 0.00025 + 0.0005 + 0.00001;
   for (const sig of fired) {
-    if (sig.side !== 'B' || sig.level === 'weak') continue;
-    if (sig.i <= lastExitI) continue;
-    if (!sig.zeroAbove) continue;
-    if (sig.i + 1 >= items.length) continue; // 信号在最后一根，尚无次周可入场
+    if (sig.side !== 'B' || sig.level === 'weak') { if (sig.side === 'B') rejAdd(sig, rejBase(sig) ?? '弱信号'); continue; }
+    if (sig.i <= lastExitI) { rejAdd(sig, '与前笔持仓重叠'); continue; }
+    if (!sig.zeroAbove) { rejAdd(sig, rejBase(sig) ?? 'DEA 零轴下方'); continue; }
+    if (sig.i + 1 >= items.length) { rejAdd(sig, '金叉在最新一根，待次周收盘确认'); continue; } // 信号在最后一根，尚无次周可入场
     const entryIdx = sig.i + 1;
     const entryRaw = items[entryIdx].open;
     const R = STOP_ATR * atr[sig.i]!;
@@ -908,7 +928,8 @@ export function engineWeeklySignals(items: KLineItem[]): { points: SignalPoint[]
       });
     }
   }
-  return { points, trades, openTrade };
+  rejected.sort((a, b) => (a.date < b.date ? -1 : 1));
+  return { points, trades, openTrade, rejected: rejected.slice(-3) };
 }
 
 /** 汇总指标解读面板数据 */

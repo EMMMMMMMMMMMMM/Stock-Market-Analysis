@@ -256,10 +256,10 @@ interface EmKlineResp {
 /** K 线周期 → 东财 klt 参数（101 日 / 102 周 / 103 月） */
 const EM_KLT: Record<KPeriod, number> = { day: 101, week: 102, month: 103 };
 
-/** 全球品种 K 线（东财 push2his 按 secid 直查，日期升序，量纲与 A 股一致） */
-async function emGlobalKLine(code: string, period: KPeriod, count: number, signal?: AbortSignal): Promise<KLineItem[]> {
+/** 东财 push2his K 线（按 secid 直查任意品种：全球品种主源 / A 股周K·月K 备源，日期升序，量纲与 A 股一致） */
+async function emKLineBySecid(secid: string, period: KPeriod, count: number, signal?: AbortSignal): Promise<KLineItem[]> {
   const j = await getJSON<EmKlineResp>(
-    `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${code}&klt=${EM_KLT[period]}&fqt=1&lmt=${count}&end=20500101&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57`,
+    `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&klt=${EM_KLT[period]}&fqt=1&lmt=${count}&end=20500101&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57`,
     { signal },
   );
   const rows = j.data?.klines ?? [];
@@ -271,21 +271,27 @@ async function emGlobalKLine(code: string, period: KPeriod, count: number, signa
 }
 
 export async function fetchKLine(code: string, period: KPeriod = 'day', count = 320, signal?: AbortSignal): Promise<KLineItem[]> {
-  if (isGlobalCode(code)) return emGlobalKLine(code, period, count, signal);
+  if (isGlobalCode(code)) return emKLineBySecid(code, period, count, signal);
   const sym = txSymOf(code);
   const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count},qfq`;
-  const j = await getJSON<TxKlineResp>(url, { signal });
-  const node = j.data?.[sym] ?? {};
-  const rows = node[`qfq${period}`] ?? node[period];
-  if (!Array.isArray(rows) || rows.length === 0) throw new Error(`${period}K数据为空`);
-  return rows.map((r) => ({
-    date: r[0],
-    open: +r[1],
-    close: +r[2],
-    high: +r[3],
-    low: +r[4],
-    volume: +r[5],
-  }));
+  try {
+    const j = await getJSON<TxKlineResp>(url, { signal });
+    const node = j.data?.[sym] ?? {};
+    const rows = node[`qfq${period}`] ?? node[period];
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error(`${period}K数据为空`);
+    return rows.map((r) => ({
+      date: r[0],
+      open: +r[1],
+      close: +r[2],
+      high: +r[3],
+      low: +r[4],
+      volume: +r[5],
+    }));
+  } catch (e) {
+    // 周K/月K 腾讯失败时回退东财：日线聚合降级只有 ~66 根周K，不足 V4.1 引擎 64 根暖机 + MACD 收敛，周K 信号会整体消失
+    if (period !== 'day') return emKLineBySecid(secidOf(code), period, count, signal);
+    throw e;
+  }
 }
 
 /** 日 K（前复权，元素为 [date, open, close, high, low, volume(手)]） */
