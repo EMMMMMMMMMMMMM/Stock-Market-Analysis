@@ -483,8 +483,8 @@ export default function StockDetail() {
       : { key: 'engine-stop-static', name: '静态止损线', value: stopWatch.stop, color: '#ffb020' };
   }, [stopWatch]);
 
-  // 压力/支撑参考线（基于日 K 计算，勾选后叠加到当前周期图上；做T 触发线与引擎止损线自动附带）
-  const allLines = useMemo(() => refLines(daily), [daily]);
+  // 压力/支撑参考线（与当前周期 K 线同源计算，勾选后叠加为跟随走势的曲线；做T 触发线与引擎止损线自动附带）
+  const allLines = useMemo(() => refLines(klineView.data ?? [], period === 'intraday' ? 'day' : period), [klineView, period]);
   const [checkedLines, setCheckedLines] = useState<string[]>(['ma20']);
   // V4.2 P0 压力位：基于日 K 计算（十路来源聚合），与参考线独立开关
   const resLevels = useMemo(() => resistanceLevels(daily, curPrice > 0 ? curPrice : undefined), [daily, curPrice]);

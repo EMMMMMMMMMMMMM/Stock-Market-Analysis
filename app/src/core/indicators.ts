@@ -1,7 +1,7 @@
 /**
  * 技术指标计算与 BS 信号引擎（前端纯函数；2026-08-28 由 mock/indicators.ts 迁移，服务端 engine.mjs 同构加载本文件）
  */
-import type { IntradayItem, KLineItem, SignalPoint, SignalSource } from './types';
+import type { IntradayItem, KLineItem, Period, SignalPoint, SignalSource } from './types';
 
 /** 类型再导出（types.ts 定义，供调用方从 indicators 统一引入；signals/stopWatch 计算与类型同源） */
 export type { SignalPoint, SignalSource } from './types';
@@ -95,12 +95,13 @@ export interface IndicatorReadout {
   tone: 'bull' | 'bear' | 'neutral';
 }
 
-/** 压力/支撑参考线（供 K 线图叠加与勾选） */
+/** 压力/支撑参考线（供 K 线图叠加与勾选）；series 为与计算源等长的逐根序列，图上画跟随走势的曲线 */
 export interface RefLine {
   key: string;
   name: string;
   value: number;
   color: string;
+  series?: (number | null)[];
 }
 
 /** 参考线配色：全部高亮高饱和，深底虚线上清晰可辨（high20 用白色避免与阳线红色撞色） */
@@ -110,28 +111,35 @@ const LINE_COLORS: Record<string, string> = {
 };
 
 /**
- * 计算近期压力/支撑参考线：MA5/10/20/30/60(月)/120(季) + 近20日/近60日高点
+ * 计算近期压力/支撑参考线：MA5/10/20/30/60(季线)/120(半年线) + 近N期高点（单位随周期：日/周/月/年）。
+ * 与传入 items（当前展示周期 K 线）同源计算：series 逐根取值供图上叠加曲线；
+ * MA 不足 N 期不生成（暖机段为 null），高点线不足 N 期取全部可得（与旧版现值口径一致）
  */
-export function refLines(items: KLineItem[]): RefLine[] {
+export function refLines(items: KLineItem[], period: Period = 'day'): RefLine[] {
   const closes = items.map((i) => i.close);
-  const ma = (n: number) => {
-    const arr = MA(closes, n);
-    return arr.at(-1);
-  };
-  const highOf = (n: number) => Math.max(...items.slice(-n).map((i) => i.high));
-  const defs: [string, string, number | null | undefined][] = [
-    ['ma5', 'MA5', ma(5)],
-    ['ma10', 'MA10', ma(10)],
-    ['ma20', 'MA20', ma(20)],
-    ['ma30', 'MA30', ma(30)],
-    ['ma60', '月线(MA60)', ma(60)],
-    ['ma120', '季线(MA120)', ma(120)],
-    ['high20', '近20日高点', items.length >= 5 ? highOf(20) : null],
-    ['high60', '近60日高点', items.length >= 10 ? highOf(60) : null],
+  const ma = (n: number): (number | null)[] => MA(closes, n);
+  /** 滚动 N 期最高（不足 N 期取全部可得，早期为扩张窗口，无 null） */
+  const highSeries = (n: number): (number | null)[] =>
+    items.map((_, i) => Math.max(...items.slice(Math.max(0, i - n + 1), i + 1).map((s) => s.high)));
+  const hiUnit = period === 'week' ? '周' : period === 'month' ? '月' : period === 'year' ? '年' : '日';
+  const defs: { key: string; name: string; series: (number | null)[] | null }[] = [
+    { key: 'ma5', name: 'MA5', series: ma(5) },
+    { key: 'ma10', name: 'MA10', series: ma(10) },
+    { key: 'ma20', name: 'MA20', series: ma(20) },
+    { key: 'ma30', name: 'MA30', series: ma(30) },
+    { key: 'ma60', name: period === 'day' ? 'MA60（季线）' : 'MA60', series: ma(60) },
+    { key: 'ma120', name: period === 'day' ? 'MA120（半年线）' : 'MA120', series: ma(120) },
+    { key: 'high20', name: `近20${hiUnit}高点`, series: items.length >= 5 ? highSeries(20) : null },
+    { key: 'high60', name: `近60${hiUnit}高点`, series: items.length >= 10 ? highSeries(60) : null },
   ];
-  return defs
-    .filter(([, , v]) => v != null && v > 0)
-    .map(([key, name, v]) => ({ key, name, value: +(v as number).toFixed(2), color: LINE_COLORS[key] }));
+  const out: RefLine[] = [];
+  for (const d of defs) {
+    if (d.series == null) continue;
+    const last = d.series.at(-1);
+    if (last == null || last <= 0) continue;
+    out.push({ key: d.key, name: d.name, value: +last.toFixed(2), color: LINE_COLORS[d.key], series: d.series });
+  }
+  return out;
 }
 
 /**

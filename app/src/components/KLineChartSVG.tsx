@@ -100,8 +100,8 @@ interface Props {
   /** 我的交易标记（账户买卖记录）：圈形 B/S 徽章，按周期归属挂到对应蜡烛 */
   tradeMarks?: TradeMark[];
   height?: number;
-  /** 叠加的水平参考线（均线/压力线等） */
-  lines?: { name: string; value: number; color: string }[];
+  /** 叠加参考线：series 与 data 等长时画跟随走势的曲线（均线/高点线），否则画现值水平虚线（做T/止损/压力位） */
+  lines?: { name: string; value: number; color: string; key?: string; tooltip?: string; series?: (number | null)[] }[];
   /** 叠加的形态骨架折线（M顶/头肩顶/钻石顶轮廓与颈线） */
   polylines?: PolyLine[];
   /** K 线周期，决定底部时间刻度粒度（当前先服务日 K） */
@@ -117,6 +117,8 @@ interface CandleGeo { key: string; d: string; color: string }
 interface VolGeo { key: string; x: number; y: number; w: number; h: number; color: string }
 interface SigGeo { key: string; d: string; color: string; text: string; tx: number; ty: number; kdj: boolean }
 interface PolyGeo { key: string; points: string; label: string; lx: number; ly: number; labelAnchor: 'start' | 'middle' | 'end'; color: string; closed: boolean }
+/** 参考线几何：curve 非空画曲线（多段 polyline，暖机 null 断段），否则水平虚线；label 贴右缘、取窗口末根值（回看历史显示当时值） */
+interface LineGeo { key: string; name: string; color: string; tip?: string; curve?: string[]; y: number; value: number }
 /** 我的交易标记几何：圆徽章中心 + 字母 + 悬浮提示 */
 interface TradeGeo { key: string; cx: number; cy: number; r: number; color: string; letter: string; tip: string }
 
@@ -207,6 +209,15 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
       if (d.high > hi) hi = d.high;
       if (d.low < lo) lo = d.low;
       if (d.volume > vMax) vMax = d.volume;
+    }
+    // 参考曲线纳入 y 域（同花顺口径）：窗口外取值算出的均线可能超出窗口蜡烛范围，不含会被 clip 裁掉
+    for (const ln of lines) {
+      const s = ln.series;
+      if (!s || s.length !== data.length) continue;
+      for (let i = view.start; i < view.end; i++) {
+        const v = s[i];
+        if (v != null) { if (v > hi) hi = v; if (v < lo) lo = v; }
+      }
     }
     if (!Number.isFinite(hi)) { hi = 1; lo = 0; }
     if (vMax <= 0) vMax = 1;
@@ -323,8 +334,39 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
       if (labelY < 12) labelY = Math.min(mainH - 3, ly + 12);
       polyGeo.push({ key: pl.key, points: segs.join(' '), label: pl.label ?? '', lx: labelX, ly: labelY, labelAnchor, color: pl.color, closed: pl.closed === true });
     }
-    return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo };
-  }, [width, height, data, view, curSize, signals, period, polylines, tradeMarks]);
+    // 参考线：series 与 data 等长 → 窗口内逐点曲线（null 断段，MA 暖机期无值；标签取窗口末根值）；
+    // 无 series → 现值水平虚线（做T 触发线/止损线/压力位等）
+    const lineGeo: LineGeo[] = [];
+    for (const ln of lines) {
+      const s = ln.series;
+      if (s && s.length === data.length) {
+        const segs: string[][] = [];
+        let cur: string[] = [];
+        for (let i = view.start; i < view.end; i++) {
+          const v = s[i];
+          if (v == null) {
+            if (cur.length > 1) segs.push(cur);
+            cur = [];
+          } else {
+            cur.push(`${x(i - view.start).toFixed(1)},${y(v).toFixed(1)}`);
+          }
+        }
+        if (cur.length > 1) segs.push(cur);
+        let lastV: number | null = null;
+        for (let i = view.end - 1; i >= view.start; i--) {
+          const v = s[i];
+          if (v != null) { lastV = v; break; }
+        }
+        if (segs.length > 0 && lastV != null) {
+          // 标签值取 2 位：腾讯源价格为 3 位小数，与勾选列表的 2 位口径统一
+          lineGeo.push({ key: ln.key ?? ln.name, name: ln.name, color: ln.color, tip: ln.tooltip, curve: segs.map((g) => g.join(' ')), y: y(lastV), value: +lastV.toFixed(2) });
+          continue;
+        }
+      }
+      lineGeo.push({ key: ln.key ?? ln.name, name: ln.name, color: ln.color, tip: ln.tooltip, y: y(ln.value), value: ln.value });
+    }
+    return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo, lineGeo };
+  }, [width, height, data, view, curSize, signals, period, polylines, tradeMarks, lines]);
 
   // 事件处理器使用的 barW 镜像（窗口变化后 px↔idx 换算需最新值）
   useEffect(() => { barWRef.current = geo.barW; }, [geo]);
@@ -413,7 +455,7 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
     };
   }, [len, width]);
 
-  const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo } = geo;
+  const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo, lineGeo } = geo;
   const W = width;
 
   // 悬停项（窗口平移后索引可能越界，渲染期钳制）
@@ -457,27 +499,32 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
               {candles.map((c) => (
                 <path key={c.key} d={c.d} fill={c.color} stroke={c.color} strokeWidth={1} />
               ))}
-              {lines.map((ln) => {
-                const ly = y(ln.value);
+              {lineGeo.map((ln) => {
                 // 标签默认在参考线上方；贴主图顶沿（压力线贴近窗口最高价常见）翻到线下方，避免被裁
-                const labelY = ly - 5 < 11 ? Math.min(mainH - 2, ly + 13) : ly - 5;
+                const labelY = ln.y - 5 < 11 ? Math.min(mainH - 2, ln.y + 13) : ln.y - 5;
                 // 悬浮联动降透明：非命中线在 activeLineKey 非空时淡化（命中线保持全亮加粗）
-                const lineKey = (ln as { key?: string }).key;
-                const active = activeLineKey != null && lineKey === activeLineKey;
+                const active = activeLineKey != null && ln.key === activeLineKey;
                 const dim = activeLineKey != null && !active;
-                const tip = (ln as { tooltip?: string }).tooltip;
                 return (
-                  <g key={`ln-${ln.name}-${ln.value}`} opacity={dim ? 0.25 : 1}
-                    onMouseEnter={() => onLineHover?.(lineKey ?? null)}
+                  <g key={`ln-${ln.key}-${ln.name}`} opacity={dim ? 0.25 : 1}
+                    onMouseEnter={() => onLineHover?.(ln.key)}
                     onMouseLeave={() => onLineHover?.(null)}>
-                    <line x1={PLOT_PAD_LEFT} y1={ly} x2={W - PLOT_PAD_RIGHT} y2={ly} stroke={ln.color}
-                      strokeWidth={active ? 2.4 : 1.6} strokeDasharray="6 4"
-                      style={{ cursor: 'pointer' }} />
+                    {ln.curve
+                      ? ln.curve.map((pts, si) => (
+                        <polyline key={si} points={pts} fill="none" stroke={ln.color}
+                          strokeWidth={active ? 2.4 : 1.4} strokeLinejoin="round" strokeLinecap="round"
+                          style={{ cursor: 'pointer' }} />
+                      ))
+                      : (
+                        <line x1={PLOT_PAD_LEFT} y1={ln.y} x2={W - PLOT_PAD_RIGHT} y2={ln.y} stroke={ln.color}
+                          strokeWidth={active ? 2.4 : 1.6} strokeDasharray="6 4"
+                          style={{ cursor: 'pointer' }} />
+                      )}
                     <text x={W - PLOT_PAD_RIGHT - 4} y={labelY} textAnchor="end" fontSize={active ? 11 : 10} fontWeight={600}
                       fill={ln.color} stroke="#0b0e14" strokeWidth={3} paintOrder="stroke">
-                      {active && tip ? tip : `${ln.name} ${ln.value}`}
+                      {active && ln.tip ? ln.tip : `${ln.name} ${ln.value}`}
                     </text>
-                    {tip ? <title>{tip}</title> : null}
+                    {ln.tip ? <title>{ln.tip}</title> : null}
                   </g>
                 );
               })}
