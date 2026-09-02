@@ -427,3 +427,104 @@ export async function fetchBoardStocks(boardCode: string, limit = 8): Promise<Bo
   if (rows.length === 0) throw new Error('成分股数据为空');
   return rows.map((s) => ({ code: s.f12!, name: s.f14!, price: s.f2!, changePct: s.f3! }));
 }
+
+/* ===================== 细分板块观察（今日看板 SectorWatch） ===================== */
+
+/** 东财批量行情响应（板块维度 ulist：f12/f14 字符串，f3/f104/f105 数字） */
+interface EmUlistBoardResp {
+  data?: { diff?: Record<string, number | string>[] };
+}
+
+/** 细分板块行情条目（板块观察用，轻量：不含领涨股） */
+export interface BoardQuote {
+  code: string;       // 板块代码（BKxxxx）
+  name: string;
+  changePct: number;  // 板块指数涨跌幅 %
+  upCount: number;    // 成分上涨家数
+  downCount: number;  // 成分下跌家数
+}
+
+/** 批量拉取指定板块行情（东财 ulist：secids=90.BKxxxx，行业/概念板块可混合，一次请求） */
+export async function fetchBoardQuotes(codes: string[]): Promise<Record<string, BoardQuote>> {
+  if (codes.length === 0) return {};
+  const secids = codes.map((c) => `90.${c}`).join(',');
+  const j = await emGet<EmUlistBoardResp>(`/api/qt/ulist.np/get?secids=${secids}&fltt=2&fields=f3,f12,f14,f104,f105`);
+  const out: Record<string, BoardQuote> = {};
+  for (const d of j.data?.diff ?? []) {
+    const code = String(d.f12 ?? '');
+    if (!code || !d.f14 || typeof d.f3 !== 'number') continue;
+    out[code] = {
+      code, name: String(d.f14), changePct: d.f3,
+      upCount: typeof d.f104 === 'number' ? d.f104 : 0,
+      downCount: typeof d.f105 === 'number' ? d.f105 : 0,
+    };
+  }
+  if (Object.keys(out).length === 0) throw new Error('板块行情数据为空');
+  return out;
+}
+
+/** 分页拉取全量板块清单（板块管理选择器用：行业约 86 个一页拉完，概念数百个自动翻页，上限 8 页） */
+export async function fetchAllBoards(kind: 'industry' | 'concept'): Promise<SectorBoard[]> {
+  const fs = kind === 'industry' ? 'm:90+t:2+f:!50' : 'm:90+t:3+f:!50';
+  const out: SectorBoard[] = [];
+  const pz = 100;
+  for (let pn = 1; pn <= 8; pn++) {
+    const j = await emGet<EmClistBoardResp>(
+      `/api/qt/clist/get?pn=${pn}&pz=${pz}&po=1&np=1&fltt=2&invt=2&fid=f3&fs=${fs}&fields=f3,f12,f14,f104,f105,f128,f136,f140`,
+    );
+    const rows = (j.data?.diff ?? []).filter((s) => !!s.f12 && !!s.f14 && typeof s.f3 === 'number');
+    for (const s of rows) {
+      out.push({
+        code: s.f12!, name: s.f14!, changePct: s.f3!,
+        upCount: s.f104 ?? 0, downCount: s.f105 ?? 0,
+        leader: s.f128 ?? '—', leaderCode: s.f140 ?? '', leaderPct: s.f136 ?? 0,
+      });
+    }
+    if (rows.length < pz) break; // 最后一页不足一整页，翻页结束
+  }
+  if (out.length === 0) throw new Error('板块清单为空');
+  return out;
+}
+
+/** 板块成分股分页响应（total 为成分股总数，含平盘与停牌） */
+interface EmClistStockPageResp {
+  data?: { total?: number; diff?: { f2?: number; f3?: number; f12?: string; f14?: string }[] };
+}
+
+/** 板块成分股涨/平/跌三栏视图 */
+export interface BoardStocksView {
+  up: BoardStock[];   // 上涨股，按涨幅降序（仅 changePct > 0）
+  flat: BoardStock[]; // 平盘股（changePct === 0，位于两页拉取交界，通常可全部覆盖）
+  down: BoardStock[]; // 下跌股，跌幅最深的在前（仅 changePct < 0）
+  total: number;      // 成分股总数（含平盘与停牌）
+}
+
+/**
+ * 拉取板块成分股涨/平/跌三向列表（细分板块观察用）
+ * 涨幅降序 + 升序各取前 N：分别过滤出纯涨/纯跌；平盘股正处两页交界，取并集去重
+ */
+export async function fetchBoardStocksBoth(boardCode: string, limit = 50): Promise<BoardStocksView> {
+  const base = `/api/qt/clist/get?pn=1&pz=${limit}&np=1&fltt=2&invt=2&fid=f3&fs=b:${boardCode}&fields=f2,f3,f12,f14`;
+  const [top, bottom] = await Promise.all([
+    emGet<EmClistStockPageResp>(`${base}&po=1`),
+    emGet<EmClistStockPageResp>(`${base}&po=0`),
+  ]);
+  const map = (j: EmClistStockPageResp) =>
+    (j.data?.diff ?? [])
+      .filter((s) => !!s.f12 && !!s.f14 && typeof s.f2 === 'number' && typeof s.f3 === 'number')
+      .map((s) => ({ code: s.f12!, name: s.f14!, price: s.f2!, changePct: s.f3! }));
+  const topList = map(top);
+  const bottomList = map(bottom);
+  const up = topList.filter((s) => s.changePct > 0);
+  const down = bottomList.filter((s) => s.changePct < 0);
+  const flat: BoardStock[] = [];
+  const seen = new Set<string>();
+  for (const s of [...topList, ...bottomList]) {
+    if (s.changePct !== 0 || seen.has(s.code)) continue;
+    seen.add(s.code);
+    flat.push(s);
+  }
+  const total = top.data?.total ?? bottom.data?.total ?? 0;
+  if (up.length === 0 && flat.length === 0 && down.length === 0 && total === 0) throw new Error('成分股数据为空');
+  return { up, flat, down, total };
+}

@@ -7,6 +7,7 @@ import {
 } from '../api/dashboard';
 import IndexBar from '../components/IndexBar';
 import SectorRank from '../components/SectorRank';
+import SectorWatch from '../components/SectorWatch';
 import { useRealData } from '../hooks/useRealData';
 
 /** 各区块轮询间隔（毫秒）：行情/快讯 30s、涨停梯队 300s、日历当日静态不轮询 */
@@ -164,6 +165,9 @@ export default function Dashboard() {
           ) : <Empty text={quotesQ.status === 'loading' ? '加载中…' : '行情拉取失败，等待下轮重试'} />}
         </section>
       </div>
+
+      {/* 细分板块观察：手动勾选关注的板块，默认收缩，展开看板块内个股左涨右跌分栏 */}
+      <SectorWatch />
 
       {/* 板块热度 + 日历 两栏：左列行业/概念排行，右列财经日历 */}
       <div className="dash-grid-2">
