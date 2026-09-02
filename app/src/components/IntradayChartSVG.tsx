@@ -45,11 +45,13 @@ interface Props {
   code?: string;
   /** 分时 B/S 信号点（缺省不渲染） */
   signals?: IntradaySignalPoint[];
-  /** 止损盯守线（仅持仓股传入）：仅当落在 y 轴动态窗口内才绘制，不参与 y 域扩展 */
+  /** 止损盯守线（仅持仓股传入）：仅当落在 y 轴动态窗口内才绘制，不参与 y 轴扩展 */
   stopLine?: { value: number } | null;
+  /** 形成中分钟的时间（仅开市时为末根分钟；休市传 null——收盘后末根已闭合，不再标空心预备） */
+  formingTime?: string | null;
 }
 
-export default function IntradayChartSVG({ data, height = 360, code, signals = [], stopLine = null }: Props) {
+export default function IntradayChartSVG({ data, height = 360, code, signals = [], stopLine = null, formingTime = null }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(0);
@@ -118,7 +120,6 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     // 文字中心的安全边界（半高约 5px，留 4px 余量）
     const tyTop = 9;
     const tyBot = Math.max(tyTop, mainH - 9);
-    const lastTime = data[data.length - 1]?.time;
     const sigs = signals.map((s) => {
       const t = axis.sigT(s.time);
       const sy = clampY(s.type === 'B' ? s.price - off : s.price + off);
@@ -138,7 +139,7 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
         text: buy ? '买' : '卖',
         tx: x(t),
         ty,
-        prov: s.time === lastTime,   // 分钟预备：信号落在形成中分钟上（未收盘）
+        prov: formingTime != null && s.time === formingTime,   // 分钟预备：信号落在形成中分钟上（仅开市时存在；休市后末根已闭合）
         kdj: isKdjOnly(s.sources),
       };
     });
@@ -156,7 +157,7 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     const sigOf = (time: string) => signals.find((s) => s.time === time);
 
     return { mainH, subH, plotW, total, x, slotW, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis, rangePct };
-  }, [data, height, code, signals, stopLine, width]);
+  }, [data, height, code, signals, stopLine, formingTime, width]);
 
   // 悬停：槽位吸附 + 越界钳制到最后一根已成交分钟（G2 closest 语义）
   const slotRef = useRef(geo.slotW);

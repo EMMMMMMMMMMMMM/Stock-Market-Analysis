@@ -838,7 +838,7 @@ export default function StockDetail() {
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
               ? intradaySt === 'ok'
-                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} />
+                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} formingTime={marketOpen ? intraday[intraday.length - 1]?.time ?? null : null} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} />
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
                 // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加；
