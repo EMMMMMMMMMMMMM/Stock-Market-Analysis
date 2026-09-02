@@ -11,6 +11,8 @@
  * - 盘后日报（15:10）：持仓盯市 + 信号异动 + 自选异动 + 当日交易汇总 → 存档 + 自动日记 + 推送
  * - 分钟数据落盘（15:10 随日报，P2-②）：自选+持仓股当日分时存 data/minutes/{code}/{yyyy-mm-dd}.json，
  *   为 3O ④ 分时级盘中确认价值验证攒数据地基（历史分钟K 仅存 6 周，只能向前积累）
+ *   + 历史回补（东财 klt=5 全窗口 ≈31 交易日，manualScan('backfill')，只补缺失文件不覆盖 1 分钟精度）
+ *   + 完整性巡检（15:15，落盘重试窗口之后）：点数 ≥241 且末点 ≥14:55，缺陷自动补写一轮仍缺才发 warn
  * - 事件统一走 deps.emitEvent（key 当日去重 + 推送）；B/S 信号与做T 触发自动生成交易计划（来源标记「引擎」）
  * - 本模块由 index.js 以 createEngine(deps) 注入存储与推送能力，与 HTTP 路由同进程（无跨进程写竞争）
  */
@@ -142,13 +144,17 @@ async function fetchQuotes(codes) {
   throw firstErr ?? new Error('行情接口不可达');
 }
 
-/** K 线拉取（腾讯前复权，元素为 [date, open, close, high, low, volume(手)]） */
-async function fetchKLine(code, period = 'week', count = 320) {
+/**
+ * K 线拉取（腾讯，元素为 [date, open, close, high, low, volume(手)]；导出供验证脚本对拍）。
+ * adjust：'qfq' 前复权（引擎周K信号默认，与前端 getK 同口径）；'' 不复权（回补 prevClose 用，
+ * 与分钟落盘真实价基准一致——fqkline 复权参数留空即返回不复权）
+ */
+export async function fetchKLine(code, period = 'week', count = 320, adjust = 'qfq') {
   const sym = mktOf(code) + code;
-  const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count},qfq`;
+  const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count}${adjust === 'qfq' ? ',qfq' : ','}`;
   const j = await fetchText(url);
   const node = j?.data?.[sym] ?? {};
-  const rows = node[`qfq${period}`] ?? node[period];
+  const rows = adjust === 'qfq' ? (node[`qfq${period}`] ?? node[period]) : node[period];
   if (!Array.isArray(rows) || rows.length === 0) throw new Error(`${period}K 数据为空`);
   return rows.map((r) => ({ date: r[0], open: +r[1], close: +r[2], high: +r[3], low: +r[4], volume: +r[5] }));
 }
@@ -188,6 +194,53 @@ export async function fetchMinute(code) {
     return { time: `${t.slice(0, 2)}:${t.slice(2)}`, price, avg: +avg.toFixed(3), volume };
   });
   return { prevClose, items };
+}
+
+/**
+ * 东财历史分钟K（klt=5）拉取：单次请求返回全部保留窗口（约 31 个交易日，每日 48 根；
+ * klt=1 仅当日无法回补，5 分钟为最长可用粒度）。行格式："YYYY-MM-DD HH:mm,open,close,high,low,volume(手),amount(元)"
+ * 单位对拍（2026-09-02 实测 600519/688981 vs 腾讯分时）：volume 主板/科创板均为手，amount 为元。
+ * fqt=0 不复权：与当日腾讯分时落盘（真实成交价）同基准——前复权在窗口内含除权事件时（实测
+ * 300750 8-08、601899 8-20），除权日前 price 被调低而 amount/volume 是真实值，VWAP 均价线会与 price 基准错位
+ */
+export async function fetchMinuteKLine(code) {
+  const secid = `${mktOf(code) === 'sh' ? 1 : 0}.${code}`;
+  const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57&klt=5&fqt=0&end=20500101&lmt=100000`;
+  const j = await fetchText(url, 15000);
+  const klines = j?.data?.klines;
+  if (!Array.isArray(klines) || klines.length === 0) throw new Error('分钟K数据为空');
+  return klines;
+}
+
+/**
+ * klt=5 分钟K → 按天分组 items（与 fetchMinute 同构转换；纯函数导出供验证脚本对拍）：
+ * - time 保留东财标签（09:35 首根代表 09:30~09:35 区间，granularity:5 文件按"区间末"语义理解）
+ * - price = close；volume = 该根量（手→股：科创板×100 对齐 fetchMinute 口径，主板保持手）
+ * - avg = 当日累计额 / (累计量×100)（主板/科创板实测同式成立；北交所无股票不涉及）
+ */
+export function klt5ToDayItems(code, klines) {
+  const isSTAR = /^68[89]/.test(code);
+  const days = new Map();
+  for (const line of klines) {
+    const parts = String(line).split(',');
+    const [day, hm] = parts[0].split(' ');
+    if (!day || !hm) continue;
+    const close = +parts[2];
+    const vol = +parts[5];
+    const amount = +parts[6];
+    let d = days.get(day);
+    if (!d) { d = { items: [], cumVol: 0, cumAmt: 0, close }; days.set(day, d); }
+    d.cumVol += vol;
+    d.cumAmt += amount;
+    d.close = close;
+    d.items.push({
+      time: hm,
+      price: close,
+      avg: +(d.cumAmt / (d.cumVol * 100)).toFixed(3),
+      volume: Math.round(vol * (isSTAR ? 100 : 1)),
+    });
+  }
+  return days;
 }
 
 /* ==================== 预警规则评估（与前端 AlertEngine.evaluateRule 逐条同构） ==================== */
@@ -888,6 +941,113 @@ export function createEngine(deps) {
     return { date: today, codes: codes.length, ok, failed: failed.length, attempts: minutesAttempts.count };
   }
 
+  /**
+   * 历史分钟K回补（一次性能力，可重复执行补缺）：东财 klt=5 全窗口（约 31 个交易日，不复权真实价）→
+   * data/minutes/{code}/{yyyy-mm-dd}.json，与当日 1 分钟落盘同构，另带 source/granularity 标注。
+   * - 只写不存在的日期文件（当日 1 分钟精度文件/既有文件一律不覆盖，防降级）
+   * - 只回补 date < today 的完整天（当日部分数据留给 15:10 正式落盘）
+   * - prevClose 取自腾讯不复权日K的前一交易日收盘（与分钟数据真实价基准一致）
+   */
+  async function backfillMinutes() {
+    const today = dateStr();
+    const positions = replayPositions(loadAccount().trades);
+    const watch = loadWatchlist().stocks;
+    const codes = [...new Set([...watch.map((s) => s.code), ...positions.map((p) => p.code)])];
+
+    let filesWritten = 0;
+    const daysByCode = {};
+    const failed = [];
+    for (const code of codes) {
+      try {
+        // 不复权日K：prevClose 与分钟数据真实价基准一致（qfq 会在窗口含除权时与分时错位）
+        const [klines, dayK] = await Promise.all([fetchMinuteKLine(code), fetchKLine(code, 'day', 90, '')]);
+        const days = [...klt5ToDayItems(code, klines).entries()]
+          .filter(([day]) => day < today && dayK.some((k) => k.date === day))
+          .sort(([a], [b]) => (a < b ? -1 : 1));
+        let written = 0;
+        for (const [day, d] of days) {
+          const file = path.join(DATA_DIR, 'minutes', code, `${day}.json`);
+          if (fs.existsSync(file)) continue;
+          const dayIdx = dayK.findIndex((k) => k.date === day);
+          if (dayIdx <= 0) continue; // 日K首日无昨收（90 根 >> 31 天窗口，防御性跳过）
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, JSON.stringify({
+            code,
+            name: nameOf(code, watch, positions),
+            date: day,
+            prevClose: dayK[dayIdx - 1].close,
+            fetchedAt: new Date().toISOString(),
+            source: 'eastmoney-klt5',
+            granularity: 5,
+            items: d.items,
+          }), 'utf8');
+          written++;
+          filesWritten++;
+        }
+        daysByCode[code] = { days: days.length, written };
+        status.stats.minutesFiles += written;
+      } catch (err) {
+        failed.push(code);
+        daysByCode[code] = { error: err.message };
+      }
+    }
+
+    status.lastMinutesBackfill = { date: today, codes: codes.length, filesWritten, failed, daysByCode };
+    return { date: today, codes: codes.length, filesWritten, failed: failed.length };
+  }
+
+  /**
+   * 分钟落盘完整性巡检（15:15，saveMinutes 5 轮重试窗口之后）：
+   * - 校验当日应落盘每只股票的文件：存在、点数 ≥ 241（242 理论/241 容差，≤120 为缺半天）、末点 ≥ 14:55
+   * - 发现缺陷先自动补一轮 saveMinutes（幂等覆写）再复检；仍缺才发 warn 事件（停牌股正常缺失可忽略）
+   */
+  async function auditMinutes() {
+    const today = dateStr();
+    const es = loadEngineState();
+    const positions = replayPositions(loadAccount().trades);
+    const watch = loadWatchlist().stocks;
+    const codes = [...new Set([...watch.map((s) => s.code), ...positions.map((p) => p.code)])];
+
+    const checkFile = (code) => {
+      const file = path.join(DATA_DIR, 'minutes', code, `${today}.json`);
+      if (!fs.existsSync(file)) return { code, issue: '文件缺失' };
+      try {
+        const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (!Array.isArray(d.items) || d.items.length === 0) return { code, issue: 'items 为空' };
+        if (d.items.length < 241) return { code, issue: `仅 ${d.items.length} 点（<241）` };
+        if (d.items[d.items.length - 1].time < '14:55') return { code, issue: `末点 ${d.items[d.items.length - 1].time}（<14:55）` };
+        return null;
+      } catch {
+        return { code, issue: '文件解析失败' };
+      }
+    };
+
+    let issues = codes.map(checkFile).filter(Boolean);
+    let repaired = false;
+    if (issues.length > 0) {
+      // 缺陷自动补一轮（幂等覆写），补完复检——仍缺才算真缺陷
+      try { await saveMinutes(); repaired = true; } catch { /* 补写失败走告警 */ }
+      issues = codes.map(checkFile).filter(Boolean);
+    }
+
+    status.lastMinutesAudit = { date: today, checked: codes.length, ok: issues.length === 0, repaired, issues };
+    es.lastMinutesAuditDate = today;
+    saveEngineState(es);
+    if (issues.length === 0) {
+      return { date: today, checked: codes.length, ok: true, repaired };
+    }
+    await emitEvent({
+      key: `minutes|audit|${today}`,
+      event: {
+        id: `e${Date.now()}_minutes_audit`, time: timeStr(),
+        code: 'MINUTES', name: '分钟落盘巡检', level: 'warn',
+        message: `【分钟落盘巡检】当日分时数据存在缺陷：${issues.map((i) => `${i.code}（${i.issue}）`).join('、')}。已自动补写一轮仍未修复，请检查数据源或手动触发 manualScan('minutes')（停牌股正常缺失可忽略）`,
+        read: false,
+      },
+    });
+    return { date: today, checked: codes.length, ok: false, repaired, issues };
+  }
+
   /* ---------------- 调度循环 ---------------- */
 
   let timer = null;
@@ -911,6 +1071,9 @@ export function createEngine(deps) {
       }
       if (m >= 15 * 60 + 10 && loadEngineState().lastMinutesDate !== dateStr()) {
         try { await saveMinutes(); } catch (err) { status.lastError = `分钟落盘异常：${err.message}`; }
+      }
+      if (m >= 15 * 60 + 15 && loadEngineState().lastMinutesAuditDate !== dateStr()) {
+        try { await auditMinutes(); } catch (err) { status.lastError = `分钟落盘巡检异常：${err.message}`; }
       }
     } finally {
       ticking = false;
@@ -952,7 +1115,9 @@ export function createEngine(deps) {
       pushedToday: alerts.pushedKeys?.date === today ? alerts.pushedKeys.keys.length : 0,
       lastError: status.lastError,
       lastMinutesResults: status.lastMinutesResults,
-      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10' },
+      lastMinutesBackfill: status.lastMinutesBackfill,
+      lastMinutesAudit: status.lastMinutesAudit,
+      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10', minutesAuditAt: '15:15' },
     };
   }
 
@@ -963,15 +1128,18 @@ export function createEngine(deps) {
       case 'close': return scanClose(true);
       case 'report': return genReport();
       case 'minutes': return saveMinutes();
+      case 'backfill': return backfillMinutes();
+      case 'audit': return auditMinutes();
       case 'all': {
         const intraday = await scanIntraday();
         const close = await scanClose(true);
         const report = await genReport();
         const minutes = await saveMinutes();
-        return { intraday, close, report, minutes };
+        const audit = await auditMinutes();
+        return { intraday, close, report, minutes, audit };
       }
       default:
-        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / minutes / all）`);
+        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / minutes / backfill / audit / all）`);
     }
   }
 
