@@ -9,6 +9,8 @@
  *   周一首次可计算，滚动窗口保证任意交易日扫描均可捕获（含服务停机补扫）；
  *   分级变动仅在本周最后一个交易日判定（周中 ATR 未定型会抖动）
  * - 盘后日报（15:10）：持仓盯市 + 信号异动 + 自选异动 + 当日交易汇总 → 存档 + 自动日记 + 推送
+ * - 分钟数据落盘（15:10 随日报，P2-②）：自选+持仓股当日分时存 data/minutes/{code}/{yyyy-mm-dd}.json，
+ *   为 3O ④ 分时级盘中确认价值验证攒数据地基（历史分钟K 仅存 6 周，只能向前积累）
  * - 事件统一走 deps.emitEvent（key 当日去重 + 推送）；B/S 信号与做T 触发自动生成交易计划（来源标记「引擎」）
  * - 本模块由 index.js 以 createEngine(deps) 注入存储与推送能力，与 HTTP 路由同进程（无跨进程写竞争）
  */
@@ -151,6 +153,43 @@ async function fetchKLine(code, period = 'week', count = 320) {
   return rows.map((r) => ({ date: r[0], open: +r[1], close: +r[2], high: +r[3], low: +r[4], volume: +r[5] }));
 }
 
+/**
+ * 单股当日分时（腾讯 minute 接口，与前端 fetchIntraday 同源同解析——分钟落盘口径零漂移）：
+ * - 仅保留 ≤15:00 分钟（腾讯收盘后追加 15:06~15:30 盘后点，混入会堆出尾盘假拉升）
+ * - 个股均价 = 累计额/累计量×100（量是手）；科创板（688/689）累计量单位是股不乘 100；
+ *   北交所行缺累计额列走分钟价×量 VWAP 兜底（引擎口径仅个股无指数，指数 VWAP 分支不涉及）
+ * - volume 为该分钟增量（累计量差分）
+ */
+export async function fetchMinute(code) {
+  const sym = mktOf(code) + code;
+  const j = await fetchText(`https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${sym}`);
+  const node = j?.data?.[sym];
+  const rows = node?.data?.data;
+  const qt = node?.qt?.[sym];
+  if (!Array.isArray(rows) || rows.length === 0 || !qt) throw new Error('分时数据为空');
+  const prevClose = +qt[4];
+  const liveRows = rows.filter((row) => row.slice(0, 4) <= '1500');
+  const isSTAR = /^68[89]/.test(code);
+  let prevCumVol = 0;
+  let cumPV = 0;
+  const items = liveRows.map((row) => {
+    const [t, p, cumVol, cumAmount] = row.split(' ');
+    const price = +p;
+    const volume = Math.max(0, +cumVol - prevCumVol);
+    prevCumVol = +cumVol;
+    const amount = +cumAmount;
+    let avg;
+    if (+cumVol > 0 && isFinite(amount) && amount > 0) {
+      avg = amount / (+cumVol * (isSTAR ? 1 : 100));
+    } else {
+      cumPV += price * volume;
+      avg = +cumVol > 0 ? cumPV / +cumVol : price;
+    }
+    return { time: `${t.slice(0, 2)}:${t.slice(2)}`, price, avg: +avg.toFixed(3), volume };
+  });
+  return { prevClose, items };
+}
+
 /* ==================== 预警规则评估（与前端 AlertEngine.evaluateRule 逐条同构） ==================== */
 
 const QUOTE_CONDITIONS = ['价格上穿', '价格跌破', '涨跌幅超', '量比异常'];
@@ -275,11 +314,15 @@ export function createEngine(deps) {
 
   const status = {
     started: false,
-    lastScan: { intraday: null, close: null, report: null },
-    stats: { intradayScans: 0, closeScans: 0, reports: 0, events: 0, quoteFails: 0, klineFails: 0 },
+    lastScan: { intraday: null, close: null, report: null, minutes: null },
+    stats: { intradayScans: 0, closeScans: 0, reports: 0, events: 0, quoteFails: 0, klineFails: 0, minutesFiles: 0 },
     lastError: null,
     lastCloseResults: null, // 当日收盘扫描结果（信号/分级变动），供盘后日报引用
+    lastMinutesResults: null, // 当日分钟落盘结果（成功数/失败清单/轮次），getStatus 透出
   };
+
+  // 分钟落盘当日重试轮次（进程内存即可：重启重置只会多试几轮，文件幂等覆写无副作用）
+  let minutesAttempts = { date: '', count: 0 };
 
   // 周K/日K 按日缓存（当日一次拉取；失败 10 分钟后重试）
   const kCache = new Map();
@@ -799,6 +842,59 @@ export function createEngine(deps) {
     return { date: today, positions: posRows.length, signals: report.signals.length, alertCount: report.alertCount, trades: tradesToday.length };
   }
 
+  /* ---------------- 分钟数据落盘（P2-②） ---------------- */
+
+  /**
+   * 自选+持仓股当日分时存 data/minutes/{code}/{yyyy-mm-dd}.json（15:10 随日报触发）。
+   * - items 与前端 IntradayItem 同构（time/price/avg/volume），prevClose 提到顶层省冗余，
+   *   未来验证可直接 intradaySignals(items) 回放
+   * - 单股失败不阻塞其余；全量成功或第 5 轮后才标记当日完成（分钟级重试防数据源抖动 + 防故障时空转）
+   * - 文件幂等覆写：重试轮对已成功股票是原位重写，无累积副作用
+   */
+  async function saveMinutes() {
+    const today = dateStr();
+    const positions = replayPositions(loadAccount().trades);
+    const watch = loadWatchlist().stocks;
+    const codes = [...new Set([...watch.map((s) => s.code), ...positions.map((p) => p.code)])];
+
+    const es = loadEngineState();
+    if (minutesAttempts.date !== today) minutesAttempts = { date: today, count: 0 };
+
+    let ok = 0;
+    const failed = [];
+    for (const code of codes) {
+      try {
+        const { prevClose, items } = await fetchMinute(code);
+        if (items.length === 0) throw new Error('分时数据为空');
+        const dir = path.join(DATA_DIR, 'minutes', code);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `${today}.json`), JSON.stringify({
+          code,
+          name: nameOf(code, watch, positions),
+          date: today,
+          prevClose,
+          fetchedAt: new Date().toISOString(),
+          items,
+        }), 'utf8');
+        ok++;
+        status.stats.minutesFiles++;
+      } catch {
+        failed.push(code);
+      }
+    }
+
+    minutesAttempts.count++;
+    if (failed.length === 0 || minutesAttempts.count >= 5) es.lastMinutesDate = today;
+    saveEngineState(es);
+
+    status.lastScan.minutes = new Date().toISOString();
+    status.lastMinutesResults = { date: today, codes: codes.length, ok, failed, attempts: minutesAttempts.count };
+    if (failed.length > 0) {
+      status.lastError = `分钟落盘部分失败（第 ${minutesAttempts.count} 轮）：${failed.join('、')}`;
+    }
+    return { date: today, codes: codes.length, ok, failed: failed.length, attempts: minutesAttempts.count };
+  }
+
   /* ---------------- 调度循环 ---------------- */
 
   let timer = null;
@@ -819,6 +915,9 @@ export function createEngine(deps) {
       }
       if (m >= 15 * 60 + 10 && loadEngineState().lastReportDate !== dateStr()) {
         try { await genReport(); } catch (err) { status.lastError = `日报生成异常：${err.message}`; }
+      }
+      if (m >= 15 * 60 + 10 && loadEngineState().lastMinutesDate !== dateStr()) {
+        try { await saveMinutes(); } catch (err) { status.lastError = `分钟落盘异常：${err.message}`; }
       }
     } finally {
       ticking = false;
@@ -859,7 +958,8 @@ export function createEngine(deps) {
       stats: { ...status.stats },
       pushedToday: alerts.pushedKeys?.date === today ? alerts.pushedKeys.keys.length : 0,
       lastError: status.lastError,
-      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10' },
+      lastMinutesResults: status.lastMinutesResults,
+      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10' },
     };
   }
 
@@ -869,14 +969,16 @@ export function createEngine(deps) {
       case 'intraday': return scanIntraday();
       case 'close': return scanClose(true);
       case 'report': return genReport();
+      case 'minutes': return saveMinutes();
       case 'all': {
         const intraday = await scanIntraday();
         const close = await scanClose(true);
         const report = await genReport();
-        return { intraday, close, report };
+        const minutes = await saveMinutes();
+        return { intraday, close, report, minutes };
       }
       default:
-        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / all）`);
+        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / minutes / all）`);
     }
   }
 
