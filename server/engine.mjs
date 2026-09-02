@@ -896,12 +896,32 @@ export function createEngine(deps) {
    *   未来验证可直接 intradaySignals(items) 回放
    * - 单股失败不阻塞其余；全量成功或第 5 轮后才标记当日完成（分钟级重试防数据源抖动 + 防故障时空转）
    * - 文件幂等覆写：重试轮对已成功股票是原位重写，无累积副作用
+   * - probe=true 零副作用核验（盘中可安全使用）：不写文件不置位不计轮，仅返回每股点数/末点/均价区间
    */
-  async function saveMinutes() {
+  async function saveMinutes({ probe = false } = {}) {
     const today = dateStr();
     const positions = replayPositions(loadAccount().trades);
     const watch = loadWatchlist().stocks;
     const codes = [...new Set([...watch.map((s) => s.code), ...positions.map((p) => p.code)])];
+
+    // probe：零副作用核验——不写文件、不置位 lastMinutesDate、不计重试轮，仅返回每股数据质量
+    if (probe) {
+      const results = [];
+      for (const code of codes) {
+        try {
+          const { prevClose, items } = await fetchMinute(code);
+          results.push({
+            code, name: nameOf(code, watch, positions), ok: items.length > 0,
+            points: items.length, prevClose,
+            last: items[items.length - 1]?.time ?? null,
+            avgRange: items.length ? [Math.min(...items.map((i) => i.avg)), Math.max(...items.map((i) => i.avg))] : null,
+          });
+        } catch (err) {
+          results.push({ code, name: nameOf(code, watch, positions), ok: false, error: err.message });
+        }
+      }
+      return { date: today, probe: true, codes: codes.length, results };
+    }
 
     const es = loadEngineState();
     if (minutesAttempts.date !== today) minutesAttempts = { date: today, count: 0 };
@@ -1128,6 +1148,7 @@ export function createEngine(deps) {
       case 'close': return scanClose(true);
       case 'report': return genReport();
       case 'minutes': return saveMinutes();
+      case 'minutes-probe': return saveMinutes({ probe: true });
       case 'backfill': return backfillMinutes();
       case 'audit': return auditMinutes();
       case 'all': {
@@ -1139,7 +1160,7 @@ export function createEngine(deps) {
         return { intraday, close, report, minutes, audit };
       }
       default:
-        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / minutes / backfill / audit / all）`);
+        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / minutes / minutes-probe / backfill / audit / all）`);
     }
   }
 
