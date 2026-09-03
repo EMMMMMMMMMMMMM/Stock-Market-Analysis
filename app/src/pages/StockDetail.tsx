@@ -581,7 +581,7 @@ export default function StockDetail() {
       : { cls: '', text: klineView.state === 'empty' ? '暂无数据' : '加载中' };
 
   // 买入资金信息：真实东财资金流（缓存与代码绑定，切换股票不串台；三态占位：加载中骨架/失败面板，不再回退模拟）
-  // 拉取 20 日：前 5 日供卖出协议吸筹判定、信号后 3 日供熔断判定，展示仍取最近 5 日
+  // 拉取 20 日：前 5 日供卖出协议吸筹判定、信号后 2 日供熔断判定，展示仍取最近 5 日
   const [fundCache, setFundCache] = useState<{ code: string; data: FundFlowDay[] | null } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -1319,7 +1319,7 @@ export default function StockDetail() {
                 {sellProto.reflow
                   ? `已触发（${sellProto.reflow.date.slice(5)} 主力净占比 +${sellProto.reflow.pct.toFixed(1)}%）→ 判定卖飞，停止剩余卖出`
                   : sellProto.phase === 'trigger'
-                    ? '观察窗口尚未开始（信号后 3 个交易日内判定）'
+                    ? '观察窗口尚未开始（信号后 2 个交易日内判定）'
                     : sellProto.windowFfDays > 0
                       ? `未触发（熔断阈值：观察期内单日主力净占比 >${REFLOW_PCT}%）`
                       : '观察窗口无资金流数据（数据源降级或历史缺失），回流无法判定'}
@@ -1340,7 +1340,7 @@ export default function StockDetail() {
             </div>
           </div>
           <div className="proto-note">
-            协议规则（15 年 49 股回测）：S 触发先卖 1/3，余仓 3 个交易日内观察主力回流，单日净占比 &gt;{REFLOW_PCT}% 即熔断停卖保留底仓；无回流第 3 日清仓；熔断后不回补（回补三变体回测均负期望）。
+            协议规则（15 年 49 股回测）：S 触发先卖 1/3，余仓 2 个交易日内观察主力回流，单日净占比 &gt;{REFLOW_PCT}% 即熔断停卖保留底仓；无回流第 2 日清仓；熔断后不回补（回补三变体回测均负期望）。
           </div>
         </section>
       )}

@@ -2,12 +2,12 @@
  * S 信号卖出协议（五轮回测结论的统一落点，前端面板与引擎事件同构单一实现源）
  * 背景：日K S 信号（MACD/KDJ/RSI 死叉类）长期胜率仅 ~49%，全仓卖出为负期望操作。
  * 三层结构（按信息价值排序）：
- * 1. 资金流熔断（事后判别）：信号后 3 个交易日内单日主力净占比 >5% → 判定卖飞，
+ * 1. 资金流熔断（事后判别）：信号后 2 个交易日内单日主力净占比 >5% → 判定卖飞，
  *    停止剩余卖出保留底仓（不回补——回补三变体回测均负期望）；交互格误报率 12%↔69%（120 天样本）
  * 2. 轮动门控（事前过滤）：银行×科技 20 日动量差标记资金所在侧，轮动在本股所属侧时 S 降级观察（只卖 1/3）；
  *    15 年 49 股回测：科技股 S 卖出成本 −0.80%→−0.06%、胜率 +4.7pp，镜像结构在银行侧反转
  * 3. 事件门控（财报披露窗口）缺历史披露日历数据，尚未落地，本模块不包含
- * 协议默认动作：S 触发先卖 1/3，余仓 3 个交易日观察主力回流，无回流再清仓
+ * 协议默认动作：S 触发先卖 1/3，余仓 2 个交易日观察主力回流，无回流再清仓
  * 本模块只做纯计算（无 I/O、无 value 导入）；日K 信号由调用方经 indicators.realSignals 生成后传入，
  * 保持仅 import type，可被 Node 原生 TS 剥离与服务端引擎直接加载
  */
@@ -22,8 +22,8 @@ export const TECH_BASKET = ['688981', '002049', '002230', '000063', '002415', '0
 export const ROT_STRONG = 3;
 /** 主力回流熔断阈值：单日主力净占比 > 5%（阈值扫描 3%~15% 方向一致，5% 为样本量与区分度的平衡点） */
 export const REFLOW_PCT = 5;
-/** 信号后观察窗口：3 个交易日 */
-export const PROTO_WINDOW = 3;
+/** 信号后观察窗口：2 个交易日 */
+export const PROTO_WINDOW = 2;
 /** 协议回看的信号窗口：近 10 个交易日内的 S 信号才展示协议 */
 export const SIGNAL_LOOKBACK = 10;
 
@@ -120,7 +120,7 @@ export function buildSellProtocol(
   if (!latest) return null;
   const { sig, daysSince } = latest;
 
-  // 回流观察窗口：信号后前 3 个交易日（按日K交易日历，与回测口径一致）
+  // 回流观察窗口：信号后前 2 个交易日（按日K交易日历，与回测口径一致）
   const windowDates = new Set(dates.filter((d) => d > sig.date).slice(0, PROTO_WINDOW));
 
   // 主力回流：窗口内单日主力净占比 > 5%
@@ -149,13 +149,13 @@ export function buildSellProtocol(
   let phaseText: string;
   if (reflow) {
     phase = inWindow ? 'halt' : 'passed-halt';
-    phaseText = inWindow ? `观察期 · 已熔断（第 ${daysSince}/3 日）` : '窗口已过 · 曾熔断';
+    phaseText = inWindow ? `观察期 · 已熔断（第 ${daysSince}/${PROTO_WINDOW} 日）` : '窗口已过 · 曾熔断';
   } else if (daysSince === 0) {
     phase = 'trigger';
     phaseText = '触发日';
   } else if (inWindow) {
     phase = 'watch';
-    phaseText = `观察期 第 ${daysSince}/3 日`;
+    phaseText = `观察期 第 ${daysSince}/${PROTO_WINDOW} 日`;
   } else {
     phase = 'passed';
     phaseText = windowFfDays > 0 ? '窗口已过 · 无回流' : '窗口已过 · 数据缺失';
@@ -190,5 +190,5 @@ function adviceOf(side: 'bank' | 'tech' | null, rotation: RotationState | null, 
     return { level: 'exec', title: '正常执行 · 卖 1/3', detail: `轮动在科技侧（动量差 ${rot.toFixed(1)}%），银行股卖点较可靠（误报率 45%）` };
   }
   const rotNote = rotation == null ? '' : `当前轮动均衡（动量差 ${rotation.rot.toFixed(1)}%），`;
-  return { level: 'normal', title: '常规协议 · 卖 1/3', detail: `${rotNote}余仓 3 个交易日观察主力回流（净占比 >5% 熔断停卖），无回流再清仓` };
+  return { level: 'normal', title: '常规协议 · 卖 1/3', detail: `${rotNote}余仓 2 个交易日观察主力回流（净占比 >5% 熔断停卖），无回流再清仓` };
 }

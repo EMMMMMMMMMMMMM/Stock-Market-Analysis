@@ -218,7 +218,7 @@ export function createSellProtocol(deps) {
           if (es.sigKeys.length > 500) es.sigKeys.splice(0, es.sigKeys.length - 500);
           summary.signals.push({ code, name, date: view.sigDate, advice: view.advice.title });
           deps.addEnginePlan(code, name, 'S',
-            `【卖出协议】${name}(${code}) ${view.sigDate} 日K S 信号（${view.reason}），${view.advice.title}，余仓 3 个交易日观察主力回流（净占比 >5% 熔断停卖）`);
+            `【卖出协议】${name}(${code}) ${view.sigDate} 日K S 信号（${view.reason}），${view.advice.title}，余仓 2 个交易日观察主力回流（净占比 >5% 熔断停卖）`);
         }
       }
 
