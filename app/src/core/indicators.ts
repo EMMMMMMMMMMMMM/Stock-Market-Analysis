@@ -95,7 +95,7 @@ export interface IndicatorReadout {
   tone: 'bull' | 'bear' | 'neutral';
 }
 
-/** 压力/支撑参考线（供 K 线图叠加与勾选）；series 为与计算源等长的逐根序列，图上画跟随走势的曲线 */
+/** 压力/支撑参考线（供 K 线图叠加与勾选）；均线带 series（与计算源等长的逐根序列）图上画跟随走势的曲线，其余仅现值画水平虚线 */
 export interface RefLine {
   key: string;
   name: string;
@@ -112,32 +112,37 @@ const LINE_COLORS: Record<string, string> = {
 
 /**
  * 计算近期压力/支撑参考线：MA5/10/20/30/60(季线)/120(半年线) + 近N期高点（单位随周期：日/周/月/年）。
- * 与传入 items（当前展示周期 K 线）同源计算：series 逐根取值供图上叠加曲线；
- * MA 不足 N 期不生成（暖机段为 null），高点线不足 N 期取全部可得（与旧版现值口径一致）
+ * 与传入 items（当前展示周期 K 线）同源计算：均线带 series 逐根取值，图上画跟随走势的曲线；
+ * 20/60 高点是价格水位（压力性质），仅给现值不带 series，图上画水平虚线。
+ * MA 不足 N 期不生成（暖机段为 null），高点线不足 N 期取全部可得
  */
 export function refLines(items: KLineItem[], period: Period = 'day'): RefLine[] {
   const closes = items.map((i) => i.close);
   const ma = (n: number): (number | null)[] => MA(closes, n);
-  /** 滚动 N 期最高（不足 N 期取全部可得，早期为扩张窗口，无 null） */
-  const highSeries = (n: number): (number | null)[] =>
-    items.map((_, i) => Math.max(...items.slice(Math.max(0, i - n + 1), i + 1).map((s) => s.high)));
+  /** 近 N 期最高现值（取最后 N 根，不足取全部） */
+  const highOf = (n: number) => Math.max(...items.slice(-n).map((i) => i.high));
   const hiUnit = period === 'week' ? '周' : period === 'month' ? '月' : period === 'year' ? '年' : '日';
-  const defs: { key: string; name: string; series: (number | null)[] | null }[] = [
+  const maDefs: { key: string; name: string; series: (number | null)[] }[] = [
     { key: 'ma5', name: 'MA5', series: ma(5) },
     { key: 'ma10', name: 'MA10', series: ma(10) },
     { key: 'ma20', name: 'MA20', series: ma(20) },
     { key: 'ma30', name: 'MA30', series: ma(30) },
     { key: 'ma60', name: period === 'day' ? 'MA60（季线）' : 'MA60', series: ma(60) },
     { key: 'ma120', name: period === 'day' ? 'MA120（半年线）' : 'MA120', series: ma(120) },
-    { key: 'high20', name: `近20${hiUnit}高点`, series: items.length >= 5 ? highSeries(20) : null },
-    { key: 'high60', name: `近60${hiUnit}高点`, series: items.length >= 10 ? highSeries(60) : null },
+  ];
+  const hiDefs: { key: string; name: string; value: number | null }[] = [
+    { key: 'high20', name: `近20${hiUnit}高点`, value: items.length >= 5 ? highOf(20) : null },
+    { key: 'high60', name: `近60${hiUnit}高点`, value: items.length >= 10 ? highOf(60) : null },
   ];
   const out: RefLine[] = [];
-  for (const d of defs) {
-    if (d.series == null) continue;
+  for (const d of maDefs) {
     const last = d.series.at(-1);
     if (last == null || last <= 0) continue;
     out.push({ key: d.key, name: d.name, value: +last.toFixed(2), color: LINE_COLORS[d.key], series: d.series });
+  }
+  for (const d of hiDefs) {
+    if (d.value == null || d.value <= 0) continue;
+    out.push({ key: d.key, name: d.name, value: +d.value.toFixed(2), color: LINE_COLORS[d.key] });
   }
   return out;
 }

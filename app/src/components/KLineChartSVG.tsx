@@ -100,7 +100,7 @@ interface Props {
   /** 我的交易标记（账户买卖记录）：圈形 B/S 徽章，按周期归属挂到对应蜡烛 */
   tradeMarks?: TradeMark[];
   height?: number;
-  /** 叠加参考线：series 与 data 等长时画跟随走势的曲线（均线/高点线），否则画现值水平虚线（做T/止损/压力位） */
+  /** 叠加参考线：series 与 data 等长时画跟随走势的曲线（均线），否则画现值水平虚线（20/60高点/做T/止损/压力位） */
   lines?: { name: string; value: number; color: string; key?: string; tooltip?: string; series?: (number | null)[] }[];
   /** 叠加的形态骨架折线（M顶/头肩顶/钻石顶轮廓与颈线） */
   polylines?: PolyLine[];
@@ -335,7 +335,7 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
       polyGeo.push({ key: pl.key, points: segs.join(' '), label: pl.label ?? '', lx: labelX, ly: labelY, labelAnchor, color: pl.color, closed: pl.closed === true });
     }
     // 参考线：series 与 data 等长 → 窗口内逐点曲线（null 断段，MA 暖机期无值；标签取窗口末根值）；
-    // 无 series → 现值水平虚线（做T 触发线/止损线/压力位等）
+    // 无 series → 现值水平虚线（20/60 高点线/做T 触发线/止损线/压力位等）
     const lineGeo: LineGeo[] = [];
     for (const ln of lines) {
       const s = ln.series;
