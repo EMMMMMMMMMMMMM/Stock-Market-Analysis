@@ -90,12 +90,14 @@ export interface IntradayItem {
   prevClose: number; // 昨收（冗余存储便于渲染）
 }
 
-/** 资金流向（近 5 日主力净流入，单位万元） */
+/** 资金流向（净流入金额单位万元、占比单位百分点；字段序与东财 fflow 接口一致：主力/小单/中单/大单/超大单） */
 export interface FundFlowDay {
-  date: string;
+  date: string;       // YYYY-MM-DD
   main: number;      // 主力净流入（超大单+大单）
-  superLarge: number; // 超大单
-  large: number;      // 大单
-  mid: number;        // 中单
-  small: number;      // 小单
+  superLarge: number; // 超大单净流入
+  large: number;      // 大单净流入
+  mid: number;        // 中单净流入
+  small: number;      // 小单净流入
+  mainPct?: number;   // 主力净流入占比 %（卖出协议熔断判定用）
+  smallPct?: number;  // 小单净流入占比 %（吸筹形态判定用）
 }

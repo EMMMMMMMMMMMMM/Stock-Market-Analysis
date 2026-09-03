@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as ind from '../app/src/core/indicators.ts';
+import { createSellProtocol } from './sellProtocol.mjs';
 
 const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
 const MINUTES_DIR = path.join(DATA_DIR, 'minutes');
@@ -441,6 +442,17 @@ export function createEngine(deps) {
       ?? positions.find((p) => p.code === code)?.name
       ?? code;
   }
+
+  /** 卖出协议引擎（15:12：轮动状态 + 资金流档案落盘 + S 信号协议扫描，实现见 sellProtocol.mjs） */
+  const sellProto = createSellProtocol({
+    fetchKLine,
+    loadWatchlist,
+    getPositions: () => replayPositions(loadAccount().trades),
+    emitEvent,
+    addEnginePlan,
+    loadEngineState,
+    saveEngineState,
+  });
 
   /* ---------------- 止损线盯守（设计方案 4.1~4.3）：引擎持仓线 + 静态初始线兜底 ---------------- */
 
@@ -1206,6 +1218,9 @@ export function createEngine(deps) {
       if (m >= 15 * 60 + 10 && loadEngineState().lastMinutesDate !== dateStr()) {
         try { await saveMinutes(); } catch (err) { status.lastError = `分钟落盘异常：${err.message}`; }
       }
+      if (m >= 15 * 60 + 12 && loadEngineState().lastSellProtoDate !== dateStr()) {
+        try { await sellProto.scanSellProtocol(); } catch (err) { status.lastError = `卖出协议扫描异常：${err.message}`; }
+      }
       if (m >= 15 * 60 + 15 && loadEngineState().lastMinutesAuditDate !== dateStr()) {
         try { await auditMinutes(); } catch (err) { status.lastError = `分钟落盘巡检异常：${err.message}`; }
       }
@@ -1251,8 +1266,9 @@ export function createEngine(deps) {
       lastMinutesResults: status.lastMinutesResults,
       lastMinutesBackfill: status.lastMinutesBackfill,
       lastMinutesAudit: status.lastMinutesAudit,
+      lastSellProto: sellProto.getLastResult(),
       lastReplay: status.lastReplay,
-      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10', minutesAuditAt: '15:15' },
+      schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10', sellProtoAt: '15:12', minutesAuditAt: '15:15' },
     };
   }
 
@@ -1267,16 +1283,18 @@ export function createEngine(deps) {
       case 'backfill': return backfillMinutes();
       case 'audit': return auditMinutes();
       case 'replay': return replaySummary();
+      case 'sellproto': return sellProto.scanSellProtocol();
       case 'all': {
         const intraday = await scanIntraday();
         const close = await scanClose(true);
         const report = await genReport();
         const minutes = await saveMinutes();
+        const sellproto = await sellProto.scanSellProtocol();
         const audit = await auditMinutes();
-        return { intraday, close, report, minutes, audit };
+        return { intraday, close, report, minutes, sellproto, audit };
       }
       default:
-        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / minutes / minutes-probe / backfill / audit / replay / all）`);
+        throw new Error(`未知扫描类型：${type}（可选 intraday / close / report / minutes / minutes-probe / backfill / audit / replay / sellproto / all）`);
     }
   }
 

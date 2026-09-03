@@ -4,8 +4,11 @@
  * - 批量实时行情：东方财富（push2.eastmoney.com）
  * 均为按需拉取，失败抛错由调用方按三态渲染（加载中/数据/失败重试）
  */
-import type { IntradayItem, KLineItem } from '../core/types';
+import type { FundFlowDay, IntradayItem, KLineItem } from '../core/types';
 import { llmChat, llmJson } from './llm';
+
+/** 资金流类型再导出（types.ts 定义，供调用方从 market 统一引入） */
+export type { FundFlowDay } from '../core/types';
 
 /**
  * 6 位代码转市场前缀：92 北交所 / 5 沪市基金(ETF/LOF) / 6、9 沪股 /
@@ -482,32 +485,22 @@ export async function fetchIntraday(code: string, signal?: AbortSignal): Promise
   });
 }
 
-/** 资金流向单日数据（单位：元，前端换算万元展示） */
-export interface FundFlowDay {
-  date: string;
-  main: number;       // 主力净流入（超大单+大单）
-  superLarge: number; // 超大单净流入
-  large: number;      // 大单净流入
-  mid: number;        // 中单净流入
-  small: number;      // 小单净流入
-}
-
-/** 东财资金流响应（klines 元素为 "日期,主力,超大单,大单,中单,小单,..." 逗号分隔字符串） */
+/** 东财资金流响应（klines 元素为 "日期,主力,小单,中单,大单,超大单,主力占比,小单占比,..." 逗号分隔字符串） */
 interface EmFflowResp {
   data?: { klines?: string[] };
 }
 
 /**
  * 拉取个股近 N 日资金流向
- * 策略：先试 push2his（5 日完整历史，浏览器可能不可达），
- * 失败则用 push2/push2delay（仅当日），历史 4 日由调用方按空态处理
+ * 策略：先试 push2his（完整历史，浏览器可能不可达），
+ * 失败则用 push2/push2delay（仅当日），历史 N-1 日由调用方按空态处理
  */
 export async function fetchFundFlow(code: string, lmt = 5): Promise<{ data: FundFlowDay[]; real: boolean }> {
   const secid = secidOf(code);
   const fields2 = 'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65';
   const path = `/api/qt/stock/fflow/daykline/get?secid=${secid}&lmt=${lmt}&klt=101&fields1=f1,f2,f3,f7&fields2=${fields2}`;
 
-  // 尝试 push2his（完整 5 日历史）
+  // 尝试 push2his（完整历史）
   try {
     const j = await getJSON<EmFflowResp>('https://push2his.eastmoney.com' + path);
     const lines = j.data?.klines;
@@ -525,17 +518,23 @@ export async function fetchFundFlow(code: string, lmt = 5): Promise<{ data: Fund
   throw new Error('资金流数据为空');
 }
 
-/** 解析东财资金流 klines 字符串数组为 FundFlowDay[] */
+/**
+ * 解析东财资金流 klines 字符串数组为 FundFlowDay[]
+ * 字段序（东财 fflow 实测口径）：f51 日期、f52 主力、f53 小单、f54 中单、f55 大单、f56 超大单、
+ * f57 主力净占比、f58 小单净占比；金额单位元 → 折算万元，占比保留原始百分点
+ */
 function parseFflowLines(lines: string[]): FundFlowDay[] {
   return lines.map((line) => {
-    const [date, main, superLarge, large, mid, small] = line.split(',');
+    const [date, main, small, mid, large, superLarge, mainPct, smallPct] = line.split(',');
     return {
-      date: date.slice(5), // MM-DD
+      date,
       main: Math.round(+main / 10000),
       superLarge: Math.round(+superLarge / 10000),
       large: Math.round(+large / 10000),
       mid: Math.round(+mid / 10000),
       small: Math.round(+small / 10000),
+      mainPct: +mainPct,
+      smallPct: +smallPct,
     };
   });
 }

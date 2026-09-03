@@ -294,13 +294,14 @@ function loadAlerts() {
 
 function saveAlerts(db) { saveJson(ALERTS_FILE, db); }
 
-/** 引擎持久化状态（closeScanDate/lastReportDate/lastMinutesDate/lastMinutesAuditDate 防重启重扫，lastGrades 分级变动检测基准，sigKeys 信号终身去重，stopWatch 止损盯守棘轮状态） */
+/** 引擎持久化状态（closeScanDate/lastReportDate/lastMinutesDate/lastMinutesAuditDate/lastSellProtoDate 防重启重扫，lastGrades 分级变动检测基准，sigKeys 信号终身去重，stopWatch 止损盯守棘轮状态） */
 function loadEngineState() {
   return loadJson(ENGINE_FILE, { closeScanDate: '', lastReportDate: '', lastMinutesDate: '', lastMinutesAuditDate: '', lastGrades: {}, sigKeys: [] }, (p) => ({
     closeScanDate: String(p.closeScanDate ?? ''),
     lastReportDate: String(p.lastReportDate ?? ''),
     lastMinutesDate: String(p.lastMinutesDate ?? ''),
     lastMinutesAuditDate: String(p.lastMinutesAuditDate ?? ''),
+    lastSellProtoDate: String(p.lastSellProtoDate ?? ''),
     lastGrades: p.lastGrades && typeof p.lastGrades === 'object' ? p.lastGrades : {},
     sigKeys: Array.isArray(p.sigKeys) ? p.sigKeys.filter((k) => typeof k === 'string') : [],
     stopWatch: p.stopWatch && typeof p.stopWatch === 'object'
@@ -481,6 +482,24 @@ app.post('/api/engine/scan', async (req, res) => {
     res.json({ ok: true, type, summary });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 轮动状态（银行×科技 20 日动量差，引擎每日 15:12 落盘；未生成时 available=false）
+app.get('/api/rotation', (_req, res) => {
+  try {
+    res.json(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'rotation.json'), 'utf8')));
+  } catch {
+    res.json({ available: false });
+  }
+});
+
+// 卖出协议状态（近期 S 信号的协议判定快照，引擎每日 15:12 落盘；未生成时 available=false）
+app.get('/api/sell-protocol', (_req, res) => {
+  try {
+    res.json(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'sell_protocol.json'), 'utf8')));
+  } catch {
+    res.json({ available: false });
   }
 });
 

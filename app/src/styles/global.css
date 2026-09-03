@@ -534,6 +534,24 @@ a:hover { opacity: .85; }
 .fund-head { display: flex; gap: 24px; margin-bottom: 12px; }
 .fund-cell .stat-value { font-size: 18px; }
 
+/* ============ S 信号卖出协议面板（分批卖出 + 轮动门控 + 资金流熔断） ============ */
+/* 建议分级盒：halt=熔断停卖(红/看多保留) > watch=轮动降级观察(黄) > exec=轮动侧正常执行(蓝) > normal=通用协议(灰底) */
+.proto-box { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--panel-2); border: 1px solid var(--border-soft); }
+.proto-box.level-halt { background: var(--up-soft); border-color: rgba(246, 70, 93, .35); }
+.proto-box.level-watch { background: var(--warn-soft); border-color: rgba(255, 176, 32, .35); }
+.proto-box.level-exec { background: var(--accent-soft); border-color: rgba(76, 141, 255, .35); }
+.proto-advice-title { font-size: 14px; font-weight: 600; }
+.proto-box.level-halt .proto-advice-title { color: var(--up); }
+.proto-box.level-watch .proto-advice-title { color: var(--warn); }
+.proto-box.level-exec .proto-advice-title { color: var(--accent); }
+.proto-advice-detail { font-size: 12px; color: var(--text-dim); line-height: 1.6; margin-top: 4px; }
+.proto-rows { margin-top: 12px; display: flex; flex-direction: column; gap: 2px; }
+.proto-row { display: flex; gap: 12px; font-size: 13px; padding: 7px 10px; border-radius: var(--radius-sm); align-items: baseline; }
+.proto-row:hover { background: var(--panel-2); }
+.proto-k { flex: 0 0 60px; color: var(--text-dim); font-size: 12px; }
+.proto-v { color: var(--text); line-height: 1.6; }
+.proto-note { margin-top: 10px; font-size: 11px; color: var(--text-faint); line-height: 1.6; }
+
 /* ============ V4.1 信号分级与做T（个股详情页） ============ */
 .tier-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 @media (max-width: 960px) { .tier-grid { grid-template-columns: 1fr; } }

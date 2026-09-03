@@ -13,6 +13,7 @@ import { topSignal, type TopSignal } from '../core/top_scoring';
 import TopWarningPanel from '../components/TopWarningPanel';
 import TopWarningBadge from '../components/TopWarningBadge';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay, type TradeMark } from '../core/types';
+import { buildSellProtocol, REFLOW_PCT, type RotationState, type SellProtocolView } from '../core/sellProtocol';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { startFreshPoll } from '../utils/poll';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, pendingDailySignal, injectLiveWeek, dateStrLocal, mondayOf, STOP_EXIT_REASONS, type RefLine, type SignalPoint, type SignalSource, type IntradaySignalPoint } from '../core/indicators';
@@ -78,6 +79,9 @@ const PERIODS: { key: TabKey; label: string }[] = [
 /** 仅 KDJ 触发（3O 最大噪声源：占 B 信号 63%、净贡献 −0.17%）→ 弱化展示；多源合并按最强源定级不算弱化 */
 const isKdjOnly = (srcs?: SignalSource[]) =>
   srcs != null && srcs.length > 0 && srcs.every((s) => s === 'KDJ');
+
+/** 净占比百分点格式化（卖出协议吸筹/回流判定口径，带符号保留 1 位小数） */
+const pp = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}pp`;
 
 /** 预备徽章分级提示（tooltip，注明 3O 分级依据） */
 const PROV_TIP = '盘中指标随现价实时变动，尾盘跳水可能使信号消失（重绘属性，非缺陷）；收盘确认后才计入信号序列。观察层定位，不构成交易依据（3O）。触发源分级：RSI 类 15 年净贡献 +0.26%、KDJ 类 −0.17%，故 KDJ 类弱化展示。';
@@ -577,10 +581,11 @@ export default function StockDetail() {
       : { cls: '', text: klineView.state === 'empty' ? '暂无数据' : '加载中' };
 
   // 买入资金信息：真实东财资金流（缓存与代码绑定，切换股票不串台；三态占位：加载中骨架/失败面板，不再回退模拟）
+  // 拉取 20 日：前 5 日供卖出协议吸筹判定、信号后 3 日供熔断判定，展示仍取最近 5 日
   const [fundCache, setFundCache] = useState<{ code: string; data: FundFlowDay[] | null } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetchFundFlow(rawCode, 5)
+    fetchFundFlow(rawCode, 20)
       .then(({ data }) => { if (!cancelled) setFundCache({ code: rawCode, data }); })
       .catch(() => { if (!cancelled) setFundCache({ code: rawCode, data: null }); });
     return () => { cancelled = true; };
@@ -590,7 +595,33 @@ export default function StockDetail() {
     ? 'fail'
     : fundFlow ? 'ok' : fundCache?.code === rawCode ? 'fail' : 'loading';
   const todayFlow = fundFlow?.at(-1);
-  const flowSum5 = fundFlow?.reduce((a, d) => a + d.main, 0) ?? 0;
+  const flowSum5 = fundFlow?.slice(-5).reduce((a, d) => a + d.main, 0) ?? 0;
+
+  // 轮动状态（引擎每日 15:12 落盘；服务未启动或未生成为 null，卖出协议走通用分支）
+  const [rotCache, setRotCache] = useState<{ got: boolean; data: RotationState | null }>({ got: false, data: null });
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/rotation')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setRotCache({ got: true, data: d?.current ?? null }); })
+      .catch(() => { if (!cancelled) setRotCache({ got: true, data: null }); });
+    return () => { cancelled = true; };
+  }, []);
+  const rotation = rotCache.data;
+
+  // S 信号卖出协议（五轮回测结论落地：分批卖出 + 轮动门控 + 资金流熔断；近 10 个交易日无日K S 信号则为 null 不渲染）
+  const sellProto = useMemo<SellProtocolView | null>(
+    () => (validCode && dailySt === 'ok' && !isGlobalCode(rawCode)
+      ? buildSellProtocol(daily, realSignals(daily), fundFlow ?? [], rotation, rawCode)
+      : null),
+    [validCode, dailySt, rawCode, daily, fundFlow, rotation],
+  );
+  // 轮动门控行文案（协议面板展示；未分类/无轮动数据时明示走通用协议）
+  const rotText = !sellProto ? '' : sellProto.side == null
+    ? '本股未收录轮动分类（银行/科技），走通用协议'
+    : sellProto.rotation == null
+      ? `属${sellProto.side === 'bank' ? '银行' : '科技'}侧 · 轮动数据未生成（引擎每交易日 15:12 计算），暂走通用协议`
+      : `属${sellProto.side === 'bank' ? '银行' : '科技'}侧 · 当前轮动${sellProto.rotation.side === 'bank' ? '银行侧' : sellProto.rotation.side === 'tech' ? '科技侧' : '均衡'}（20 日动量差 ${sellProto.rotation.rot >= 0 ? '+' : ''}${sellProto.rotation.rot.toFixed(1)}%）`;
 
   // 板块归属：真实东财板块数据；data 为 null 表示拉取失败（不再构造模拟板块兜底）
   const [sectorState, setSectorState] = useState<{ code: string; data: SectorInfo | null } | null>(null);
@@ -1237,13 +1268,16 @@ export default function StockDetail() {
               </div>
               <table className="mini-table">
                 <thead>
-                  <tr><th>日期</th><th>主力</th><th>超大单</th><th>大单</th><th>中单</th><th>小单</th></tr>
+                  <tr><th>日期</th><th>主力</th><th>主力占比</th><th>超大单</th><th>大单</th><th>中单</th><th>小单</th></tr>
                 </thead>
                 <tbody>
                   {fundFlow.slice().reverse().map((d, i) => (
                     <tr key={`${d.date}-${i}`}>
                       <td className="num">{d.date}</td>
                       <td className={`num ${d.main >= 0 ? 'up' : 'down'}`}>{d.main >= 0 ? '+' : ''}{d.main}</td>
+                      <td className={`num ${d.mainPct != null && d.mainPct > REFLOW_PCT ? 'up' : ''}`}>
+                        {d.mainPct != null ? `${d.mainPct >= 0 ? '+' : ''}${d.mainPct.toFixed(1)}%` : '—'}
+                      </td>
                       <td className={`num ${d.superLarge >= 0 ? 'up' : 'down'}`}>{d.superLarge >= 0 ? '+' : ''}{d.superLarge}</td>
                       <td className={`num ${d.large >= 0 ? 'up' : 'down'}`}>{d.large >= 0 ? '+' : ''}{d.large}</td>
                       <td className="num">{d.mid >= 0 ? '+' : ''}{d.mid}</td>
@@ -1252,13 +1286,64 @@ export default function StockDetail() {
                   ))}
                 </tbody>
               </table>
-              <div className="ph-sub" style={{ marginTop: 6 }}>单位：万元 · 红色流入 / 绿色流出</div>
+              <div className="ph-sub" style={{ marginTop: 6 }}>单位：万元 · 红色流入 / 绿色流出 · 占比红色为超熔断阈值（&gt;{REFLOW_PCT}%）</div>
             </>
           ) : (
             <DataStateView state={fundState === 'ok' ? 'empty' : fundState} onRetry={retryFetch} emptyText="暂无资金流数据" />
           )}
         </section>
       </div>
+
+      {/* S 信号卖出协议：近 10 个交易日内有日K S 信号才渲染（分批卖出 + 轮动门控 + 资金流熔断） */}
+      {sellProto && (
+        <section className="panel sec">
+          <div className="sec-title">
+            S 信号卖出协议
+            <span className={`tag ${sellProto.phase === 'halt' || sellProto.phase === 'passed-halt' ? 'tag-up' : ''}`}>
+              {sellProto.phaseText}
+            </span>
+            {isKdjOnly(sellProto.sources) && <span className="tag tag-warn">KDJ 单源弱信号</span>}
+          </div>
+          <div className={`proto-box level-${sellProto.advice.level}`}>
+            <div className="proto-advice-title">{sellProto.advice.title}</div>
+            <div className="proto-advice-detail">{sellProto.advice.detail}</div>
+          </div>
+          <div className="proto-rows">
+            <div className="proto-row">
+              <span className="proto-k">触发信号</span>
+              <span className="proto-v">{sellProto.sigDate} · {sellProto.reason}</span>
+            </div>
+            <div className="proto-row">
+              <span className="proto-k">主力回流</span>
+              <span className={`proto-v ${sellProto.reflow ? 'up' : ''}`}>
+                {sellProto.reflow
+                  ? `已触发（${sellProto.reflow.date.slice(5)} 主力净占比 +${sellProto.reflow.pct.toFixed(1)}%）→ 判定卖飞，停止剩余卖出`
+                  : sellProto.phase === 'trigger'
+                    ? '观察窗口尚未开始（信号后 3 个交易日内判定）'
+                    : sellProto.windowFfDays > 0
+                      ? `未触发（熔断阈值：观察期内单日主力净占比 >${REFLOW_PCT}%）`
+                      : '观察窗口无资金流数据（数据源降级或历史缺失），回流无法判定'}
+              </span>
+            </div>
+            <div className="proto-row">
+              <span className="proto-k">吸筹形态</span>
+              <span className="proto-v">
+                {sellProto.acc == null ? '数据不足（需信号前 5 日占比数据）'
+                  : sellProto.acc.acc
+                    ? `成立（前 5 日主力净占比合计 ${pp(sellProto.acc.mainPctSum)} · 小单合计 ${pp(sellProto.acc.smallPctSum)}），此类信号误报率显著升高，卖出后重点盯回流`
+                    : `不成立（前 5 日主力净占比合计 ${pp(sellProto.acc.mainPctSum)} · 小单合计 ${pp(sellProto.acc.smallPctSum)}）`}
+              </span>
+            </div>
+            <div className="proto-row">
+              <span className="proto-k">轮动门控</span>
+              <span className="proto-v">{rotText}</span>
+            </div>
+          </div>
+          <div className="proto-note">
+            协议规则（15 年 49 股回测）：S 触发先卖 1/3，余仓 3 个交易日内观察主力回流，单日净占比 &gt;{REFLOW_PCT}% 即熔断停卖保留底仓；无回流第 3 日清仓；熔断后不回补（回补三变体回测均负期望）。
+          </div>
+        </section>
+      )}
 
       {/* 指标解读 + 板块产业链 两栏 */}
       <div className="dash-grid-2">
