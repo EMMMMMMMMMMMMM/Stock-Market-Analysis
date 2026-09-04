@@ -1338,9 +1338,11 @@ export default function StockDetail() {
               <div className="proto-row">
                 <span className="proto-k">事件顺延</span>
                 <span className="proto-v">
-                  {sellProto.windowDays === 3
-                    ? `成立（观察窗撞 ${sellProto.eventDefer.type === 'FOMC' ? 'FOMC' : '非农'}反应日 ${sellProto.eventDefer.hitDate.slice(5)}，R1 顺延 1 日至 3 个交易日，无回流第 3 日收盘清仓）`
-                    : `退化（观察窗撞 ${sellProto.eventDefer.type === 'FOMC' ? 'FOMC' : '非农'}反应日 ${sellProto.eventDefer.hitDate.slice(5)}，但 T+3 资金流数据缺失，按现行 T=2 口径处理）`}
+                  {sellProto.eventDefer.pending
+                    ? `预延（信号日 ${sellProto.eventDefer.hitDate.slice(5)} 为非农发布日，次一交易日即 A 股反应日，观察窗先行延长至 3 个交易日；事件日仍计入回流判定）`
+                    : sellProto.windowDays === 3
+                      ? `成立（观察窗撞 ${sellProto.eventDefer.type === 'FOMC' ? 'FOMC' : '非农'}反应日 ${sellProto.eventDefer.hitDate.slice(5)}，R1 顺延 1 日至 3 个交易日，无回流第 3 日收盘清仓）`
+                      : `退化（观察窗撞 ${sellProto.eventDefer.type === 'FOMC' ? 'FOMC' : '非农'}反应日 ${sellProto.eventDefer.hitDate.slice(5)}，但 T+3 资金流数据缺失，按现行 T=2 口径处理）`}
                 </span>
               </div>
             )}

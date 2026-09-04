@@ -122,6 +122,55 @@ describe('R1 事件顺延 · 边界路径', () => {
   });
 });
 
+describe('R1 · 信号日恰为非农发布日的 T+0 确定性预延（159242 活案例口径，2026-09-04）', () => {
+  test('T+0 晚间：懒检测无法命中（反应日 09-07 未入 K 线），预延分支先行延长至 3 日', () => {
+    // 信号 09-04 = 非农发布日；K 线仅到当日收盘，postDates 为空 → 懒检测 miss → pending 预延
+    const daily = ['2026-09-02', '2026-09-03', '2026-09-04'].map((d, i) => bar(d, 31.90 - i * 0.3));
+    const view = buildSellProtocol(daily, [sig('2026-09-04')], [], null, '159242');
+    expect(view!.daysSince).toBe(0);
+    expect(view!.windowDays).toBe(3);
+    expect(view!.eventDefer).toEqual({ type: 'NFP', hitDate: '2026-09-04', pending: true });
+    expect(view!.phase).toBe('trigger');
+    expect(view!.advice.detail).toContain('非农发布日');
+    expect(view!.advice.detail).toContain('余仓 3 个交易日');
+  });
+
+  test('T+1 接管：反应日 09-07 K 线出现后懒检测命中，hitDate 换为真实反应日、pending 消除', () => {
+    const daily = ['2026-09-03', '2026-09-04', '2026-09-07'].map((d, i) => bar(d, 31.90 - i * 0.3));
+    const view = buildSellProtocol(daily, [sig('2026-09-04')], [ff('2026-09-07', -1.0)], null, '159242');
+    expect(view!.eventDefer).toEqual({ type: 'NFP', hitDate: '2026-09-07' });
+    expect(view!.windowDays).toBe(3);
+    expect(view!.daysSince).toBe(1);
+    expect(view!.phaseText).toBe('观察期 第 1/3 日 · 事件顺延');
+  });
+
+  test('信号日非发布日（发布日在未来）：T+0 不预延（反应日是否入窗待懒检测实证，决策时点前必达）', () => {
+    // 信号 09-03（周四），非农 09-04（周五）发布、反应日 09-07=T+2：T+0 晚间维持现行口径
+    const daily = ['2026-09-01', '2026-09-02', '2026-09-03'].map((d, i) => bar(d, 31.90 - i * 0.3));
+    const view = buildSellProtocol(daily, [sig('2026-09-03')], [], null, '600066');
+    expect(view!.windowDays).toBe(2);
+    expect(view!.eventDefer).toBeNull();
+  });
+});
+
+describe('R1 · 通用分支轮动注记（advice 文案随轮动侧如实描述）', () => {
+  const ROT_BANK = { date: '2026-09-04', rot: 15.55, bankMom: 7.66, techMom: -7.89, side: 'bank' } as const;
+  test('轮动强银行侧 + 本股不在篮子：注明实际侧别而非「均衡」', () => {
+    const daily = ['2026-09-02', '2026-09-03', '2026-09-04'].map((d, i) => bar(d, 31.90 - i * 0.3));
+    const view = buildSellProtocol(daily, [sig('2026-09-03')], [], ROT_BANK, '600066');
+    expect(view!.advice.level).toBe('normal');
+    expect(view!.advice.detail).toContain('当前轮动在银行侧（动量差 +15.6%）');
+    expect(view!.advice.detail).toContain('本股不在轮动篮子');
+    expect(view!.advice.detail).not.toContain('轮动均衡');
+  });
+  test('轮动中性（|动量差| ≤3%）：维持「轮动均衡」表述', () => {
+    const daily = ['2026-09-02', '2026-09-03', '2026-09-04'].map((d, i) => bar(d, 31.90 - i * 0.3));
+    const rot = { date: '2026-09-04', rot: 1.2, bankMom: 2.1, techMom: 0.9, side: 'neutral' } as const;
+    const view = buildSellProtocol(daily, [sig('2026-09-03')], [], rot, '600066');
+    expect(view!.advice.detail).toContain('当前轮动均衡（动量差 1.2%）');
+  });
+});
+
 describe('R1 · 规则文案（windowRuleText，前端注脚与引擎消息统一口径）', () => {
   test('现行口径 / 顺延 / 退化三态文案', () => {
     expect(windowRuleText(2, null)).toContain('余仓 2 个交易日');

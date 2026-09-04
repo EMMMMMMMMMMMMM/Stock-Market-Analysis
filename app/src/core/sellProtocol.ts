@@ -85,6 +85,9 @@ export interface ReflowEvent {
 export interface EventDefer {
   type: 'FOMC' | 'NFP'; // 撞到的事件类型
   hitDate: string;      // 命中的事件反应日（观察窗 T+1..T+2 内）
+  /** true = 信号日恰为非农发布日、反应日（次一交易日）尚未到来：确定性预延（反应日必为 T+1），
+   *  懒检测需等反应日 K 线出现才命中，此标记让顺延状态信号当晚即可见；反应日到来后由懒检测接管 */
+  pending?: boolean;
 }
 
 /** 吸筹形态判定（信号前 5 日，净占比合计口径——份额口径的可行近似，无需成交额数据） */
@@ -123,6 +126,9 @@ export function windowRuleText(windowDays: number, eventDefer: EventDefer | null
   const base = `余仓 ${windowDays} 个交易日观察主力回流，单日净占比 >${REFLOW_PCT}% 熔断停卖保留底仓，无回流第 ${windowDays} 日收盘清仓`;
   if (!eventDefer) return `${base}；熔断后不回补（回补三变体回测均负期望）`;
   const evName = eventDefer.type === 'FOMC' ? 'FOMC' : '非农';
+  if (eventDefer.pending) {
+    return `信号日为非农发布日（${eventDefer.hitDate.slice(5)}），次一交易日即反应日，R1 先行顺延 1 日（事件日仍计入回流判定）：${base}；熔断后不回补`;
+  }
   return windowDays === 3
     ? `观察窗撞 ${evName} 反应日（${eventDefer.hitDate.slice(5)}），R1 顺延 1 日（事件日仍计入回流判定）：${base}；熔断后不回补`
     : `观察窗撞 ${evName} 反应日（${eventDefer.hitDate.slice(5)}）但 T+3 资金流缺失，退化为现行 T=2：${base}；熔断后不回补`;
@@ -177,6 +183,12 @@ export function buildSellProtocol(
     const t3FfOk = t3 != null && ffDays.some((f) => f.date === t3);
     windowDays = t3 == null || t3FfOk ? PROTO_WINDOW + 1 : PROTO_WINDOW;
     eventDefer = { type: eventDays.get(hitDate)!, hitDate };
+  } else if (NFP_RELEASE_DAYS.includes(sig.date)) {
+    // 确定性预延：信号日恰为非农发布日 → 反应日 = 本股次一交易日（= T+1，必在基础窗内）；
+    // T+0 晚间个股日历尚无未来交易日、懒检测无法命中，此分支保证顺延口径当晚即正确展示；
+    // 反应日 K 线到来后上方懒检测接管（hitDate 换为真实反应日、pending 消除、退化规则生效）
+    windowDays = PROTO_WINDOW + 1;
+    eventDefer = { type: 'NFP', hitDate: postDates[0] ?? sig.date, pending: true };
   }
 
   // 回流观察窗口：生效窗口内的交易日（2=现行，3=R1 顺延）
@@ -205,9 +217,11 @@ export function buildSellProtocol(
   const evName = eventDefer ? (eventDefer.type === 'FOMC' ? 'FOMC' : '非农') : '';
   const winPhrase = !eventDefer
     ? '余仓 2 个交易日观察主力回流（净占比 >5% 熔断停卖），无回流再清仓'
-    : windowDays === 3
-      ? `余仓 3 个交易日观察主力回流（撞 ${evName} 反应日顺延 1 日），无回流第 3 日清仓`
-      : `余仓 2 个交易日观察主力回流（撞 ${evName} 反应日但 T+3 资金流缺失，退化现行 T=2），无回流再清仓`;
+    : eventDefer.pending
+      ? '信号日为非农发布日（次一交易日即反应日），余仓 3 个交易日观察主力回流，无回流第 3 日清仓'
+      : windowDays === 3
+        ? `余仓 3 个交易日观察主力回流（撞 ${evName} 反应日顺延 1 日），无回流第 3 日清仓`
+        : `余仓 2 个交易日观察主力回流（撞 ${evName} 反应日但 T+3 资金流缺失，退化现行 T=2），无回流再清仓`;
   const advice = adviceOf(side, rotation, reflow, winPhrase);
   const inWindow = daysSince <= windowDays;
 
@@ -260,6 +274,9 @@ function adviceOf(side: 'bank' | 'tech' | null, rotation: RotationState | null, 
   if (side === 'bank' && rot != null && rot < -ROT_STRONG) {
     return { level: 'exec', title: '正常执行 · 卖 1/3', detail: `轮动在科技侧（动量差 ${rot.toFixed(1)}%），银行股卖点较可靠（误报率 45%）` };
   }
-  const rotNote = rotation == null ? '' : `当前轮动均衡（动量差 ${rotation.rot.toFixed(1)}%），`;
+  const rotSide = rotation == null ? null : rotationSideOf(rotation.rot);
+  const rotNote = rotation == null ? ''
+    : rotSide === 'neutral' ? `当前轮动均衡（动量差 ${rotation.rot.toFixed(1)}%），`
+      : `当前轮动在${rotSide === 'bank' ? '银行' : '科技'}侧（动量差 ${rotSide === 'bank' ? '+' : ''}${rotation.rot.toFixed(1)}%），本股不在轮动篮子，`;
   return { level: 'normal', title: '常规协议 · 卖 1/3', detail: `${rotNote}${winPhrase}` };
 }
