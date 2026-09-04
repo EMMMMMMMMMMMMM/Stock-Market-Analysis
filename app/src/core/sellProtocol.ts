@@ -6,6 +6,8 @@
  *    停止剩余卖出保留底仓（不回补——回补三变体回测均负期望）；交互格误报率 12%↔69%（120 天样本）
  * 2. 轮动门控（事前过滤）：银行×科技 20 日动量差标记资金所在侧，轮动在本股所属侧时 S 降级观察（只卖 1/3）；
  *    15 年 49 股回测：科技股 S 卖出成本 −0.80%→−0.06%、胜率 +4.7pp，镜像结构在银行侧反转
+ *    侧别判定为四级分类链（ETF 映射 → 代表表 → 行业归类 → 未分类，见 sellSideOf），
+ *    industry 参数全链路可选：板块数据缺失时回退代表表现状，协议永不中断
  * 3. 事件门控（财报披露窗口）缺历史披露日历数据，尚未落地，本模块不包含
  * 协议默认动作：S 触发先卖 1/3，余仓 2 个交易日观察主力回流，无回流再清仓
  * R1 事件顺延（3R 决策记录 2026-09-04 采纳）：观察窗（T+1..T+2）内撞 FOMC/非农 A 股反应日时，
@@ -54,9 +56,75 @@ const SIDE_MAP: Record<string, 'bank' | 'tech'> = {
   '603986': 'tech', '000977': 'tech', '603019': 'tech', '688041': 'tech', '002241': 'tech', '300124': 'tech',
 };
 
-/** 个股轮动侧（银行/科技/未分类——未分类走通用协议） */
-export function sellSideOf(code: string): 'bank' | 'tech' | null {
-  return SIDE_MAP[code] ?? null;
+/**
+ * ETF/LOF → 轮动侧映射（跟踪标的语义归类；未收录返回 null 走通用协议）
+ * ETF 无行业概念（东财 f127 对 ETF 无意义），代码映射是唯一可靠口径，不走行业链；
+ * 证券/券商类 ETF 不收录（3B 节：证券 ETF PF 0.21 全场最差，且不属于轮动篮子口径）；
+ * 清单增删需评审（外推透明：UI 会标注「ETF 映射」来源）
+ */
+export const ETF_SIDE_MAP: Record<string, 'bank' | 'tech'> = {
+  // 银行侧
+  '512800': 'bank',
+  // 科技侧
+  '159915': 'tech', '159242': 'tech', '159142': 'tech', '515000': 'tech', '512480': 'tech', '512760': 'tech',
+  '515790': 'tech', '515030': 'tech', '512720': 'tech', '515880': 'tech', '515050': 'tech', '515070': 'tech',
+};
+
+/**
+ * 东财 f127 行业名 → 轮动侧（保守起步：仅收录科技篮子 9 只成分对应的行业与明确同类；
+ * 未收录行业一律落未分类走通用协议，不做猜测。首版上线后按扫描日志的未命中清单增补）
+ * 不收录：保险/证券/多元金融（银行篮子仅 3 只银行股，金融其他子行业无回测支撑）；
+ *         汽车零部件/家电/医药等（与科技篮子不同大类）
+ */
+const INDUSTRY_SIDE: Record<string, 'bank' | 'tech'> = {
+  // 银行侧
+  '银行': 'bank',
+  // 科技侧（篮子成分直接对应的行业）
+  '半导体': 'tech', '软件开发': 'tech', '通信设备': 'tech',
+  '计算机设备': 'tech', '光学光电子': 'tech', '电池': 'tech', '光伏设备': 'tech',
+  // 篮子同类扩展（与成分股同大类）
+  '互联网服务': 'tech', 'IT服务': 'tech', '通信服务': 'tech',
+  '电子元件': 'tech', '消费电子': 'tech', '电源设备': 'tech',
+  '游戏': 'tech', '文化传媒': 'tech',
+};
+
+/**
+ * 东财行业名规范化：f127 部分行业带罗马数字级别后缀（实测 2026-09-04：银行/证券/保险
+ * 返回「银行Ⅱ」等，半导体/软件开发等无后缀），匹配前去末尾后缀再查表，
+ * 避免逐个枚举后缀变体；「证券Ⅱ/保险Ⅱ」规范化后仍不在表内，保持有意不收录
+ */
+const normIndustry = (ind: string) => ind.replace(/[ⅠⅡⅢⅣⅤ]+$/u, '').trim();
+
+/** 基金代码判定（沪 5 开头 / 深 15~18 开头的 ETF/LOF；与 market.ts isFundCode 同口径。
+ *  本模块保持零依赖可被服务端 Node 原生加载，故不 import market.ts 而本地实现） */
+const isFundCode = (code: string) => /^5/.test(code) || /^1[568]/.test(code);
+
+/** 轮动侧分类来源（UI 透明标注外推范围：etf-map=ETF 映射 / side-map=代表表 / industry=行业归类 / null=未分类） */
+export type SideSource = 'etf-map' | 'side-map' | 'industry' | null;
+
+/**
+ * 轮动侧四级分类链（优先级从高到低，industry 全链路可选、缺失时回退现状）：
+ * 1. ETF/LOF → ETF_SIDE_MAP 代码映射（未命中直接 null，ETF 不走后续层级）
+ * 2. 个股 → SIDE_MAP 代表表（36 只回测口径直接覆盖，保证已收录股行为不变）
+ * 3. 个股且 industry 非空 → INDUSTRY_SIDE 行业映射（同类外推层）
+ * 4. null → 未分类，走通用协议
+ * 诚实声明：门控规则本身是 49 股池 15 年回测验证的；行业/ETF 映射把覆盖扩展到
+ * 同行业个股与跟踪同侧标的，属于同类外推（SIDE_MAP 的「常见同类代表」注释本就在
+ * 做同款外推，此处将其系统化）；门控动作的回测数字不因外推改变口径
+ */
+export function sellSideOf(code: string, industry?: string): 'bank' | 'tech' | null {
+  if (isFundCode(code)) return ETF_SIDE_MAP[code] ?? null;
+  if (SIDE_MAP[code] != null) return SIDE_MAP[code];
+  if (industry != null && industry !== '') return INDUSTRY_SIDE[normIndustry(industry)] ?? null;
+  return null;
+}
+
+/** 分类来源标注（与 sellSideOf 同链路，供 UI 标注判定来源） */
+export function sideSourceOf(code: string, industry?: string): SideSource {
+  if (isFundCode(code)) return ETF_SIDE_MAP[code] != null ? 'etf-map' : null;
+  if (SIDE_MAP[code] != null) return 'side-map';
+  if (industry != null && industry !== '' && INDUSTRY_SIDE[normIndustry(industry)] != null) return 'industry';
+  return null;
 }
 
 /** 轮动状态（引擎每日 15:12 落盘 data/rotation.json，前端经 /api/rotation 读取） */
@@ -117,6 +185,8 @@ export interface SellProtocolView {
   eventDefer: EventDefer | null;
   acc: AccState | null;
   side: 'bank' | 'tech' | null;
+  /** 轮动侧分类来源（etf-map/side-map/industry/null；null 且 side 非空不可能出现） */
+  sideSource: SideSource;
   rotation: RotationState | null;
   advice: { level: AdviceLevel; title: string; detail: string };
 }
@@ -140,6 +210,7 @@ export function windowRuleText(windowDays: number, eventDefer: EventDefer | null
  * - sigs：indicators.realSignals(daily) 的信号点（含 B/S，本函数只取 S）
  * - ffDays：资金流日史（含主力/小单净占比，按日期升序；今日盘中数值为实时口径）
  * - rotation：当前轮动状态（null=服务未启动或未计算，走通用协议分支）
+ * - industry：东财行业名（可选；传入时启用行业归类层，拉取失败传 undefined 回退现状）
  * 返回 null 表示近 10 个交易日内无 S 信号，调用方不渲染协议
  */
 export function buildSellProtocol(
@@ -148,6 +219,7 @@ export function buildSellProtocol(
   ffDays: FundFlowDay[],
   rotation: RotationState | null,
   code: string,
+  industry?: string,
 ): SellProtocolView | null {
   if (daily.length < 2) return null;
   // 取近 10 个交易日内最新的一个 S 信号（无则不展示协议）
@@ -212,7 +284,8 @@ export function buildSellProtocol(
     acc = { mainPctSum: +mainPctSum.toFixed(2), smallPctSum: +smallPctSum.toFixed(2), acc: mainPctSum > 0 && smallPctSum < 0 };
   }
 
-  const side = sellSideOf(code);
+  const side = sellSideOf(code, industry);
+  const sideSource = sideSourceOf(code, industry);
   // 观察窗短语（advice 通用分支文案；顺延/退化口径随 R1 变化）
   const evName = eventDefer ? (eventDefer.type === 'FOMC' ? 'FOMC' : '非农') : '';
   const winPhrase = !eventDefer
@@ -248,7 +321,7 @@ export function buildSellProtocol(
 
   return {
     sigDate: sig.date, reason: sig.reason, sources: sig.sources,
-    daysSince, phase, phaseText, reflow, windowFfDays, windowDays, eventDefer, acc, side, rotation, advice,
+    daysSince, phase, phaseText, reflow, windowFfDays, windowDays, eventDefer, acc, side, sideSource, rotation, advice,
   };
 }
 

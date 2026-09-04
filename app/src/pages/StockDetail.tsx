@@ -609,20 +609,6 @@ export default function StockDetail() {
   }, []);
   const rotation = rotCache.data;
 
-  // S 信号卖出协议（五轮回测结论落地：分批卖出 + 轮动门控 + 资金流熔断；近 10 个交易日无日K S 信号则为 null 不渲染）
-  const sellProto = useMemo<SellProtocolView | null>(
-    () => (validCode && dailySt === 'ok' && !isGlobalCode(rawCode)
-      ? buildSellProtocol(daily, realSignals(daily), fundFlow ?? [], rotation, rawCode)
-      : null),
-    [validCode, dailySt, rawCode, daily, fundFlow, rotation],
-  );
-  // 轮动门控行文案（协议面板展示；未分类/无轮动数据时明示走通用协议）
-  const rotText = !sellProto ? '' : sellProto.side == null
-    ? '本股未收录轮动分类（银行/科技），走通用协议'
-    : sellProto.rotation == null
-      ? `属${sellProto.side === 'bank' ? '银行' : '科技'}侧 · 轮动数据未生成（引擎每交易日 15:12 计算），暂走通用协议`
-      : `属${sellProto.side === 'bank' ? '银行' : '科技'}侧 · 当前轮动${sellProto.rotation.side === 'bank' ? '银行侧' : sellProto.rotation.side === 'tech' ? '科技侧' : '均衡'}（20 日动量差 ${sellProto.rotation.rot >= 0 ? '+' : ''}${sellProto.rotation.rot.toFixed(1)}%）`;
-
   // 板块归属：真实东财板块数据；data 为 null 表示拉取失败（不再构造模拟板块兜底）
   const [sectorState, setSectorState] = useState<{ code: string; data: SectorInfo | null } | null>(null);
   useEffect(() => {
@@ -634,6 +620,26 @@ export default function StockDetail() {
   }, [rawCode]);
   // undefined = 加载中（含切换股票）/ null = 失败 / 对象 = 数据
   const sector = sectorState?.code === rawCode ? sectorState.data : undefined;
+
+  // S 信号卖出协议（五轮回测结论落地：分批卖出 + 轮动门控 + 资金流熔断；近 10 个交易日无日K S 信号则为 null 不渲染）
+  // 轮动侧分类链（方案①）：传入东财行业名启用行业归类层；sector 异步到达前后 side 可能从通用分支切换为归侧分支（预期行为）
+  const sellProto = useMemo<SellProtocolView | null>(
+    () => (validCode && dailySt === 'ok' && !isGlobalCode(rawCode)
+      ? buildSellProtocol(daily, realSignals(daily), fundFlow ?? [], rotation, rawCode, sector?.industry || undefined)
+      : null),
+    [validCode, dailySt, rawCode, daily, fundFlow, rotation, sector],
+  );
+  // 轮动门控行文案（协议面板展示；未分类/无轮动数据时明示走通用协议；来源标注透明展示外推口径）
+  const sideSrc = !sellProto || sellProto.side == null ? ''
+    : sellProto.sideSource === 'industry' ? `（行业归类：${sector?.industry || '未知'}）`
+    : sellProto.sideSource === 'side-map' ? '（代表表收录）'
+    : sellProto.sideSource === 'etf-map' ? '（ETF 映射）' : '';
+  const rotText = !sellProto ? '' : sellProto.side == null
+    ? '本股未收录轮动分类（银行/科技），走通用协议'
+    : sellProto.rotation == null
+      ? `属${sellProto.side === 'bank' ? '银行' : '科技'}侧${sideSrc} · 轮动数据未生成（引擎每交易日 15:12 计算），暂走通用协议`
+      : `属${sellProto.side === 'bank' ? '银行' : '科技'}侧${sideSrc} · 当前轮动${sellProto.rotation.side === 'bank' ? '银行侧' : sellProto.rotation.side === 'tech' ? '科技侧' : '均衡'}（20 日动量差 ${sellProto.rotation.rot >= 0 ? '+' : ''}${sellProto.rotation.rot.toFixed(1)}%）`;
+
   const concepts = sector?.concepts ?? [];
   // 产业链（#4B）：AI 缓存 → 本地字典 → LLM 生成（按概念缓存 localStorage）→ 空兜底
   const conceptKey = concepts.join(',');

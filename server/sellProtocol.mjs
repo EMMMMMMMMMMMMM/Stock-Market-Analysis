@@ -8,6 +8,9 @@
  *      + 事件推送（新 S 信号给执行建议并生成交易计划；窗口内主力回流发「卖出熔断」预警）
  *      R1 事件顺延（3R 决策记录 2026-09-04）：观察窗撞 FOMC/非农反应日时延长至 3 个交易日，
  *      判定与文案由 core/sellProtocol.ts 单一实现源提供（windowDays/eventDefer）
+ *   4) 轮动分类缓存（方案① 2026-09-04）：自选+持仓全集逐股拉东财行业（f127）经四级分类链
+ *      （ETF 映射→代表表→行业归类）判定侧别 → data/side_map_cache.json（Account 对冲面板经
+ *      /api/side-map 读取复用，避免前端重复拉板块）；行业拉取失败回退代表表现状，协议永不中断
  * 事件去重与 scanClose 同构：跨日由 engine.sigKeys 把关（dsig|code|S|date / …|halt），当日由 pushedKeys 把关
  */
 import fs from 'node:fs';
@@ -19,6 +22,7 @@ const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
 const ROTATION_FILE = path.join(DATA_DIR, 'rotation.json');
 const FUNDFLOW_FILE = path.join(DATA_DIR, 'fundflow_history.json');
 const PROTO_FILE = path.join(DATA_DIR, 'sell_protocol.json');
+const SIDE_CACHE_FILE = path.join(DATA_DIR, 'side_map_cache.json');
 
 /** YYYY-MM-DD（本地时区） */
 function dateStr(d = new Date()) {
@@ -98,6 +102,21 @@ function readJson(file) {
   }
 }
 
+/** ETF/LOF 代码判定（与 core/sellProtocol.ts isFundCode 同口径；ETF 的 f127 行业无意义，不拉行业） */
+const isFundCode = (code) => /^5/.test(code) || /^1[568]/.test(code);
+
+/**
+ * 东财个股行业（f127，push2 单股接口，与前端 fetchSector 同源；仅取行业字段）
+ * 返回非空行业名或 undefined（失败/空值——调用方回退代表表现状）
+ */
+async function fetchIndustry(code) {
+  const secid = `${mktOf(code) === 'sh' ? 1 : 0}.${code}`;
+  const url = `https://push2.eastmoney.com/api/qt/stock/get?secid=${secid}&fields=f57,f127`;
+  const j = await fetchJsonRetry(url);
+  const ind = j?.data?.f127;
+  return typeof ind === 'string' && ind !== '' ? ind : undefined;
+}
+
 /**
  * 创建卖出协议引擎实例
  * deps：fetchKLine（K 线拉取，engine 注入）/ loadWatchlist / getPositions（持仓回放）/
@@ -169,6 +188,9 @@ export function createSellProtocol(deps) {
     // 资金流档案（读改写一次，滚动保留每股最近 500 日）
     const hist = { updated: today, stocks: readJson(FUNDFLOW_FILE)?.stocks ?? {} };
 
+    // 轮动分类缓存（方案①：自选+持仓全集，无论有无 S 信号均入缓存，供 Account 对冲面板复用）
+    const sideCache = { updated: today, stocks: {} };
+
     const protoStocks = [];
     for (const code of codes) {
       let daily = null;
@@ -191,17 +213,28 @@ export function createSellProtocol(deps) {
         summary.failed.push(code);
       }
 
+      // 行业归类（ETF 不拉——f127 无意义；失败回退 undefined 走代表表现状）
+      let industry;
+      if (!isFundCode(code)) {
+        try { industry = await fetchIndustry(code); } catch { industry = undefined; }
+      }
+      sideCache.stocks[code] = {
+        side: sp.sellSideOf(code, industry),
+        source: sp.sideSourceOf(code, industry),
+        industry: industry ?? null,
+      };
+
       // 协议判定（今日抓取失败时用档案兜底；日K 拉取失败则跳过该股）
       const ffDays = ff ?? historyToFfDays(hist.stocks[code]);
       if (!daily || !Array.isArray(daily) || daily.length < 2) continue;
-      const view = sp.buildSellProtocol(daily, ind.realSignals(daily), ffDays, rotation, code);
+      const view = sp.buildSellProtocol(daily, ind.realSignals(daily), ffDays, rotation, code, industry);
       if (!view) continue;
       const name = nameOf(code);
       protoStocks.push({
         code, name, sigDate: view.sigDate, reason: view.reason, daysSince: view.daysSince,
         phase: view.phase, phaseText: view.phaseText, reflow: view.reflow, windowFfDays: view.windowFfDays,
         windowDays: view.windowDays, eventDefer: view.eventDefer,
-        acc: view.acc, side: view.side, advice: view.advice,
+        acc: view.acc, side: view.side, sideSource: view.sideSource, advice: view.advice,
       });
 
       // 事件一：新 S 信号 → 执行建议 + 交易计划（sigKeys 跨日终身去重）
@@ -252,6 +285,7 @@ export function createSellProtocol(deps) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(FUNDFLOW_FILE, JSON.stringify(hist, null, 2));
     fs.writeFileSync(PROTO_FILE, JSON.stringify({ updated: today, rotation, stocks: protoStocks }, null, 2));
+    fs.writeFileSync(SIDE_CACHE_FILE, JSON.stringify(sideCache, null, 2));
 
     es.lastSellProtoDate = today;
     deps.saveEngineState(es);

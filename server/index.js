@@ -503,6 +503,15 @@ app.get('/api/sell-protocol', (_req, res) => {
   }
 });
 
+// 轮动分类缓存（自选+持仓全集的侧别判定快照，引擎每日 15:12 落盘；未生成时 available=false）
+app.get('/api/side-map', (_req, res) => {
+  try {
+    res.json(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'side_map_cache.json'), 'utf8')));
+  } catch {
+    res.json({ available: false });
+  }
+});
+
 // 东财数据中心通用代理（datacenter-web 部分网络下浏览器直连失败时的降级链路）
 // 前端组好 reportName/columns/filter 等完整参数，本接口仅原样转发并补东财自家 Referer
 app.get('/api/dcenter', async (req, res) => {
