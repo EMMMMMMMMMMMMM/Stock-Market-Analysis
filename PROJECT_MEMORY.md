@@ -13,7 +13,8 @@
 - **分时 y 轴**：按当前价偏离动态定窗（如当前 -4% 则窗口 ±6%），不用固定 ±10%。
 - **形态识别**：仅日/周/月/年 K 线（需 10-40 根 K 线骨架），分时图不显示形态骨架与压力线；分时 tab 勾选压力位时过滤器行显示黄色徽章「分时图不叠加压力线 · 切到日K/周K/月K/年K生效」，复选框与开关配同义 tooltip。
 - **三态渲染**：StockDetail 页所有数据依赖区块一律 骨架/数据/失败重试，无 mock 回退。
-- **验证脚本**：用 Node 26 原生 TS 类型剥离直接 import 前端源码（`scripts/register-ts.mjs` / `ts-resolve.mjs`），不依赖 esbuild。
+- **验证脚本**：用 Node 26 原生 TS 类型剥离直接 import 前端源码（`scripts/register-ts.mjs` / `ts-resolve.mjs`），不依赖 esbuild；当前开发机 node 实为 v22.16，直接跑报 `ERR_UNKNOWN_FILE_EXTENSION`，须带 `--experimental-strip-types` flag。
+- **轮动行业归类**：东财 f127 行业名部分带罗马数字级别后缀（实测 2026-09-04：银行/证券/保险返回「银行Ⅱ」等，半导体/软件开发等无后缀），`INDUSTRY_SIDE` 匹配前必须经 `normIndustry` 去末尾 Ⅰ~Ⅴ 后缀（`sellProtocol.ts`），否则银行股全量误落未分类；「证券Ⅱ/保险Ⅱ」规范化后仍有意不收录。
 
 ## 二、算法已证结论（V4.1 体系，禁止重复探索）
 
@@ -23,11 +24,11 @@
 - **T 操作**：仅正T（倒T 全变体负期望永久禁用）；参数平台 k3~k10 × j3~j5（k3/j5 最强）；仓位 w=0.5 控尾部风险；禁双向组合（只提胜率不提期望）。
 - **卖出协议 R1**（事件日顺延 1 天）：T=2 观察窗撞非农/FOMC 反应日延长至 T+3、事件日仍计入回流判定、无回流清仓顺延 T+3 收盘；FOMC/非农 2026 全年日历硬编码在 `sellProtocol.ts`，**跨年需按 Chicago Fed/BLS 更新**，日历过期安全退回 T=2；信号日恰为非农发布日时 T+0 确定性预延。同构验证 `verify_r1_protocol.mjs` 全一致 + 单测 14 例全过。
 - **轮动分类**：银行/科技轮动比较器硬编码于 `sellProtocol.ts`（BANK_BASKET/TECH_BASKET/SIDE_MAP/ROT_STRONG=3），仅调制 36 只预分类股票的卖出动作；回测显示板块算法对科技股胜率 +4.7pp。架构口径见文档 3S 节（2026-09-04 收口）：三独立引擎 + 一双边轮动比较器，无独立"银行算法"；门控量化数字（科技股 3260 条：科技侧 +1.19%/银行侧 +0.06% 价差 1.13pp；银行股 1279 条同口径仅 0.18pp——价值集中在科技格）；通用协议层（T=2/熔断/R1）全标的跨行业生效，轮动门控仅触达归侧股；银行腿无独立可蒸馏算法（载体负期望 PF 0.24 + 跷跷板信息在对面 + 过不了双段筛子）。
-- **覆盖扩展方案**：已立项待评审（`docs/设计方案_轮动分类自动归类与风格对冲参考面板.md`，未跟踪 git）——方案① SIDE_MAP → 四级分类链（ETF 映射→代表表→行业映射→未分类）；方案② Account 持仓对冲参考面板；零信号规则变更。
+- **覆盖扩展（已落地 2026-09-04）**：`docs/设计方案_轮动分类自动归类与风格对冲参考面板.md` 已实施——①四级分类链 `sellSideOf(code, industry?)`/`sideSourceOf`（ETF 映射 `ETF_SIDE_MAP` → 代表表 `SIDE_MAP` → 行业映射 `INDUSTRY_SIDE` → 未分类），零信号规则变更、36 只已收录股三态判定全等；②Account 持仓汇总底部「风格轮动与对冲参考」面板（`components/SideHedgePanel.tsx`，3P 结论产品化、纯观察层）。首日验收发现并修复行业名罗马数字后缀 bug（见硬约束节）；缓存链路：引擎 15:12 扫描落盘 `data/side_map_cache.json` → `/api/side-map`，前端持仓面板对缓存缺失股自动补拉 fetchSector 兜底；验收记录见设计方案文档第七节，P0 基线复跑不变。
 
 ## 三、当前生产状态（时效性信息，注意核对）
 
-- **server 常驻**：nohup 启动（pid 以 `data/server.log` 实际为准，曾为 55463），交易日 15:12 自动 sellproto 扫描，日志 `data/server.log`；停止用 kill <pid>。
+- **server 常驻**：当前开发机（node v22.16）启动用 `npm start`（start 脚本已带 `--experimental-strip-types` flag，2026-09-04 修复——此前不带 flag 会让常驻引擎加载失败：import indicators.ts 报 Unknown file extension，主服务 HTTP 不受影响仅引擎哑火，日志不显眼易漏察）；交易日 15:12 自动 sellproto 扫描（引擎加载失败时 side_map_cache.json 也不再更新）；停止用 Stop-Process <pid>；当前 PID 12640（2026-09-04 npm start 重启验证）。
 - **活案例**：159242 创业板AI ETF，09-04 MACD 死叉 S 信号、信号日=非农发布日，R1 预延生效，观察窗 09-07~09-09；窗口内主力净占比 >5% 触发熔断留仓，否则 09-09 收盘清 2/3 剩余仓。
 - **回测绩效基线**：V4.1 分层+T 组合全期胜率 55%、单笔 +7.36%；IS 期（2021-08 后）48%、+4.27%。
 - **V4.1 无遗留待验项**：第 15 条三个待验假设全部收口，信号层与协议层均定型。
