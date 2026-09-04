@@ -8,6 +8,7 @@ import { useWatchlist } from '../stores/watchlist';
 import { fetchQuotes, isMarketOpen, type LiveQuote } from '../api/market';
 import { downloadTradesCsv, parseTradesCsv } from '../utils/csv';
 import { antd } from '../antd-static';
+import SideHedgePanel from '../components/SideHedgePanel';
 
 /** 账户与交易管理 */
 export default function Account() {
@@ -368,6 +369,8 @@ export default function Account() {
                     <br />
                     税费标准：印花税卖出 {(fee.stampTaxRate * 100).toFixed(3)}% · 佣金 {(fee.commissionRate * 10000).toFixed(2)} 万分之（最低 {fee.commissionMin} 元）· 过户费 {(fee.transferRate * 100).toFixed(3)}% · 可在「费率设置」自定义
                   </p>
+                  {/* 风格轮动与对冲参考（方案②观察层，资产层信息非信号；无持仓不渲染由组件内控制） */}
+                  <SideHedgePanel positions={positions} />
                 </>
               ),
             },

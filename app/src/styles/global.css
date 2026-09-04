@@ -552,6 +552,11 @@ a:hover { opacity: .85; }
 .proto-v { color: var(--text); line-height: 1.6; }
 .proto-note { margin-top: 10px; font-size: 11px; color: var(--text-faint); line-height: 1.6; }
 
+/* ============ 风格轮动与对冲参考面板（Account 持仓汇总，观察层非信号） ============ */
+.hedge-box { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--panel-2); border: 1px solid var(--border-soft); font-size: 12px; color: var(--text-dim); line-height: 1.7; }
+.hedge-box.hot { background: var(--warn-soft); border-color: rgba(255, 176, 32, .45); color: var(--text); }
+.hedge-box .num { font-weight: 600; }
+
 /* ============ V4.1 信号分级与做T（个股详情页） ============ */
 .tier-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 @media (max-width: 960px) { .tier-grid { grid-template-columns: 1fr; } }

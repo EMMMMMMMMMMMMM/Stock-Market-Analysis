@@ -49,6 +49,7 @@ export interface PositionRow {
   market: number;
   changePct: number | null; // 实时涨跌幅 %，无行情为 null
   real: boolean;            // 现价是否来自实时行情
+  fallbackPrice: boolean;    // 无行情且无自选价、落到 10 元兜底价的标记（集中度等市值聚合须剔除防失真）
 }
 
 /**
@@ -94,6 +95,7 @@ export function computePositions(
       return {
         ...p, avgCost: +avgCost.toFixed(3), price, pnl: +pnl.toFixed(2), market: +(price * p.qty).toFixed(2),
         changePct: live?.changePct ?? null, real: live != null,
+        fallbackPrice: live?.price == null && mock?.price == null,
       };
     });
 }
