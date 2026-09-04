@@ -13,7 +13,7 @@ import { topSignal, type TopSignal } from '../core/top_scoring';
 import TopWarningPanel from '../components/TopWarningPanel';
 import TopWarningBadge from '../components/TopWarningBadge';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay, type TradeMark } from '../core/types';
-import { buildSellProtocol, REFLOW_PCT, type RotationState, type SellProtocolView } from '../core/sellProtocol';
+import { buildSellProtocol, REFLOW_PCT, windowRuleText, type RotationState, type SellProtocolView } from '../core/sellProtocol';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { startFreshPoll } from '../utils/poll';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, pendingDailySignal, injectLiveWeek, dateStrLocal, mondayOf, STOP_EXIT_REASONS, type RefLine, type SignalPoint, type SignalSource, type IntradaySignalPoint } from '../core/indicators';
@@ -1334,13 +1334,23 @@ export default function StockDetail() {
                     : `不成立（前 5 日主力净占比合计 ${pp(sellProto.acc.mainPctSum)} · 小单合计 ${pp(sellProto.acc.smallPctSum)}）`}
               </span>
             </div>
+            {sellProto.eventDefer && (
+              <div className="proto-row">
+                <span className="proto-k">事件顺延</span>
+                <span className="proto-v">
+                  {sellProto.windowDays === 3
+                    ? `成立（观察窗撞 ${sellProto.eventDefer.type === 'FOMC' ? 'FOMC' : '非农'}反应日 ${sellProto.eventDefer.hitDate.slice(5)}，R1 顺延 1 日至 3 个交易日，无回流第 3 日收盘清仓）`
+                    : `退化（观察窗撞 ${sellProto.eventDefer.type === 'FOMC' ? 'FOMC' : '非农'}反应日 ${sellProto.eventDefer.hitDate.slice(5)}，但 T+3 资金流数据缺失，按现行 T=2 口径处理）`}
+                </span>
+              </div>
+            )}
             <div className="proto-row">
               <span className="proto-k">轮动门控</span>
               <span className="proto-v">{rotText}</span>
             </div>
           </div>
           <div className="proto-note">
-            协议规则（15 年 49 股回测）：S 触发先卖 1/3，余仓 2 个交易日内观察主力回流，单日净占比 &gt;{REFLOW_PCT}% 即熔断停卖保留底仓；无回流第 2 日清仓；熔断后不回补（回补三变体回测均负期望）。
+            协议规则（15 年 49 股回测）：S 触发先卖 1/3，{windowRuleText(sellProto.windowDays, sellProto.eventDefer)}{!sellProto.eventDefer && '；观察窗撞非农/FOMC A 股反应日时 R1 顺延 1 日（3R 决策记录，事件日仍计入回流判定）'}。
           </div>
         </section>
       )}

@@ -8,6 +8,10 @@
  *    15 年 49 股回测：科技股 S 卖出成本 −0.80%→−0.06%、胜率 +4.7pp，镜像结构在银行侧反转
  * 3. 事件门控（财报披露窗口）缺历史披露日历数据，尚未落地，本模块不包含
  * 协议默认动作：S 触发先卖 1/3，余仓 2 个交易日观察主力回流，无回流再清仓
+ * R1 事件顺延（3R 决策记录 2026-09-04 采纳）：观察窗（T+1..T+2）内撞 FOMC/非农 A 股反应日时，
+ *   观察窗延长 1 个交易日（T+1..T+3），事件日仍计入回流判定，无回流清仓顺延至 T+3 收盘；
+ *   T+3 资金流数据缺失时退化为现行 T=2 口径（机制：事件日资金流受系统性冲击污染，全跳过式
+ *   顺延败于纯时点效应 −0.35pp，R1 为顺延幅度最小的折中）
  * 本模块只做纯计算（无 I/O、无 value 导入）；日K 信号由调用方经 indicators.realSignals 生成后传入，
  * 保持仅 import type，可被 Node 原生 TS 剥离与服务端引擎直接加载
  */
@@ -26,6 +30,17 @@ export const REFLOW_PCT = 5;
 export const PROTO_WINDOW = 2;
 /** 协议回看的信号窗口：近 10 个交易日内的 S 信号才展示协议 */
 export const SIGNAL_LOOKBACK = 10;
+
+/**
+ * R1 事件顺延日历（3R 决策记录；观察窗撞事件反应日时延长 1 个交易日）
+ * FOMC：决议北京时间周四凌晨公布（会议次日 14:00 ET）→ A 股反应日 = 当周四；
+ *   来源 Chicago Fed 2026 官方会议日历（1/27-28、3/17-18、4/28-29、6/16-17、7/28-29、9/15-16、10/27-28、12/8-9）
+ * 非农：北京时间发布日当晚 20:30（夏令时）/21:30（冬令时）公布，A 股已收盘 → 反应日 = 下一交易日；
+ *   来源 BLS 2026 发布日历（2026 年非固定第一个周五：5/8 顺延一周、7/2 因独立日提前，9/4、10/2、11/6、12/4 已核实）
+ * 跨年需按官方日历更新（chicagofed.org / bls.gov），日历过期时事件不再命中、协议自动退回 T=2 现行口径（安全失效）
+ */
+export const FOMC_REACTION_DAYS = ['2026-01-29', '2026-03-19', '2026-04-30', '2026-06-18', '2026-07-30', '2026-09-17', '2026-10-29', '2026-12-10'];
+export const NFP_RELEASE_DAYS = ['2026-01-02', '2026-02-06', '2026-03-06', '2026-04-03', '2026-05-08', '2026-06-05', '2026-07-02', '2026-08-07', '2026-09-04', '2026-10-02', '2026-11-06', '2026-12-04'];
 
 /** 个股轮动侧分类（篮子成分 + 常见同类代表；未收录返回 null，走通用协议不套轮动门控） */
 const SIDE_MAP: Record<string, 'bank' | 'tech'> = {
@@ -66,6 +81,12 @@ export interface ReflowEvent {
   pct: number;
 }
 
+/** R1 事件顺延信息（观察窗撞 FOMC/非农 A 股反应日时触发；windowDays 见 SellProtocolView） */
+export interface EventDefer {
+  type: 'FOMC' | 'NFP'; // 撞到的事件类型
+  hitDate: string;      // 命中的事件反应日（观察窗 T+1..T+2 内）
+}
+
 /** 吸筹形态判定（信号前 5 日，净占比合计口径——份额口径的可行近似，无需成交额数据） */
 export interface AccState {
   mainPctSum: number;  // 主力净占比 5 日合计（百分点）
@@ -87,10 +108,24 @@ export interface SellProtocolView {
   reflow: ReflowEvent | null;
   /** 观察窗口内有资金流数据的天数（非触发日且为 0 = 数据缺失，回流判定不可信需明示） */
   windowFfDays: number;
+  /** 生效观察窗长度（交易日）：2=现行 T=2；3=R1 事件顺延（撞 FOMC/非农反应日延长 1 日） */
+  windowDays: number;
+  /** R1 事件顺延命中信息（null=观察窗未撞事件反应日） */
+  eventDefer: EventDefer | null;
   acc: AccState | null;
   side: 'bank' | 'tech' | null;
   rotation: RotationState | null;
   advice: { level: AdviceLevel; title: string; detail: string };
+}
+
+/** 观察窗规则文案（前端协议注脚与引擎事件消息的统一口径；windowDays=2 且 eventDefer 非空 = T+3 数据缺失退化） */
+export function windowRuleText(windowDays: number, eventDefer: EventDefer | null): string {
+  const base = `余仓 ${windowDays} 个交易日观察主力回流，单日净占比 >${REFLOW_PCT}% 熔断停卖保留底仓，无回流第 ${windowDays} 日收盘清仓`;
+  if (!eventDefer) return `${base}；熔断后不回补（回补三变体回测均负期望）`;
+  const evName = eventDefer.type === 'FOMC' ? 'FOMC' : '非农';
+  return windowDays === 3
+    ? `观察窗撞 ${evName} 反应日（${eventDefer.hitDate.slice(5)}），R1 顺延 1 日（事件日仍计入回流判定）：${base}；熔断后不回补`
+    : `观察窗撞 ${evName} 反应日（${eventDefer.hitDate.slice(5)}）但 T+3 资金流缺失，退化为现行 T=2：${base}；熔断后不回补`;
 }
 
 /**
@@ -120,10 +155,34 @@ export function buildSellProtocol(
   if (!latest) return null;
   const { sig, daysSince } = latest;
 
-  // 回流观察窗口：信号后前 2 个交易日（按日K交易日历，与回测口径一致）
-  const windowDates = new Set(dates.filter((d) => d > sig.date).slice(0, PROTO_WINDOW));
+  // 信号后交易日序列（按日K交易日历，与回测口径一致）
+  const postDates = dates.filter((d) => d > sig.date);
 
-  // 主力回流：窗口内单日主力净占比 > 5%
+  // R1 事件反应日集合（按本股日K日历推算：FOMC 直接取反应日；非农发布日当晚 A 股已收盘，反应日 = 下一交易日）
+  const dateSet = new Set(dates);
+  const eventDays = new Map<string, 'FOMC' | 'NFP'>();
+  for (const d of FOMC_REACTION_DAYS) if (dateSet.has(d)) eventDays.set(d, 'FOMC');
+  for (const rel of NFP_RELEASE_DAYS) {
+    const r = dates.find((d) => d > rel);
+    if (r && !eventDays.has(r)) eventDays.set(r, 'NFP');
+  }
+
+  // R1 事件顺延：基础观察窗（前 2 个交易日）内撞事件反应日 → 观察窗延长至 T+3；
+  // T+3 已到但资金流数据缺失 → 退化为现行 T=2 口径；T+3 未到（今日 ≤ T+2）→ 先行延长，到达后按缺失规则复验
+  let windowDays = PROTO_WINDOW;
+  let eventDefer: EventDefer | null = null;
+  const hitDate = postDates.slice(0, PROTO_WINDOW).find((d) => eventDays.has(d));
+  if (hitDate != null) {
+    const t3 = postDates[PROTO_WINDOW];
+    const t3FfOk = t3 != null && ffDays.some((f) => f.date === t3);
+    windowDays = t3 == null || t3FfOk ? PROTO_WINDOW + 1 : PROTO_WINDOW;
+    eventDefer = { type: eventDays.get(hitDate)!, hitDate };
+  }
+
+  // 回流观察窗口：生效窗口内的交易日（2=现行，3=R1 顺延）
+  const windowDates = new Set(postDates.slice(0, windowDays));
+
+  // 主力回流：窗口内单日主力净占比 > 5%（事件日仍计入判定——R1 决策口径）
   let reflow: ReflowEvent | null = null;
   let windowFfDays = 0;
   for (const d of ffDays) {
@@ -142,33 +201,45 @@ export function buildSellProtocol(
   }
 
   const side = sellSideOf(code);
-  const advice = adviceOf(side, rotation, reflow);
-  const inWindow = daysSince <= PROTO_WINDOW;
+  // 观察窗短语（advice 通用分支文案；顺延/退化口径随 R1 变化）
+  const evName = eventDefer ? (eventDefer.type === 'FOMC' ? 'FOMC' : '非农') : '';
+  const winPhrase = !eventDefer
+    ? '余仓 2 个交易日观察主力回流（净占比 >5% 熔断停卖），无回流再清仓'
+    : windowDays === 3
+      ? `余仓 3 个交易日观察主力回流（撞 ${evName} 反应日顺延 1 日），无回流第 3 日清仓`
+      : `余仓 2 个交易日观察主力回流（撞 ${evName} 反应日但 T+3 资金流缺失，退化现行 T=2），无回流再清仓`;
+  const advice = adviceOf(side, rotation, reflow, winPhrase);
+  const inWindow = daysSince <= windowDays;
 
   let phase: SellProtocolView['phase'];
   let phaseText: string;
+  const deferTag = eventDefer && windowDays === 3 ? ' · 事件顺延' : '';
   if (reflow) {
     phase = inWindow ? 'halt' : 'passed-halt';
-    phaseText = inWindow ? `观察期 · 已熔断（第 ${daysSince}/${PROTO_WINDOW} 日）` : '窗口已过 · 曾熔断';
+    phaseText = inWindow ? `观察期 · 已熔断（第 ${daysSince}/${windowDays} 日${deferTag}）` : '窗口已过 · 曾熔断';
   } else if (daysSince === 0) {
     phase = 'trigger';
     phaseText = '触发日';
   } else if (inWindow) {
     phase = 'watch';
-    phaseText = `观察期 第 ${daysSince}/${PROTO_WINDOW} 日`;
+    phaseText = `观察期 第 ${daysSince}/${windowDays} 日${deferTag}`;
   } else {
     phase = 'passed';
-    phaseText = windowFfDays > 0 ? '窗口已过 · 无回流' : '窗口已过 · 数据缺失';
+    phaseText = windowFfDays <= 0
+      ? '窗口已过 · 数据缺失'
+      : eventDefer && windowDays === PROTO_WINDOW
+        ? '窗口已过 · 无回流（T+3 数据缺失退化 T=2）'
+        : `窗口已过 · 无回流${deferTag}`;
   }
 
   return {
     sigDate: sig.date, reason: sig.reason, sources: sig.sources,
-    daysSince, phase, phaseText, reflow, windowFfDays, acc, side, rotation, advice,
+    daysSince, phase, phaseText, reflow, windowFfDays, windowDays, eventDefer, acc, side, rotation, advice,
   };
 }
 
-/** 协议动作判定（优先级：熔断 > 轮动降级 > 轮动侧正常执行 > 通用协议） */
-function adviceOf(side: 'bank' | 'tech' | null, rotation: RotationState | null, reflow: ReflowEvent | null): SellProtocolView['advice'] {
+/** 协议动作判定（优先级：熔断 > 轮动降级 > 轮动侧正常执行 > 通用协议；winPhrase 为 R1 口径的观察窗文案） */
+function adviceOf(side: 'bank' | 'tech' | null, rotation: RotationState | null, reflow: ReflowEvent | null, winPhrase: string): SellProtocolView['advice'] {
   if (reflow) {
     return {
       level: 'halt',
@@ -190,5 +261,5 @@ function adviceOf(side: 'bank' | 'tech' | null, rotation: RotationState | null, 
     return { level: 'exec', title: '正常执行 · 卖 1/3', detail: `轮动在科技侧（动量差 ${rot.toFixed(1)}%），银行股卖点较可靠（误报率 45%）` };
   }
   const rotNote = rotation == null ? '' : `当前轮动均衡（动量差 ${rotation.rot.toFixed(1)}%），`;
-  return { level: 'normal', title: '常规协议 · 卖 1/3', detail: `${rotNote}余仓 2 个交易日观察主力回流（净占比 >5% 熔断停卖），无回流再清仓` };
+  return { level: 'normal', title: '常规协议 · 卖 1/3', detail: `${rotNote}${winPhrase}` };
 }

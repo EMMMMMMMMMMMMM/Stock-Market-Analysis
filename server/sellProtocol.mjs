@@ -6,6 +6,8 @@
  *      东财接口仅 120 天滚动窗口，每日落盘是突破样本约束、攒一年复验数据的唯一路径
  *   3) 协议扫描：日K realSignals 找近期 S 信号 → 吸筹/回流判定 → data/sell_protocol.json 快照
  *      + 事件推送（新 S 信号给执行建议并生成交易计划；窗口内主力回流发「卖出熔断」预警）
+ *      R1 事件顺延（3R 决策记录 2026-09-04）：观察窗撞 FOMC/非农反应日时延长至 3 个交易日，
+ *      判定与文案由 core/sellProtocol.ts 单一实现源提供（windowDays/eventDefer）
  * 事件去重与 scanClose 同构：跨日由 engine.sigKeys 把关（dsig|code|S|date / …|halt），当日由 pushedKeys 把关
  */
 import fs from 'node:fs';
@@ -198,6 +200,7 @@ export function createSellProtocol(deps) {
       protoStocks.push({
         code, name, sigDate: view.sigDate, reason: view.reason, daysSince: view.daysSince,
         phase: view.phase, phaseText: view.phaseText, reflow: view.reflow, windowFfDays: view.windowFfDays,
+        windowDays: view.windowDays, eventDefer: view.eventDefer,
         acc: view.acc, side: view.side, advice: view.advice,
       });
 
@@ -218,12 +221,12 @@ export function createSellProtocol(deps) {
           if (es.sigKeys.length > 500) es.sigKeys.splice(0, es.sigKeys.length - 500);
           summary.signals.push({ code, name, date: view.sigDate, advice: view.advice.title });
           deps.addEnginePlan(code, name, 'S',
-            `【卖出协议】${name}(${code}) ${view.sigDate} 日K S 信号（${view.reason}），${view.advice.title}，余仓 2 个交易日观察主力回流（净占比 >5% 熔断停卖）`);
+            `【卖出协议】${name}(${code}) ${view.sigDate} 日K S 信号（${view.reason}），${view.advice.title}，${sp.windowRuleText(view.windowDays, view.eventDefer)}`);
         }
       }
 
-      // 事件二：观察窗口内主力回流 → 卖出熔断预警（仅可执行时点推送，窗口外仅面板展示）
-      if (view.reflow && view.daysSince <= sp.PROTO_WINDOW) {
+      // 事件二：观察窗口内主力回流 → 卖出熔断预警（仅可执行时点推送，窗口外仅面板展示；R1 顺延时窗口为 3 日）
+      if (view.reflow && view.daysSince <= view.windowDays) {
         const haltKey = `${sigKey}|halt`;
         if (!es.sigKeys.includes(haltKey)) {
           const r = await deps.emitEvent({
