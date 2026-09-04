@@ -21,6 +21,9 @@
  *   ① 机制腿无差异（事件日池级同向性与 |mainPct| 与非事件日相当、方向不一致）→ 顺延前提不成立 → 证伪
  *   ② 机制腿有差异 且 撞事件笔数 ≥8 且 顺延协议逐笔收益改善为正 且 翻转笔中顺延更准 → 才考虑落地
  *   ③ 撞事件笔数 <8 → 逐笔腿仅方向参考，以机制腿为主裁定
+ * 变体 R1（2026-09-04 用户决策采纳）：事件日顺延 1 天——3R 证伪的是全跳过式顺延（跳过事件反应日、
+ *   事件后重观 2 日）；采纳的温和规则为：T=2 观察窗内撞事件反应日时，观察窗延长 1 个交易日
+ *   （T+1..T+3），事件日仍计入回流判定，无回流清仓顺延至 T+3 收盘（T+3 数据缺失时退化为现行口径）。
  * 用法：node --import ./scripts/register-ts.mjs backtest/research_event_defer.mjs
  */
 import fs from 'node:fs';
@@ -182,7 +185,15 @@ for (const s of stocks) {
     if (cExit1 == null || cExit2 == null) continue;
     const proto1 = (2 / 3) * (reflux1 ? fwd5 : cExit1 / cSig - 1);
     const proto2 = (2 / 3) * (reflux2 ? fwd5 : cExit2 / cSig - 1);
-    rows.push({ name: s.name, date: sigDate, srcs, hitEv: hit.length ? hit.map((d) => `${d}:${EVENT_DAYS.get(d)}`).join('+') : null, w1, w2, reflux1, reflux2, proto1, proto2, fwd5, flip: reflux1 !== reflux2 });
+    // R1 变体（事件日顺延 1 天）：撞事件时观察窗延长至 T+3；T+3 数据缺失则退化为现行口径
+    let w3 = w1, reflux3 = reflux1, cExit3 = cExit1;
+    if (hit.length && CAL[gi + 3] && ffOf(CAL[gi + 3]) && closeOf(CAL[gi + 3]) != null) {
+      w3 = [CAL[gi + 1], CAL[gi + 2], CAL[gi + 3]];
+      reflux3 = w3.some((d) => ffOf(d).mainPct > 5);
+      cExit3 = closeOf(CAL[gi + 3]);
+    }
+    const proto3 = (2 / 3) * (reflux3 ? fwd5 : cExit3 / cSig - 1);
+    rows.push({ name: s.name, date: sigDate, srcs, hitEv: hit.length ? hit.map((d) => `${d}:${EVENT_DAYS.get(d)}`).join('+') : null, w1, w2, w3: w3.length === 3 ? w3 : null, reflux1, reflux2, reflux3, proto1, proto2, proto3, fwd5, flip: reflux1 !== reflux2 });
   }
 }
 console.log(`有效 S 信号 ${rows.length} 笔（含事件标注与现行/顺延双窗资金流）`);
@@ -232,6 +243,27 @@ const evReflux = hitRows.filter((r) => r.reflux1);
 console.log(`\n撞事件且现行判回流 ${evReflux.length} 笔（顺延对其重判）:`);
 for (const r of evReflux) console.log(`  ${r.name} ${r.date}: 窗${r.w1.join('/')} 事件${r.hitEv} → 顺延窗${r.w2.join('/')} 回流=${r.reflux2} 差${((r.proto2 - r.proto1) * 100).toFixed(2)}pp`);
 
+// ================= R1 变体：事件日顺延 1 天（2026-09-04 用户决策采纳） =================
+console.log('\n===== R1 变体：事件日顺延 1 天（观察窗撞事件时延长至 T+3，事件日仍计入判定） =====');
+const r1Ext = hitRows.filter((r) => r.w3); // 实际延长窗的撞事件笔（T+3 数据可用）
+console.log(`R1 协议收益: 撞事件 ${fmtP(statP(hitRows, 'proto3'))}（其中实际延长窗 ${r1Ext.length} 笔，余退化现行）| 全部 ${fmtP(statP(rows, 'proto3'))}`);
+console.log(`R1 − 现行 逐笔差: 撞事件 ${fmtP(statP(hitRows.map((r) => ({ d: r.proto3 - r.proto1 })), 'd'))}`);
+const correct3 = (r) => (r.reflux3 ? r.fwd5 > 0 : r.fwd5 <= 0);
+const flipsR1 = r1Ext.filter((r) => r.reflux3 !== r.reflux1);
+console.log(`\n回流判定翻转 ${flipsR1.length} 笔（R1 窗含 T+3，只可能新增回流判定）:`);
+for (const r of flipsR1) console.log(`  ${r.name} ${r.date} 事件=${r.hitEv}: 现行回流=${r.reflux1}(${(r.proto1 * 100).toFixed(2)}% ${correct1(r) ? '判定对' : '判定错'}) R1回流=${r.reflux3}(${(r.proto3 * 100).toFixed(2)}% ${correct3(r) ? '判定对' : '判定错'}) fwd5=${(r.fwd5 * 100).toFixed(2)}%`);
+if (flipsR1.length) {
+  console.log(`翻转笔: R1 判定对 ${flipsR1.filter(correct3).length}/${flipsR1.length}（现行 ${flipsR1.filter(correct1).length}/${flipsR1.length}）｜均值 现行 ${(mean(flipsR1.map((r) => r.proto1)) * 100).toFixed(2)}% vs R1 ${(mean(flipsR1.map((r) => r.proto3)) * 100).toFixed(2)}%`);
+}
+const timingR1 = r1Ext.filter((r) => !r.reflux1 && !r.reflux3);
+if (timingR1.length) {
+  const t1 = mean(timingR1.map((r) => r.proto1)), t3 = mean(timingR1.map((r) => r.proto3));
+  console.log(`纯时点效应（双判无回流 ${timingR1.length} 笔）: 现行 T+2 清仓 均${(t1 * 100).toFixed(2)}% vs R1 T+3 清仓 均${(t3 * 100).toFixed(2)}%，R1 更优占比 ${Math.round(timingR1.filter((r) => r.proto3 > r.proto1).length / timingR1.length * 100)}%`);
+}
+const worstR1 = [...r1Ext].sort((a, b) => (a.proto3 - a.proto1) - (b.proto3 - b.proto1)).slice(0, 5);
+console.log('R1 相对现行最差的 5 笔（风险案例定位）:');
+for (const r of worstR1) console.log(`  ${r.name} ${r.date}: 现行 ${(r.proto1 * 100).toFixed(2)}% → R1 ${(r.proto3 * 100).toFixed(2)}%（差 ${((r.proto3 - r.proto1) * 100).toFixed(2)}pp）`);
+
 // ================= 导出 =================
 const out = {
   events: Object.fromEntries([...EVENT_DAYS].sort()),
@@ -245,7 +277,16 @@ const out = {
     flipStats: { n: flips.length, correct1: flips.length ? flips.filter(correct1).length / flips.length : null, correct2: flips.length ? flips.filter(correct2).length / flips.length : null, meanProto1: flips.length ? mean(flips.map((r) => r.proto1)) : null, meanProto2: flips.length ? mean(flips.map((r) => r.proto2)) : null },
     timingEffect: { n: hitNoRef.length, meanProto1: hitNoRef.length ? mean(hitNoRef.map((r) => r.proto1)) : null, meanProto2: hitNoRef.length ? mean(hitNoRef.map((r) => r.proto2)) : null, deferBetterRate: hitNoRef.length ? hitNoRef.filter((r) => r.proto2 > r.proto1).length / hitNoRef.length : null },
     reflowQuality: { cur: { n: r1.length, fwd5: r1.length ? mean(r1.map((x) => x.fwd5)) : null }, def: { n: r2.length, fwd5: r2.length ? mean(r2.map((x) => x.fwd5)) : null }, noReflowCur: { n: n1.length, fwd5: n1.length ? mean(n1.map((x) => x.fwd5)) : null }, noReflowDef: { n: n2.length, fwd5: n2.length ? mean(n2.map((x) => x.fwd5)) : null } },
-    rows: rows.map((r) => ({ name: r.name, date: r.date, srcs: r.srcs, hitEv: r.hitEv, reflux1: r.reflux1, reflux2: r.reflux2, proto1: r.proto1, proto2: r.proto2, fwd5: r.fwd5 })),
+    r1: {
+      rule: '事件日顺延 1 天：T=2 观察窗撞事件反应日时延长至 T+3，事件日仍计入回流判定，无回流清仓顺延至 T+3 收盘',
+      hit: statP(hitRows, 'proto3'), all: statP(rows, 'proto3'),
+      diff: statP(hitRows.map((r) => ({ d: r.proto3 - r.proto1 })), 'd'),
+      extended: r1Ext.length,
+      flips: { n: flipsR1.length, correctR1: flipsR1.length ? flipsR1.filter(correct3).length / flipsR1.length : null, correctCur: flipsR1.length ? flipsR1.filter(correct1).length / flipsR1.length : null, meanProto1: flipsR1.length ? mean(flipsR1.map((r) => r.proto1)) : null, meanProto3: flipsR1.length ? mean(flipsR1.map((r) => r.proto3)) : null },
+      timing: { n: timingR1.length, meanProto1: timingR1.length ? mean(timingR1.map((r) => r.proto1)) : null, meanProto3: timingR1.length ? mean(timingR1.map((r) => r.proto3)) : null },
+      worst: worstR1.map((r) => ({ name: r.name, date: r.date, proto1: r.proto1, proto3: r.proto3, diff: r.proto3 - r.proto1 })),
+    },
+    rows: rows.map((r) => ({ name: r.name, date: r.date, srcs: r.srcs, hitEv: r.hitEv, reflux1: r.reflux1, reflux2: r.reflux2, reflux3: r.reflux3, proto1: r.proto1, proto2: r.proto2, proto3: r.proto3, fwd5: r.fwd5 })),
   },
 };
 fs.writeFileSync(path.resolve('backtest/output_v33/research_event_defer.json'), JSON.stringify(out, null, 2));
