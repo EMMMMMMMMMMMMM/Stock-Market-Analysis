@@ -11,7 +11,8 @@
  * - 盘后日报（15:10）：持仓盯市 + 信号异动 + 自选异动 + 当日交易汇总 → 存档 + 自动日记 + 推送
  * - 分钟数据落盘（15:10 随日报，P2-②）：自选+持仓股当日分时存 data/minutes/{code}/{yyyy-mm-dd}.json，
  *   为 3O ④ 分时级盘中确认价值验证攒数据地基（历史分钟K 仅存 6 周，只能向前积累）
- *   + 历史回补（东财 klt=5 全窗口 ≈31 交易日，manualScan('backfill')，只补缺失文件不覆盖 1 分钟精度）
+ *   + 历史回补（东财 klt=5 全窗口 ≈31 交易日；东财限流时逐股回退腾讯 mkline ≈6.7 交易日窗口，manualScan('backfill')，
+ *     只补缺失/残缺文件——完整文件与 1 分钟精度恒不覆盖，腾讯窗口边缘的残缺 5 分钟日待东财恢复后重抓升级）
  *   + 完整性巡检（15:15，落盘重试窗口之后）：点数 ≥241 且末点 ≥14:55，缺陷自动补写一轮仍缺才发 warn
  * - 事件统一走 deps.emitEvent（key 当日去重 + 推送）；B/S 信号与做T 触发自动生成交易计划（来源标记「引擎」）
  * - 本模块由 index.js 以 createEngine(deps) 注入存储与推送能力，与 HTTP 路由同进程（无跨进程写竞争）
@@ -20,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as ind from '../app/src/core/indicators.ts';
 import { createSellProtocol } from './sellProtocol.mjs';
+import { fetchTencentMinuteK, mkline5ToDayItems } from './tencentMinute.mjs';
 
 const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
 const MINUTES_DIR = path.join(DATA_DIR, 'minutes');
@@ -1015,15 +1017,30 @@ export function createEngine(deps) {
     const failed = [];
     for (const code of codes) {
       try {
+        // 分钟K：东财 klt=5 优先（窗口长）；限流失败逐股回退腾讯 mkline（窗口短但可用，见 tencentMinute.mjs）
+        let source = 'eastmoney-klt5';
+        let dayItems;
+        try {
+          dayItems = klt5ToDayItems(code, await fetchMinuteKLine(code));
+        } catch {
+          dayItems = mkline5ToDayItems(await fetchTencentMinuteK(mktOf(code) + code));
+          source = 'tencent-mkline5';
+        }
         // 不复权日K：prevClose 与分钟数据真实价基准一致（qfq 会在窗口含除权时与分时错位）
-        const [klines, dayK] = await Promise.all([fetchMinuteKLine(code), fetchKLine(code, 'day', 90, '')]);
-        const days = [...klt5ToDayItems(code, klines).entries()]
+        const dayK = await fetchKLine(code, 'day', 90, '');
+        const days = [...dayItems.entries()]
           .filter(([day]) => day < today && dayK.some((k) => k.date === day))
           .sort(([a], [b]) => (a < b ? -1 : 1));
         let written = 0;
         for (const [day, d] of days) {
           const file = path.join(DATA_DIR, 'minutes', code, `${day}.json`);
-          if (fs.existsSync(file)) continue;
+          // 已有完整文件跳过（1 分钟精度恒跳过、5 分钟 ≥46 根视为完整）；残缺 5 分钟文件（腾讯窗口边缘）重抓升级
+          if (fs.existsSync(file)) {
+            try {
+              const ex = JSON.parse(fs.readFileSync(file, 'utf8'));
+              if ((ex.granularity ?? 1) === 1 || (Array.isArray(ex.items) && ex.items.length >= 46)) continue;
+            } catch { /* 损坏文件按缺失重写 */ }
+          }
           const dayIdx = dayK.findIndex((k) => k.date === day);
           if (dayIdx <= 0) continue; // 日K首日无昨收（90 根 >> 31 天窗口，防御性跳过）
           fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -1033,7 +1050,7 @@ export function createEngine(deps) {
             date: day,
             prevClose: dayK[dayIdx - 1].close,
             fetchedAt: new Date().toISOString(),
-            source: 'eastmoney-klt5',
+            source,
             granularity: 5,
             items: d.items,
           }), 'utf8');

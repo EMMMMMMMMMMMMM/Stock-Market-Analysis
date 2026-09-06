@@ -4,10 +4,10 @@
  * 判定口径：
  *   - 有效交易日：周一~五 且不在 data/holidays.json 节假日表（与引擎 isTradingDay 同口径）
  *   - 覆盖基数：自选池 + 账户持仓（与引擎 saveMinutes 同口径）
- *   - 完整文件：items ≥ 241 点（与引擎完整性巡检同阈值）；不足算"缺陷文件"记缺口
+ *   - 完整文件：1 分钟粒度 ≥241 点、5 分钟回补粒度 ≥46 根（整日 48 根留容差，与引擎完整性巡检同思路）
  *   - 目标：60 个有效交易日（约 3 个自然月）后启动 research_intraday_confirm 验证
- * 缺口处置：31 交易日窗口内的缺口可由东财 klt=5 回补（POST /api/engine/scan {"type":"backfill"}）；
- *   窗口外（>6 周）的缺口永久丢失——当日分时腾讯源只有当日，东财 klt=5 只存 6 周
+ * 缺口处置：6.7 交易日内可由腾讯 mkline 回补（POST /api/engine/scan {"type":"backfill"}，
+ *   引擎自动东财优先/腾讯回退）；31 交易日内可由东财 klt=5 回补；窗口外永久丢失
  * 用法：node scripts/diag_minutes_progress.mjs
  */
 import fs from 'node:fs';
@@ -44,6 +44,19 @@ function tradingDays(from, to, hol) {
   return out;
 }
 
+/** 单文件完整性：按粒度取阈值（5 分钟回补整日 48 根，1 分钟 241 点） */
+function fileStat(file) {
+  try {
+    const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const items = Array.isArray(d.items) ? d.items : [];
+    const granularity = d.granularity ?? 1;
+    const complete = items.length >= (granularity === 5 ? 46 : 241);
+    return { complete, granularity, n: items.length };
+  } catch {
+    return { complete: false, granularity: 1, n: 0 };
+  }
+}
+
 /* ==================== 主流程 ==================== */
 
 // 覆盖基数：自选 + 持仓（引擎落盘同口径）
@@ -53,70 +66,80 @@ const posCodes = new Set(acct.trades.filter((t) => t.direction === 'buy' || t.si
 const codes = [...new Set([...watch.map((s) => s.code), ...posCodes])];
 const nameOf = new Map(watch.map((s) => [s.code, s.name]));
 
-// 已落盘目录
-const dirs = fs.existsSync(MIN_DIR) ? fs.readdirSync(MIN_DIR).filter((d) => fs.statSync(path.join(MIN_DIR, d)).isDirectory()) : [];
 const hol = holidays();
 const now = new Date();
 const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-const missByDay = new Map(); // 交易日 → 缺失股数
 
-// 统计每只股
+// 统计每只股：文件日集合 / 完整日集合 / 粒度 / 缺陷清单
 const rows = [];
-const fileDaysOf = new Map(); // code → Set(落盘日)，缺口日历按实际文件判定（区间近似会漏中间空洞）
+const fileDaysOf = new Map();
+const completeDaysOf = new Map();
+const granOfDay = new Map(); // code → Map(day → granularity)
 for (const code of codes) {
   const dir = path.join(MIN_DIR, code);
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)) : [];
   fileDaysOf.set(code, new Set(files.map((f) => f.slice(0, 10))));
-  const days = files.map((f) => f.slice(0, 10)).sort();
-  let complete = 0;
+  const comp = new Set();
+  const gran = new Map();
   const defective = [];
+  let gran5 = 0;
   for (const f of files) {
-    try {
-      const items = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).items;
-      if (Array.isArray(items) && items.length >= 241) complete++;
-      else defective.push(f.slice(0, 10));
-    } catch {
-      defective.push(f.slice(0, 10));
-    }
+    const day = f.slice(0, 10);
+    const st = fileStat(path.join(dir, f));
+    gran.set(day, st.granularity);
+    if (st.granularity === 5) gran5++;
+    if (st.complete) comp.add(day);
+    else defective.push(day);
   }
-  rows.push({ code, name: nameOf.get(code) ?? code, days: days.length, complete, defective, first: days[0] ?? null, last: days.at(-1) ?? null });
+  completeDaysOf.set(code, comp);
+  granOfDay.set(code, gran);
+  const days = files.map((f) => f.slice(0, 10)).sort();
+  rows.push({ code, name: nameOf.get(code) ?? code, days: days.length, complete: comp.size, gran5, defective, first: days[0] ?? null });
 }
 
-// 缺口日历：以"覆盖基数内最早的落盘日"为积累起点
+// 日历：以覆盖基数内最早落盘日为积累起点
 const startDays = rows.filter((r) => r.first).map((r) => r.first).sort();
 const since = startDays[0] ?? today;
 const tdays = tradingDays(since, today, hol);
-for (const ds of tdays) {
-  const miss = codes.filter((c) => !fileDaysOf.get(c).has(ds)).length;
-  missByDay.set(ds, miss);
-}
+const missByDay = new Map();
+for (const ds of tdays) missByDay.set(ds, codes.filter((c) => !fileDaysOf.get(c).has(ds)).length);
+
+// 进度日 = 全部代码当日都有完整文件；并区分全 1 分钟日 / 含 5 分钟回补日
+const elapsedDays = tdays.filter((ds) => codes.every((c) => completeDaysOf.get(c).has(ds)));
+const daysWith5 = elapsedDays.filter((ds) => codes.some((c) => granOfDay.get(c).get(ds) === 5));
 
 /* ==================== 输出 ==================== */
+
 const totalFiles = rows.reduce((a, r) => a + r.days, 0);
+const totalComplete = rows.reduce((a, r) => a + r.complete, 0);
 console.log('===== 分时数据积累进度（3O ④ 数据地基） =====');
 console.log(`覆盖基数：自选 ${watch.length} + 持仓去重 → ${codes.length} 只（引擎落盘同口径）`);
-console.log(`已落盘：${totalFiles} 个文件（${dirs.length} 只有数据），完整文件 ${(rows.reduce((a, r) => a + r.complete, 0))} 个`);
+console.log(`已落盘：${totalFiles} 个文件，完整 ${(totalComplete)} 个（1 分钟粒度 ${(totalFiles - rows.reduce((a, r) => a + r.gran5, 0))} / 5 分钟回补 ${rows.reduce((a, r) => a + r.gran5, 0)}）`);
 console.log(`积累起点：${since}（首个落盘日）  今天：${today}`);
 console.log(`目标：${TARGET_DAYS} 个有效交易日（约 3 个自然月）→ 启动 research_intraday_confirm 验证`);
-const elapsed = tdays.filter((ds) => missByDay.get(ds) === 0).length;
-console.log(`进度：${elapsed}/${TARGET_DAYS} 天（${((elapsed / TARGET_DAYS) * 100).toFixed(0)}%）${elapsed >= TARGET_DAYS ? ' ← 已达标，可启动验证' : ''}`);
-if (elapsed < TARGET_DAYS) {
-  const left = TARGET_DAYS - elapsed;
+console.log(`进度：${elapsedDays.length}/${TARGET_DAYS} 天（${((elapsedDays.length / TARGET_DAYS) * 100).toFixed(0)}%）`
+  + `${elapsedDays.length >= TARGET_DAYS ? ' ← 已达标，可启动验证' : ''}`
+  + `${daysWith5.length ? `（全 1 分钟日 ${elapsedDays.length - daysWith5.length} · 含 5 分钟回补日 ${daysWith5.length}）` : ''}`);
+if (elapsedDays.length < TARGET_DAYS) {
+  const left = TARGET_DAYS - elapsedDays.length;
   console.log(`预计还需约 ${Math.ceil(left / 21)} 个自然月（每周 5 个交易日估算）`);
 }
 
-// 整体缺口日历（近 10 个交易日示例 + 汇总）
-const partialDays = [...missByDay.entries()].filter(([, miss]) => miss > 0);
-if (partialDays.length) {
-  const recent = partialDays.slice(-10);
-  console.log(`\n缺口日历（共 ${partialDays.length} 个交易日有缺失，近 10 日）：`);
-  for (const [ds, miss] of recent) console.log(`  ${ds}  缺 ${miss} 只`);
-  console.log('缺口处置：窗口内（≈31 交易日）可回补 POST /api/engine/scan {"type":"backfill"}；窗口外永久丢失');
+// 缺口日历（有文件缺失的交易日）
+const partialDays = tdays.filter((ds) => missByDay.get(ds) === 0 && !elapsedDays.includes(ds));
+const gapDays = [...missByDay.entries()].filter(([, miss]) => miss > 0);
+if (gapDays.length) {
+  console.log(`\n缺口日历（共 ${gapDays.length} 个交易日有缺失，近 10 日）：`);
+  for (const [ds, miss] of gapDays.slice(-10)) console.log(`  ${ds}  缺 ${miss} 只`);
+}
+if (partialDays.length) console.log(`不完整日（全有文件但部分残缺）：${partialDays.join('、')}${gapDays.length ? '' : '\n'}`);
+if (gapDays.length || partialDays.length) {
+  console.log('缺口处置：POST /api/engine/scan {"type":"backfill"}（东财优先/腾讯回退自动补，幂等只补缺失/残缺；腾讯窗口约 6.7 交易日，东财约 31）');
 }
 
 // 每股明细（按完整天数降序）
 console.log('\n每股明细（完整天数降序）：');
 for (const r of [...rows].sort((a, b) => b.complete - a.complete)) {
-  const flag = r.defective.length ? `  ⚠缺陷${r.defective.length}天(${r.defective.slice(0, 3).join(',')}${r.defective.length > 3 ? '…' : ''})` : '';
-  console.log(`  ${r.code} ${r.name}  ${r.complete}天完整${r.days !== r.complete ? `/${r.days}天落盘` : ''}${flag}`);
+  const flag = r.defective.length ? `  ⚠残缺${r.defective.length}天(${r.defective.slice(0, 3).join(',')}${r.defective.length > 3 ? '…' : ''})` : '';
+  console.log(`  ${r.code} ${r.name}  ${r.complete}天完整${r.gran5 ? `（其中5分钟回补${r.gran5}天）` : ''}${flag}`);
 }
