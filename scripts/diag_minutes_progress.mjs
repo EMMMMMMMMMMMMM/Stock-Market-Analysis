@@ -1,6 +1,7 @@
 /**
  * 分时数据积累进度诊断（路径 1：分时级盘中确认 · 数据地基监控）
- * 用途：随时跑一条命令，看 data/minutes 积累到哪了、缺哪些天、预计何时够 3O ④ 验证
+ * 用途：随时跑一条命令，看 data/minutes 积累到哪了、缺哪些天、预计何时够 3O ④ 验证；
+ *   跑完自动同步 60 日任务清单勾选（docs/进度_分时数据地基60日.md AUTO 区，无需手工维护）
  * 判定口径：
  *   - 有效交易日：周一~五 且不在 data/holidays.json 节假日表（与引擎 isTradingDay 同口径）
  *   - 覆盖基数：自选池 + 账户持仓（与引擎 saveMinutes 同口径）
@@ -143,3 +144,45 @@ for (const r of [...rows].sort((a, b) => b.complete - a.complete)) {
   const flag = r.defective.length ? `  ⚠残缺${r.defective.length}天(${r.defective.slice(0, 3).join(',')}${r.defective.length > 3 ? '…' : ''})` : '';
   console.log(`  ${r.code} ${r.name}  ${r.complete}天完整${r.gran5 ? `（其中5分钟回补${r.gran5}天）` : ''}${flag}`);
 }
+
+/* ==================== 60 日任务清单自动同步（docs/进度_分时数据地基60日.md） ==================== */
+const TASK_FILE = path.join(ROOT, 'docs', '进度_分时数据地基60日.md');
+const MARK_A = '<!-- AUTO-SYNC-START 诊断脚本自动维护，勿手工编辑 -->';
+const MARK_B = '<!-- AUTO-SYNC-END -->';
+
+// 未完成槽预计日：since 起的交易日流，排除已完成日，只取未来（残缺历史日不占槽，backfill 升级后经完整日判定自动计入并整体前移）
+const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const doneSet = new Set(elapsedDays);
+const need = TARGET_DAYS - elapsedDays.length;
+const futureDays = [];
+for (let c = new Date(`${since}T00:00:00`); futureDays.length < need; c.setDate(c.getDate() + 1)) {
+  const ds = fmt(c);
+  if (isTrading(ds, hol) && !doneSet.has(ds) && ds > today) futureDays.push(ds);
+}
+
+const lines = [];
+elapsedDays.forEach((ds, i) => {
+  lines.push(`- [x] 第 ${i + 1} 天 · ${ds}（${daysWith5.includes(ds) ? '5 分钟回补' : '1 分钟'}）`);
+});
+futureDays.forEach((ds, i) => {
+  lines.push(`- [ ] 第 ${elapsedDays.length + i + 1} 天 · ${ds}（预计）`);
+});
+const block = `${MARK_A}\n${lines.join('\n')}\n${MARK_B}`;
+
+const HEADER = `# 进度 · 分时数据地基 60 有效交易日（3O ④-补）
+
+> **目标**：积累 60 个有效交易日的分钟数据 → 启动 research_intraday_confirm 验证（① 观察层三角分时回放 ② T 买卖点分时结构，见 BS信号计算逻辑.md 3O ④-补）。
+> **前提**：每交易日 server 常驻，15:10 引擎自动落盘自选+持仓全集；停机日 1 分钟精度永久丢失，东财恢复后 \`POST /api/engine/scan {"type":"backfill"}\` 可 5 分钟粒度回补（窗口 ≈31 交易日）。
+> **勾选自动同步**：跑 \`node scripts/diag_minutes_progress.mjs\` 即按实际落盘状态自动勾选，AUTO 区勿手工编辑。
+> 残缺历史日不占任务槽，backfill 升级后自动计入进度并整体前移。
+> **收尾约定**：60/60 勾满后启动验证，随后删除本文件。
+
+## 任务清单
+
+`;
+
+let txt = fs.existsSync(TASK_FILE) ? fs.readFileSync(TASK_FILE, 'utf8') : HEADER + block + '\n';
+if (!txt.includes(MARK_A)) txt = txt.trimEnd() + `\n\n## 任务清单\n\n${block}\n`;
+else txt = txt.replace(new RegExp(`${MARK_A}[\\s\\S]*?${MARK_B}`), block);
+fs.writeFileSync(TASK_FILE, txt, 'utf8');
+console.log(`\n任务清单已同步：docs/进度_分时数据地基60日.md（勾选 ${elapsedDays.length}/${TARGET_DAYS}，第 60 天预计 ${futureDays[futureDays.length - 1] ?? '已达'}）`);
