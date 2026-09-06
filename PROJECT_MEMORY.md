@@ -4,7 +4,7 @@
 > **写入颗粒度与 TRAE 记忆一致**：只记关键增量（硬约束、已证结论、生产状态、用户偏好变更），不做逐对话流水记录；普通对话、临时调试、无结论的探索**不写入**。
 > 与 AGENTS.md 的分工：AGENTS.md 管「怎么干活」（规范），本文件管「干过什么、什么被证明、现在什么状态」（事实）。
 > 冲突仲裁：算法结论以 `docs/BS信号计算逻辑.md` 为准；本文件记录实现硬约束与生产状态。
-> 最后更新：2026-09-04
+> 最后更新：2026-09-06
 
 ## 一、实现硬约束（改动相关代码前必读）
 
@@ -14,6 +14,7 @@
 - **形态识别**：仅日/周/月/年 K 线（需 10-40 根 K 线骨架），分时图不显示形态骨架与压力线；分时 tab 勾选压力位时过滤器行显示黄色徽章「分时图不叠加压力线 · 切到日K/周K/月K/年K生效」，复选框与开关配同义 tooltip。
 - **三态渲染**：StockDetail 页所有数据依赖区块一律 骨架/数据/失败重试，无 mock 回退。
 - **验证脚本**：用 Node 26 原生 TS 类型剥离直接 import 前端源码（`scripts/register-ts.mjs` / `ts-resolve.mjs`），不依赖 esbuild；当前开发机 node 实为 v22.16，直接跑报 `ERR_UNKNOWN_FILE_EXTENSION`，须带 `--experimental-strip-types` flag。
+- **分时数据地基（3O ④-补，2026-09-06 启动）**：分钟积累依赖**每个交易日 server 常驻**（15:10 引擎自动落盘自选+持仓全集）——停机日即永久缺口（>31 交易日东财 klt=5 回补窗口外丢失）；进度监控 `scripts/diag_minutes_progress.mjs`（进度 X/60 交易日、缺口日历、可回补判定），目标 60 个有效交易日（约 2026-12 初）后启动验证（观察层三角分时回放 + T 买卖点分时结构，见文档 3O ④-补）；缺口补齐：`POST /api/engine/scan {"type":"backfill"}`（幂等，只补缺失文件）。
 - **轮动行业归类**：东财 f127 行业名部分带罗马数字级别后缀（实测 2026-09-04：银行/证券/保险返回「银行Ⅱ」等，半导体/软件开发等无后缀），`INDUSTRY_SIDE` 匹配前必须经 `normIndustry` 去末尾 Ⅰ~Ⅴ 后缀（`sellProtocol.ts`），否则银行股全量误落未分类；「证券Ⅱ/保险Ⅱ」规范化后仍有意不收录。
 
 ## 二、算法已证结论（V4.1 体系，禁止重复探索）
@@ -30,7 +31,7 @@
 
 ## 三、当前生产状态（时效性信息，注意核对）
 
-- **server 常驻**：当前开发机（node v22.16）启动用 `npm start`（start 脚本已带 `--experimental-strip-types` flag，2026-09-04 修复——此前不带 flag 会让常驻引擎加载失败：import indicators.ts 报 Unknown file extension，主服务 HTTP 不受影响仅引擎哑火，日志不显眼易漏察）；交易日 15:12 自动 sellproto 扫描（引擎加载失败时 side_map_cache.json 也不再更新）；停止用 Stop-Process <pid>；当前 PID 12640（2026-09-04 npm start 重启验证）。
+- **server 常驻**：当前开发机（node v22.16）启动用 `npm start`（start 脚本已带 `--experimental-strip-types` flag，2026-09-04 修复——此前不带 flag 会让常驻引擎加载失败：import indicators.ts 报 Unknown file extension，主服务 HTTP 不受影响仅引擎哑火，日志不显眼易漏察）；交易日 15:12 自动 sellproto 扫描（引擎加载失败时 side_map_cache.json 也不再更新）；停止用 Stop-Process <pid>；最近重启 2026-09-06（分钟落盘地基，后台 job 常驻——**每个交易日开盘前确认 server 存活，否则当日分钟数据落空**，可用 `node scripts/diag_minutes_progress.mjs` 随时核对积累进度与缺口）。
 - **活案例**：159242 创业板AI ETF，09-04 MACD 死叉 S 信号、信号日=非农发布日，R1 预延生效，观察窗 09-07~09-09；窗口内主力净占比 >5% 触发熔断留仓，否则 09-09 收盘清 2/3 剩余仓。
 - **回测绩效基线**：V4.1 分层+T 组合全期胜率 55%、单笔 +7.36%；IS 期（2021-08 后）48%、+4.27%。
 - **V4.1 无遗留待验项**：第 15 条三个待验假设全部收口，信号层与协议层均定型。
