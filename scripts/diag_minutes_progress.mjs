@@ -160,14 +160,25 @@ for (let c = new Date(`${since}T00:00:00`); futureDays.length < need; c.setDate(
   if (isTrading(ds, hol) && !doneSet.has(ds) && ds > today) futureDays.push(ds);
 }
 
-const lines = [];
-elapsedDays.forEach((ds, i) => {
-  lines.push(`- [x] 第 ${i + 1} 天 · ${ds}（${daysWith5.includes(ds) ? '5 分钟回补' : '1 分钟'}）`);
+// 槽位按自然月分组渲染（阶段标题与天数区间随实际进度自动重排）
+const slots = [
+  ...elapsedDays.map((ds) => ({ ds, done: true })),
+  ...futureDays.map((ds) => ({ ds, done: false })),
+];
+const groups = [];
+slots.forEach((s, i) => {
+  const m = s.ds.slice(0, 7);
+  const g = groups[groups.length - 1];
+  if (g && g.month === m) g.slots.push({ ...s, n: i + 1 });
+  else groups.push({ month: m, slots: [{ ...s, n: i + 1 }] });
 });
-futureDays.forEach((ds, i) => {
-  lines.push(`- [ ] 第 ${elapsedDays.length + i + 1} 天 · ${ds}（预计）`);
+const parts = groups.map((g, gi) => {
+  const items = g.slots
+    .map((s) => `- [${s.done ? 'x' : ' '}] 第 ${s.n} 天 · ${s.ds}（${s.done ? (daysWith5.includes(s.ds) ? '5 分钟回补' : '1 分钟') : '预计'}）`)
+    .join('\n');
+  return `### 阶段${gi + 1} · ${g.month.slice(0, 4)}年${+g.month.slice(5, 7)}月（第 ${g.slots[0].n}~${g.slots[g.slots.length - 1].n} 天）\n${items}`;
 });
-const block = `${MARK_A}\n${lines.join('\n')}\n${MARK_B}`;
+const block = `${MARK_A}\n${parts.join('\n\n')}\n${MARK_B}`;
 
 const HEADER = `# 进度 · 分时数据地基 60 有效交易日（3O ④-补）
 
