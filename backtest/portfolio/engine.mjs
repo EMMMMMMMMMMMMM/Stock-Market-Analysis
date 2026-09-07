@@ -1,0 +1,300 @@
+/**
+ * V4.2 组合层引擎
+ * 模式 A（对齐模式）：无资金池，逐笔净值聚合 — 数学结构与逐笔口径完全一致
+ * 模式 B（组合模式）：资金池 + 并发容量 + Baseline Allocation + 被拒记录 — P1~P6 实验运行时
+ *
+ * 模式 A 等价性论证：同股不重叠按单股时间线独立判断，与逐股循环数学等价——
+ *   事件按执行日全局排序后，同一股票的事件仍按 sig.i 升序处理（execDate 随 sig.i 递增），
+ *   per-stock lastExitI 状态转移与逐股循环完全一致，跨股排序不影响单股状态机。
+ *
+ * 模式 B 资金语义（设计方案 §3.4 评审要点定案）：
+ *   D1 满仓并发基准 K：每笔目标资金 = equity × SIZING[tier] / K（equity 取前一交易日 NAV）
+ *   D2 T 层资金：w=1 对齐锚口径（T 单位 = 满额主仓资金，与该笔分级无关——对齐 combo 记账），
+ *      T 买入占现金、卖出归还；现金不足时跳过该轮 T（不加杠杆）
+ *   D3 现金不足：拒绝并记录机会成本（P4 才研究缩减系数）
+ */
+import { applyCooldown, BASE } from './signals.mjs';
+import { simulateWeekly, tOverlay, tOverlayDetail } from './simulate.mjs';
+
+export function runModeA(stocks, tiers) {
+  // 阶段 2: 事件化 — 收集全部 fired B 信号，按执行日（信号周次日）全局排序
+  const events = [];
+  const stockState = new Map();
+
+  for (const s of stocks) {
+    const fired = applyCooldown(s.cands.map((c) => ({ ...c })), tiers);
+    for (const sig of fired) {
+      if (sig.side !== 'B' || sig.level === 'weak' || !sig.zeroAbove) continue;
+      if (sig.i + 1 >= s.bars.length) continue;
+      const execBar = s.bars[sig.i + 1];
+      events.push({
+        code: s.code, name: s.name, sig,
+        execDate: execBar.date, execIdx: sig.i + 1, entryRaw: execBar.open, stock: s,
+      });
+    }
+    stockState.set(s.code, { lastExitI: -Infinity });
+  }
+
+  // 按执行日排序，同日按代码升序（显式、可复现、不用未来信息）
+  events.sort((a, b) => {
+    if (a.execDate !== b.execDate) return a.execDate < b.execDate ? -1 : 1;
+    return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+  });
+
+  // 阶段 3: 日历推进 — 逐事件处理（模式 A 无资金池，仅同股不重叠）
+  const trades = [];
+  let skippedOverlap = 0, skippedHolding = 0;
+
+  for (const ev of events) {
+    const st = stockState.get(ev.code);
+    if (ev.sig.i <= st.lastExitI) { skippedOverlap++; continue; }
+
+    const tr = simulateWeekly(ev.stock.bars, ev.sig, ev.execIdx, ev.entryRaw, 2.5, 20);
+    if (tr.status !== '成交') { skippedHolding++; continue; }
+
+    st.lastExitI = tr.exitIdx;
+
+    const t = {
+      netReturn: tr.netReturn, touched1R: tr.touched1R,
+      date: ev.sig.date, code: ev.code, name: ev.name,
+      sig: ev.sig, s: ev.stock, tr, atrRatio: ev.sig.atrRatio,
+    };
+    t.tReturns = tOverlay(t);
+    trades.push(t);
+  }
+
+  // 按信号日排序（与逐笔口径对齐）
+  trades.sort((a, b) => (a.date < b.date ? -1 : 1));
+
+  return { trades, stats: { events: events.length, skippedOverlap, skippedHolding } };
+}
+
+/* ==================== 模式 B：组合模式（资金池 + 容量 + 竞争） ==================== */
+
+const SIZING_B = { A: 1.0, B: 0.7, C: 0.4 };
+const T_ON_B = { A: true, B: true, C: false };
+
+function tierOf(atrRatio) {
+  return atrRatio == null ? 'B' : (atrRatio <= 0.053 ? 'A' : atrRatio > 0.069 ? 'C' : 'B');
+}
+
+/**
+ * 模式 B 主循环
+ * 阶段 1 预演：全部 fired B 信号逐笔预演退出与 T 现金流（纯价格驱动，与资金无关）
+ * 阶段 2 事件化：execDate 全局排序，同日按代码升序（Baseline Allocation，不用未来信息）
+ * 阶段 3 日历推进：全局交易日并集上逐日调度 T 现金流 / 退出结算 / 新信号 / NAV
+ * 注：退出判定为周 K 收盘回看语义（simulateWeekly 同款）——退出周内持仓按市价估值，
+ *     退出结算记在退出周 bar 最后交易日收盘后。
+ */
+export function runModeB(stocks, tiers, config = {}) {
+  const K = config.K ?? 10;
+  const maxPositions = config.maxPositions ?? Infinity;
+  const initialCash = config.initialCash ?? 1_000_000;
+  const tWeight = config.tWeight ?? 1.0;
+
+  // 预计算：每根日 K 所属周 bar 索引 + 每周最后交易日索引（与 toWeekly 同一判定）
+  for (const s of stocks) {
+    const weekOf = new Array(s.daily.length);
+    const weekEnd = [];
+    let w = -1, prevDow = null;
+    for (let i = 0; i < s.daily.length; i++) {
+      const dow = new Date(s.daily[i].date + 'T00:00:00').getDay();
+      if (prevDow == null || dow < prevDow) w++;
+      weekOf[i] = w;
+      weekEnd[w] = i;
+      prevDow = dow;
+    }
+    s.weekOf = weekOf;
+    s.weekEnd = weekEnd;
+  }
+
+  // 阶段 1+2：信号预演 + 事件化
+  const events = [];
+  for (const s of stocks) {
+    const fired = applyCooldown(s.cands.map((c) => ({ ...c })), tiers);
+    for (const sig of fired) {
+      if (sig.side !== 'B' || sig.level === 'weak' || !sig.zeroAbove) continue;
+      if (sig.i + 1 >= s.bars.length) continue;
+      const execBar = s.bars[sig.i + 1];
+      const tier = tierOf(sig.atrRatio);
+      const ev = {
+        code: s.code, name: s.name, sig, stock: s, tier,
+        execDate: execBar.date, entryRaw: execBar.open,
+        forecast: simulateWeekly(s.bars, sig, sig.i + 1, execBar.open, 2.5, 20),
+      };
+      if (ev.forecast.status === '成交') {
+        ev.tDetail = T_ON_B[tier] ? tOverlayDetail({ s, sig, tr: ev.forecast }) : { rounds: [], events: [] };
+        ev.exitSettleDate = s.daily[s.weekEnd[ev.forecast.exitIdx]].date;
+      } else {
+        ev.tDetail = { rounds: [], events: [] }; // 持仓中不模拟 T（无退出边界，披露于报告）
+      }
+      events.push(ev);
+    }
+  }
+  events.sort((a, b) => {
+    if (a.execDate !== b.execDate) return a.execDate < b.execDate ? -1 : 1;
+    return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+  });
+
+  const eventsByDate = new Map();
+  for (const ev of events) {
+    if (!eventsByDate.has(ev.execDate)) eventsByDate.set(ev.execDate, []);
+    eventsByDate.get(ev.execDate).push(ev);
+  }
+
+  const calendarSet = new Set();
+  for (const s of stocks) for (const b of s.daily) calendarSet.add(b.date);
+  const calendar = [...calendarSet].sort();
+
+  // 阶段 3：日历推进
+  let cash = initialCash;
+  const positions = [], closed = [], rejected = [], navSeries = [];
+  const heldCodes = new Set();
+  let prevNav = initialCash;
+  const BUY_FACTOR = (1 + BASE.slippage) * (1 + BASE.buyCost);
+  const SELL_FACTOR = (1 - BASE.slippage) * (1 + BASE.sellCost);
+  let turnover = 0, costAmount = 0, slipAmount = 0;
+  // 记账辅助：按名义成交额拆分滑点与税费（近似解耦，口径披露于报告）
+  const bookBuy = (amount) => { const n = amount / BUY_FACTOR; turnover += n; costAmount += n * BASE.buyCost; slipAmount += n * BASE.slippage; };
+  const bookSell = (amount) => { const n = amount / SELL_FACTOR; turnover += n; costAmount += n * BASE.sellCost; slipAmount += n * BASE.slippage; };
+
+  for (const d of calendar) {
+    // 当日价格：更新活跃持仓的最近收盘（停牌沿用旧值）
+    for (const pos of positions) {
+      const s = pos.stock;
+      const di = s.dateIdx.get(d);
+      if (di != null) pos.lastClose = s.daily[di].close;
+    }
+
+    // ① 开盘：T 现金流调度（价格用预演事件自带值）
+    for (const pos of positions) {
+      const evs = pos.tDetail.events;
+      while (pos.tEvPtr < evs.length && evs[pos.tEvPtr].date <= d) {
+        const ev = evs[pos.tEvPtr];
+        if (ev.type === 'tBuy') {
+          if (cash >= pos.tUnit) {
+            cash -= pos.tUnit;
+            bookBuy(pos.tUnit);
+            pos.tHeld = { buyNet: ev.price * (1 + BASE.slippage) * (1 + BASE.buyCost) };
+            pos.tExecRounds++;
+            pos.tEvPtr++;
+          } else {
+            pos.tSkipped++;
+            pos.tEvPtr++;
+            // 跳过本轮对应的 tSell（未买入则不结算）
+            if (pos.tEvPtr < evs.length && evs[pos.tEvPtr].type === 'tSell') pos.tEvPtr++;
+          }
+        } else {
+          if (pos.tHeld) {
+            const sellNet = ev.price * (1 - BASE.slippage) * (1 - BASE.sellCost);
+            const sellVal = pos.tUnit * sellNet / pos.tHeld.buyNet;
+            cash += sellVal;
+            bookSell(sellVal);
+            pos.tPnl += sellVal - pos.tUnit;
+            pos.tHeld = null;
+          }
+          pos.tEvPtr++;
+        }
+      }
+    }
+
+    // ② 开盘：新 B 信号执行（同股 → 容量 → 资金）
+    const evs = eventsByDate.get(d);
+    if (evs) {
+      for (const ev of evs) {
+        if (heldCodes.has(ev.code)) { rejected.push({ ...rejectInfo(ev), reason: '同股重叠' }); continue; }
+        if (positions.length >= maxPositions) { rejected.push({ ...rejectInfo(ev), reason: '容量' }); continue; }
+        const capital = prevNav * SIZING_B[ev.tier] / K;
+        if (cash < capital) { rejected.push({ ...rejectInfo(ev), reason: '资金' }); continue; }
+        const entryPriceNet = ev.entryRaw * (1 + BASE.slippage) * (1 + BASE.buyCost);
+        cash -= capital;
+        bookBuy(capital);
+        const diToday = ev.stock.dateIdx.get(d);
+        positions.push({
+          code: ev.code, name: ev.name, stock: ev.stock, sig: ev.sig, tier: ev.tier,
+          execDate: ev.execDate, sigDate: ev.sig.date, capital, entryPriceNet,
+          netReturn: ev.forecast.status === '成交' ? ev.forecast.netReturn : null,
+          exitSettleDate: ev.exitSettleDate ?? null,
+          exitReason: ev.forecast.status === '成交' ? ev.forecast.reason : '数据末端持仓中',
+          touched1R: ev.forecast.touched1R ?? null,
+          tDetail: ev.tDetail, tEvPtr: 0, tExecRounds: 0, tSkipped: 0, tPnl: 0, tHeld: null,
+          tRoundsSum: ev.tDetail.rounds.reduce((a, b) => a + b, 0),
+          tUnit: T_ON_B[ev.tier] ? prevNav * tWeight / K : 0,
+          lastClose: diToday != null ? ev.stock.daily[diToday].close : ev.entryRaw,
+        });
+        heldCodes.add(ev.code);
+      }
+    }
+
+    // ③ 收盘：退出结算（退出周 bar 最后交易日）
+    for (let i = positions.length - 1; i >= 0; i--) {
+      const pos = positions[i];
+      if (pos.exitSettleDate === d) {
+        const exitVal = pos.capital * (1 + pos.netReturn);
+        cash += exitVal;
+        bookSell(exitVal);
+        closed.push({
+          code: pos.code, name: pos.name, tier: pos.tier,
+          sigDate: pos.sigDate, execDate: pos.execDate, exitDate: d,
+          netReturn: pos.netReturn, exitReason: pos.exitReason, touched1R: pos.touched1R,
+          capital: pos.capital, mainPnl: exitVal - pos.capital,
+          comboReturn: pos.netReturn * SIZING_B[pos.tier] + pos.tRoundsSum,
+          tPnl: pos.tPnl, tRounds: pos.tExecRounds, tPlannedRounds: pos.tDetail.rounds.length,
+          tSkipped: pos.tSkipped,
+          pnl: exitVal - pos.capital + pos.tPnl,
+        });
+        positions.splice(i, 1);
+        heldCodes.delete(pos.code);
+      }
+    }
+
+    // ④ NAV：cash + 持仓市值（主仓 + T 持仓按市价）；记录持仓明细供行业暴露/集中度计算
+    let invested = 0;
+    const holdings = [];
+    for (const pos of positions) {
+      const mainVal = pos.capital * pos.lastClose / pos.entryPriceNet;
+      const tVal = pos.tHeld ? pos.tUnit * pos.lastClose / pos.tHeld.buyNet : 0;
+      invested += mainVal + tVal;
+      holdings.push({ code: pos.code, value: mainVal + tVal });
+    }
+    const nav = cash + invested;
+    navSeries.push({ date: d, nav, cash, invested, positions: positions.length, holdings });
+    prevNav = nav;
+  }
+
+  // 期末浮动持仓（数据末端未平仓）
+  const floating = positions.map((pos) => ({
+    code: pos.code, name: pos.name, tier: pos.tier,
+    sigDate: pos.sigDate, execDate: pos.execDate,
+    capital: pos.capital, marketValue: pos.capital * pos.lastClose / pos.entryPriceNet,
+    tPnl: pos.tPnl, tRounds: pos.tExecRounds, tPlannedRounds: pos.tDetail.rounds.length,
+    tSkipped: pos.tSkipped, tUnit: pos.tUnit,
+    tMarketValue: pos.tHeld ? pos.tUnit * pos.lastClose / pos.tHeld.buyNet : 0,
+    exitReason: pos.exitReason,
+  }));
+
+  const signalStats = {
+    events: events.length,
+    filled: closed.length + floating.length,
+    skippedHolding: events.filter((e) => e.forecast.status !== '成交').length,
+    rejectedOverlap: rejected.filter((r) => r.reason === '同股重叠').length,
+    rejectedCapacity: rejected.filter((r) => r.reason === '容量').length,
+    rejectedCash: rejected.filter((r) => r.reason === '资金').length,
+  };
+
+  return {
+    config: { K, maxPositions, initialCash, tWeight },
+    navSeries, closed, floating, rejected, signalStats,
+    turnover, costAmount, slipAmount,
+  };
+}
+
+function rejectInfo(ev) {
+  return {
+    code: ev.code, name: ev.name, tier: ev.tier, execDate: ev.execDate, sigDate: ev.sig.date,
+    status: ev.forecast.status,
+    forecastCombo: ev.forecast.status === '成交'
+      ? ev.forecast.netReturn * SIZING_B[ev.tier] + (T_ON_B[ev.tier] ? ev.tDetail.rounds.reduce((a, b) => a + b, 0) : 0)
+      : null,
+  };
+}
