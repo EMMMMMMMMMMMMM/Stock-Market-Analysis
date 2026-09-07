@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { IntradayItem, TradeMark } from '../core/types';
+import type { IntradayItem, SurgeMarker, TradeMark } from '../core/types';
 import type { IntradaySignalPoint } from '../core/indicators';
 import { limitPctOf } from '../api/market';
 import { buildAxis } from '../core/intradayAxis';
 import { UP_COLOR, DOWN_COLOR } from '../core/colors';
+import SurgeBadgeMark from './SurgeBadgeMark';
 
 /** 我的交易标记配色：蓝=买入 / 橙=卖出（与信号三角红绿区分，避免混淆） */
 const TRADE_BUY = '#35a0ff';
@@ -55,9 +56,11 @@ interface Props {
   formingTime?: string | null;
   /** 我的交易标记（须为当日交易，调用方按日期过滤）：按 HH:mm 定位到分钟槽（无时刻按首分钟） */
   tradeMarks?: TradeMark[];
+  /** 盘中量价异动标记（须为当日事件，调用方按日期过滤）：黄系闪电徽章按 HH:mm 槽位定位（观察层） */
+  surgeMarkers?: SurgeMarker[];
 }
 
-export default function IntradayChartSVG({ data, height = 360, code, signals = [], stopLine = null, formingTime = null, tradeMarks = [] }: Props) {
+export default function IntradayChartSVG({ data, height = 360, code, signals = [], stopLine = null, formingTime = null, tradeMarks = [], surgeMarkers = [] }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(0);
@@ -177,6 +180,16 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
       };
     });
 
+    // 盘中量价异动标记：黄系闪电徽章按 HH:mm 槽位定位；主图顶部固定带
+    // （异动无价格锚，与锚定成交价的交易徽章天然错开），同分钟多条依次下移
+    const perSlotS = new Map<number, number>();
+    const surgeGeo = surgeMarkers.map((m) => {
+      const t = axis.sigT(m.time);
+      const nth = perSlotS.get(t) ?? 0;
+      perSlotS.set(t, nth + 1);
+      return { key: `${m.date}-${m.time}-${nth}`, cx: x(t), cy: 9 + nth * 16, tip: `${m.date} ${m.time} ${m.summary}` };
+    });
+
     // 分时/均价折线 points 串
     const linePts = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.price).toFixed(1)}`).join(' ');
     const avgPts = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.avg).toFixed(1)}`).join(' ');
@@ -184,8 +197,8 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     // 信号时间 → 信号点（tooltip 随行展示触发原因）
     const sigOf = (time: string) => signals.find((s) => s.time === time);
 
-    return { mainH, subH, plotW, total, x, slotW, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis, rangePct, tradeGeo };
-  }, [data, height, code, signals, stopLine, formingTime, width, tradeMarks]);
+    return { mainH, subH, plotW, total, x, slotW, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis, rangePct, tradeGeo, surgeGeo };
+  }, [data, height, code, signals, stopLine, formingTime, width, tradeMarks, surgeMarkers]);
 
   // 悬停：槽位吸附 + 越界钳制到最后一根已成交分钟（G2 closest 语义）
   const slotRef = useRef(geo.slotW);
@@ -215,7 +228,7 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     };
   }, [data, width, geo]);
 
-  const { mainH, subH, x, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis, tradeGeo } = geo;
+  const { mainH, subH, x, yTicks, prevClose, y, pts, bySlot, vols, sigs, stopGeo, linePts, avgPts, lineColor, sigOf, axis, tradeGeo, surgeGeo } = geo;
   const W = width;
   if (data.length === 0) return null;
 
@@ -285,6 +298,11 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
                   {t.letter}
                 </text>
               </g>
+            ))}
+
+            {/* 盘中量价异动标记：黄系闪电徽章（观察层），悬浮显示时刻与摘要 */}
+            {surgeGeo.map((s) => (
+              <SurgeBadgeMark key={`sm-${s.key}`} cx={s.cx} cy={s.cy} r={6.5} tip={s.tip} />
             ))}
 
             {/* 主/副图分隔线 + x 轴底线（无刻度小竖线，同花顺风格） */}

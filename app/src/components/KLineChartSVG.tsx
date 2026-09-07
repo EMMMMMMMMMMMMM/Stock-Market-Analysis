@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KLineItem, Period, SignalPoint, TradeMark } from '../core/types';
+import type { KLineItem, Period, SignalPoint, SurgeMarker, TradeMark } from '../core/types';
 import { UP_COLOR, DOWN_COLOR } from '../core/colors';
+import SurgeBadgeMark from './SurgeBadgeMark';
 
 /** 我的交易标记配色：蓝=买入 / 橙=卖出（与信号三角红绿区分，避免混淆） */
 const TRADE_BUY = '#35a0ff';
@@ -99,6 +100,8 @@ interface Props {
   signals?: SignalPoint[];
   /** 我的交易标记（账户买卖记录）：圈形 B/S 徽章，按周期归属挂到对应蜡烛 */
   tradeMarks?: TradeMark[];
+  /** 盘中量价异动标记：黄系闪电徽章，归属复用交易标记几何（观察层事件，自上线日前向积累） */
+  surgeMarkers?: SurgeMarker[];
   height?: number;
   /** 叠加参考线：series 与 data 等长时画跟随走势的曲线（均线），否则画现值水平虚线（20/60高点/做T/止损/压力位） */
   lines?: { name: string; value: number; color: string; key?: string; tooltip?: string; series?: (number | null)[] }[];
@@ -138,7 +141,7 @@ function matchTradeIdx(markDate: string, winData: KLineItem[], period: Period): 
   return idx;
 }
 
-export default function KLineChartSVG({ data, signals = [], tradeMarks = [], height = 420, lines = [], polylines = [], period = 'day', activeLineKey = null, onLineHover }: Props) {
+export default function KLineChartSVG({ data, signals = [], tradeMarks = [], surgeMarkers = [], height = 420, lines = [], polylines = [], period = 'day', activeLineKey = null, onLineHover }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const clipId = useId();
@@ -310,6 +313,20 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
         tip: `${m.date}${m.time ? ` ${m.time}` : ''} ${buy ? '买入' : '卖出'} ${m.price} × ${m.qty} 股`,
       });
     }
+    // 盘中量价异动标记：黄系闪电徽章（观察层）；归属复用交易标记几何，
+    // 垂直自交易徽章带外第二档起步（up 挂上/down 挂下），同蜡烛既有交易徽章也不重叠
+    const perCandleS = new Map<number, number>();
+    const surgeGeo = surgeMarkers.map((m) => {
+      const i = matchTradeIdx(m.date, winData, period);
+      if (i < 0) return null;
+      const nth = perCandleS.get(i) ?? 0;
+      perCandleS.set(i, nth + 1);
+      const c = winData[i];
+      const r = 6.5;
+      const cy = Math.max(r + 2, Math.min(mainH - r - 2,
+        m.dir === 'up' ? y(c.high) - r - 8 - 18 - nth * 16 : y(c.low) + r + 8 + 18 + nth * 16));
+      return { key: `${m.date}-${m.time}-${nth}`, cx: x(i), cy, tip: `${m.date} ${m.time} ${m.summary}` };
+    }).filter((g): g is { key: string; cx: number; cy: number; tip: string } => g != null);
     const tickIdxs = computeTickIdxs(winData, period);
     // 形态骨架折线：日期→窗口索引映射（窗口外的点跳过，窗口内 ≥2 点才画）
     const polyGeo: PolyGeo[] = [];
@@ -365,8 +382,8 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
       }
       lineGeo.push({ key: ln.key ?? ln.name, name: ln.name, color: ln.color, tip: ln.tooltip, y: y(ln.value), value: ln.value });
     }
-    return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo, lineGeo };
-  }, [width, height, data, view, curSize, signals, period, polylines, tradeMarks, lines]);
+    return { mainH, subH, plotW, barW, x, y, vy, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo, surgeGeo, lineGeo };
+  }, [width, height, data, view, curSize, signals, period, polylines, tradeMarks, surgeMarkers, lines]);
 
   // 事件处理器使用的 barW 镜像（窗口变化后 px↔idx 换算需最新值）
   useEffect(() => { barWRef.current = geo.barW; }, [geo]);
@@ -455,7 +472,7 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
     };
   }, [len, width]);
 
-  const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo, lineGeo } = geo;
+  const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo, surgeGeo, lineGeo } = geo;
   const W = width;
 
   // 悬停项（窗口平移后索引可能越界，渲染期钳制）
@@ -541,6 +558,10 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], hei
                     {t.letter}
                   </text>
                 </g>
+              ))}
+              {/* 盘中量价异动标记：黄系闪电徽章（观察层），悬浮显示时刻与摘要 */}
+              {surgeGeo.map((s) => (
+                <SurgeBadgeMark key={`sm-${s.key}`} cx={s.cx} cy={s.cy} tip={s.tip} />
               ))}
               {/* 形态骨架折线：closed 画半透明多边形（钻石轮廓），否则虚线连线（颈线/M顶轨迹）；
                   压力线悬浮联动时整体降透明（当前没有任何骨架被命中，全部淡化） */}

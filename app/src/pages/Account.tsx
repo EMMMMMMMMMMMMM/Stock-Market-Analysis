@@ -10,6 +10,7 @@ import { downloadTradesCsv, parseTradesCsv } from '../utils/csv';
 import { antd } from '../antd-static';
 import SideHedgePanel from '../components/SideHedgePanel';
 import PortfolioRiskPanel from '../components/PortfolioRiskPanel';
+import SurgeDayBadge from '../components/SurgeDayBadge';
 
 /** 账户与交易管理 */
 export default function Account() {
@@ -307,7 +308,7 @@ export default function Account() {
                       const acc = accounts.find((a) => a.id === t.accountId);
                       return (
                         <tr key={t.id}>
-                          <td className="num" style={{ fontSize: 12 }}>{t.time}</td>
+                          <td className="num" style={{ fontSize: 12 }}>{t.time}<SurgeDayBadge trade={t} /></td>
                           <td>{t.name}</td>
                           <td>
                             <span className={`tag ${t.direction === 'buy' ? 'tag-up' : 'tag-down'}`}>

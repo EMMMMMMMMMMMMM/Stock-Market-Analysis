@@ -81,6 +81,14 @@ export interface TradeMark {
   qty: number;
 }
 
+/** 盘中量价异动标记（surgeAlerts 事件映射到图表：黄系闪电徽章，与交易圈徽章/信号三角三方区分） */
+export interface SurgeMarker {
+  date: string;          // YYYY-MM-DD（事件日，K 线归属用）
+  time: string;          // HH:mm（事件时刻，分时槽位定位用）
+  dir: 'up' | 'down';    // 事件方向（急涨/急跌）
+  summary: string;       // 悬浮摘要（如「10:23 急涨 量比6.2 +4.5%」）
+}
+
 /** 分时单点数据（9:30~15:00 每分钟一根，共 240 根） */
 export interface IntradayItem {
   time: string;   // HH:mm

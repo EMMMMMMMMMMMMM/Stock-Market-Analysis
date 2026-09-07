@@ -3,10 +3,12 @@ import { useAlerts, type AlertRule, type AlertEvent } from '../stores/alerts';
 import { useAccount, computePositions } from '../stores/account';
 import { useWatchlist } from '../stores/watchlist';
 import { useFeeConfig } from '../stores/fees';
-import { fetchQuotes, fetchDailyKLine, fetchKLine, isMarketOpen, type LiveQuote } from '../api/market';
+import { fetchQuotes, fetchDailyKLine, fetchKLine, isMarketOpen, isGlobalCode, type LiveQuote } from '../api/market';
+import { fetchSellProtocol } from '../api/engine';
 import { startFreshPoll } from '../utils/poll';
 import { MACD, KDJ, RSI, injectLiveWeek, engineWeeklySignals, type StopWatchState } from '../core/indicators';
 import { evaluateStopAlerts } from '../core/stopAlerts';
+import { evaluateSurgeAlerts, type WatchWindow } from '../core/surgeAlerts';
 import type { KLineItem } from '../core/types';
 import { antd } from '../antd-static';
 
@@ -16,6 +18,9 @@ const KLINE_CONDITIONS = ['MACD 金叉', 'MACD 死叉', 'KDJ 金叉', 'KDJ 死�
 
 /** 涨停开板需要盘中高低价追踪，暂不支持 */
 const UNSUPPORTED = ['涨停开板'];
+
+/** 上证指数路由代码：加入批量行情做异动系统性抑制（仅用涨跌幅） */
+const IDX_ROUTE = 'sh000001';
 
 function todayStr() {
   const d = new Date();
@@ -141,6 +146,9 @@ export default function AlertEngine() {
   const weekCache = useRef<Map<string, { date: string; data: KLineItem[] | null }>>(new Map());
   const stopStates = useRef<Map<string, StopWatchState>>(new Map());
   const stopNotified = useRef<Map<string, string>>(new Map());
+  // 异动监测：观察窗注记日缓存（懒加载 /api/sell-protocol，单向读不回流）+ 通知层当日守卫
+  const watchWinCache = useRef<{ date: string; map: Record<string, WatchWindow> } | null>(null);
+  const surgeNotified = useRef<Map<string, string>>(new Map());
 
   // 请求浏览器通知权限
   useEffect(() => {
@@ -158,7 +166,7 @@ export default function AlertEngine() {
     return startFreshPoll(async (signal) => {
       const activeRules = rules.filter((r) => r.enabled && !UNSUPPORTED.includes(r.condition));
       const positions = computePositions(trades, stocks, {}, fee);
-      if (activeRules.length === 0 && positions.length === 0) return;
+      if (activeRules.length === 0 && positions.length === 0 && stocks.length === 0) return;
 
       const today = todayStr();
       // 清理昨日冷却记录
@@ -168,9 +176,17 @@ export default function AlertEngine() {
       for (const [guard, date] of stopNotified.current) {
         if (date !== today) stopNotified.current.delete(guard);
       }
+      for (const [guard, date] of surgeNotified.current) {
+        if (date !== today) surgeNotified.current.delete(guard);
+      }
 
-      // 收集所有股票代码（规则 + 持仓）
-      const codes = [...new Set([...activeRules.map((r) => r.code), ...positions.map((p) => p.code)])];
+      // 收集所有股票代码（规则 + 持仓 + 自选 + 指数：异动系统性抑制用）
+      const codes = [...new Set([
+        ...activeRules.map((r) => r.code),
+        ...positions.map((p) => p.code),
+        ...stocks.map((s) => s.code),
+        IDX_ROUTE,
+      ])];
 
       // 批量拉取行情
       let quotes: Record<string, LiveQuote> = {};
@@ -288,6 +304,58 @@ export default function AlertEngine() {
             duration: a.kind === 'near' ? 5 : 0,
           });
         }
+      }
+      // 3) 盘中量价异动监测（观察层，设计方案 §2.3）：自选 ∪ 持仓的 A 股
+      //    （全球品种无 A 股量比口径、指数只做系统性抑制源，均不入检测范围）
+      if (signal.aborted) return;
+      if (watchWinCache.current?.date !== today) {
+        try {
+          const view = await fetchSellProtocol();
+          const map: Record<string, WatchWindow> = {};
+          for (const s of view.stocks ?? []) {
+            if (s.daysSince >= 1 && s.daysSince <= s.windowDays) map[s.code] = { day: s.daysSince, win: s.windowDays };
+          }
+          watchWinCache.current = { date: today, map };
+        } catch {
+          watchWinCache.current = { date: today, map: {} }; // 服务未启动/未生成：当日不重试
+        }
+      }
+      const surgeQuotes: Record<string, LiveQuote> = {};
+      for (const c of codes) {
+        if (c === IDX_ROUTE || isGlobalCode(c)) continue;
+        const q = quotes[c];
+        if (q) surgeQuotes[c] = q;
+      }
+      const surges = evaluateSurgeAlerts(
+        surgeQuotes,
+        quotes[IDX_ROUTE]?.changePct ?? null,
+        new Set(positions.map((p) => p.code)),
+        watchWinCache.current?.map ?? {},
+        new Date(),
+        today,
+      );
+      for (const s of surges) {
+        const guard = `${s.code}|${s.dir}`;
+        if (surgeNotified.current.get(guard) === today) continue; // 事件层由服务端 key 去重，本地拦通知层重复
+        surgeNotified.current.set(guard, today);
+        addEvent({
+          id: `e${Date.now()}_surge_${s.code}_${s.dir}`,
+          time: nowTimeStr(),
+          code: s.code,
+          name: s.name,
+          level: s.level,
+          message: s.message,
+          read: false,
+        }, s.key);
+
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(`异动提醒 · ${s.name}`, { body: s.message });
+        }
+        antd.notification.open({
+          message: `异动提醒 · ${s.name}`,
+          description: s.message,
+          duration: 5,
+        });
       }
     }, 5_000, { active: isMarketOpen });
   }, [rules, addEvent, trades, stocks, fee]);

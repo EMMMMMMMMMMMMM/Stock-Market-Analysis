@@ -128,7 +128,7 @@ export interface OrderLevel {
   vol: number;
 }
 
-/** 实时行情快照（东财批量接口，f2/f3/f8/f10 为放大 100 倍的定点数） */
+/** 实时行情快照（东财批量接口，f2/f3/f8/f10/f22 为放大 100 倍的定点数） */
 export interface LiveQuote {
   name: string;
   price: number;
@@ -136,6 +136,7 @@ export interface LiveQuote {
   volumeRatio: number;
   turnover: number;
   open?: number | null; // 当日开盘价（止损盯守跳空判定用；停牌/无此字段为 null，缺失按触及处理）
+  vel5m?: number;       // 五分钟涨速 %（f22 交易所现算，异动检测用；全球品种无此字段缺省不设）
   bids?: OrderLevel[];
   asks?: OrderLevel[];
 }
@@ -163,14 +164,16 @@ export async function fetchQuotes(codes: string[], signal?: AbortSignal): Promis
         }
       }));
   }
-  // A 股（含带路由前缀）：定点模式（f2/f3/f8/f10 放大 100 倍，f17 开盘价同定点）
+  // A 股（含带路由前缀）：定点模式（f2/f3/f8/f10/f22 放大 100 倍，f17 开盘价同定点）
+  // 匹配键用 secid（f13 市场 + f12 代码）：bareCode 在 sh000001 上证指数与 sz000001 平安银行
+  // 同码时后者覆盖前者（2026-09-07 实测实锤），secid 可消歧
   const cns = codes.filter((c) => !isGlobalCode(c));
   if (cns.length > 0) {
-    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${cns.map(secidOf).join(',')}&fields=f2,f3,f8,f10,f12,f14,f17`, signal)
+    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${cns.map(secidOf).join(',')}&fields=f2,f3,f8,f10,f12,f13,f14,f17,f22`, signal)
       .then((j) => {
-        const inputOf = new Map(cns.map((c) => [bareCode(c), c]));
+        const inputOf = new Map(cns.map((c) => [secidOf(c), c]));
         for (const d of j.data?.diff ?? []) {
-          const input = inputOf.get(String(d.f12 ?? ''));
+          const input = inputOf.get(`${d.f13}.${d.f12}`);
           if (!input || typeof d.f2 !== 'number' || d.f2 <= 0) continue; // 停牌/退市/已切换代码无有效报价
           out[input] = {
             name: String(d.f14 ?? input),
@@ -179,6 +182,7 @@ export async function fetchQuotes(codes: string[], signal?: AbortSignal): Promis
             volumeRatio: (d.f10 as number) / 100,
             turnover: (d.f8 as number) / 100,
             open: typeof d.f17 === 'number' && d.f17 > 0 ? emPrice(bareCode(input), d.f17 as number) : null,
+            vel5m: typeof d.f22 === 'number' ? d.f22 / 100 : 0,
           };
         }
       }));

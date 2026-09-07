@@ -51,6 +51,18 @@ export async function engineScan(type: 'intraday' | 'close' | 'report' | 'all'):
   }));
 }
 
+/** 卖出协议观察窗条目（异动观察窗注记用，仅取窗口判定所需字段） */
+export interface SellProtocolStock {
+  code: string;
+  daysSince: number;   // 信号日至今交易日数
+  windowDays: number;  // 观察窗长
+}
+
+/** 卖出协议视图（引擎每日 15:12 落盘 data/sell_protocol.json；未生成/服务未启动时 available=false） */
+export async function fetchSellProtocol(): Promise<{ available?: boolean; stocks?: SellProtocolStock[] }> {
+  return jsonOf(await fetch('/api/sell-protocol'));
+}
+
 /** ISO 时间 → "MM-DD HH:mm"（本地时区） */
 export function fmtScanTime(iso: string | null | undefined): string {
   if (!iso) return '—';

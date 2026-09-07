@@ -12,7 +12,7 @@ import { detectTopPatterns, type TopPattern } from '../core/patterns';
 import { topSignal, type TopSignal } from '../core/top_scoring';
 import TopWarningPanel from '../components/TopWarningPanel';
 import TopWarningBadge from '../components/TopWarningBadge';
-import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay, type TradeMark } from '../core/types';
+import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay, type TradeMark, type SurgeMarker } from '../core/types';
 import { buildSellProtocol, REFLOW_PCT, windowRuleText, type RotationState, type SellProtocolView } from '../core/sellProtocol';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
 import { startFreshPoll } from '../utils/poll';
@@ -322,6 +322,24 @@ export default function StockDetail() {
   }, [rawCode, newsReal]);
   const allEvents = useAlerts((s) => s.events);
   const stockEvents = allEvents.filter((e) => e.code === rawCode);
+  // 盘中量价异动标记（观察层）：本股 surge 事件映射图表徽章；量比为盘中实时值，
+  // 标记自模块上线日前向积累，上线前历史 K 线无盘中异动标记
+  const surgeMarkers = useMemo<SurgeMarker[]>(
+    () => stockEvents
+      .filter((e) => e.id.includes('_surge_'))
+      .map((e) => ({
+        date: e.time.slice(0, 10),
+        time: e.time.slice(11, 16),
+        dir: e.id.endsWith('_down') ? 'down' : 'up',
+        summary: e.message,
+      })),
+    [stockEvents],
+  );
+  // 分时图仅取当日事件（分时数据为当日分钟流；历史事件在 K 线图上体现）
+  const intradaySurge = useMemo(
+    () => surgeMarkers.filter((m) => m.date === dateStrLocal()),
+    [surgeMarkers],
+  );
 
   // 现价（压力线判断与持仓盈亏共用）
   const curPrice = liveQuote?.price ?? daily[daily.length - 1]?.close ?? 0;
@@ -898,12 +916,12 @@ export default function StockDetail() {
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
               ? intradaySt === 'ok'
-                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} formingTime={marketOpen ? intraday[intraday.length - 1]?.time ?? null : null} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} tradeMarks={intradayMarks} />
+                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} formingTime={marketOpen ? intraday[intraday.length - 1]?.time ?? null : null} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} tradeMarks={intradayMarks} surgeMarkers={intradaySurge} />
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
                 // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加；
                 // 压力线悬浮联动（activeLineKey）实现"贴线高亮其余淡化"
-                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={signals} tradeMarks={tradeMarks} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} />
+                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={signals} tradeMarks={tradeMarks} surgeMarkers={surgeMarkers} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} />
                 : <DataStateView state={klineView.state === 'ok' ? 'empty' : klineView.state} kind="chart" height={420} onRetry={retryFetch} emptyText="暂无 K 线数据" />}
           </div>
           {orderBook && (
