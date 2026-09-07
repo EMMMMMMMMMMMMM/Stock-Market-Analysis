@@ -33,7 +33,10 @@ pnpm-debug.log*
 package-lock.json.bak
 
 # ===== 数据文件（体积大，不入库）=====
-data/
+# data/ 整目录忽略，仅分时数据地基（data/minutes/）例外入库：
+# 纯行情数据无隐私、换机须随 git 走（东财 backfill 窗口仅约 31 交易日，窗口外丢失不可回补）
+data/*
+!data/minutes/
 *.csv
 *.xlsx
 *.parquet
