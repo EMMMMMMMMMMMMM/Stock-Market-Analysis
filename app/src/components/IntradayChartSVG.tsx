@@ -159,7 +159,8 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
       : null;
 
     // 我的交易标记：圈形 B/S 徽章（蓝买/橙卖）；按 HH:mm 槽位定位（无时刻按首分钟），
-    // 价格锚定成交价并钳制在 y 轴窗口内；买挂下方、卖挂上方，同分钟多笔错开 18px
+    // 锚定交易时刻的分时线价格（与信号点同为贴线口径，成交价仅 tooltip 展示——
+    // 成交价贴近 y 轴窗口边沿时按成交价挂会离线悬空），买挂下方、卖挂上方，同分钟多笔错开 18px
     const perSlot = new Map<number, number>();
     const tradeGeo = tradeMarks.map((m) => {
       const t = m.time ? axis.sigT(m.time) : 0;
@@ -167,8 +168,8 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
       perSlot.set(t, nth + 1);
       const buy = m.direction === 'buy';
       const r = 7.5;
-      const py = y(clampY(m.price));
-      const cy = Math.max(r + 2, Math.min(mainH - r - 2, buy ? py + r + 10 + nth * 18 : py - r - 10 - nth * 18));
+      const py = y(clampY(bySlot.get(t)?.price ?? m.price));
+      const cy = Math.max(r + 2, Math.min(mainH - r - 2, buy ? py + r + 3 + nth * 18 : py - r - 3 - nth * 18));
       return {
         key: `${m.date}-${m.time ?? ''}-${m.direction}-${nth}`,
         cx: x(t),
@@ -181,7 +182,7 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     });
 
     // 盘中量价异动标记：黄系闪电徽章按 HH:mm 槽位定位；主图顶部固定带
-    // （异动无价格锚，与锚定成交价的交易徽章天然错开），同分钟多条依次下移
+    // （异动无价格锚，与贴线的交易徽章天然错开），同分钟多条依次下移
     const perSlotS = new Map<number, number>();
     const surgeGeo = surgeMarkers.map((m) => {
       const t = axis.sigT(m.time);
@@ -333,11 +334,6 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
           </svg>
         )}
 
-        {/* 图例（图角一行小字）：空心=分钟预备 · 实心=已确认 · 淡显=KDJ 弱化 · 圈B/圈S=我的交易 */}
-        {(signals.length > 0 || tradeGeo.length > 0) && (
-          <div className="intra-legend">空心=分钟预备（未收盘） · 实心=已确认 · 淡显=KDJ 弱化 · 圈B/圈S=我的交易（蓝买/橙卖）</div>
-        )}
-
         {/* 中文行情 tooltip：跟随鼠标，右半屏翻转到左侧防溢出（复用 K 线 SVG 版样式） */}
         {hoverPt && mouse && (
           <div
@@ -368,6 +364,11 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
           </div>
         )}
       </div>
+
+      {/* 图例（分时图下方一行小字）：空心=分钟预备 · 实心=已确认 · 淡显=KDJ 弱化 · 圈B/圈S=我的交易 */}
+      {(signals.length > 0 || tradeGeo.length > 0) && (
+        <div className="intra-legend">空心=分钟预备（未收盘） · 实心=已确认 · 淡显=KDJ 弱化 · 圈B/圈S=我的交易（蓝买/橙卖）</div>
+      )}
     </div>
   );
 }

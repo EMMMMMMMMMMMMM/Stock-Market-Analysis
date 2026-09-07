@@ -368,10 +368,10 @@ a:hover { opacity: .85; }
 .stop-badge { background: var(--warn-soft); color: var(--warn); }
 .stop-alert { background: var(--up-soft); color: var(--up); }
 .stop-dot { margin-right: 4px; }
-/* 分时图图例（图角一行小字）：空心=分钟预备 · 实心=已确认 · 淡显=KDJ 弱化 */
+/* 分时图图例（图表下方一行小字，右对齐）：空心=分钟预备 · 实心=已确认 · 淡显=KDJ 弱化 */
 .intra-legend {
-  position: absolute; top: 2px; right: 14px;
-  font-size: 11px; color: var(--text-faint); pointer-events: none; white-space: nowrap;
+  font-size: 11px; color: var(--text-faint); text-align: right; margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .res-list { display: flex; flex-direction: column; gap: 6px; }
 .res-item {
@@ -428,14 +428,15 @@ a:hover { opacity: .85; }
 }
 
 /* V4.2 P2 顶部预警状态条 + 登顶概率评分面板 */
+/* 基线对齐：正文/数字(14px)/建议(11px)混排字号按文字基线排齐（居中对齐时数字与中文视觉错位） */
 .tw-badge {
-  display: flex; align-items: center; gap: 8px; margin: 8px 0;
+  display: flex; align-items: baseline; gap: 8px; margin: 8px 0;
   padding: 5px 12px; border: 1px solid; border-radius: 6px;
   background: rgba(28,36,54,0.5); font-size: 12px; font-weight: 600;
   text-decoration: none; width: fit-content; cursor: pointer;
 }
 .tw-badge:hover { background: rgba(28,36,54,0.85); }
-.tw-badge-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.tw-badge-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; align-self: center; }
 .tw-badge .num { font-size: 14px; }
 .tw-badge-sug { font-size: 11px; font-weight: 400; color: var(--text-dim); }
 .tw-sub { font-size: 10px; color: var(--text-dim); margin-left: 8px; }
