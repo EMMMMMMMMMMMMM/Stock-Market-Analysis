@@ -823,3 +823,47 @@ a:hover { opacity: .85; }
 /* 详情页个股笔记卡片 */
 .note-card-row { display: flex; gap: 10px; font-size: 13px; padding: 3px 0; }
 .note-card-label { flex-shrink: 0; width: 64px; color: var(--text-faint); }
+
+/* 组合层监控面板（L0 观察层，PortfolioRiskPanel） */
+.prf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; align-items: stretch; }
+.prf-block { background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.prf-cap { font-size: 12px; color: var(--text-dim); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.prf-cap-r { font-size: 11px; color: var(--text-faint); font-weight: 400; }
+.prf-big { font-family: var(--font-num); font-size: 22px; font-weight: 700; line-height: 1.2; }
+.prf-big em { font-style: normal; font-size: 12px; color: var(--text-faint); font-weight: 400; }
+.prf-track { position: relative; height: 6px; border-radius: 999px; background: var(--border); margin: 6px 0 2px; }
+.prf-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--accent); opacity: .35; }
+.prf-cur { position: absolute; top: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); transform: translateX(-50%); }
+.prf-tick { position: absolute; top: -3px; width: 1px; height: 12px; background: var(--text-faint); opacity: .6; }
+.prf-dots { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; min-height: 20px; }
+.prf-d { width: 9px; height: 9px; border-radius: 3px; background: var(--accent); display: inline-block; opacity: .55; }
+.prf-d.e { background: var(--warn); opacity: 1; }
+.prf-d.e.p { opacity: .35; }
+.prf-arrow { color: var(--text-faint); margin: 0 5px; font-size: 12px; }
+.prf-btns { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.prf-btn { font-size: 12px; font-family: var(--font-num); border: 1px solid var(--border-soft); background: transparent; color: var(--text-dim); border-radius: 999px; padding: 1px 10px; cursor: pointer; }
+.prf-btn:hover { color: var(--text); }
+.prf-btn.on { border-color: var(--accent); color: var(--accent); }
+.prf-indgrp { display: flex; flex-direction: column; gap: 3px; }
+.prf-ind { display: flex; align-items: center; gap: 8px; }
+.prf-ind-name { font-size: 12px; color: var(--text); width: 72px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prf-ind-bar { flex: 1; height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; min-width: 40px; }
+.prf-ind-bar i { display: block; height: 100%; border-radius: 999px; background: var(--text-faint); opacity: .55; }
+.prf-ind.hot .pf-ind-bar { background: var(--warn); }
+.prf-ind.hot .prf-ind-bar i { background: var(--warn); opacity: .8; }
+.prf-ind-n { font-size: 12px; font-family: var(--font-num); color: var(--text-dim); width: 34px; text-align: right; flex: none; }
+.prf-ind-tag { font-size: 10px; padding: 0 6px; flex: none; }
+.prf-stocks { display: flex; flex-wrap: wrap; gap: 4px 10px; padding-left: 80px; }
+.prf-stock { font-size: 12px; color: var(--text-dim); display: inline-flex; align-items: center; gap: 4px; }
+.prf-badge { font-style: normal; font-size: 10px; color: var(--text-faint); border: 1px solid var(--border-soft); border-radius: 999px; padding: 0 5px; }
+.prf-badge.top { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.prf-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; margin-top: 12px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--panel-2); border: 1px solid var(--border-soft); border-left: 3px solid var(--text-faint); }
+.prf-status b { font-weight: 600; }
+.prf-status.ok { border-left-color: var(--down); }
+.prf-status.ok b { color: var(--down); }
+.prf-status.watch { border-left-color: var(--warn); }
+.prf-status.watch b { color: var(--warn); }
+.prf-status.warn { border-left-color: var(--up); }
+.prf-status.warn b { color: var(--up); }
+
+@media (max-width: 900px) { .prf-grid { grid-template-columns: 1fr; } .prf-stocks { padding-left: 0; } }

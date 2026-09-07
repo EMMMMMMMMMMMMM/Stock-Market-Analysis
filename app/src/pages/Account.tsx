@@ -9,6 +9,7 @@ import { fetchQuotes, isMarketOpen, type LiveQuote } from '../api/market';
 import { downloadTradesCsv, parseTradesCsv } from '../utils/csv';
 import { antd } from '../antd-static';
 import SideHedgePanel from '../components/SideHedgePanel';
+import PortfolioRiskPanel from '../components/PortfolioRiskPanel';
 
 /** 账户与交易管理 */
 export default function Account() {
@@ -371,6 +372,8 @@ export default function Account() {
                   </p>
                   {/* 风格轮动与对冲参考（方案②观察层，资产层信息非信号；无持仓不渲染由组件内控制） */}
                   <SideHedgePanel positions={positions} />
+                  {/* 组合层监控（L0 观察层：并发/有效独立仓/行业分布与地位；无持仓不渲染由组件内控制） */}
+                  <PortfolioRiskPanel positions={positions} />
                 </>
               ),
             },
