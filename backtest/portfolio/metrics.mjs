@@ -192,7 +192,7 @@ export function buildReport(experiment, metrics, result) {
     唯一改变变量: experiment.changedVar,
     参数空间: experiment.paramSpace,
     样本范围: `${metrics.meta.firstDate} ~ ${metrics.meta.lastDate}（${num(metrics.meta.years, 1)} 年，49 股，data15tr 总回报复权）`,
-    运行配置: { K: config.K, maxPositions: config.maxPositions, initialCash: config.initialCash, tWeight: config.tWeight, industryCap: config.industryCap ?? '∞' },
+    运行配置: { K: config.K, maxPositions: config.maxPositions, initialCash: config.initialCash, tWeight: config.tWeight, industryCap: config.industryCap ?? '∞', sortMode: config.sortMode ?? 'A' },
     IS: metrics.segments.is ? `${metrics.segments.is.n}笔 胜率${pct(metrics.segments.is.wr, 0)} 期望${pct(metrics.segments.is.mean)} PF${num(metrics.segments.is.pf)}` : '—',
     OOS: metrics.segments.oos ? `${metrics.segments.oos.n}笔 胜率${pct(metrics.segments.oos.wr, 0)} 期望${pct(metrics.segments.oos.mean)} PF${num(metrics.segments.oos.pf)}` : '—',
     全周期: `${metrics.segments.full.n}笔 胜率${pct(metrics.segments.full.wr, 0)} 期望${pct(metrics.segments.full.mean)} PF${num(metrics.segments.full.pf)}`,

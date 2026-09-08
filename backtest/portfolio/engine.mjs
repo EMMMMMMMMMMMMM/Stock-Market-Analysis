@@ -17,6 +17,14 @@
  *   行业暴露 = 前一交易日收盘该行业持仓市值（主仓 + T 持仓，与指标口径一致）/ 前一交易日 NAV；
  *   新 B 信号若使（行业市值 + 当日已批准同行业资金 + 本笔目标资金）/ 前日 NAV 超上限 → 拒绝记「行业」。
  *   行业单位 = 东财 f127 规范化（industryMap.mjs 正式版）；拒绝顺序：同股 → 容量 → 行业 → 资金。
+ *
+ * P3 竞争排序（批次 3，需求 §9~§12）：同日多信号时的处理顺序（唯一改变变量，execDate 先到先得不变）——
+ *   A 代码升序（Baseline Allocation，默认，与 P1/P2 完全一致）
+ *   B ATR 等级优先（A→B→C，低波动高定仓级别先得资金）
+ *   C = B + 信号新鲜度（execDate−信号周首日天数升序；正常信号同周同 gap，仅停牌股拉大）
+ *   D = C + 组合暴露（前日行业市值/前日 NAV 升序，低暴露行业优先）
+ *   末位一律代码升序保证全序可复现；排序键全部为执行时已知信息（tier/日历差/前日快照），
+ *   无随机数、不依赖历史收益、不依赖未来信息（forecast 仅用于被拒归因，不参与排序）。
  */
 import { applyCooldown, BASE } from './signals.mjs';
 import { simulateWeekly, tOverlay, tOverlayDetail } from './simulate.mjs';
@@ -79,9 +87,31 @@ export function runModeA(stocks, tiers) {
 
 const SIZING_B = { A: 1.0, B: 0.7, C: 0.4 };
 const T_ON_B = { A: true, B: true, C: false };
+const TIER_ORDER = { A: 0, B: 1, C: 2 };
 
 function tierOf(atrRatio) {
   return atrRatio == null ? 'B' : (atrRatio <= 0.053 ? 'A' : atrRatio > 0.069 ? 'C' : 'B');
+}
+
+/* P3 同日事件排序:基准 A 不进此函数(保持 Baseline 原序);B/C/D 依次叠加排序键,末位代码升序 */
+function sortDayEvents(evs, mode, prevIndustryVal, prevNav) {
+  const indExp = new Map();
+  if (mode === 'D') {
+    for (const ev of evs) {
+      const ind = industryOf(ev.code);
+      indExp.set(ev.code, (prevIndustryVal.get(ind) ?? 0) / prevNav);
+    }
+  }
+  evs.sort((a, b) => {
+    const ta = TIER_ORDER[a.tier], tb = TIER_ORDER[b.tier];
+    if (ta !== tb) return ta - tb;                                       // ① ATR 等级 A→B→C
+    if (mode !== 'B' && a.gapDays !== b.gapDays) return a.gapDays - b.gapDays; // ② 信号新鲜度
+    if (mode === 'D') {
+      const ea = indExp.get(a.code), eb = indExp.get(b.code);
+      if (ea !== eb) return ea - eb;                                     // ③ 组合暴露(前日口径)
+    }
+    return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;              // 末位代码升序(全序可复现)
+  });
 }
 
 /**
@@ -98,6 +128,7 @@ export function runModeB(stocks, tiers, config = {}) {
   const initialCash = config.initialCash ?? 1_000_000;
   const tWeight = config.tWeight ?? 1.0;
   const industryCap = config.industryCap ?? Infinity;
+  const sortMode = config.sortMode ?? 'A';
 
   // 预计算：每根日 K 所属周 bar 索引 + 每周最后交易日索引（与 toWeekly 同一判定）
   for (const s of stocks) {
@@ -124,8 +155,9 @@ export function runModeB(stocks, tiers, config = {}) {
       if (sig.i + 1 >= s.bars.length) continue;
       const execBar = s.bars[sig.i + 1];
       const tier = tierOf(sig.atrRatio);
+      const gapDays = (new Date(execBar.date + 'T00:00:00') - new Date(sig.date + 'T00:00:00')) / 86400000;
       const ev = {
-        code: s.code, name: s.name, sig, stock: s, tier,
+        code: s.code, name: s.name, sig, stock: s, tier, gapDays,
         execDate: execBar.date, entryRaw: execBar.open,
         forecast: simulateWeekly(s.bars, sig, sig.i + 1, execBar.open, 2.5, 20),
       };
@@ -159,6 +191,7 @@ export function runModeB(stocks, tiers, config = {}) {
   const heldCodes = new Set();
   let prevNav = initialCash;
   let prevIndustryVal = new Map(); // 前一交易日收盘行业市值快照（P2 门控基数，④ 处每日重算）
+  let sortReorderedDays = 0;       // P3:同日事件序相对代码升序发生重排的天数(作用面上限)
   const BUY_FACTOR = (1 + BASE.slippage) * (1 + BASE.buyCost);
   const SELL_FACTOR = (1 - BASE.slippage) * (1 - BASE.sellCost);
   let turnover = 0, costAmount = 0, slipAmount = 0;
@@ -206,9 +239,14 @@ export function runModeB(stocks, tiers, config = {}) {
       }
     }
 
-    // ② 开盘：新 B 信号执行（同股 → 容量 → 行业 → 资金）
+    // ② 开盘：新 B 信号执行（同股 → 容量 → 行业 → 资金）；P3 非 A 模式先按排序键重排同日事件
     const evs = eventsByDate.get(d);
     if (evs) {
+      if (sortMode !== 'A' && evs.length >= 2) {
+        const before = evs.map((e) => e.code).join(',');
+        sortDayEvents(evs, sortMode, prevIndustryVal, prevNav);
+        if (before !== evs.map((e) => e.code).join(',')) sortReorderedDays++;
+      }
       const addedInd = new Map(); // 当日已成交同行业目标资金累计（同日多信号叠加判定用）
       for (const ev of evs) {
         if (heldCodes.has(ev.code)) { rejected.push({ ...rejectInfo(ev), reason: '同股重叠' }); continue; }
@@ -311,8 +349,9 @@ export function runModeB(stocks, tiers, config = {}) {
   };
 
   return {
-    config: { K, maxPositions, initialCash, tWeight, industryCap },
+    config: { K, maxPositions, initialCash, tWeight, industryCap, sortMode },
     navSeries, closed, floating, rejected, signalStats,
+    sortStats: { mode: sortMode, reorderedDays: sortReorderedDays },
     turnover, costAmount, slipAmount,
   };
 }
