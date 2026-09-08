@@ -25,6 +25,16 @@
  *   D = C + 组合暴露（前日行业市值/前日 NAV 升序，低暴露行业优先）
  *   末位一律代码升序保证全序可复现；排序键全部为执行时已知信息（tier/日历差/前日快照），
  *   无随机数、不依赖历史收益、不依赖未来信息（forecast 仅用于被拒归因，不参与排序）。
+ *
+ * P4 组合级资金分配（批次 4，需求 §13~§14）：基础仓位 A/B/C=1.0/0.7/0.4 不变，
+ *   组合层只乘离散系数 1.00/0.75/0.50/0（保留/缩减/禁止新增，第一阶段禁止放大、禁止细粒度）——
+ *   cashCoef（D3 现金缩减）：现金不足时按系数缩减成交（null=拒绝记「资金」，默认）；
+ *   industryLadder（行业暴露阶梯）：前日行业暴露（含当日已批实际资金）/ 前日 NAV
+ *     ≥ soft → ×0.75、≥ mid → ×0.50、≥ hard → 0（拒绝记「行业」，与 P2 口径一致）；
+ *   positionsCoef（并发软压）：并发持仓 ≥ from 时新信号 × coef。
+ *   设计决策：T 单位随本笔最终系数同缩（finalCoef = target/capital）——主仓缩减而 T 满额
+ *   = 变相放大该笔 T 敞口，违反第一阶段「只研究风险压缩」原则；P4-0（全默认）系数恒 1，
+ *   T 单位口径与批次 0~3 逐位一致（锚点保证）。
  */
 import { applyCooldown, BASE } from './signals.mjs';
 import { simulateWeekly, tOverlay, tOverlayDetail } from './simulate.mjs';
@@ -129,6 +139,9 @@ export function runModeB(stocks, tiers, config = {}) {
   const tWeight = config.tWeight ?? 1.0;
   const industryCap = config.industryCap ?? Infinity;
   const sortMode = config.sortMode ?? 'A';
+  const cashCoef = config.cashCoef ?? null;             // P4-D3:现金不足缩减系数(null=拒绝,0.75/0.5=按系数成交)
+  const industryLadder = config.industryLadder ?? null; // P4:行业暴露阶梯 {soft,mid,hard} → 0.75/0.50/0
+  const positionsCoef = config.positionsCoef ?? null;   // P4:并发软压 {from,coef}
 
   // 预计算：每根日 K 所属周 bar 索引 + 每周最后交易日索引（与 toWeekly 同一判定）
   for (const s of stocks) {
@@ -195,6 +208,7 @@ export function runModeB(stocks, tiers, config = {}) {
   const BUY_FACTOR = (1 + BASE.slippage) * (1 + BASE.buyCost);
   const SELL_FACTOR = (1 - BASE.slippage) * (1 - BASE.sellCost);
   let turnover = 0, costAmount = 0, slipAmount = 0;
+  let coefFills = 0, cashReducedFills = 0; // P4:状态系数<1 的成交笔数 / 现金缩减成交笔数
   // 记账辅助：按名义成交额拆分滑点与税费（近似解耦，口径披露于报告）
   const bookBuy = (amount) => { const n = amount / BUY_FACTOR; turnover += n; costAmount += n * BASE.buyCost; slipAmount += n * BASE.slippage; };
   const bookSell = (amount) => { const n = amount / SELL_FACTOR; turnover += n; costAmount += n * BASE.sellCost; slipAmount += n * BASE.slippage; };
@@ -252,33 +266,55 @@ export function runModeB(stocks, tiers, config = {}) {
         if (heldCodes.has(ev.code)) { rejected.push({ ...rejectInfo(ev), reason: '同股重叠' }); continue; }
         if (positions.length >= maxPositions) { rejected.push({ ...rejectInfo(ev), reason: '容量' }); continue; }
         const capital = prevNav * SIZING_B[ev.tier] / K;
+        // P4 组合系数:行业暴露阶梯(前日行业市值+当日已批实际资金)与并发软压,多机制取更严者
+        let coef = 1.0;
+        if (industryLadder) {
+          const ind = industryOf(ev.code);
+          const exp = ((prevIndustryVal.get(ind) ?? 0) + (addedInd.get(ind) ?? 0)) / prevNav;
+          if (exp >= industryLadder.hard) coef = 0;
+          else if (exp >= industryLadder.mid) coef = 0.5;
+          else if (exp >= industryLadder.soft) coef = 0.75;
+        }
+        if (positionsCoef && positions.length >= positionsCoef.from) coef = Math.min(coef, positionsCoef.coef);
+        if (coef === 0) { rejected.push({ ...rejectInfo(ev), reason: '行业' }); continue; }
+        let target = capital * coef;
+        let cashReduced = false;
         if (industryCap < Infinity) {
           const ind = industryOf(ev.code);
           const base = (prevIndustryVal.get(ind) ?? 0) + (addedInd.get(ind) ?? 0);
-          if ((base + capital) / prevNav > industryCap + 1e-9) {
+          if ((base + target) / prevNav > industryCap + 1e-9) {
             rejected.push({ ...rejectInfo(ev), reason: '行业' });
             continue;
           }
         }
-        if (cash < capital) { rejected.push({ ...rejectInfo(ev), reason: '资金' }); continue; }
-        if (industryCap < Infinity) {
+        if (cash < target) {
+          if (cashCoef == null) { rejected.push({ ...rejectInfo(ev), reason: '资金' }); continue; }
+          const reduced = capital * cashCoef;
+          if (cash >= reduced) { target = reduced; cashReduced = true; }
+          else { rejected.push({ ...rejectInfo(ev), reason: '资金' }); continue; }
+        }
+        const finalCoef = target / capital;
+        if (finalCoef < 1 - 1e-9) coefFills++;
+        if (cashReduced) cashReducedFills++;
+        if (industryCap < Infinity || industryLadder) {
           const ind = industryOf(ev.code);
-          addedInd.set(ind, (addedInd.get(ind) ?? 0) + capital);
+          addedInd.set(ind, (addedInd.get(ind) ?? 0) + target);
         }
         const entryPriceNet = ev.entryRaw * (1 + BASE.slippage) * (1 + BASE.buyCost);
-        cash -= capital;
-        bookBuy(capital);
+        cash -= target;
+        bookBuy(target);
         const diToday = ev.stock.dateIdx.get(d);
         positions.push({
           code: ev.code, name: ev.name, stock: ev.stock, sig: ev.sig, tier: ev.tier,
-          execDate: ev.execDate, sigDate: ev.sig.date, capital, entryPriceNet,
+          execDate: ev.execDate, sigDate: ev.sig.date, capital: target, entryPriceNet,
           netReturn: ev.forecast.status === '成交' ? ev.forecast.netReturn : null,
           exitSettleDate: ev.exitSettleDate ?? null,
           exitReason: ev.forecast.status === '成交' ? ev.forecast.reason : '数据末端持仓中',
           touched1R: ev.forecast.touched1R ?? null,
           tDetail: ev.tDetail, tEvPtr: 0, tExecRounds: 0, tSkipped: 0, tPnl: 0, tHeld: null,
           tRoundsSum: ev.tDetail.rounds.reduce((a, b) => a + b, 0),
-          tUnit: T_ON_B[ev.tier] ? prevNav * tWeight / K : 0,
+          tUnit: T_ON_B[ev.tier] ? prevNav * tWeight / K * finalCoef : 0,
+          coef: finalCoef,
           lastClose: diToday != null ? ev.stock.daily[diToday].close : ev.entryRaw,
         });
         heldCodes.add(ev.code);
@@ -298,6 +334,7 @@ export function runModeB(stocks, tiers, config = {}) {
           netReturn: pos.netReturn, exitReason: pos.exitReason, touched1R: pos.touched1R,
           capital: pos.capital, mainPnl: exitVal - pos.capital,
           comboReturn: pos.netReturn * SIZING_B[pos.tier] + pos.tRoundsSum,
+          coef: pos.coef,
           tPnl: pos.tPnl, tRounds: pos.tExecRounds, tPlannedRounds: pos.tDetail.rounds.length,
           tSkipped: pos.tSkipped,
           pnl: exitVal - pos.capital + pos.tPnl,
@@ -332,6 +369,7 @@ export function runModeB(stocks, tiers, config = {}) {
     code: pos.code, name: pos.name, tier: pos.tier,
     sigDate: pos.sigDate, execDate: pos.execDate,
     capital: pos.capital, marketValue: pos.capital * pos.lastClose / pos.entryPriceNet,
+    coef: pos.coef,
     tPnl: pos.tPnl, tRounds: pos.tExecRounds, tPlannedRounds: pos.tDetail.rounds.length,
     tSkipped: pos.tSkipped, tUnit: pos.tUnit,
     tMarketValue: pos.tHeld ? pos.tUnit * pos.lastClose / pos.tHeld.buyNet : 0,
@@ -346,10 +384,12 @@ export function runModeB(stocks, tiers, config = {}) {
     rejectedCapacity: rejected.filter((r) => r.reason === '容量').length,
     rejectedIndustry: rejected.filter((r) => r.reason === '行业').length,
     rejectedCash: rejected.filter((r) => r.reason === '资金').length,
+    coefFills,       // P4:组合系数<1 的成交笔数（行业阶梯/并发软压）
+    cashReducedFills, // P4:现金缩减成交笔数（D3）
   };
 
   return {
-    config: { K, maxPositions, initialCash, tWeight, industryCap, sortMode },
+    config: { K, maxPositions, initialCash, tWeight, industryCap, sortMode, cashCoef, industryLadder, positionsCoef },
     navSeries, closed, floating, rejected, signalStats,
     sortStats: { mode: sortMode, reorderedDays: sortReorderedDays },
     turnover, costAmount, slipAmount,
