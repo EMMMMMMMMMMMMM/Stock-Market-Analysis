@@ -35,6 +35,13 @@
  *   设计决策：T 单位随本笔最终系数同缩（finalCoef = target/capital）——主仓缩减而 T 满额
  *   = 变相放大该笔 T 敞口，违反第一阶段「只研究风险压缩」原则；P4-0（全默认）系数恒 1，
  *   T 单位口径与批次 0~3 逐位一致（锚点保证）。
+ *
+ * P5 持仓健康度 → T 权限（批次 5，需求 §15~§17）：主仓与入场端全部不变，只改 T 层——
+ *   healthGate {dd, coef}：T 买入触发日健康度 dd20（1 − 触发日收盘 / 近 20 根日K 最高价高点，
+ *   3M 持仓健康度口径）> dd 时，该轮 T 单位 × coef（0=跳过该轮，0.5=减半）；
+ *   判定在 tBuy 决策点（触发日收盘已知、次日开盘执行，无未来函数）；阈值先验固定
+ *   7.5%/10% 忠实复用 3M 早退变体 B7/B10，不做穷举拟合；T 卖出按实际买入单位结算（tHeld.unit）；
+ *   P5-0（healthGate=null）T 调度路径与 P4-0 逐位一致（锚点保证）。
  */
 import { applyCooldown, BASE } from './signals.mjs';
 import { simulateWeekly, tOverlay, tOverlayDetail } from './simulate.mjs';
@@ -142,6 +149,7 @@ export function runModeB(stocks, tiers, config = {}) {
   const cashCoef = config.cashCoef ?? null;             // P4-D3:现金不足缩减系数(null=拒绝,0.75/0.5=按系数成交)
   const industryLadder = config.industryLadder ?? null; // P4:行业暴露阶梯 {soft,mid,hard} → 0.75/0.50/0
   const positionsCoef = config.positionsCoef ?? null;   // P4:并发软压 {from,coef}
+  const healthGate = config.healthGate ?? null;         // P5:健康度门控 {dd,coef} 触发日 dd20>dd → T 单位×coef(0=跳过该轮)
 
   // 预计算：每根日 K 所属周 bar 索引 + 每周最后交易日索引（与 toWeekly 同一判定）
   for (const s of stocks) {
@@ -209,6 +217,7 @@ export function runModeB(stocks, tiers, config = {}) {
   const SELL_FACTOR = (1 - BASE.slippage) * (1 - BASE.sellCost);
   let turnover = 0, costAmount = 0, slipAmount = 0;
   let coefFills = 0, cashReducedFills = 0; // P4:状态系数<1 的成交笔数 / 现金缩减成交笔数
+  let tHealthSkipped = 0, tHealthReduced = 0; // P5:健康度门控跳过的 T 轮数 / 降权的 T 轮数
   // 记账辅助：按名义成交额拆分滑点与税费（近似解耦，口径披露于报告）
   const bookBuy = (amount) => { const n = amount / BUY_FACTOR; turnover += n; costAmount += n * BASE.buyCost; slipAmount += n * BASE.slippage; };
   const bookSell = (amount) => { const n = amount / SELL_FACTOR; turnover += n; costAmount += n * BASE.sellCost; slipAmount += n * BASE.slippage; };
@@ -221,16 +230,26 @@ export function runModeB(stocks, tiers, config = {}) {
       if (di != null) pos.lastClose = s.daily[di].close;
     }
 
-    // ① 开盘：T 现金流调度（价格用预演事件自带值）
+    // ① 开盘：T 现金流调度（价格用预演事件自带值）；P5 健康度门控在 tBuy 决策点生效
     for (const pos of positions) {
       const evs = pos.tDetail.events;
       while (pos.tEvPtr < evs.length && evs[pos.tEvPtr].date <= d) {
         const ev = evs[pos.tEvPtr];
         if (ev.type === 'tBuy') {
-          if (cash >= pos.tUnit) {
-            cash -= pos.tUnit;
-            bookBuy(pos.tUnit);
-            pos.tHeld = { buyNet: ev.price * (1 + BASE.slippage) * (1 + BASE.buyCost) };
+          let unit = pos.tUnit;
+          if (healthGate && ev.dd20 > healthGate.dd) {
+            if (healthGate.coef === 0) {
+              // 健康度下降 → 禁止该轮 T（跳过买入与对应卖出结算）
+              pos.tSkipped++; pos.tEvPtr++; tHealthSkipped++;
+              if (pos.tEvPtr < evs.length && evs[pos.tEvPtr].type === 'tSell') pos.tEvPtr++;
+              continue;
+            }
+            unit = pos.tUnit * healthGate.coef; tHealthReduced++;
+          }
+          if (cash >= unit) {
+            cash -= unit;
+            bookBuy(unit);
+            pos.tHeld = { buyNet: ev.price * BUY_FACTOR, unit };
             pos.tExecRounds++;
             pos.tEvPtr++;
           } else {
@@ -241,11 +260,11 @@ export function runModeB(stocks, tiers, config = {}) {
           }
         } else {
           if (pos.tHeld) {
-            const sellNet = ev.price * (1 - BASE.slippage) * (1 - BASE.sellCost);
-            const sellVal = pos.tUnit * sellNet / pos.tHeld.buyNet;
+            const sellNet = ev.price * SELL_FACTOR;
+            const sellVal = pos.tHeld.unit * sellNet / pos.tHeld.buyNet;
             cash += sellVal;
             bookSell(sellVal);
-            pos.tPnl += sellVal - pos.tUnit;
+            pos.tPnl += sellVal - pos.tHeld.unit;
             pos.tHeld = null;
           }
           pos.tEvPtr++;
@@ -349,7 +368,7 @@ export function runModeB(stocks, tiers, config = {}) {
     const holdings = [];
     for (const pos of positions) {
       const mainVal = pos.capital * pos.lastClose / pos.entryPriceNet;
-      const tVal = pos.tHeld ? pos.tUnit * pos.lastClose / pos.tHeld.buyNet : 0;
+      const tVal = pos.tHeld ? pos.tHeld.unit * pos.lastClose / pos.tHeld.buyNet : 0;
       invested += mainVal + tVal;
       holdings.push({ code: pos.code, value: mainVal + tVal });
     }
@@ -386,10 +405,12 @@ export function runModeB(stocks, tiers, config = {}) {
     rejectedCash: rejected.filter((r) => r.reason === '资金').length,
     coefFills,       // P4:组合系数<1 的成交笔数（行业阶梯/并发软压）
     cashReducedFills, // P4:现金缩减成交笔数（D3）
+    tHealthSkipped,  // P5:健康度门控跳过的 T 轮数（coef=0）
+    tHealthReduced,  // P5:健康度门控降权的 T 轮数（coef=0.5）
   };
 
   return {
-    config: { K, maxPositions, initialCash, tWeight, industryCap, sortMode, cashCoef, industryLadder, positionsCoef },
+    config: { K, maxPositions, initialCash, tWeight, industryCap, sortMode, cashCoef, industryLadder, positionsCoef, healthGate },
     navSeries, closed, floating, rejected, signalStats,
     sortStats: { mode: sortMode, reorderedDays: sortReorderedDays },
     turnover, costAmount, slipAmount,

@@ -60,6 +60,8 @@ export function tOverlay(trade) {
 /**
  * T 层现金流明细版：与 tOverlay 同一状态机，额外返回逐事件现金流（日期 + 价格）
  * 模式 B 资金调度专用；轮收益率序列与 tOverlay 逐位一致（run_baseline 自检）
+ * P5 起 tBuy 事件附触发日健康度 dd20（1 − 触发日收盘 / 近 20 根日K 最高价高点，3M 持仓健康度口径，
+ * 窗口含当日与入场前日K；触发日收盘已知、次日开盘才执行，无未来函数）
  */
 export function tOverlayDetail(trade) {
   const s = trade.s, tr = trade.tr;
@@ -74,14 +76,23 @@ export function tOverlayDetail(trade) {
     rounds.push(sellNet / buyNet - 1);
     events.push({ type: 'tSell', date: sellDate, price: sellRaw });
   };
-  let held = null, pending = null, peak = anchor0;
+  // 近 20 根日K（含当日）最高价高点的滚动窗口，供触发日 dd20 计算
+  const hi20At = (d) => {
+    let hi = -Infinity;
+    for (let k = Math.max(0, d - 19); k <= d; k++) hi = Math.max(hi, s.daily[k].high);
+    return hi;
+  };
+  let held = null, pending = null, peak = anchor0, trigDd20 = 0;
   for (let d = di; d <= dj; d++) {
     const bar = s.daily[d];
     peak = Math.max(peak, bar.close);
-    if (pending === 'buy' && held == null) { held = { raw: bar.open }; pending = null; events.push({ type: 'tBuy', date: bar.date, price: bar.open }); }
+    if (pending === 'buy' && held == null) {
+      held = { raw: bar.open }; pending = null;
+      events.push({ type: 'tBuy', date: bar.date, price: bar.open, dd20: trigDd20 });
+    }
     else if (pending === 'sell' && held != null) { settle(bar.open, held.raw, bar.date); held = null; pending = null; }
     if (held == null) {
-      if (bar.close <= peak * (1 - T_K)) pending = 'buy';
+      if (bar.close <= peak * (1 - T_K)) { pending = 'buy'; trigDd20 = 1 - bar.close / hi20At(d); }
     } else if (bar.close >= held.raw * (1 + T_J)) pending = 'sell';
   }
   if (held != null) settle(s.daily[dj].close, held.raw, s.daily[dj].date);
