@@ -12,9 +12,15 @@
  *   D2 T 层资金：w=1 对齐锚口径（T 单位 = 满额主仓资金，与该笔分级无关——对齐 combo 记账），
  *      T 买入占现金、卖出归还；现金不足时跳过该轮 T（不加杠杆）
  *   D3 现金不足：拒绝并记录机会成本（P4 才研究缩减系数）
+ *
+ * P2 行业暴露门控（批次 2，需求 §7~§8）：纯入场约束，不做持中强减——
+ *   行业暴露 = 前一交易日收盘该行业持仓市值（主仓 + T 持仓，与指标口径一致）/ 前一交易日 NAV；
+ *   新 B 信号若使（行业市值 + 当日已批准同行业资金 + 本笔目标资金）/ 前日 NAV 超上限 → 拒绝记「行业」。
+ *   行业单位 = 东财 f127 规范化（industryMap.mjs 正式版）；拒绝顺序：同股 → 容量 → 行业 → 资金。
  */
 import { applyCooldown, BASE } from './signals.mjs';
 import { simulateWeekly, tOverlay, tOverlayDetail } from './simulate.mjs';
+import { industryOf } from './industryMap.mjs';
 
 export function runModeA(stocks, tiers) {
   // 阶段 2: 事件化 — 收集全部 fired B 信号，按执行日（信号周次日）全局排序
@@ -91,6 +97,7 @@ export function runModeB(stocks, tiers, config = {}) {
   const maxPositions = config.maxPositions ?? Infinity;
   const initialCash = config.initialCash ?? 1_000_000;
   const tWeight = config.tWeight ?? 1.0;
+  const industryCap = config.industryCap ?? Infinity;
 
   // 预计算：每根日 K 所属周 bar 索引 + 每周最后交易日索引（与 toWeekly 同一判定）
   for (const s of stocks) {
@@ -151,8 +158,9 @@ export function runModeB(stocks, tiers, config = {}) {
   const positions = [], closed = [], rejected = [], navSeries = [];
   const heldCodes = new Set();
   let prevNav = initialCash;
+  let prevIndustryVal = new Map(); // 前一交易日收盘行业市值快照（P2 门控基数，④ 处每日重算）
   const BUY_FACTOR = (1 + BASE.slippage) * (1 + BASE.buyCost);
-  const SELL_FACTOR = (1 - BASE.slippage) * (1 + BASE.sellCost);
+  const SELL_FACTOR = (1 - BASE.slippage) * (1 - BASE.sellCost);
   let turnover = 0, costAmount = 0, slipAmount = 0;
   // 记账辅助：按名义成交额拆分滑点与税费（近似解耦，口径披露于报告）
   const bookBuy = (amount) => { const n = amount / BUY_FACTOR; turnover += n; costAmount += n * BASE.buyCost; slipAmount += n * BASE.slippage; };
@@ -198,14 +206,27 @@ export function runModeB(stocks, tiers, config = {}) {
       }
     }
 
-    // ② 开盘：新 B 信号执行（同股 → 容量 → 资金）
+    // ② 开盘：新 B 信号执行（同股 → 容量 → 行业 → 资金）
     const evs = eventsByDate.get(d);
     if (evs) {
+      const addedInd = new Map(); // 当日已成交同行业目标资金累计（同日多信号叠加判定用）
       for (const ev of evs) {
         if (heldCodes.has(ev.code)) { rejected.push({ ...rejectInfo(ev), reason: '同股重叠' }); continue; }
         if (positions.length >= maxPositions) { rejected.push({ ...rejectInfo(ev), reason: '容量' }); continue; }
         const capital = prevNav * SIZING_B[ev.tier] / K;
+        if (industryCap < Infinity) {
+          const ind = industryOf(ev.code);
+          const base = (prevIndustryVal.get(ind) ?? 0) + (addedInd.get(ind) ?? 0);
+          if ((base + capital) / prevNav > industryCap + 1e-9) {
+            rejected.push({ ...rejectInfo(ev), reason: '行业' });
+            continue;
+          }
+        }
         if (cash < capital) { rejected.push({ ...rejectInfo(ev), reason: '资金' }); continue; }
+        if (industryCap < Infinity) {
+          const ind = industryOf(ev.code);
+          addedInd.set(ind, (addedInd.get(ind) ?? 0) + capital);
+        }
         const entryPriceNet = ev.entryRaw * (1 + BASE.slippage) * (1 + BASE.buyCost);
         cash -= capital;
         bookBuy(capital);
@@ -260,6 +281,12 @@ export function runModeB(stocks, tiers, config = {}) {
     const nav = cash + invested;
     navSeries.push({ date: d, nav, cash, invested, positions: positions.length, holdings });
     prevNav = nav;
+    // 行业市值快照：次日 P2 门控基数（含 T 持仓，与指标口径一致）
+    prevIndustryVal = new Map();
+    for (const h of holdings) {
+      const ind = industryOf(h.code);
+      prevIndustryVal.set(ind, (prevIndustryVal.get(ind) ?? 0) + h.value);
+    }
   }
 
   // 期末浮动持仓（数据末端未平仓）
@@ -279,11 +306,12 @@ export function runModeB(stocks, tiers, config = {}) {
     skippedHolding: events.filter((e) => e.forecast.status !== '成交').length,
     rejectedOverlap: rejected.filter((r) => r.reason === '同股重叠').length,
     rejectedCapacity: rejected.filter((r) => r.reason === '容量').length,
+    rejectedIndustry: rejected.filter((r) => r.reason === '行业').length,
     rejectedCash: rejected.filter((r) => r.reason === '资金').length,
   };
 
   return {
-    config: { K, maxPositions, initialCash, tWeight },
+    config: { K, maxPositions, initialCash, tWeight, industryCap },
     navSeries, closed, floating, rejected, signalStats,
     turnover, costAmount, slipAmount,
   };

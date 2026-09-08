@@ -5,7 +5,7 @@
  *
  * 口径声明（报告引用）：
  * - 年化基于日历天数 365.25；最大回撤基于日频 NAV 峰谷
- * - 行业最大暴露 = 历史上单日「同行业持仓市值 / NAV」的最大值（初版行业映射，P2 复核）
+ * - 行业最大暴露 = 历史上单日「同行业持仓市值 / NAV」的最大值（f127 正式版行业映射，P2 起）
  * - 组合集中度 HHI = 每日 Σ(个股市值/持仓总市值)² 的均值（1=单票全仓，1/n=等权）
  * - 成本/滑点按名义成交额近似解耦（引擎 bookBuy/bookSell）
  */
@@ -163,7 +163,8 @@ export function computeMetrics(result) {
       totalTrades: closed.length + floating.length, closedTrades: closed.length, floatingTrades: floating.length,
       rejectedSignals: rejected.length, rejectionRate,
       rejectedByReason: {
-        同股重叠: signalStats.rejectedOverlap, 容量: signalStats.rejectedCapacity, 资金: signalStats.rejectedCash,
+        同股重叠: signalStats.rejectedOverlap, 容量: signalStats.rejectedCapacity,
+        行业: signalStats.rejectedIndustry ?? 0, 资金: signalStats.rejectedCash,
       },
       turnoverRate, turnoverAmount: turnover, costAmount, slipAmount,
     },
@@ -191,7 +192,7 @@ export function buildReport(experiment, metrics, result) {
     唯一改变变量: experiment.changedVar,
     参数空间: experiment.paramSpace,
     样本范围: `${metrics.meta.firstDate} ~ ${metrics.meta.lastDate}（${num(metrics.meta.years, 1)} 年，49 股，data15tr 总回报复权）`,
-    运行配置: { K: config.K, maxPositions: config.maxPositions, initialCash: config.initialCash, tWeight: config.tWeight },
+    运行配置: { K: config.K, maxPositions: config.maxPositions, initialCash: config.initialCash, tWeight: config.tWeight, industryCap: config.industryCap ?? '∞' },
     IS: metrics.segments.is ? `${metrics.segments.is.n}笔 胜率${pct(metrics.segments.is.wr, 0)} 期望${pct(metrics.segments.is.mean)} PF${num(metrics.segments.is.pf)}` : '—',
     OOS: metrics.segments.oos ? `${metrics.segments.oos.n}笔 胜率${pct(metrics.segments.oos.wr, 0)} 期望${pct(metrics.segments.oos.mean)} PF${num(metrics.segments.oos.pf)}` : '—',
     全周期: `${metrics.segments.full.n}笔 胜率${pct(metrics.segments.full.wr, 0)} 期望${pct(metrics.segments.full.mean)} PF${num(metrics.segments.full.pf)}`,
@@ -207,7 +208,7 @@ export function buildReport(experiment, metrics, result) {
     月度最差收益: `${metrics.risk.worstMonth.period} ${pct(metrics.risk.worstMonth.ret)}`,
     平均持仓数量: num(metrics.structure.avgPositions, 1),
     峰值持仓数量: metrics.structure.peakPositions,
-    行业最大暴露: `${metrics.structure.maxIndustryName} ${pct(metrics.structure.maxIndustryExposure)}（${metrics.structure.maxIndustryDate}，初版行业映射）`,
+    行业最大暴露: `${metrics.structure.maxIndustryName} ${pct(metrics.structure.maxIndustryExposure)}（${metrics.structure.maxIndustryDate}，f127 正式版行业映射）`,
     组合集中度HHI: num(metrics.structure.concentrationHHI, 3),
     换手率: `${num(metrics.efficiency.turnoverRate, 1)} 倍/年`,
     成本后结果: `全部指标均为成本后口径；佣金及税费 ${Math.round(metrics.efficiency.costAmount).toLocaleString()}、滑点 ${Math.round(metrics.efficiency.slipAmount).toLocaleString()}，均已计入 NAV`,
