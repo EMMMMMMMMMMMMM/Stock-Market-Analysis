@@ -1,0 +1,157 @@
+{
+ "meta": {
+  "generatedAt": "2026-09-08T08:10:21.687Z",
+  "script": "research_intraday_confirm.mjs",
+  "validation": "② T 买卖点分时结构（① 三角回放待 60/60 后扩展）",
+  "dataWindow": [
+   "2026-07-21",
+   "2026-09-08"
+  ],
+  "params": {
+   "T_K": 0.03,
+   "T_J": 0.05,
+   "SLIP": 0.001,
+   "BUY_COST": 0.00026,
+   "SELL_COST": 0.00076,
+   "closedGate": 20
+  },
+  "formRules": "v1.1｜开盘恐慌 gap≤−1%且位置≥0.5｜冲高回落 早盘30分≥+0.8%且位置≤0.3｜单边下挫 gap≤−0.5%且位置≤0.2｜盘中下挫 |gap|≤0.5%且早盘30分≤−1%且收阴且位置≤0.5｜强势单边 位置≥0.8且收阳"
+ },
+ "windows": [
+  {
+   "code": "159242",
+   "from": "2026-08-27",
+   "to": "2026-09-08",
+   "origins": [
+    "account",
+    "reports"
+   ],
+   "fill": 2.079,
+   "live": true
+  },
+  {
+   "code": "600519",
+   "from": "2026-08-27",
+   "to": "2026-08-31",
+   "origins": [
+    "reports"
+   ],
+   "fill": null,
+   "live": false
+  },
+  {
+   "code": "600519",
+   "from": "2026-09-02",
+   "to": "2026-09-02",
+   "origins": [
+    "reports"
+   ],
+   "fill": null,
+   "live": false
+  },
+  {
+   "code": "600036",
+   "from": "2026-08-27",
+   "to": "2026-08-28",
+   "origins": [
+    "reports"
+   ],
+   "fill": null,
+   "live": false
+  },
+  {
+   "code": "601088",
+   "from": "2026-08-28",
+   "to": "2026-09-08",
+   "origins": [
+    "engineB"
+   ],
+   "fill": null,
+   "live": true
+  }
+ ],
+ "rounds": [
+  {
+   "code": "159242",
+   "origins": [
+    "account",
+    "reports"
+   ],
+   "anchor": 2.029,
+   "triggerDate": "2026-09-02",
+   "buyDate": "2026-09-03",
+   "buyPrice": 2.045,
+   "buyNet": 2.0475772316999996,
+   "status": "open",
+   "unrealized": 0.016972738865213444,
+   "nextSellTrigger": 2.147,
+   "frontierDate": "2026-09-08",
+   "triggerFeat": {
+    "gap": -0.023535062439961507,
+    "m30": -0.000983767830791793,
+    "posInDay": 0.5384615384615454,
+    "tail": -0.003428011753182969,
+    "vwapDev": 0.001969473165928104,
+    "form": "开盘恐慌",
+    "open": 2.033,
+    "close": 2.035,
+    "granularity": "5m"
+   },
+   "buyFeat": {
+    "gap": 0.004914004914004844,
+    "m30": -0.0068459657701710475,
+    "posInDay": 0.35483870967741704,
+    "tail": -0.004911591355599376,
+    "vwapDev": -0.002952755905511917,
+    "form": "震荡",
+    "open": 2.045,
+    "close": 2.026,
+    "granularity": "1m"
+   }
+  },
+  {
+   "code": "601088",
+   "origins": [
+    "engineB"
+   ],
+   "anchor": 47.8,
+   "triggerDate": "2026-09-07",
+   "buyDate": "2026-09-08",
+   "buyPrice": 46,
+   "buyNet": 46.05797195999999,
+   "status": "open",
+   "unrealized": 0.003919843525824529,
+   "nextSellTrigger": 48.3,
+   "frontierDate": "2026-09-08",
+   "triggerFeat": {
+    "gap": -0.0023104389834068817,
+    "m30": -0.021052631578947323,
+    "posInDay": 0.37444933920704976,
+    "tail": 0.0013034977188790542,
+    "vwapDev": 0.00036897966270932336,
+    "form": "盘中下挫",
+    "open": 47.5,
+    "close": 46.09,
+    "granularity": "1m"
+   },
+   "buyFeat": {
+    "gap": -0.0019527012367108743,
+    "m30": 0.00413043478260855,
+    "posInDay": 1,
+    "tail": 0.004772234273318743,
+    "vwapDev": 0.005535656138065725,
+    "form": "强势单边",
+    "open": 46,
+    "close": 46.32,
+    "granularity": "1m"
+   }
+  }
+ ],
+ "pendingSignals": [],
+ "stats": {
+  "total": 2,
+  "closed": 0,
+  "open": 2,
+  "mode": "caseStudy"
+ }
+}
