@@ -7,7 +7,8 @@
  *   信号检测用滚动窗口（最近 16 天内、已完成周K 的信号点，跨日持久去重 sigKeys）：
  *   engineWeeklySignals 对"最后一根上的信号"不生成点（需次周K 确认入场），信号点在其入场周
  *   周一首次可计算，滚动窗口保证任意交易日扫描均可捕获（含服务停机补扫）；
- *   分级变动仅在本周最后一个交易日判定（周中 ATR 未定型会抖动）
+ *   分级变动仅在本周最后一个交易日判定（周中 ATR 未定型会抖动）；
+ *   B 计划按 3AA 最终生产口径加三道门控：沪深300周线收盘 > MA40、同股不重叠、当前持仓 + 本轮 B 计划 ≤ 8
  * - 盘后日报（15:10）：持仓盯市 + 信号异动 + 自选异动 + 当日交易汇总 → 存档 + 自动日记 + 推送
  * - 分钟数据落盘（15:10 随日报，P2-②）：自选+持仓股当日分时存 data/minutes/{code}/{yyyy-mm-dd}.json，
  *   为 3O ④ 分时级盘中确认价值验证攒数据地基（历史分钟K 仅存 6 周，只能向前积累）
@@ -89,14 +90,26 @@ function tsOf(time) {
 
 /* ==================== 行情与 K 线拉取（服务端直连，无 CORS） ==================== */
 
-/** 6 位代码转市场前缀（与前端 market.ts 同口径） */
+/** 路由代码去市场前缀（支持 sh000300 这类指数路由，避免与同码股票混淆） */
+function bareCode(code) {
+  return String(code).replace(/^(sh|sz|bj)(?=\d{6}$)/, '');
+}
+
+/** 6 位代码转市场前缀（与前端 market.ts 同口径；显式路由前缀优先） */
 function mktOf(code) {
-  if (/^92/.test(code)) return 'bj';
-  if (/^[569]/.test(code)) return 'sh';
-  if (/^[023]/.test(code)) return 'sz';
-  if (/^1[568]/.test(code)) return 'sz';
+  const raw = String(code);
+  if (/^(sh|sz|bj)\d{6}$/.test(raw)) return raw.slice(0, 2);
+  const c = bareCode(raw);
+  if (/^92/.test(c)) return 'bj';
+  if (/^[569]/.test(c)) return 'sh';
+  if (/^[023]/.test(c)) return 'sz';
+  if (/^1[568]/.test(c)) return 'sz';
   return 'bj';
 }
+
+/** 东财 secid 与腾讯 sym，均保留显式市场前缀消歧能力 */
+const secidOf = (code) => `${mktOf(code) === 'sh' ? 1 : 0}.${bareCode(code)}`;
+const txSymOf = (code) => `${mktOf(code)}${bareCode(code)}`;
 
 /** 基金代码（ETF/LOF）：东财对其 f2 用三位小数定点 */
 const isFundCode = (code) => /^5/.test(code) || /^1[568]/.test(code);
@@ -120,18 +133,20 @@ async function fetchText(url, ms = 8000) {
 /** 批量实时行情（东财 ulist；停牌/无效条目跳过，全部无效抛错） */
 async function fetchQuotes(codes) {
   if (!codes.length) return {};
-  const secids = codes.map((c) => `${mktOf(c) === 'sh' ? 1 : 0}.${c}`).join(',');
-  const pathQ = `/api/qt/ulist.np/get?secids=${secids}&fields=f2,f3,f8,f10,f12,f14,f17`;
+  const secids = codes.map(secidOf).join(',');
+  const pathQ = `/api/qt/ulist.np/get?secids=${secids}&fields=f2,f3,f8,f10,f12,f13,f14,f17`;
+  const inputOf = new Map(codes.map((c) => [secidOf(c), c]));
   let firstErr;
   for (const host of EM_HOSTS) {
     try {
       const j = await fetchText(host + pathQ);
       const out = {};
       for (const d of j?.data?.diff ?? []) {
-        const code = String(d.f12 ?? '');
-        if (!code || typeof d.f2 !== 'number' || d.f2 <= 0) continue;
-        out[code] = {
-          name: String(d.f14 ?? code),
+        const input = inputOf.get(`${d.f13}.${d.f12}`);
+        if (!input || typeof d.f2 !== 'number' || d.f2 <= 0) continue;
+        const code = bareCode(input);
+        out[input] = {
+          name: String(d.f14 ?? input),
           price: isFundCode(code) ? d.f2 / 1000 : d.f2 / 100,
           changePct: (d.f3 ?? 0) / 100,
           volumeRatio: (d.f10 ?? 0) / 100,
@@ -154,7 +169,7 @@ async function fetchQuotes(codes) {
  */
 async function emKLine(code, period, count) {
   const klt = { day: 101, week: 102, month: 103 }[period];
-  const secid = `${mktOf(code) === 'sh' ? 1 : 0}.${code}`;
+  const secid = secidOf(code);
   const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&klt=${klt}&fqt=1&lmt=${count}&end=20500101&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57`;
   const j = await fetchText(url);
   const rows = j?.data?.klines ?? [];
@@ -172,7 +187,7 @@ async function emKLine(code, period, count) {
  * 周K/月K 腾讯失败时回退东财（与前端同口径）：日线聚合降级不足 V4.1 引擎 64 根暖机 + MACD 收敛，周K 信号会整体消失
  */
 export async function fetchKLine(code, period = 'week', count = 320, adjust = 'qfq') {
-  const sym = mktOf(code) + code;
+  const sym = txSymOf(code);
   const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count}${adjust === 'qfq' ? ',qfq' : ','}`;
   try {
     const j = await fetchText(url);
@@ -194,7 +209,7 @@ export async function fetchKLine(code, period = 'week', count = 320, adjust = 'q
  * - volume 为该分钟增量（累计量差分）
  */
 export async function fetchMinute(code) {
-  const sym = mktOf(code) + code;
+  const sym = txSymOf(code);
   const j = await fetchText(`https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${sym}`);
   const node = j?.data?.[sym];
   const rows = node?.data?.data;
@@ -202,7 +217,7 @@ export async function fetchMinute(code) {
   if (!Array.isArray(rows) || rows.length === 0 || !qt) throw new Error('分时数据为空');
   const prevClose = +qt[4];
   const liveRows = rows.filter((row) => row.slice(0, 4) <= '1500');
-  const isSTAR = /^68[89]/.test(code);
+  const isSTAR = /^68[89]/.test(bareCode(code));
   let prevCumVol = 0;
   let cumPV = 0;
   const items = liveRows.map((row) => {
@@ -231,7 +246,7 @@ export async function fetchMinute(code) {
  * 300750 8-08、601899 8-20），除权日前 price 被调低而 amount/volume 是真实值，VWAP 均价线会与 price 基准错位
  */
 export async function fetchMinuteKLine(code) {
-  const secid = `${mktOf(code) === 'sh' ? 1 : 0}.${code}`;
+  const secid = secidOf(code);
   const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57&klt=5&fqt=0&end=20500101&lmt=100000`;
   const j = await fetchText(url, 15000);
   const klines = j?.data?.klines;
@@ -675,14 +690,14 @@ export function createEngine(deps) {
           event: {
             id: `e${Date.now()}_t_${code}`, time: timeStr(),
             code, name, level: 'info',
-            message: `【做T】${name} 现价 ${quote.price.toFixed(2)} 触及 T 买入触发线 ${t.triggerPrice}（锚 ${t.anchor} × 97%）`,
+            message: `【做T】${name} 现价 ${quote.price.toFixed(2)} 触及 T 买入触发线 ${t.triggerPrice}（锚 ${t.anchor} × 97%，正式 T 单位 w=${ind.PRODUCTION_T_WEIGHT}）`,
             read: false,
           },
         });
         if (r.created) {
           tFired++; status.stats.events++;
           addEnginePlan(code, name, 'T-buy',
-            `【引擎·做T】${name}(${code}) 现价触及 T 买入触发线 ${t.triggerPrice}，可挂 T 买单（锚定 ${t.anchor}，回落 3% 接刀）`);
+            `【引擎·做T】${name}(${code}) 现价触及 T 买入触发线 ${t.triggerPrice}，可挂 w=${ind.PRODUCTION_T_WEIGHT} 的 T 买单（锚定 ${t.anchor}，回落 3% 接刀）`);
         }
       }
       // T 卖出触发：持有 T 单位且现价达到目标卖价（买价 × 105%）
@@ -721,7 +736,7 @@ export function createEngine(deps) {
     const codes = [...new Set([...watch.map((s) => s.code), ...positions.map((p) => p.code)])];
     const es = loadEngineState();
     if (!Array.isArray(es.sigKeys)) es.sigKeys = [];
-    const results = { signals: [], tierChanges: [] };
+    const results = { signals: [], rejectedSignals: [], tierChanges: [] };
     // 分级变动仅在“本周最后一个交易日”判定（周中 ATR 未定型会抖动）
     const weekFinal = force || isLastTradingDayOfWeek();
     // 信号检测滚动窗口：仅已完成周K 的信号点（p.date < 本周一；形成中周K 按当天滚动标记日期，
@@ -730,6 +745,9 @@ export function createEngine(deps) {
     const since = new Date();
     since.setDate(since.getDate() - 16);
     const sinceStr = dateStr(since);
+    const indexWeek = await getK(ind.PRODUCTION_MARKET_INDEX_CODE, 'week', 320);
+    const holdingCodes = new Set(positions.map((p) => p.code));
+    let approvedB = 0;
 
     for (const code of codes) {
       const week = await getK(code, 'week', 320);
@@ -743,13 +761,40 @@ export function createEngine(deps) {
           const sigKey = `sig|${code}|${p.type}|${p.date}`;
           if (es.sigKeys.includes(sigKey)) continue; // 跨日持久去重：同一信号终身只推一次
           const isB = p.type === 'B';
+          let rejectNote = '';
+          if (isB) {
+            if (!indexWeek) {
+              const r = await emitEvent({
+                key: `${sigKey}|ma40-missing|${today}`,
+                event: {
+                  id: `e${Date.now()}_sig_${code}_B_ma40_missing`, time: timeStr(),
+                  code, name, level: 'warn',
+                  message: `【周K信号·暂缓】${name} ${p.date} 出现 B 信号（${p.reason}），但沪深300周线 MA40 数据暂不可用，本轮不生成入场计划`,
+                  read: false,
+                },
+              });
+              if (r.created) {
+                status.stats.events++;
+                results.rejectedSignals.push({ code, name, type: p.type, date: p.date, reason: p.reason, reject: '沪深300 MA40 数据缺失，暂缓 B 计划' });
+              }
+              continue;
+            }
+            const gate = ind.marketMa40Gate(indexWeek, p.date);
+            if (!gate.ok) rejectNote = gate.reason;
+            else if (holdingCodes.has(code)) rejectNote = `当前账户已持有 ${name}，同股不重叠，生产口径不重复开仓`;
+            else if (positions.length + approvedB >= ind.PRODUCTION_MAX_POSITIONS) {
+              rejectNote = `组合容量已满（当前持仓 ${positions.length} 只 + 本轮已通过 ${approvedB} 只，生产上限 ${ind.PRODUCTION_MAX_POSITIONS} 只）`;
+            }
+          }
           const r = await emitEvent({
             key: `${sigKey}|${today}`, // 当日 key 供 emitEvent 双引擎去重；跨日由 sigKeys 把关
             event: {
               id: `e${Date.now()}_sig_${code}_${p.type}`, time: timeStr(),
-              code, name, level: isB ? 'info' : 'warn',
+              code, name, level: isB && rejectNote ? 'warn' : isB ? 'info' : 'warn',
               message: isB
-                ? `【周K信号】${name} ${p.date} 出现 B 信号（${p.reason}），引擎口径：次周开盘入场`
+                ? rejectNote
+                  ? `【周K信号·放弃】${name} ${p.date} 出现 B 候选（${p.reason}），生产口径不入场：${rejectNote}`
+                  : `【周K信号】${name} ${p.date} 出现 B 信号（${p.reason}），生产口径：次周开盘入场；当前/预排仓位 ${positions.length + approvedB + 1}/${ind.PRODUCTION_MAX_POSITIONS}`
                 : `【周K信号】${name} ${p.date} 引擎退出：${p.reason}`,
               read: false,
             },
@@ -758,11 +803,19 @@ export function createEngine(deps) {
             es.sigKeys.push(sigKey);
             if (es.sigKeys.length > 500) es.sigKeys.splice(0, es.sigKeys.length - 500);
             status.stats.events++;
-            results.signals.push({ code, name, type: p.type, date: p.date, reason: p.reason });
-            addEnginePlan(code, name, p.type,
-              isB
-                ? `【引擎·B信号】${name}(${code}) ${p.date} 周K ${p.reason}，次周开盘入场评估`
-                : `【引擎·S信号】${name}(${code}) ${p.date} 引擎退出（${p.reason}），评估减仓`);
+            if (isB && rejectNote) {
+              results.rejectedSignals.push({ code, name, type: p.type, date: p.date, reason: p.reason, reject: rejectNote });
+            } else {
+              results.signals.push({ code, name, type: p.type, date: p.date, reason: p.reason });
+              if (isB) {
+                approvedB++;
+                holdingCodes.add(code);
+              }
+              addEnginePlan(code, name, p.type,
+                isB
+                  ? `【引擎·B信号】${name}(${code}) ${p.date} 周K ${p.reason}，生产口径已通过沪深300 MA40 与 N=${ind.PRODUCTION_MAX_POSITIONS} 容量门控，次周开盘入场评估`
+                  : `【引擎·S信号】${name}(${code}) ${p.date} 引擎退出（${p.reason}），评估减仓`);
+            }
           }
         }
       }
@@ -796,7 +849,7 @@ export function createEngine(deps) {
     status.lastCloseResults = { date: today, ...results };
     status.stats.closeScans++;
     status.lastScan.close = new Date().toISOString();
-    return { codes: codes.length, weekFinal, signals: results.signals.length, tierChanges: results.tierChanges.length };
+    return { codes: codes.length, weekFinal, signals: results.signals.length, rejectedSignals: results.rejectedSignals.length, tierChanges: results.tierChanges.length };
   }
 
   /* ---------------- 盘后日报 ---------------- */
@@ -815,6 +868,11 @@ export function createEngine(deps) {
       L.push('');
       L.push('**信号异动**：');
       for (const s of r.signals) L.push(`- ${s.name}(${s.code}) ${s.type} 信号 ${s.date}：${s.reason}`);
+    }
+    if ((r.rejectedSignals ?? []).length > 0) {
+      L.push('');
+      L.push('**信号放弃**：');
+      for (const s of r.rejectedSignals) L.push(`- ${s.name}(${s.code}) ${s.type} 候选 ${s.date}：${s.reject}`);
     }
     if (r.tierChanges.length > 0) {
       L.push('');
@@ -884,7 +942,7 @@ export function createEngine(deps) {
     // 信号异动取当日收盘扫描结果（服务重启导致缺失时为空）
     const closeRes = status.lastCloseResults?.date === today
       ? status.lastCloseResults
-      : { signals: [], tierChanges: [] };
+      : { signals: [], rejectedSignals: [], tierChanges: [] };
 
     const report = {
       date: today, createdAt: new Date().toISOString(),
@@ -1023,7 +1081,7 @@ export function createEngine(deps) {
         try {
           dayItems = klt5ToDayItems(code, await fetchMinuteKLine(code));
         } catch {
-          dayItems = mkline5ToDayItems(await fetchTencentMinuteK(mktOf(code) + code));
+          dayItems = mkline5ToDayItems(await fetchTencentMinuteK(txSymOf(code)));
           source = 'tencent-mkline5';
         }
         // 不复权日K：prevClose 与分钟数据真实价基准一致（qfq 会在窗口含除权时与分时错位）

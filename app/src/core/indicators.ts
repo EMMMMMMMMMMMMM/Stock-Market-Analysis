@@ -549,6 +549,21 @@ export function stopWatchStep(prev: StopWatchState | null, ctx: StopWatchCtx): {
 const T41_STOCK: [number, number] = [0.053, 0.069];
 const T41_ETF: [number, number] = [0.035, 0.049];
 
+/** 最终生产口径（3AA）：账户同时持仓上限 N=8，正 T 半仓 w=0.5，B 入场需沪深300周线收盘站上 MA40 */
+export const PRODUCTION_MAX_POSITIONS = 8;
+export const PRODUCTION_T_WEIGHT = 0.5;
+export const PRODUCTION_MARKET_MA_WEEKS = 40;
+export const PRODUCTION_MARKET_INDEX_CODE = 'sh000300';
+
+/** 沪深300 MA40 生产过滤状态（B 入场前置门控；失败时只暂缓计划，不改变单股信号回放） */
+export interface MarketMaGate {
+  ok: boolean;
+  date: string | null;
+  close: number | null;
+  ma: number | null;
+  reason: string;
+}
+
 /** 6 位代码是否为场内 ETF（5 开头沪市、15/16/18 开头深市）——切换分级阈值用 */
 export function isEtfCode(code: string): boolean {
   return /^5\d{5}$/.test(code) || /^1[568]\d{4}$/.test(code);
@@ -611,6 +626,38 @@ export function tier41(atrRatio: number | null, etf = false): Tier41 {
   if (atrRatio <= t1) return { level: 'A', atrRatio, size: 1.0, tOn: true, t1, t2 };
   if (atrRatio <= t2) return { level: 'B', atrRatio, size: 0.7, tOn: true, t1, t2 };
   return { level: 'C', atrRatio, size: 0.4, tOn: false, t1, t2 };
+}
+
+/**
+ * 沪深300周线 MA40 生产入场过滤：取 signalDate 当日及以前最近一根指数周K，
+ * 收盘 > MA40 才允许 B 计划；等于 MA40 不算通过，与最终审计脚本同口径。
+ */
+export function marketMa40Gate(indexWeekly: KLineItem[], signalDate?: string, maWeeks = PRODUCTION_MARKET_MA_WEEKS): MarketMaGate {
+  if (!Array.isArray(indexWeekly) || indexWeekly.length < maWeeks) {
+    return { ok: false, date: null, close: null, ma: null, reason: `沪深300周线不足 ${maWeeks} 根，生产 MA${maWeeks} 过滤暂不可用` };
+  }
+  const idx = signalDate
+    ? (() => {
+        const firstAfter = indexWeekly.findIndex((b) => b.date > signalDate);
+        return (firstAfter === -1 ? indexWeekly.length : firstAfter) - 1;
+      })()
+    : indexWeekly.length - 1;
+  if (idx < maWeeks - 1) {
+    return { ok: false, date: null, close: null, ma: null, reason: `信号日前沪深300周线不足 ${maWeeks} 根，生产 MA${maWeeks} 过滤暂不可用` };
+  }
+  const bar = indexWeekly[idx];
+  const ma = smaExact(indexWeekly.map((b) => b.close), maWeeks)[idx];
+  if (ma == null) {
+    return { ok: false, date: bar.date, close: bar.close, ma: null, reason: `沪深300 MA${maWeeks} 尚未形成，B 计划暂缓` };
+  }
+  const ok = bar.close > ma;
+  return {
+    ok,
+    date: bar.date,
+    close: bar.close,
+    ma,
+    reason: `沪深300 ${bar.date} 收盘 ${bar.close.toFixed(2)} ${ok ? '站上' : '低于'} MA${maWeeks} ${ma.toFixed(2)}`,
+  };
 }
 
 /** 做T 叠加当前状态（3D 节：锚B = 入场价与持仓期最高收盘取高、随新高上移；回撤 3% 买、反弹 5% 卖、次日开盘成交——k3/j5 为 2026-09-01 起 V4.1 正式方案，3N 采纳；锚初始 = 入场日开盘，与回测引擎逐行同构） */

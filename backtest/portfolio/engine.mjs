@@ -42,6 +42,10 @@
  *   判定在 tBuy 决策点（触发日收盘已知、次日开盘执行，无未来函数）；阈值先验固定
  *   7.5%/10% 忠实复用 3M 早退变体 B7/B10，不做穷举拟合；T 卖出按实际买入单位结算（tHeld.unit）；
  *   P5-0（healthGate=null）T 调度路径与 P4-0 逐位一致（锚点保证）。
+ *
+ * 最终生产口径总账补充（2026-09-09）：config.signalFilter 为诊断专用的可选入场过滤钩子，
+ * 用于在不改动既有 P1~P6 默认路径的前提下叠加已验证生产过滤（如沪深300 MA40）。
+ * 默认 null，既有批次复跑逐位不变；过滤函数只接收执行时已知的 sig/stock，不允许看未来收益。
  */
 import { applyCooldown, BASE } from './signals.mjs';
 import { simulateWeekly, tOverlay, tOverlayDetail } from './simulate.mjs';
@@ -150,6 +154,7 @@ export function runModeB(stocks, tiers, config = {}) {
   const industryLadder = config.industryLadder ?? null; // P4:行业暴露阶梯 {soft,mid,hard} → 0.75/0.50/0
   const positionsCoef = config.positionsCoef ?? null;   // P4:并发软压 {from,coef}
   const healthGate = config.healthGate ?? null;         // P5:健康度门控 {dd,coef} 触发日 dd20>dd → T 单位×coef(0=跳过该轮)
+  const signalFilter = config.signalFilter ?? null;     // 诊断专用:生产入场过滤(如 MA40),默认关闭不影响 P1~P6
 
   // 预计算：每根日 K 所属周 bar 索引 + 每周最后交易日索引（与 toWeekly 同一判定）
   for (const s of stocks) {
@@ -173,6 +178,7 @@ export function runModeB(stocks, tiers, config = {}) {
     const fired = applyCooldown(s.cands.map((c) => ({ ...c })), tiers);
     for (const sig of fired) {
       if (sig.side !== 'B' || sig.level === 'weak' || !sig.zeroAbove) continue;
+      if (signalFilter && !signalFilter(sig, s)) continue;
       if (sig.i + 1 >= s.bars.length) continue;
       const execBar = s.bars[sig.i + 1];
       const tier = tierOf(sig.atrRatio);
