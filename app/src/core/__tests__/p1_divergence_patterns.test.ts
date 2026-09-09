@@ -120,6 +120,111 @@ describe('detectTopPatterns · 钻石顶', () => {
     const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
     expect(dia).toBeDefined();
     expect(dia?.points.length).toBe(6);
+    expect(dia?.status).toBe('forming');       // 平台式构造无破位，保持形成中
+    expect(dia?.confirmedAt).toBeNull();
+  });
+});
+
+describe('detectTopPatterns · 钻石顶确认语义（P0 修复，冻结定义见设计文档 §3.19.4）', () => {
+  /**
+   * 形状化钻石：44 根窗口，上沿先升至 114 再回落、下沿 t=20 尖底 84 后回升，前导 20 根。
+   * 量能设计（s2 前段 2000 / 后段 100 / 末段 500）使 W=44 档强度胜出，
+   * detectedAt 断言按 W=44 末段首根（窗口倒数第 16 根）计。
+   * 末段包络 ≈ 92.2（钻石底 84 之后、候选 bar 之前的最低 low）。
+   */
+  function diamondShape(finalBar: { high: number; low: number; close: number }): KLineItem[] {
+    const volOf = (t: number) => (t < 14 ? 1000 : t < 20 ? 2000 : t < 28 ? 100 : 500);
+    const win: KLineItem[] = [];
+    for (let t = 0; t < 44; t++) {
+      const upper = t <= 20 ? 103 + (11 * t) / 20 : 114 - (11 * (t - 20)) / 23;
+      const lower = t === 20 ? 84 : t < 20 ? 99 - (7 * t) / 19 : 92 + (10 * (t - 21)) / 22;
+      const w = wig(20 + t);
+      if (t === 43) {
+        win.push({ date: dateOf(63), open: finalBar.close + w, high: finalBar.high, low: finalBar.low, close: finalBar.close, volume: volOf(t) });
+      } else {
+        const close = (upper + lower) / 2;
+        win.push({ date: dateOf(20 + t), open: close + w, high: upper + w, low: lower + w, close: close + w, volume: volOf(t) });
+      }
+    }
+    return [...build({ n: 20, base: 100 }), ...win];
+  }
+  test('末段收敛未破位 → 形成中', () => {
+    const items = diamondShape({ high: 103.3, low: 101.7, close: 102.5 });
+    const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
+    expect(dia).toBeDefined();
+    expect(dia?.status).toBe('forming');
+    expect(dia?.confirmedAt).toBeNull();
+    expect(dia?.declinePct).toBe(0);
+  });
+  test('末段收盘跌破收敛下沿 → 已确认（下沿只含确认 bar 之前的数据）', () => {
+    // 收盘 90 跌破包络 ≈92.2；low 90.5 仍高于钻石底 84，极值居中不被破坏
+    const items = diamondShape({ high: 93, low: 90.5, close: 90 });
+    const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
+    expect(dia).toBeDefined();
+    expect(dia?.status).toBe('confirmed');
+    expect(dia?.pivotDate).toBe(items[items.length - 1].date);
+    expect(dia?.detectedAt).toBe(items[items.length - 16].date);   // W=44 末段首根
+    expect(dia?.confirmedAt).toBe(items[items.length - 1].date);    // 确认 bar 即末段末根
+    expect(dia?.declinePct).toBeGreaterThan(0);
+  });
+  test('下影刺破包络但收盘收回 → 始终不确认', () => {
+    const items = diamondShape({ high: 104.3, low: 90.5, close: 94 });
+    const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
+    expect(dia).toBeDefined();
+    expect(dia?.status).toBe('forming');
+    expect(dia?.confirmedAt).toBeNull();
+  });
+});
+
+describe('detectTopPatterns · 时点语义（pivotDate/detectedAt/confirmedAt）', () => {
+  test('M顶：detectedAt=第二顶右侧第3根，confirmedAt=首个收盘破颈线日', () => {
+    const items = build(
+      { n: 20, base: 95 }, { n: 15, base: 100 }, { n: 6, base: 120 },
+      { n: 10, base: 110 }, { n: 6, base: 121 }, { n: 10, base: 102 },
+    );
+    const m = detectTopPatterns(items).find((p) => p.type === 'M');
+    expect(m).toBeDefined();
+    expect(m?.status).toBe('confirmed');
+    expect(m?.pivotDate).toBe(m?.date);
+    const pIdx = items.findIndex((b) => b.date === m?.pivotDate);
+    expect(pIdx).toBeGreaterThan(0);
+    // 右侧 3 根摆动确认不会被记回枢轴日
+    expect(m?.detectedAt).toBe(items[pIdx + 3].date);
+    expect(m?.detectedAt).not.toBe(m?.pivotDate);
+    // 确认日 = 第二顶后首个收盘跌破颈线的 bar
+    const ci = items.findIndex((b, i) => i > pIdx && b.close < (m?.neckline ?? Infinity));
+    expect(ci).toBeGreaterThan(pIdx);
+    expect(m?.confirmedAt).toBe(items[ci].date);
+  });
+  test('头肩顶：detectedAt=右肩右侧第3根，confirmedAt=首个收盘破外推颈线日', () => {
+    const items = build(
+      { n: 20, base: 100 }, { n: 6, base: 115 }, { n: 6, base: 108 },
+      { n: 6, base: 125 }, { n: 6, base: 110 }, { n: 6, base: 116 }, { n: 12, base: 104 },
+    );
+    const hs = detectTopPatterns(items).find((p) => p.type === 'HS');
+    expect(hs).toBeDefined();
+    expect(hs?.status).toBe('confirmed');
+    expect(hs?.pivotDate).toBe(hs?.date);
+    const rsIdx = items.findIndex((b) => b.date === hs?.pivotDate);
+    expect(hs?.detectedAt).toBe(items[rsIdx + 3].date);
+    expect(hs?.detectedAt).not.toBe(hs?.pivotDate);
+    // 外推颈线：低谷1→低谷2 连线（骨架点 points[1]/points[3]），独立复算首个破线 bar
+    const t1 = hs?.points[1], t2 = hs?.points[3];
+    const i1 = items.findIndex((b) => b.date === t1?.date);
+    const i2 = items.findIndex((b) => b.date === t2?.date);
+    const slope = ((t2?.value ?? 0) - (t1?.value ?? 0)) / Math.max(1, i2 - i1);
+    const ci = items.findIndex((b, i) => i > rsIdx && b.close < (t1?.value ?? 0) + slope * (i - i1));
+    expect(ci).toBeGreaterThan(rsIdx);
+    expect(hs?.confirmedAt).toBe(items[ci].date);
+  });
+  test('未确认形态 confirmedAt 为 null', () => {
+    const items = build(
+      { n: 20, base: 95 }, { n: 15, base: 100 }, { n: 6, base: 120 },
+      { n: 10, base: 110 }, { n: 6, base: 121 }, { n: 10, base: 113 },
+    );
+    const m = detectTopPatterns(items).find((p) => p.type === 'M');
+    expect(m?.status).toBe('forming');
+    expect(m?.confirmedAt).toBeNull();
   });
 });
 

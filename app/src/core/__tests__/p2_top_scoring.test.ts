@@ -39,6 +39,7 @@ const res = (over: Partial<ResLevel>): ResLevel => ({
 /** 构造顶部形态（其余字段缺省） */
 const pat = (over: Partial<TopPattern>): TopPattern => ({
   key: 'test', type: 'M', name: 'M顶（双顶）', status: 'confirmed', date: '2025-06-01',
+  pivotDate: '2025-06-01', detectedAt: '2025-06-22', confirmedAt: null,
   declinePct: 0, strength: 60, points: [], ...over,
 });
 

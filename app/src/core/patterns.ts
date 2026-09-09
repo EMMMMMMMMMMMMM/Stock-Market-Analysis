@@ -23,6 +23,12 @@ export interface TopPattern {
   status: 'forming' | 'confirmed';
   /** 形态最近关键点日期（第二顶/右肩/收敛端） */
   date: string;
+  /** 图形关键点日期（= date 的语义别名，供研究样本统一落盘口径） */
+  pivotDate: string;
+  /** 结构首个可被算法检出的日期（M/HS=关键点右侧第 3 根；DIAMOND=末段首根） */
+  detectedAt: string;
+  /** 确认日（首次收盘跌破颈线/下沿；未确认为 null；允许早于 detectedAt，见设计文档 §3.19.4） */
+  confirmedAt: string | null;
   /** 颈线价位（M 顶取中间低谷；头肩顶取右肩后外推值） */
   neckline?: number;
   /** 确认后自颈线的最大跌幅（%），未确认为 0 */
@@ -94,9 +100,10 @@ function detectM(items: KLineItem[], pivots: SwingPoint[]): TopPattern[] {
     if (h2.idx < items.length - 55) continue;                        // 右顶须在近 55 根内
     // 确认：右顶之后任一收盘跌破颈线
     let confirmed = false;
+    let confirmIdx = -1;
     let minLow = Infinity;
     for (let i = h2.idx + 1; i < items.length; i++) {
-      if (items[i].close < trough.price) confirmed = true;
+      if (!confirmed && items[i].close < trough.price) { confirmed = true; confirmIdx = i; }
       if (items[i].low < minLow) minLow = items[i].low;
     }
     // 量能配合：第二顶量低于第一顶（±3 根窗口均量）
@@ -116,6 +123,9 @@ function detectM(items: KLineItem[], pivots: SwingPoint[]): TopPattern[] {
       name: 'M顶（双顶）',
       status: confirmed ? 'confirmed' : 'forming',
       date: h2.date,
+      pivotDate: h2.date,
+      detectedAt: items[h2.idx + 3].date,
+      confirmedAt: confirmed ? items[confirmIdx].date : null,
       neckline: +trough.price.toFixed(2),
       declinePct: +declinePct.toFixed(2),
       strength,
@@ -174,6 +184,9 @@ function detectHS(items: KLineItem[], pivots: SwingPoint[]): TopPattern[] {
         name: '头肩顶',
         status: confirmed ? 'confirmed' : 'forming',
         date: rs.date,
+        pivotDate: rs.date,
+        detectedAt: items[rs.idx + 3].date,
+        confirmedAt: confirmed ? items[confirmIdx].date : null,
         neckline: +nlNow.toFixed(2),
         declinePct: +declinePct.toFixed(2),
         strength,
@@ -217,15 +230,20 @@ function detectDiamond(items: KLineItem[]): TopPattern[] {
       if (b.low < seg[iBot].low) iBot = i;
     });
     if (iTop < third || iTop >= third * 2 || iBot < third || iBot >= third * 2) continue;
-    // 确认：跌破末段下沿
-    const lowerBound = Math.min(...s3.map((a) => a.low));
+    // 确认：收盘跌破收敛下沿 = 钻石底之后、候选 bar 之前的最低 low 水平包络；
+    // 候选区限末段，候选 bar 自身不参与下沿计算（确认 bar 不得参与生成自己要跌破的下沿，
+    // 冻结定义见 docs/设计方案_BS算法与样本研究路线图.md §3.19.4）
+    let env = Infinity;
     let confirmed = false;
+    let confirmIdx = -1;
+    let confirmBound = 0;
     let minLow = Infinity;
-    for (let i = items.length - third; i < items.length; i++) {
-      if (items[i].close < lowerBound) confirmed = true;
-      if (items[i].low < minLow) minLow = items[i].low;
+    for (let i = iBot + 2; i < W; i++) {          // seg 内索引；自钻石底后第 2 根起才有前置包络数据
+      env = Math.min(env, seg[i - 1].low);
+      if (i >= third * 2 && !confirmed && seg[i].close < env) { confirmed = true; confirmIdx = i; confirmBound = env; }
+      if (confirmed) minLow = Math.min(minLow, seg[i].low);
     }
-    const declinePct = confirmed ? Math.max(0, ((lowerBound - minLow) / lowerBound) * 100) : 0;
+    const declinePct = confirmed ? Math.max(0, ((confirmBound - minLow) / confirmBound) * 100) : 0;
     // 量能配合：末段量萎缩（相对中段均量）
     const avgVol = (arr: KLineItem[]) => arr.reduce((a, b) => a + b.volume, 0) / Math.max(1, arr.length);
     const volShrink = avgVol(s3) < avgVol(s2) * 0.85;
@@ -249,6 +267,9 @@ function detectDiamond(items: KLineItem[]): TopPattern[] {
       name: '钻石顶',
       status: confirmed ? 'confirmed' : 'forming',
       date: s3[s3.length - 1].date,
+      pivotDate: s3[s3.length - 1].date,
+      detectedAt: seg[third * 2].date,
+      confirmedAt: confirmed ? seg[confirmIdx].date : null,
       declinePct: +declinePct.toFixed(2),
       strength,
       points,
