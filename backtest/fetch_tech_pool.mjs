@@ -1,13 +1,14 @@
 /**
- * 科技扩池 40 只日K 抓取（东财 push2his kline，后复权 fqt=1，JSON 紧凑缓存，规范一）
+ * 科技扩池 40 只日K 抓取（东财 push2his kline，前复权 fqt=1——2026-09-10 实测纠正：fqt=1 为前复权
+ * （锚定抓取日），与 data15 等全部既有股票池一致，保持统一，勿改成 fqt=2；JSON 紧凑缓存，规范一）
  * 名单：2026-09-06 客观筛选（15 科技行业 × 上市≤2020-06-30 × 非ST × 流通市值前 40，排除主池 9 只科技股）
  * 注意：按筛选日市值排序，含幸存者/赢家偏差，回测结论解读时须标注
  * 用法：
  *   node backtest/fetch_tech_pool.mjs          增量模式（默认）：只补缓存末日之后的缺口
  *   node backtest/fetch_tech_pool.mjs --full   全量重抓（2010-01-01 起，覆盖已有缓存）
  * 输出：backtest/data15tech/{code}.json + pool.json（名单索引）
- * 增量正确性依据：后复权历史 K 线不可变（除权只影响之后的 K 线，不重写历史），
- *   旧缓存 + 新抓一段按日期去重拼接即可；beg 取缓存末日（重叠一根防半根 K 线）
+ * 增量正确性依据：前复权锚定抓取日，跨除权日增量会使缓存旧段锚点漂移——重叠K线收盘价与缓存差
+ *   >0.01（超出舍入）即判定除权发生，自动对该股全量重抓（锚点守卫）
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -127,7 +128,17 @@ async function fetchKlines(code, beg, end) {
       } catch { rows = null; }
     }
     try {
-      const fresh = await fetchKlines(code, beg, today);
+      let fresh = await fetchKlines(code, beg, today);
+      // 锚点守卫：重叠K线收盘价与缓存不一致（超出舍入）→ 期间发生除权，前复权旧段锚点已漂移，全量重抓
+      if (rows && fresh.length) {
+        const oldBar = rows[rows.length - 1];
+        const newBar = fresh.find((r) => r[0] === oldBar[0]);
+        if (newBar && Math.abs(newBar[2] - oldBar[2]) > 0.01) {
+          console.warn(`ANCHOR ${code} ${name}: 重叠K线 ${oldBar[0]} 收盘 ${oldBar[2]}→${newBar[2]}，除权漂移，全量重抓`);
+          fresh = await fetchKlines(code, BEG_FULL, today);
+          rows = null;
+        }
+      }
       const oldSet = rows ? new Set(rows.map((r) => r[0])) : null;
       const added = oldSet ? fresh.filter((r) => !oldSet.has(r[0])).length : fresh.length;
       if (rows) {
@@ -142,7 +153,7 @@ async function fetchKlines(code, beg, end) {
         file,
         JSON.stringify({
           meta: {
-            source: 'eastmoney push2his kline klt=101 fqt=1（后复权；volume 单位手，amount 单位元）',
+            source: 'eastmoney push2his kline klt=101 fqt=1（前复权，锚定抓取日；volume 单位手，amount 单位元）',
             fetchDate: todayIso, code, name, industry, count: rows.length,
           },
           cols: ['date', 'open', 'close', 'high', 'low', 'volume', 'amount'],
