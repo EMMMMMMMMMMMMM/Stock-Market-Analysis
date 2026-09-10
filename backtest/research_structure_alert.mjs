@@ -11,6 +11,9 @@
  *   ③ 末端年（跟随数据末端动态变化，非固定年份）MTM 对齐 pool_weekly15_tr.json 对应年份行。
  *   锚点目的是校验本脚本管线与权威管线同构而非数据未变——主池 data15tr 更新后先重跑 diag / pool_weekly15
  *   重建权威落盘，本脚本锚点自动跟随新口径；未重建则锚点失败（提示先重跑），属预期防线。
+ * 主池构成校验：动态锚点无法识别「缺股后 diag/pool 也基于残缺目录同源重建」的漂移，
+ *   以 fetch_pool15.mjs 的 POOL 定义（版本控制内的单一事实源）为独立参照比对缺股/多股——任一不满足
+ *   即 dataOk=false 禁止解读；主池构成变更属研究决策，须同步更新 fetch_pool15.mjs 并重建数据后本校验自动跟随。
  * 红线：只报警不动作（manualReviewRequired 仅末端进行中年或本次新增触发年份时置真；历史存量不置真），
  *   ruleChangeAllowed 恒 false；不接入任何生产代码。
  * 用法：node backtest/research_structure_alert.mjs（幂等，覆盖写 output_v33/structure_alert.json）
@@ -27,6 +30,7 @@ const DATA_DIR = path.resolve('backtest/data15tr');
 const FILE_RE = /^d_\d{6}_.*_日K_总回报\.csv$/;
 const ANCHOR_DIAG = path.resolve('backtest/output_v33/research_2026_diag.json');
 const ANCHOR_POOL = path.resolve('backtest/output_v33/pool_weekly15_tr.json');
+const POOL_MANIFEST = path.resolve('backtest/fetch_pool15.mjs');
 const OUT = path.resolve('backtest/output_v33/structure_alert.json');
 const CAND_MIN = 25, WR_MAX = 0.30, BORDER_LO = 0.28, BORDER_HI = 0.32;
 
@@ -167,7 +171,7 @@ function simulateWeekly(bars, sig, entryIdx, entryRaw, stopAtr, timeExit) {
 }
 
 // ---------- 数据加载与质量检查 ----------
-const dq = { stockN: 0, dateRange: { first: null, last: null }, dataEndDaily: null, lastDateByStock: {}, missingFiles: [], anomalyFiles: [], latestYear: null };
+const dq = { stockN: 0, dateRange: { first: null, last: null }, dataEndDaily: null, lastDateByStock: {}, missingFiles: [], anomalyFiles: [], latestYear: null, expectedStockN: 0, missingExpectedCodes: [], extraCodes: [] };
 const stocks = [];
 for (const f of fs.readdirSync(DATA_DIR).filter((x) => FILE_RE.test(x)).sort()) {
   let daily = null;
@@ -188,6 +192,14 @@ for (const s of stocks) {
 }
 dq.stockN = stocks.length;
 dq.latestYear = dq.dateRange.last ? dq.dateRange.last.slice(0, 4) : null;
+
+// 主池构成校验：以 fetch_pool15.mjs 的 POOL 定义为独立参照（解析文本，无副作用）
+const manifestSrc = fs.existsSync(POOL_MANIFEST) ? fs.readFileSync(POOL_MANIFEST, 'utf8') : '';
+const expectedCodes = [...manifestSrc.matchAll(/\['(\d{6})',\s*'[^']+'\]/g)].map((m) => m[1]);
+const presentCodes = stocks.map((s) => s.code);
+dq.expectedStockN = expectedCodes.length;
+dq.missingExpectedCodes = expectedCodes.filter((c) => !presentCodes.includes(c));
+dq.extraCodes = presentCodes.filter((c) => !expectedCodes.includes(c));
 
 // ---------- 主仓流水（去重口径：在持仓阻塞同股后续信号） ----------
 const allRatios = stocks.flatMap((s) => s.cands.map((c) => c.atrRatio).filter((v) => v != null)).sort((a, b) => a - b);
@@ -284,9 +296,18 @@ if (poolJson) {
   }
 }
 const anchorOk = anchorDiffs.length === 0;
-// 数据完整性：无缺失/异常文件 + 全部股票末端日期对齐（部分缓存过旧时末端漂移 → dataOk=false，禁止解读）
+// 数据完整性：无缺失/异常文件 + 全部股票末端日期对齐 + 主池构成对齐权威清单（任一不满足 → dataOk=false，禁止解读）
 const lastDateSet = new Set(Object.values(dq.lastDateByStock));
-const dataOk = dq.missingFiles.length === 0 && dq.anomalyFiles.length === 0 && dq.stockN > 0 && lastDateSet.size === 1;
+const dataIssues = [
+  ...dq.missingFiles,
+  ...dq.anomalyFiles,
+  ...(dq.expectedStockN === 0 ? ['权威主池清单解析失败：fetch_pool15.mjs 的 POOL 未解析到任何代码'] : []),
+  ...dq.missingExpectedCodes.map((c) => `主池缺股 ${c}（在权威清单中但 data15tr 无有效数据）`),
+  ...dq.extraCodes.map((c) => `主池多股 ${c}（data15tr 有数据但不在权威清单中）`),
+  ...(dq.stockN === 0 ? ['data15tr 无任何可解析股票'] : []),
+  ...(lastDateSet.size !== 1 ? [`股票末端日期分布不唯一：${[...lastDateSet].join('、')}`] : []),
+];
+const dataOk = dataIssues.length === 0;
 
 // ---------- verdict（机器可读，三层结论分开写） ----------
 const alertYears = yearRows.filter((r) => r.alert).map((r) => r.year);
@@ -315,7 +336,7 @@ const verdict = {
   conclusionLevel: {
     raw: anchorOk && dataOk
       ? `原始计算通过锚点自检：全期已平仓 ${trades.length} 笔（对齐 diag 落盘 ${expectedN}）、candByYear/tradeByYear 与 diag 逐年逐位一致、末端年 ${dq.latestYear} MTM 对齐 pool 权威口径（已平仓 ${latestRow?.closedN ?? 0} 笔、在持仓 ${latestRow?.mtmOpenN ?? 0} 笔、含浮动 ${latestRow?.mtmCombinedN ?? 0} 笔）`
-      : `锚点或数据完整性未通过（${[...anchorDiffs, ...dq.missingFiles, ...dq.anomalyFiles].join('；')}），本次结果禁止解读，先排查数据更新或口径漂移`,
+      : `锚点或数据完整性未通过（${[...anchorDiffs, ...dataIssues].join('；')}），本次结果禁止解读，先排查数据更新或口径漂移`,
     alert: alertYears.length
       ? `触发 3I 结构重估警报年份（全清单）：${alertYears.join('、')}${borderlineYears.length ? `；压线标记：${borderlineYears.join('、')}（28%~32%，不改变判定布尔）` : ''}；其中历史存量 ${historicalAlertYears.join('、') || '无'}、末端进行中 ${latestYearAlert ? dq.latestYear : '无'}、本次新增 ${newAlertYears.join('、') || '无'}——manualReviewRequired=${manualReviewRequired}`
       : '无年份触发 3I 结构重估警报（候选 >25/年 且 已平仓胜率 <30% 未同时成立）',
@@ -351,7 +372,8 @@ console.log(`===== 3I 结构重估警报（P3）=====`);
 console.log(`数据：${dq.stockN} 股 · 日K ${dq.dateRange.first} 起 至 ${dq.dataEndDaily}（周K 末根 ${dq.dateRange.last}）· TR 总回报口径（候选 ${Object.values(candByYear).reduce((a, b) => a + b, 0)} 个，已平仓 ${trades.length} 笔，在持仓 ${openTrades.length} 笔）`);
 console.log(`锚点：${anchorOk ? `全部通过（全期 ${trades.length} 笔对齐 diag/pool 落盘 / candByYear / tradeByYear / 末端年 ${dq.latestYear} MTM）` : '未通过，禁止解读'}`);
 if (anchorDiffs.length) anchorDiffs.forEach((d) => console.log(`  ✗ ${d}`));
-if (!dataOk) console.log(`  ✗ 数据完整性未通过：末端日期分布 ${JSON.stringify([...lastDateSet])}（须全部对齐）${dq.missingFiles.length ? `；缺失 ${dq.missingFiles.length} 个文件` : ''}${dq.anomalyFiles.length ? `；异常 ${dq.anomalyFiles.length} 个文件` : ''}`);
+console.log(`主池构成：${stocks.length}/${dq.expectedStockN} 对齐 fetch_pool15.mjs 权威清单`);
+if (!dataOk) dataIssues.forEach((d) => console.log(`  ✗ ${d}`));
 console.log(`\n年份  候选  平仓  胜率   期望     含浮动(笔/胜率/期望)          判定`);
 for (const r of yearRows) {
   const flag = r.alert ? (r.borderline ? '⚠ 触发（压线）' : '⚠ 触发') : r.borderline ? '压线' : r.year === dq.latestYear ? '进行中' : '—';
