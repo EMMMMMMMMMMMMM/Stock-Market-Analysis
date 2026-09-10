@@ -13,9 +13,10 @@
  *   重建权威落盘，本脚本锚点自动跟随新口径；未重建则锚点失败（提示先重跑），属预期防线。
  * 主池构成校验：动态锚点无法识别「缺股后 diag/pool 也基于残缺目录同源重建」的漂移，
  *   以 fetch_pool15.mjs 的 POOL 定义（版本控制内的单一事实源）为独立参照比对缺股/多股——任一不满足
- *   即 dataOk=false 禁止解读；主池构成变更属研究决策，须同步更新 fetch_pool15.mjs 并重建数据后本校验自动跟随。
- * 红线：只报警不动作（manualReviewRequired 仅末端进行中年或本次新增触发年份时置真；历史存量不置真），
- *   ruleChangeAllowed 恒 false；不接入任何生产代码。
+ *   即 dataOk=false 禁止解读；同代码多文件（改名残留等）与清单内部重复同样拦截；主池构成变更属研究决策，
+ *   须同步更新 fetch_pool15.mjs 并重建数据后本校验自动跟随。
+ * 红线：只报警不动作（manualReviewRequired 仅在锚点与数据完整性均通过且末端进行中年或本次新增
+ *   触发年份时置真；历史存量与无效数据均不置真），ruleChangeAllowed 恒 false；不接入任何生产代码。
  * 用法：node backtest/research_structure_alert.mjs（幂等，覆盖写 output_v33/structure_alert.json）
  */
 import fs from 'node:fs';
@@ -171,13 +172,17 @@ function simulateWeekly(bars, sig, entryIdx, entryRaw, stopAtr, timeExit) {
 }
 
 // ---------- 数据加载与质量检查 ----------
-const dq = { stockN: 0, dateRange: { first: null, last: null }, dataEndDaily: null, lastDateByStock: {}, missingFiles: [], anomalyFiles: [], latestYear: null, expectedStockN: 0, missingExpectedCodes: [], extraCodes: [] };
+const dq = { stockN: 0, dateRange: { first: null, last: null }, dataEndDaily: null, lastDateByStock: {}, missingFiles: [], anomalyFiles: [], latestYear: null, expectedStockN: 0, missingExpectedCodes: [], extraCodes: [], duplicatePresentCodes: [], duplicateExpectedCodes: [] };
 const stocks = [];
+const seenCodeFile = {};
 for (const f of fs.readdirSync(DATA_DIR).filter((x) => FILE_RE.test(x)).sort()) {
   let daily = null;
   try { daily = readCsv(f); } catch (err) { dq.anomalyFiles.push(`${f}: ${err.message}`); continue; }
   if (daily.length === 0) { dq.missingFiles.push(`${f}: 解析 0 根日K`); continue; }
   const m = f.match(/_(\d{6})_(.+)_日K_/);
+  // 同代码多文件（改名残留等）：重复文件不参与计算，记入重复清单 → dataOk=false 禁止解读
+  if (seenCodeFile[m[1]]) { dq.duplicatePresentCodes.push(`${m[1]}（${seenCodeFile[m[1]]} 与 ${f}）`); continue; }
+  seenCodeFile[m[1]] = f;
   const lastDaily = daily[daily.length - 1].date;
   if (!dq.dataEndDaily || lastDaily > dq.dataEndDaily) dq.dataEndDaily = lastDaily;
   const weekly = toWeekly(daily);
@@ -200,6 +205,8 @@ const presentCodes = stocks.map((s) => s.code);
 dq.expectedStockN = expectedCodes.length;
 dq.missingExpectedCodes = expectedCodes.filter((c) => !presentCodes.includes(c));
 dq.extraCodes = presentCodes.filter((c) => !expectedCodes.includes(c));
+// 清单内部重复（权威源理论不该有，防御性校验）：同代码在 POOL 出现多次
+dq.duplicateExpectedCodes = [...new Set(expectedCodes.filter((c, i) => expectedCodes.indexOf(c) !== i))];
 
 // ---------- 主仓流水（去重口径：在持仓阻塞同股后续信号） ----------
 const allRatios = stocks.flatMap((s) => s.cands.map((c) => c.atrRatio).filter((v) => v != null)).sort((a, b) => a - b);
@@ -304,6 +311,8 @@ const dataIssues = [
   ...(dq.expectedStockN === 0 ? ['权威主池清单解析失败：fetch_pool15.mjs 的 POOL 未解析到任何代码'] : []),
   ...dq.missingExpectedCodes.map((c) => `主池缺股 ${c}（在权威清单中但 data15tr 无有效数据）`),
   ...dq.extraCodes.map((c) => `主池多股 ${c}（data15tr 有数据但不在权威清单中）`),
+  ...dq.duplicatePresentCodes.map((d) => `主池股票文件重复：${d}（同代码多文件残留，清理后重跑）`),
+  ...dq.duplicateExpectedCodes.map((c) => `权威清单代码重复：${c}（fetch_pool15.mjs POOL 中出现多次）`),
   ...(dq.stockN === 0 ? ['data15tr 无任何可解析股票'] : []),
   ...(lastDateSet.size !== 1 ? [`股票末端日期分布不唯一：${[...lastDateSet].join('、')}`] : []),
 ];
@@ -320,14 +329,14 @@ const historicalAlertYears = alertYears.filter((y) => y !== dq.latestYear);
 let prevAlertYears = null;
 try { prevAlertYears = JSON.parse(fs.readFileSync(OUT, 'utf8'))?.verdict?.alertYears ?? null; } catch {}
 const newAlertYears = prevAlertYears == null ? [] : alertYears.filter((y) => !prevAlertYears.includes(y));
-// manualReviewRequired 只代表「当前/新增周期需要人工处理」；历史存量（如 2018/2021）不置真
-const manualReviewRequired = latestYearAlert || newAlertYears.length > 0;
+// manualReviewRequired 只代表「当前/新增周期需要人工处理」；历史存量（如 2018/2021）不置真；
+// 锚点或数据完整性未通过时本结果禁止解读，亦恒不置真（防止无效数据恰好形成末端年/新增警报时误报复核）
+const manualReviewRequired = anchorOk && dataOk && (latestYearAlert || newAlertYears.length > 0);
 const latestYearStatus = {
-  year: dq.latestYear, inProgress: true, alert: latestYearAlert,
-  candN: latestRow?.candN ?? 0, closedN: latestRow?.closedN ?? 0, winRate: latestRow?.winRate ?? null,
-  mtmCombinedN: latestRow?.mtmCombinedN ?? 0, mtmCombinedWinRate: latestRow?.mtmCombinedWinRate ?? null,
-  mtmCombinedMeanRet: latestRow?.mtmCombinedMeanRet ?? null, mtmAlert: latestRow?.mtmAlert ?? false,
-  note: '进行中年已平仓胜率受删失偏差压低（3I 已证明），复核须同时看 MTM 对照口径',
+  year: dq.latestYear, inProgress: true, alert: latestYearAlert, candN: latestRow?.candN ?? 0,
+  closedN: latestRow?.closedN ?? 0, winRate: latestRow?.winRate ?? null, mtmCombinedN: latestRow?.mtmCombinedN ?? 0,
+  mtmCombinedWinRate: latestRow?.mtmCombinedWinRate ?? null, mtmCombinedMeanRet: latestRow?.mtmCombinedMeanRet ?? null,
+  mtmAlert: latestRow?.mtmAlert ?? false, note: '进行中年已平仓胜率受删失偏差压低（3I 已证明），复核须同时看 MTM 对照口径',
 };
 const verdict = {
   anchorOk, dataOk, anchorDiffs,
@@ -340,28 +349,24 @@ const verdict = {
     alert: alertYears.length
       ? `触发 3I 结构重估警报年份（全清单）：${alertYears.join('、')}${borderlineYears.length ? `；压线标记：${borderlineYears.join('、')}（28%~32%，不改变判定布尔）` : ''}；其中历史存量 ${historicalAlertYears.join('、') || '无'}、末端进行中 ${latestYearAlert ? dq.latestYear : '无'}、本次新增 ${newAlertYears.join('、') || '无'}——manualReviewRequired=${manualReviewRequired}`
       : '无年份触发 3I 结构重估警报（候选 >25/年 且 已平仓胜率 <30% 未同时成立）',
-    action: '不构成任何规则改动（ruleChangeAllowed=false）：manualReviewRequired 仅在末端进行中年或本次新增年份触发时置真（历史存量不置真），触发后按设计方案 §3.5 人工复核流程处理，禁止从本脚本派生停开/降仓/过滤动作',
+    action: '不构成任何规则改动（ruleChangeAllowed=false）：manualReviewRequired 仅在锚点与数据完整性均通过（anchorOk && dataOk）且末端进行中年或本次新增年份触发时置真——历史存量与无效数据（锚点/数据未通过）均不置真，触发后按设计方案 §3.5 人工复核流程处理，禁止从本脚本派生停开/降仓/过滤动作',
   },
 };
 
 // ---------- 落盘与控制台 ----------
 const meta = {
   script: 'backtest/research_structure_alert.mjs',
-  timeframe: 'weekly',
-  runAt: new Date().toISOString(),
-  dataDir: 'backtest/data15tr',
-  dataEnd: dq.dataEndDaily,
+  timeframe: 'weekly', runAt: new Date().toISOString(),
+  dataDir: 'backtest/data15tr', dataEnd: dq.dataEndDaily,
   thresholds: { candMin: CAND_MIN, wrMax: WR_MAX, borderlineLo: BORDER_LO, borderlineHi: BORDER_HI },
   criteria: {
     candidate: '周K MACD 零轴上金叉且非弱级（applyCooldown 冷却前、生产门控前，与 3I 池温口径一致）',
     closed: 'V4.1 主仓 20周/2.5ATR 已平仓逐笔（在持仓阻塞同股后续信号，pool_weekly15 2026-08-31 去重口径）',
     mtm: '在持仓按数据末端收盘计浮动盈亏并入信号年（对照口径，不改变主判定）',
   },
-  anchors: [
-    '全期已平仓笔数对齐 diag 落盘 tradeByYear 求和，并与 pool 落盘 main.n 互检（动态，不写死快照数字）',
+  anchors: ['全期已平仓笔数对齐 diag 落盘 tradeByYear 求和，并与 pool 落盘 main.n 互检（动态，不写死快照数字）',
     'candByYear/tradeByYear 对齐 research_2026_diag.json',
-    `末端年 MTM 对齐 pool_weekly15_tr.json（跟随数据末端年份 ${dq.latestYear} 动态）`,
-  ],
+    `末端年 MTM 对齐 pool_weekly15_tr.json（跟随数据末端年份 ${dq.latestYear} 动态）`],
   dataQuality: dq,
 };
 fs.writeFileSync(OUT, JSON.stringify({ meta, years: yearRows, verdict }, null, 2));
@@ -387,7 +392,7 @@ console.log(`  本次新增（相对上次落盘）：${newAlertYears.length ? n
 console.log(`  压线标记（候选 >25 且 胜率 28%~32%）：${borderlineYears.length ? borderlineYears.join('、') : '无'}`);
 console.log(`  MTM 对照触发：${yearRows.filter((r) => r.mtmAlert).map((r) => r.year).join('、') || '无'}`);
 console.log(`  数据末端年 ${dq.latestYear}：进行中${latestYearAlert ? ' 且已触发警报' : '，未触发'}——已平仓 ${latestRow?.closedN ?? 0} 笔 ${pct(latestRow?.winRate)}，含浮动 ${latestRow?.mtmCombinedN ?? 0} 笔 ${pct(latestRow?.mtmCombinedWinRate)} ${ret(latestRow?.mtmCombinedMeanRet)}，按删失偏差优先解释`);
-console.log(`  manualReviewRequired=${manualReviewRequired}（仅末端进行中年触发或本次新增触发时置真）`);
+console.log(`  manualReviewRequired=${manualReviewRequired}（锚点与数据完整性通过且末端年或新增触发时才置真；历史存量与无效数据不置真）`);
 console.log(`\n===== verdict（三层结论）=====`);
 console.log(`[原始计算] ${verdict.conclusionLevel.raw}`);
 console.log(`[警报判定] ${verdict.conclusionLevel.alert}`);
