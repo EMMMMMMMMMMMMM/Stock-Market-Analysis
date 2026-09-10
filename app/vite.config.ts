@@ -5,6 +5,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   server: {
+    // 双栈监听：Node 解析 localhost 可能只绑 ::1，浏览器并发连接偶发回落 IPv4（127.0.0.1）
+    // 会被拒致 /api 请求报 ERR_CONNECTION_REFUSED；绑 :: 通配同时覆盖 IPv4-mapped
+    host: '::',
     proxy: {
       // 账户/交易等本地数据服务（server/index.js，端口 3210）
       '/api': {
