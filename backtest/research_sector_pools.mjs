@@ -1,9 +1,10 @@
 /**
- * 银行/零售全量池 V4.1 样本画像（§3.18.3 四组重点样本，2026-09-09）
- * 问题：银行/零售板块在当前 V4.1 管线下能产出多少已平仓样本（rawN）、覆盖多少股票（stockN）、
+ * 银行/零售/科技三池 V4.1 样本画像（§3.18.3 四组重点样本，2026-09-10）
+ * 问题：三池板块在当前 V4.1 管线下能产出多少已平仓样本（rawN）、覆盖多少股票（stockN）、
  *   距离 §3.18.2 功效门槛（30/100/780）还差多远——只建画像，不改任何规则
  * 数据：backtest/data15bank（42 只四分层：国有大行/股份行/城商行/农商行）、
- *   backtest/data15retail（87 只四子行业：一般零售/专业连锁/电商/旅游零售）
+ *   backtest/data15retail（84 只四子行业：一般零售/专业连锁/电商/旅游零售）、
+ *   backtest/data15tech（40 只，15 科技行业 × 上市≤2020-06-30 × 流通市值前 40）
  * 口径：与 research_tech_pool.mjs 完全同构——周K 信号（64 周暖机）→ 冷却（池内三分位）→ 次周开盘入场
  *   → 2.5ATR 追踪止损 + 20 周时间退出 → 组合 = 信号收益×分级仓位（A1.0/B0.7/C0.4 固定 0.053/0.069）
  *   + A/B 做T（k3/j5 全轮次 w=1，研究逐笔口径，非 L3 生产口径）
@@ -24,10 +25,12 @@ const BASE = {
 const TR_DIR = path.resolve('backtest/data15tr');
 const BANK_DIR = path.resolve('backtest/data15bank');
 const RETAIL_DIR = path.resolve('backtest/data15retail');
+const TECH_DIR = path.resolve('backtest/data15tech');
 const OOS_END = '2021-08-01';
 const T_K = 0.03, T_J = 0.05;
 const MAIN_BANK = new Set(['601288', '601398', '600036']); // 农行/工行/招行（BANK_BASKET）
 const MAIN_RETAIL = new Set(['601888']); // 中国中免（旅游零售）
+const MAIN_TECH = new Set(); // 科技池排除主池 9 只科技股，交集为空
 
 /* ==================== 数据加载 ==================== */
 
@@ -213,18 +216,20 @@ const combo = (t) => {
   return t.netReturn * SIZING[g] + tSum;
 };
 
-/** 跑一个池：返回交易列表（含 combo 收益与归因字段） */
+/** 跑一个池：返回交易列表（含 combo 收益与归因字段），trades.hitN 为条件命中数 */
 function runPool(stocks) {
   for (const s of stocks) s.dateIdx = new Map(s.daily.map((b, i) => [b.date, i]));
   const allRatios = stocks.flatMap((s) => s.cands.map((c) => c.atrRatio).filter((v) => v != null)).sort((a, b) => a - b);
   const q4 = (p) => allRatios[Math.min(allRatios.length - 1, Math.floor(p * allRatios.length))];
   const TIERS = { t1: q4(1 / 3), t2: q4(2 / 3) };
   const trades = [];
+  let hitN = 0;
   for (const s of stocks) {
     const fired = applyCooldown(s.cands.map((c) => ({ ...c })), TIERS);
     let lastExitI = -Infinity;
     for (const sig of fired) {
       if (sig.side !== 'B' || sig.level === 'weak' || !sig.zeroAbove) continue;
+      hitN++;
       if (sig.i <= lastExitI) continue;
       if (sig.i + 1 >= s.bars.length) continue;
       const e = s.bars[sig.i + 1];
@@ -239,6 +244,7 @@ function runPool(stocks) {
     }
   }
   trades.sort((a, b) => (a.date < b.date ? -1 : 1));
+  trades.hitN = hitN;
   return trades;
 }
 
@@ -347,7 +353,7 @@ function reportPool(label, poolSize, trades, mainTrades, mainSet, mainLabel, gro
   const topStock = stockRows ? [...isTrades].reduce((acc, t) => { acc[t.code] = (acc[t.code] ?? 0) + 1; return acc; }, {}) : {};
   const topCode = Object.entries(topStock).sort((a, b) => b[1] - a[1])[0];
   console.log(`\n----- 样本量画像（§3.18.5） -----`);
-  console.log(`rawN=${trades.length}（OOS ${segs.oos?.n ?? 0} + IS ${segs.is?.n ?? 0}）｜stockN=${ce.stockN}｜覆盖年份 ${Object.keys(byYear).length}`);
+  console.log(`hitN=${trades.hitN ?? '—'}（条件命中）｜rawN=${trades.length}（OOS ${segs.oos?.n ?? 0} + IS ${segs.is?.n ?? 0}）｜stockN=${ce.stockN}｜覆盖年份 ${Object.keys(byYear).length}`);
   if (topCode) console.log(`IS 段最大个股集中度：${topCode[0]} 占 ${topCode[1]}/${isTrades.length}`);
   console.log(`股票簇折算（只折股票簇，年份簇未含）：全期 DEFF=${ce.deff?.toFixed(2) ?? '—'} effN≈${ce.effN ?? '—'}｜IS DEFF=${ceIs.deff?.toFixed(2) ?? '—'} effN≈${ceIs.effN ?? '—'}`);
   if (ce.wr95) console.log(`簇重采样胜率 95% 区间：[${(ce.wr95[0] * 100).toFixed(1)}%, ${(ce.wr95[1] * 100).toFixed(1)}%]`);
@@ -368,24 +374,28 @@ const mainTrades = runPool(mainPool);
 console.log(`===== 主池基线复现（应为 354 笔，胜率 55% 期望 +7.36%） =====`);
 console.log(`全池: ${pfmt(stat(mainTrades.map((t) => t.combo)))}\n`);
 
-// ② 银行池 42 只 + ③ 零售池 87 只
+// ② 银行池 42 只 + ③ 零售池 84 只 + ④ 科技池 40 只
 const bankPool = loadPool(BANK_DIR, 'layer');
 const retailPool = loadPool(RETAIL_DIR, 'sector');
+const techPool = loadPool(TECH_DIR, 'industry');
 const bankTrades = runPool(bankPool);
 const retailTrades = runPool(retailPool);
+const techTrades = runPool(techPool);
 
 const bankReport = reportPool(`银行池 ${bankPool.length} 只`, bankPool.length, bankTrades, mainTrades, MAIN_BANK, '银行 3 只', '分层');
 const retailReport = reportPool(`零售池 ${retailPool.length} 只`, retailPool.length, retailTrades, mainTrades, MAIN_RETAIL, '零售 1 只', '子行业');
+const techReport = reportPool(`科技池 ${techPool.length} 只`, techPool.length, techTrades, mainTrades, MAIN_TECH, '科技 0 只（交集为空）', '行业');
 
-// ④ 汇总对照表
-console.log(`\n===== 四组样本量汇总（§3.18.2 门槛对照；科技为 2026-09-06 既有画像） =====`);
-console.log(`主池49: rawN=354（IS 89）｜科技40: rawN=209（IS 95）`);
-console.log(`银行${bankPool.length}: rawN=${bankTrades.length}（IS ${bankReport.segs.is?.n ?? 0}） effN≈${bankReport.ce.effN ?? '—'}｜${tierOf(bankReport.ce.effN)}`);
-console.log(`零售${retailPool.length}: rawN=${retailTrades.length}（IS ${retailReport.segs.is?.n ?? 0}） effN≈${retailReport.ce.effN ?? '—'}｜${tierOf(retailReport.ce.effN)}`);
+// ⑤ 汇总对照表
+console.log(`\n===== 四组样本量汇总（§3.18.2 门槛对照） =====`);
+console.log(`主池49: hitN=${mainTrades.hitN} rawN=${mainTrades.length}（IS ${seg(mainTrades, OOS_END, '9999').length}）`);
+console.log(`科技${techPool.length}: hitN=${techTrades.hitN} rawN=${techTrades.length}（IS ${techReport.segs.is?.n ?? 0}） effN≈${techReport.ce.effN ?? '—'}｜${tierOf(techReport.ce.effN)}`);
+console.log(`银行${bankPool.length}: hitN=${bankTrades.hitN} rawN=${bankTrades.length}（IS ${bankReport.segs.is?.n ?? 0}） effN≈${bankReport.ce.effN ?? '—'}｜${tierOf(bankReport.ce.effN)}`);
+console.log(`零售${retailPool.length}: hitN=${retailTrades.hitN} rawN=${retailTrades.length}（IS ${retailReport.segs.is?.n ?? 0}） effN≈${retailReport.ce.effN ?? '—'}｜${tierOf(retailReport.ce.effN)}`);
 console.log(`厄尔尼诺: 事件台账 36 个（1950~2026），15 年窗口暖事件 3 个 / 冷事件 7 个——eventN 太小，只能做事件案例`);
 
 console.log(`\n===== 解读警示 =====`);
-console.log('· 两池均按当前板块成分回填历史（幸存者偏差：退市零售股不在名单内），IS 段结论偏乐观');
+console.log('· 三池均按当前板块成分回填历史（幸存者偏差：退市零售股不在名单内），IS 段结论偏乐观');
 console.log('· 高同涨同跌（尤其银行）使有效样本显著低于名义笔数；effN 只折股票簇，仍偏乐观');
 console.log('· 本报告为研究逐笔口径（T w=1）非 L3 生产口径；定位为样本量画像，不构成任何规则改动依据');
 console.log('· 账户级年化/回撤/Calmar 不在画像范围；任何正式规则研究须按 §3.18.5 全口径另立');
