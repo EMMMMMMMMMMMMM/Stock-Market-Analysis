@@ -39,12 +39,23 @@ function readCsv(file) {
   const raw = fs.readFileSync(path.join(DATA_DIR, file), 'utf8').replace(/^\uFEFF/, '');
   const lines = raw.trim().split(/\r?\n/);
   const bars = [];
+  let prevDate = null;
   for (let i = 1; i < lines.length; i++) {
+    // 空白行单独忽略；列数不足的截断行直接抛异常（含文件名与行号），禁止静默丢弃导致指标序列少根
+    if (!lines[i].trim()) continue;
     const p = lines[i].split(',');
-    if (p.length < 7) continue;
+    if (p.length < 7) throw new Error(`${file} 第 ${i + 1} 行仅 ${p.length} 列（<7，行情行疑似截断）`);
+    // 空白数值单元格先拒绝：+'' 得 0 而非 NaN，会冒充合法的 0 绕过非有限与量额≥0 校验
+    if (p.slice(1, 7).some((v) => v.trim() === '')) throw new Error(`${file} 第 ${i + 1} 行数值单元格为空`);
+    // 日期须为真实日历日（YYYY-MM-DD）且逐行严格递增（重复/乱序拦截，防 toWeekly 并入错误周）
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p[0])) throw new Error(`${file} 第 ${i + 1} 行日期格式非法「${p[0]}」`);
+    const [y, mo, d] = p[0].split('-').map(Number);
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(y, mo, 0).getDate()) throw new Error(`${file} 第 ${i + 1} 行日期非真实日历日「${p[0]}」`);
+    if (prevDate != null && p[0] <= prevDate) throw new Error(`${file} 第 ${i + 1} 行日期未严格递增「${p[0]}」（前值 ${prevDate}）`);
+    prevDate = p[0];
     const b = { date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] };
-    // 非有限值（abc/空串→NaN、溢出→Infinity）与 0 比较均为 false 会绕过价格校验，须先全字段 Number.isFinite
-    if (![b.open, b.high, b.low, b.close, b.volume, b.amount].every(Number.isFinite) || b.open <= 0 || b.high <= 0 || b.low <= 0 || b.close <= 0 || b.volume < 0 || b.amount < 0) throw new Error(`${file} ${b.date} 非法值（非有限或价格/量额越界）`);
+    // 非有限值（abc→NaN、溢出→Infinity）与 0 比较均为 false 会绕过价格校验，须先全字段 Number.isFinite
+    if (![b.open, b.high, b.low, b.close, b.volume, b.amount].every(Number.isFinite) || b.open <= 0 || b.high <= 0 || b.low <= 0 || b.close <= 0 || b.volume < 0 || b.amount < 0) throw new Error(`${file} 第 ${i + 1} 行 ${b.date} 非法值（非有限或价格/量额越界）`);
     bars.push(b);
   }
   return bars;
@@ -172,7 +183,7 @@ function simulateWeekly(bars, sig, entryIdx, entryRaw, stopAtr, timeExit) {
 }
 
 // ---------- 数据加载与质量检查 ----------
-const dq = { stockN: 0, dateRange: { first: null, last: null }, dataEndDaily: null, lastDateByStock: {}, missingFiles: [], anomalyFiles: [], latestYear: null, expectedStockN: 0, missingExpectedCodes: [], extraCodes: [], duplicatePresentCodes: [], duplicateExpectedCodes: [] };
+const dq = { stockN: 0, dateRange: { first: null, last: null }, dataEndDaily: null, weeklyLastDateByStock: {}, dailyLastDateByStock: {}, missingFiles: [], anomalyFiles: [], latestYear: null, expectedStockN: 0, missingExpectedCodes: [], extraCodes: [], duplicatePresentCodes: [], duplicateExpectedCodes: [] };
 const stocks = [];
 const seenCodeFile = {};
 for (const f of fs.readdirSync(DATA_DIR).filter((x) => FILE_RE.test(x)).sort()) {
@@ -185,13 +196,14 @@ for (const f of fs.readdirSync(DATA_DIR).filter((x) => FILE_RE.test(x)).sort()) 
   seenCodeFile[m[1]] = f;
   const lastDaily = daily[daily.length - 1].date;
   if (!dq.dataEndDaily || lastDaily > dq.dataEndDaily) dq.dataEndDaily = lastDaily;
+  dq.dailyLastDateByStock[m[1]] = lastDaily;
   const weekly = toWeekly(daily);
   if (weekly.length < 65) dq.anomalyFiles.push(`${f}: 周K 仅 ${weekly.length} 根（<65，无法产生候选）`);
   stocks.push({ code: m[1], name: m[2], bars: weekly, cands: buildAll(weekly, m[1]) });
 }
 for (const s of stocks) {
   const first = s.bars[0].date, last = s.bars[s.bars.length - 1].date;
-  dq.lastDateByStock[s.code] = last;
+  dq.weeklyLastDateByStock[s.code] = last; // 周 K 末根（date 为周首日），仅落盘展示；一致性校验用日 K 末端
   if (!dq.dateRange.first || first < dq.dateRange.first) dq.dateRange.first = first;
   if (!dq.dateRange.last || last > dq.dateRange.last) dq.dateRange.last = last;
 }
@@ -305,8 +317,9 @@ if (poolJson) {
   }
 }
 const anchorOk = anchorDiffs.length === 0;
-// 数据完整性：无缺失/异常文件 + 全部股票末端日期对齐 + 主池构成对齐权威清单（任一不满足 → dataOk=false，禁止解读）
-const lastDateSet = new Set(Object.values(dq.lastDateByStock));
+// 数据完整性：无缺失/异常文件 + 全部股票日 K 末端对齐 + 主池构成对齐权威清单（任一不满足 → dataOk=false，禁止解读）
+// 末端一致性必须用日 K 末端：周 K 末根 date 是周首日，个股停在周中时其周 K 末端仍与全池同周，会掩盖截断漂移
+const lastDateSet = new Set(Object.values(dq.dailyLastDateByStock));
 const dataIssues = [
   ...dq.missingFiles,
   ...dq.anomalyFiles,
@@ -316,7 +329,7 @@ const dataIssues = [
   ...dq.duplicatePresentCodes.map((d) => `主池股票文件重复：${d}（同代码多文件残留，清理后重跑）`),
   ...dq.duplicateExpectedCodes.map((c) => `权威清单代码重复：${c}（fetch_pool15.mjs POOL 中出现多次）`),
   ...(dq.stockN === 0 ? ['data15tr 无任何可解析股票'] : []),
-  ...(lastDateSet.size !== 1 ? [`股票末端日期分布不唯一：${[...lastDateSet].join('、')}`] : []),
+  ...(lastDateSet.size !== 1 ? [`股票日K末端日期分布不唯一：${[...lastDateSet].join('、')}`] : []),
 ];
 const dataOk = dataIssues.length === 0;
 
