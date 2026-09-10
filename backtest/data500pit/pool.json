@@ -1,0 +1,42 @@
+{
+ "meta": {
+  "description": "中证500 历史成分数据覆盖统计与缺口",
+  "fetchDate": "2026-09-10",
+  "generatedBy": "backtest/fetch_csi500_pit.mjs"
+ },
+ "coverage": {
+  "uniqueCodes": 1000,
+  "intervalRecords": 1097,
+  "currentMembers": 500,
+  "exitedMembers": 597,
+  "delistedWhileMember": 21,
+  "marketSplit": {
+   "SH": 583,
+   "SZ": 514
+  },
+  "dateRange": {
+   "firstOptIn": "2007-01-15",
+   "lastOptOut": "2026-06-12"
+  },
+  "intervalOverlaps": 0,
+  "intervalInverted": 0
+ },
+ "sources": {
+  "history": {
+   "url": "https://raw.githubusercontent.com/unliftedq/index-constitution/main/history/csi500.csv",
+   "hash": "05461ebd14508eac6bb84ab30bd9f49b1f4fa26698eee2dc49b630309c72366b",
+   "localFile": "_src_csi500_history.csv"
+  },
+  "events": {
+   "url": "https://raw.githubusercontent.com/unliftedq/index-constitution/main/event/cn.csv",
+   "hash": "557e6035166edec0df9f1474c4d982e5684838dc69b4ec68433422e24f7f36e1",
+   "localFile": "_src_cn_events.csv"
+  }
+ },
+ "gaps": [
+  "ST/*ST 与停牌 point-in-time 状态未在源数据集中覆盖，研究侧如需可用日K名称前缀或交易所公告二次补全",
+  "仅半年度定期调整区间；临时调整（特殊事件调入调出）未单独列出，按最近定期调整边界近似",
+  "名称采用数据集规范化口径，历史 ST 前缀名可能已归一，需精确历史名时查 event/cn.csv"
+ ],
+ "version": 1
+}

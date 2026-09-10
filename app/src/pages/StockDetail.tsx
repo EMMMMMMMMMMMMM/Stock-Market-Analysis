@@ -584,7 +584,8 @@ export default function StockDetail() {
     ? dailySt === 'loading' ? '日 K 加载中…' : dailySt === 'empty' ? '暂无日 K 数据' : '日 K 拉取失败，无法评分'
     : daily.length < 40 ? '数据不足（需 ≥40 根日K）' : undefined;
   const nearest = nearestRefLine(allLines, curPrice);
-  const headQuote = liveQuote ?? (info ? { price: info.price, changePct: info.changePct } : null);
+  // 行情不可达时头部价格回退 watchlist 存量：行情数字已不入库（仅旧 localStorage 残留可能带值），数字缺失时置 null 走不渲染分支
+  const headQuote = liveQuote ?? (info?.price != null && info.changePct != null ? { price: info.price, changePct: info.changePct } : null);
 
   // 金叉信号
   const crosses = useMemo(() => crossSignals(daily), [daily]);

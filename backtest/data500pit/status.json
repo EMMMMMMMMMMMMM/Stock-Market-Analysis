@@ -1,0 +1,7257 @@
+{
+ "meta": {
+  "description": "退市与代码/名称变更审计轨迹（来源：交易所终止上市名单 + 吸收合并公告）",
+  "source": "unliftedq/index-constitution event/cn.csv",
+  "sourceUrl": "https://raw.githubusercontent.com/unliftedq/index-constitution/main/event/cn.csv",
+  "sourceHash": "557e6035166edec0df9f1474c4d982e5684838dc69b4ec68433422e24f7f36e1",
+  "fetchDate": "2026-09-10",
+  "coverageNote": "ST/*ST 与停牌 point-in-time 状态本源未覆盖；如需可由日K名称前缀或交易所公告二次补全（见 pool.json 缺口）"
+ },
+ "statuses": [
+  {
+   "code": "600004",
+   "market": "SH",
+   "name": "白云机场",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600006",
+   "market": "SH",
+   "name": "东风汽车",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600007",
+   "market": "SH",
+   "name": "中国国贸",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600008",
+   "market": "SH",
+   "name": "首创环保",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600021",
+   "market": "SH",
+   "name": "上海电力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600022",
+   "market": "SH",
+   "name": "山东钢铁",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600026",
+   "market": "SH",
+   "name": "中远海能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600027",
+   "market": "SH",
+   "name": "华电国际",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600032",
+   "market": "SH",
+   "name": "浙江新能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600037",
+   "market": "SH",
+   "name": "歌华有线",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600038",
+   "market": "SH",
+   "name": "中直股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600039",
+   "market": "SH",
+   "name": "四川路桥",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600053",
+   "market": "SH",
+   "name": "九鼎投资",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600056",
+   "market": "SH",
+   "name": "中国医药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600060",
+   "market": "SH",
+   "name": "海信视像",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600062",
+   "market": "SH",
+   "name": "华润双鹤",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600064",
+   "market": "SH",
+   "name": "南京高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600066",
+   "market": "SH",
+   "name": "宇通客车",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600068",
+   "market": "SH",
+   "name": "葛洲坝",
+   "delisted": null,
+   "events": [
+    {
+     "date": "2021-09-28",
+     "type": "merger",
+     "detail": "葛洲坝→中国能建 (SH600068→SH601868)",
+     "source": "https://zh.wikipedia.org/wiki/中国能源建设"
+    }
+   ]
+  },
+  {
+   "code": "600073",
+   "market": "SH",
+   "name": "上海梅林",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600079",
+   "market": "SH",
+   "name": "人福医药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600089",
+   "market": "SH",
+   "name": "特变电工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600094",
+   "market": "SH",
+   "name": "大名城",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600095",
+   "market": "SH",
+   "name": "哈高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600096",
+   "market": "SH",
+   "name": "云天化",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600098",
+   "market": "SH",
+   "name": "广州发展",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600100",
+   "market": "SH",
+   "name": "同方股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600105",
+   "market": "SH",
+   "name": "永鼎股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600109",
+   "market": "SH",
+   "name": "国金证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600115",
+   "market": "SH",
+   "name": "中国东航",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600118",
+   "market": "SH",
+   "name": "中国卫星",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600120",
+   "market": "SH",
+   "name": "浙江东方",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600126",
+   "market": "SH",
+   "name": "杭钢股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600129",
+   "market": "SH",
+   "name": "太极集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600131",
+   "market": "SH",
+   "name": "国网信通",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600132",
+   "market": "SH",
+   "name": "重庆啤酒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600141",
+   "market": "SH",
+   "name": "兴发集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600143",
+   "market": "SH",
+   "name": "金发科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600153",
+   "market": "SH",
+   "name": "建发股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600155",
+   "market": "SH",
+   "name": "华创云信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600157",
+   "market": "SH",
+   "name": "永泰能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600158",
+   "market": "SH",
+   "name": "中体产业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600160",
+   "market": "SH",
+   "name": "巨化股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600161",
+   "market": "SH",
+   "name": "天坛生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600166",
+   "market": "SH",
+   "name": "福田汽车",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600167",
+   "market": "SH",
+   "name": "联美控股",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600170",
+   "market": "SH",
+   "name": "上海建工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600171",
+   "market": "SH",
+   "name": "上海贝岭",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600177",
+   "market": "SH",
+   "name": "雅戈尔",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600188",
+   "market": "SH",
+   "name": "兖矿能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600195",
+   "market": "SH",
+   "name": "中牧股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600201",
+   "market": "SH",
+   "name": "生物股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600208",
+   "market": "SH",
+   "name": "衢州发展",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600216",
+   "market": "SH",
+   "name": "浙江医药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600219",
+   "market": "SH",
+   "name": "南山铝业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600221",
+   "market": "SH",
+   "name": "海南航空",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600233",
+   "market": "SH",
+   "name": "圆通速递",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600236",
+   "market": "SH",
+   "name": "桂冠电力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600256",
+   "market": "SH",
+   "name": "广汇能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600258",
+   "market": "SH",
+   "name": "首旅酒店",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600259",
+   "market": "SH",
+   "name": "广晟有色",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600260",
+   "market": "SH",
+   "name": "ST凯乐",
+   "delisted": {
+    "date": "2023-02-15",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2023-02-15",
+     "type": "delisting",
+     "detail": "*ST凯乐",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600266",
+   "market": "SH",
+   "name": "城建发展",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600267",
+   "market": "SH",
+   "name": "海正药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600270",
+   "market": "SH",
+   "name": "外运发展",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600271",
+   "market": "SH",
+   "name": "航天信息",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600273",
+   "market": "SH",
+   "name": "嘉化能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600277",
+   "market": "SH",
+   "name": "亿利洁能",
+   "delisted": {
+    "date": "2024-07-18",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2024-07-18",
+     "type": "delisting",
+     "detail": "ST亿利",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600282",
+   "market": "SH",
+   "name": "南钢股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600291",
+   "market": "SH",
+   "name": "*ST西水",
+   "delisted": {
+    "date": "2022-06-14",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2022-06-14",
+     "type": "delisting",
+     "detail": "退市西水",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600292",
+   "market": "SH",
+   "name": "电投水电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600295",
+   "market": "SH",
+   "name": "鄂尔多斯",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600297",
+   "market": "SH",
+   "name": "广汇汽车",
+   "delisted": {
+    "date": "2024-08-28",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2024-08-28",
+     "type": "delisting",
+     "detail": "广汇汽车",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600298",
+   "market": "SH",
+   "name": "安琪酵母",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600299",
+   "market": "SH",
+   "name": "安迪苏",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600302",
+   "market": "SH",
+   "name": "标准股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600307",
+   "market": "SH",
+   "name": "酒钢宏兴",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600312",
+   "market": "SH",
+   "name": "平高电气",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600315",
+   "market": "SH",
+   "name": "上海家化",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600316",
+   "market": "SH",
+   "name": "洪都航空",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600325",
+   "market": "SH",
+   "name": "华发股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600329",
+   "market": "SH",
+   "name": "达仁堂",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600332",
+   "market": "SH",
+   "name": "白云山",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600338",
+   "market": "SH",
+   "name": "西藏珠峰",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600339",
+   "market": "SH",
+   "name": "中油工程",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600348",
+   "market": "SH",
+   "name": "华阳股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600350",
+   "market": "SH",
+   "name": "山东高速",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600352",
+   "market": "SH",
+   "name": "浙江龙盛",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600358",
+   "market": "SH",
+   "name": "国旅联合",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600361",
+   "market": "SH",
+   "name": "创新新材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600363",
+   "market": "SH",
+   "name": "联创光电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600369",
+   "market": "SH",
+   "name": "西南证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600372",
+   "market": "SH",
+   "name": "中航机载",
+   "delisted": null,
+   "events": [
+    {
+     "date": "2023-03-17",
+     "type": "merger",
+     "detail": "中航机电→中航机载 (SZ002013→SH600372)",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "600373",
+   "market": "SH",
+   "name": "中文传媒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600376",
+   "market": "SH",
+   "name": "首开股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600377",
+   "market": "SH",
+   "name": "宁沪高速",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600378",
+   "market": "SH",
+   "name": "昊华科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600380",
+   "market": "SH",
+   "name": "健康元",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600388",
+   "market": "SH",
+   "name": "龙净环保",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600390",
+   "market": "SH",
+   "name": "五矿资本",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600392",
+   "market": "SH",
+   "name": "盛和资源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600393",
+   "market": "SH",
+   "name": "东华实业",
+   "delisted": {
+    "date": "2023-07-18",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2023-07-18",
+     "type": "delisting",
+     "detail": "ST粤泰",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600398",
+   "market": "SH",
+   "name": "海澜之家",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600399",
+   "market": "SH",
+   "name": "抚顺特钢",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600409",
+   "market": "SH",
+   "name": "三友化工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600410",
+   "market": "SH",
+   "name": "华胜天成",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600415",
+   "market": "SH",
+   "name": "小商品城",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600416",
+   "market": "SH",
+   "name": "湘电股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600418",
+   "market": "SH",
+   "name": "江淮汽车",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600426",
+   "market": "SH",
+   "name": "华鲁恒升",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600435",
+   "market": "SH",
+   "name": "北方导航",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600446",
+   "market": "SH",
+   "name": "金证股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600460",
+   "market": "SH",
+   "name": "士兰微",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600466",
+   "market": "SH",
+   "name": "蓝光发展",
+   "delisted": {
+    "date": "2023-06-06",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2023-06-06",
+     "type": "delisting",
+     "detail": "*ST蓝光",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600481",
+   "market": "SH",
+   "name": "双良节能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600482",
+   "market": "SH",
+   "name": "中国动力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600483",
+   "market": "SH",
+   "name": "福能股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600486",
+   "market": "SH",
+   "name": "扬农化工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600487",
+   "market": "SH",
+   "name": "亨通光电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600489",
+   "market": "SH",
+   "name": "中金黄金",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600497",
+   "market": "SH",
+   "name": "驰宏锌锗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600498",
+   "market": "SH",
+   "name": "烽火通信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600499",
+   "market": "SH",
+   "name": "科达制造",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600500",
+   "market": "SH",
+   "name": "中化国际",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600507",
+   "market": "SH",
+   "name": "方大特钢",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600511",
+   "market": "SH",
+   "name": "国药股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600515",
+   "market": "SH",
+   "name": "*ST基础",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600516",
+   "market": "SH",
+   "name": "方大炭素",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600517",
+   "market": "SH",
+   "name": "国网英大",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600518",
+   "market": "SH",
+   "name": "康美药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600521",
+   "market": "SH",
+   "name": "华海药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600522",
+   "market": "SH",
+   "name": "中天科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600528",
+   "market": "SH",
+   "name": "中铁工业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600529",
+   "market": "SH",
+   "name": "山东药玻",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600535",
+   "market": "SH",
+   "name": "天士力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600536",
+   "market": "SH",
+   "name": "中国软件",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600545",
+   "market": "SH",
+   "name": "卓郎智能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600546",
+   "market": "SH",
+   "name": "山煤国际",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600549",
+   "market": "SH",
+   "name": "厦门钨业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600556",
+   "market": "SH",
+   "name": "天下秀",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600562",
+   "market": "SH",
+   "name": "国睿科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600563",
+   "market": "SH",
+   "name": "法拉电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600566",
+   "market": "SH",
+   "name": "济川药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600567",
+   "market": "SH",
+   "name": "山鹰国际",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600572",
+   "market": "SH",
+   "name": "康恩贝",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600575",
+   "market": "SH",
+   "name": "淮河能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600578",
+   "market": "SH",
+   "name": "京能电力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600580",
+   "market": "SH",
+   "name": "卧龙电驱",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600582",
+   "market": "SH",
+   "name": "天地科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600583",
+   "market": "SH",
+   "name": "海油工程",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600591",
+   "market": "SH",
+   "name": "*ST上航",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600595",
+   "market": "SH",
+   "name": "中孚实业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600597",
+   "market": "SH",
+   "name": "光明乳业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600598",
+   "market": "SH",
+   "name": "北大荒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600601",
+   "market": "SH",
+   "name": "方正科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600602",
+   "market": "SH",
+   "name": "云赛智联",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600606",
+   "market": "SH",
+   "name": "绿地控股",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600612",
+   "market": "SH",
+   "name": "老凤祥",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600623",
+   "market": "SH",
+   "name": "华谊集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600629",
+   "market": "SH",
+   "name": "棱光实业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600633",
+   "market": "SH",
+   "name": "浙数文化",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600637",
+   "market": "SH",
+   "name": "东方明珠",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600639",
+   "market": "SH",
+   "name": "浦东金桥",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600640",
+   "market": "SH",
+   "name": "新国脉",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600642",
+   "market": "SH",
+   "name": "申能股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600643",
+   "market": "SH",
+   "name": "爱建集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600645",
+   "market": "SH",
+   "name": "中源协和",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600648",
+   "market": "SH",
+   "name": "外高桥",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600649",
+   "market": "SH",
+   "name": "城投控股",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600655",
+   "market": "SH",
+   "name": "豫园股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600657",
+   "market": "SH",
+   "name": "信达地产",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600663",
+   "market": "SH",
+   "name": "陆家嘴",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600664",
+   "market": "SH",
+   "name": "哈药股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600667",
+   "market": "SH",
+   "name": "太极实业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600673",
+   "market": "SH",
+   "name": "东阳光",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600675",
+   "market": "SH",
+   "name": "中华企业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600685",
+   "market": "SH",
+   "name": "中船防务",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600688",
+   "market": "SH",
+   "name": "上海石化",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600699",
+   "market": "SH",
+   "name": "均胜电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600704",
+   "market": "SH",
+   "name": "物产中大",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600705",
+   "market": "SH",
+   "name": "中航产融",
+   "delisted": {
+    "date": "2025-05-27",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2025-05-27",
+     "type": "delisting",
+     "detail": "中航产融",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600707",
+   "market": "SH",
+   "name": "彩虹股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600711",
+   "market": "SH",
+   "name": "盛屯矿业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600717",
+   "market": "SH",
+   "name": "天津港",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600718",
+   "market": "SH",
+   "name": "东软集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600720",
+   "market": "SH",
+   "name": "中交设计",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600727",
+   "market": "SH",
+   "name": "*ST 鲁北",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600728",
+   "market": "SH",
+   "name": "佳都科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600729",
+   "market": "SH",
+   "name": "重庆百货",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600732",
+   "market": "SH",
+   "name": "爱旭股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600733",
+   "market": "SH",
+   "name": "北汽蓝谷",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600737",
+   "market": "SH",
+   "name": "中粮糖业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600739",
+   "market": "SH",
+   "name": "辽宁成大",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600746",
+   "market": "SH",
+   "name": "江苏索普",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600748",
+   "market": "SH",
+   "name": "上实发展",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600754",
+   "market": "SH",
+   "name": "锦江酒店",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600755",
+   "market": "SH",
+   "name": "厦门国贸",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600761",
+   "market": "SH",
+   "name": "安徽合力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600763",
+   "market": "SH",
+   "name": "通策医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600764",
+   "market": "SH",
+   "name": "中电广通",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600765",
+   "market": "SH",
+   "name": "中航重机",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600776",
+   "market": "SH",
+   "name": "东方通信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600779",
+   "market": "SH",
+   "name": "水井坊",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600780",
+   "market": "SH",
+   "name": "通宝能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600782",
+   "market": "SH",
+   "name": "新钢股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600787",
+   "market": "SH",
+   "name": "中储股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600801",
+   "market": "SH",
+   "name": "华新建材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600803",
+   "market": "SH",
+   "name": "新奥股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600804",
+   "market": "SH",
+   "name": "鹏博士",
+   "delisted": {
+    "date": "2025-07-03",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2025-07-03",
+     "type": "delisting",
+     "detail": "退市鹏博",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600808",
+   "market": "SH",
+   "name": "马钢股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600811",
+   "market": "SH",
+   "name": "东方集团",
+   "delisted": {
+    "date": "2025-04-30",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2025-04-30",
+     "type": "delisting",
+     "detail": "*ST东方",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600816",
+   "market": "SH",
+   "name": "建元信托",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600820",
+   "market": "SH",
+   "name": "隧道股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600823",
+   "market": "SH",
+   "name": "世茂股份",
+   "delisted": {
+    "date": "2024-06-14",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2024-06-14",
+     "type": "delisting",
+     "detail": "*ST世茂",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "600827",
+   "market": "SH",
+   "name": "百联股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600835",
+   "market": "SH",
+   "name": "上海机电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600839",
+   "market": "SH",
+   "name": "四川长虹",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600848",
+   "market": "SH",
+   "name": "上海临港",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600859",
+   "market": "SH",
+   "name": "王府井",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600862",
+   "market": "SH",
+   "name": "中航高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600863",
+   "market": "SH",
+   "name": "华能蒙电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600867",
+   "market": "SH",
+   "name": "通化东宝",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600869",
+   "market": "SH",
+   "name": "远东股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600871",
+   "market": "SH",
+   "name": "石化油服",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600872",
+   "market": "SH",
+   "name": "中炬高新",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600873",
+   "market": "SH",
+   "name": "梅花生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600875",
+   "market": "SH",
+   "name": "东方电气",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600879",
+   "market": "SH",
+   "name": "航天电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600881",
+   "market": "SH",
+   "name": "亚泰集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600883",
+   "market": "SH",
+   "name": "博闻科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600884",
+   "market": "SH",
+   "name": "杉杉股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600885",
+   "market": "SH",
+   "name": "宏发股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600895",
+   "market": "SH",
+   "name": "张江高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600901",
+   "market": "SH",
+   "name": "江苏金租",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600903",
+   "market": "SH",
+   "name": "贵州燃气",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600906",
+   "market": "SH",
+   "name": "财达证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600908",
+   "market": "SH",
+   "name": "无锡银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600909",
+   "market": "SH",
+   "name": "华安证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600917",
+   "market": "SH",
+   "name": "重庆燃气",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600925",
+   "market": "SH",
+   "name": "苏能股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600927",
+   "market": "SH",
+   "name": "永安期货",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600928",
+   "market": "SH",
+   "name": "西安银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600956",
+   "market": "SH",
+   "name": "新天绿能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600959",
+   "market": "SH",
+   "name": "江苏有线",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600961",
+   "market": "SH",
+   "name": "株冶集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600967",
+   "market": "SH",
+   "name": "内蒙一机",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600968",
+   "market": "SH",
+   "name": "海油发展",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600970",
+   "market": "SH",
+   "name": "中材国际",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600977",
+   "market": "SH",
+   "name": "中国电影",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600985",
+   "market": "SH",
+   "name": "淮北矿业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600988",
+   "market": "SH",
+   "name": "赤峰黄金",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600995",
+   "market": "SH",
+   "name": "南网储能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "600998",
+   "market": "SH",
+   "name": "九州通",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601000",
+   "market": "SH",
+   "name": "唐山港",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601001",
+   "market": "SH",
+   "name": "晋控煤业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601003",
+   "market": "SH",
+   "name": "柳钢股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601005",
+   "market": "SH",
+   "name": "重庆钢铁",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601007",
+   "market": "SH",
+   "name": "金陵饭店",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601016",
+   "market": "SH",
+   "name": "节能风电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601019",
+   "market": "SH",
+   "name": "山东出版",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601058",
+   "market": "SH",
+   "name": "赛轮轮胎",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601061",
+   "market": "SH",
+   "name": "中信金属",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601068",
+   "market": "SH",
+   "name": "中铝国际",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601077",
+   "market": "SH",
+   "name": "渝农商行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601098",
+   "market": "SH",
+   "name": "中南传媒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601099",
+   "market": "SH",
+   "name": "太平洋",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601106",
+   "market": "SH",
+   "name": "中国一重",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601108",
+   "market": "SH",
+   "name": "财通证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601112",
+   "market": "SH",
+   "name": "振石股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601117",
+   "market": "SH",
+   "name": "中国化学",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601118",
+   "market": "SH",
+   "name": "海南橡胶",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601127",
+   "market": "SH",
+   "name": "小康股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601128",
+   "market": "SH",
+   "name": "常熟银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601136",
+   "market": "SH",
+   "name": "首创证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601139",
+   "market": "SH",
+   "name": "深圳燃气",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601155",
+   "market": "SH",
+   "name": "新城控股",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601156",
+   "market": "SH",
+   "name": "东航物流",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601158",
+   "market": "SH",
+   "name": "重庆水务",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601162",
+   "market": "SH",
+   "name": "天风证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601168",
+   "market": "SH",
+   "name": "西部矿业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601179",
+   "market": "SH",
+   "name": "中国西电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601187",
+   "market": "SH",
+   "name": "厦门银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601198",
+   "market": "SH",
+   "name": "东兴证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601200",
+   "market": "SH",
+   "name": "上海环境",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601212",
+   "market": "SH",
+   "name": "白银有色",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601216",
+   "market": "SH",
+   "name": "君正集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601228",
+   "market": "SH",
+   "name": "广州港",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601231",
+   "market": "SH",
+   "name": "环旭电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601233",
+   "market": "SH",
+   "name": "桐昆股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601236",
+   "market": "SH",
+   "name": "红塔证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601298",
+   "market": "SH",
+   "name": "青岛港",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601333",
+   "market": "SH",
+   "name": "广深铁路",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601399",
+   "market": "SH",
+   "name": "国机重装",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601456",
+   "market": "SH",
+   "name": "国联民生",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601512",
+   "market": "SH",
+   "name": "中新集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601555",
+   "market": "SH",
+   "name": "东吴证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601567",
+   "market": "SH",
+   "name": "三星医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601568",
+   "market": "SH",
+   "name": "北元集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601577",
+   "market": "SH",
+   "name": "长沙银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601598",
+   "market": "SH",
+   "name": "中国外运",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601607",
+   "market": "SH",
+   "name": "上海医药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601608",
+   "market": "SH",
+   "name": "中信重工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601611",
+   "market": "SH",
+   "name": "中国核建",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601615",
+   "market": "SH",
+   "name": "明阳智能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601636",
+   "market": "SH",
+   "name": "旗滨集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601665",
+   "market": "SH",
+   "name": "齐鲁银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601666",
+   "market": "SH",
+   "name": "平煤股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601689",
+   "market": "SH",
+   "name": "拓普集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601696",
+   "market": "SH",
+   "name": "中银证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601699",
+   "market": "SH",
+   "name": "潞安环能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601717",
+   "market": "SH",
+   "name": "中创智领",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601718",
+   "market": "SH",
+   "name": "际华集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601778",
+   "market": "SH",
+   "name": "晶科科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601799",
+   "market": "SH",
+   "name": "星宇股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601801",
+   "market": "SH",
+   "name": "皖新传媒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601808",
+   "market": "SH",
+   "name": "中海油服",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601828",
+   "market": "SH",
+   "name": "美凯龙",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601858",
+   "market": "SH",
+   "name": "中国科传",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601860",
+   "market": "SH",
+   "name": "紫金银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601865",
+   "market": "SH",
+   "name": "福莱特",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601866",
+   "market": "SH",
+   "name": "中远海发",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601868",
+   "market": "SH",
+   "name": "中国能建",
+   "delisted": null,
+   "events": [
+    {
+     "date": "2021-09-28",
+     "type": "merger",
+     "detail": "葛洲坝→中国能建 (SH600068→SH601868)",
+     "source": "https://zh.wikipedia.org/wiki/中国能源建设"
+    }
+   ]
+  },
+  {
+   "code": "601869",
+   "market": "SH",
+   "name": "长飞光纤",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601872",
+   "market": "SH",
+   "name": "招商轮船",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601880",
+   "market": "SH",
+   "name": "辽港股份",
+   "delisted": null,
+   "events": [
+    {
+     "date": "2021-01-29",
+     "type": "merger",
+     "detail": "营口港→辽港股份 (SH600317→SH601880)",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "601918",
+   "market": "SH",
+   "name": "新集能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601921",
+   "market": "SH",
+   "name": "浙版传媒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601928",
+   "market": "SH",
+   "name": "凤凰传媒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601933",
+   "market": "SH",
+   "name": "永辉超市",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601958",
+   "market": "SH",
+   "name": "金钼股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601965",
+   "market": "SH",
+   "name": "中国汽研",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601966",
+   "market": "SH",
+   "name": "玲珑轮胎",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601969",
+   "market": "SH",
+   "name": "海南矿业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601975",
+   "market": "SH",
+   "name": "招商南油",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601990",
+   "market": "SH",
+   "name": "南京证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601991",
+   "market": "SH",
+   "name": "大唐发电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601992",
+   "market": "SH",
+   "name": "金隅集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "601997",
+   "market": "SH",
+   "name": "贵阳银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603000",
+   "market": "SH",
+   "name": "人民网",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603026",
+   "market": "SH",
+   "name": "胜华新材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603049",
+   "market": "SH",
+   "name": "中策橡胶",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603056",
+   "market": "SH",
+   "name": "德邦股份",
+   "delisted": {
+    "date": "2026-03-31",
+    "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+   },
+   "events": [
+    {
+     "date": "2026-03-31",
+     "type": "delisting",
+     "detail": "德邦股份",
+     "source": "https://www.sse.com.cn/assortment/stock/list/delisting/"
+    }
+   ]
+  },
+  {
+   "code": "603077",
+   "market": "SH",
+   "name": "和邦生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603087",
+   "market": "SH",
+   "name": "甘李药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603092",
+   "market": "SH",
+   "name": "德力佳",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603119",
+   "market": "SH",
+   "name": "浙江荣泰",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603127",
+   "market": "SH",
+   "name": "昭衍新药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603129",
+   "market": "SH",
+   "name": "春风动力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603156",
+   "market": "SH",
+   "name": "养元饮品",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603160",
+   "market": "SH",
+   "name": "汇顶科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603175",
+   "market": "SH",
+   "name": "超颖电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603179",
+   "market": "SH",
+   "name": "新泉股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603185",
+   "market": "SH",
+   "name": "弘元绿能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603198",
+   "market": "SH",
+   "name": "迎驾贡酒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603218",
+   "market": "SH",
+   "name": "日月股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603225",
+   "market": "SH",
+   "name": "新凤鸣",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603228",
+   "market": "SH",
+   "name": "景旺电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603233",
+   "market": "SH",
+   "name": "大参林",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603256",
+   "market": "SH",
+   "name": "宏和科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603260",
+   "market": "SH",
+   "name": "合盛硅业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603267",
+   "market": "SH",
+   "name": "鸿远电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603290",
+   "market": "SH",
+   "name": "斯达半导",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603298",
+   "market": "SH",
+   "name": "杭叉集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603305",
+   "market": "SH",
+   "name": "旭升集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603308",
+   "market": "SH",
+   "name": "应流股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603317",
+   "market": "SH",
+   "name": "天味食品",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603328",
+   "market": "SH",
+   "name": "依顿电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603338",
+   "market": "SH",
+   "name": "浙江鼎力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603341",
+   "market": "SH",
+   "name": "龙旗科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603345",
+   "market": "SH",
+   "name": "安井食品",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603355",
+   "market": "SH",
+   "name": "莱克电气",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603377",
+   "market": "SH",
+   "name": "东方时尚",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603379",
+   "market": "SH",
+   "name": "三美股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603444",
+   "market": "SH",
+   "name": "吉比特",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603456",
+   "market": "SH",
+   "name": "九洲药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603486",
+   "market": "SH",
+   "name": "科沃斯",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603515",
+   "market": "SH",
+   "name": "欧普照明",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603517",
+   "market": "SH",
+   "name": "绝味食品",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603529",
+   "market": "SH",
+   "name": "爱玛科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603556",
+   "market": "SH",
+   "name": "海兴电力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603565",
+   "market": "SH",
+   "name": "中谷物流",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603568",
+   "market": "SH",
+   "name": "伟明环保",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603589",
+   "market": "SH",
+   "name": "口子窖",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603596",
+   "market": "SH",
+   "name": "伯特利",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603605",
+   "market": "SH",
+   "name": "珀莱雅",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603606",
+   "market": "SH",
+   "name": "东方电缆",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603613",
+   "market": "SH",
+   "name": "国联股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603638",
+   "market": "SH",
+   "name": "艾迪精密",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603650",
+   "market": "SH",
+   "name": "彤程新材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603658",
+   "market": "SH",
+   "name": "安图生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603659",
+   "market": "SH",
+   "name": "璞泰来",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603688",
+   "market": "SH",
+   "name": "石英股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603699",
+   "market": "SH",
+   "name": "纽威股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603707",
+   "market": "SH",
+   "name": "健友股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603708",
+   "market": "SH",
+   "name": "家家悦",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603712",
+   "market": "SH",
+   "name": "七一二",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603719",
+   "market": "SH",
+   "name": "良品铺子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603728",
+   "market": "SH",
+   "name": "鸣志电器",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603737",
+   "market": "SH",
+   "name": "三棵树",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603766",
+   "market": "SH",
+   "name": "隆鑫通用",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603786",
+   "market": "SH",
+   "name": "科博达",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603806",
+   "market": "SH",
+   "name": "福斯特",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603816",
+   "market": "SH",
+   "name": "顾家家居",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603826",
+   "market": "SH",
+   "name": "坤彩科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603833",
+   "market": "SH",
+   "name": "欧派家居",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603858",
+   "market": "SH",
+   "name": "步长制药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603866",
+   "market": "SH",
+   "name": "桃李面包",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603868",
+   "market": "SH",
+   "name": "飞科电器",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603882",
+   "market": "SH",
+   "name": "金域医学",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603883",
+   "market": "SH",
+   "name": "老百姓",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603885",
+   "market": "SH",
+   "name": "吉祥航空",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603888",
+   "market": "SH",
+   "name": "新华网",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603893",
+   "market": "SH",
+   "name": "瑞芯微",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603899",
+   "market": "SH",
+   "name": "晨光股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603920",
+   "market": "SH",
+   "name": "世运电路",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603927",
+   "market": "SH",
+   "name": "中科软",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603939",
+   "market": "SH",
+   "name": "益丰药房",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603979",
+   "market": "SH",
+   "name": "金诚信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "603983",
+   "market": "SH",
+   "name": "丸美股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "605117",
+   "market": "SH",
+   "name": "德业股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "605358",
+   "market": "SH",
+   "name": "立昂微",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "605589",
+   "market": "SH",
+   "name": "圣泉集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688002",
+   "market": "SH",
+   "name": "睿创微纳",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688005",
+   "market": "SH",
+   "name": "容百科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688006",
+   "market": "SH",
+   "name": "杭可科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688009",
+   "market": "SH",
+   "name": "中国通号",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688017",
+   "market": "SH",
+   "name": "绿的谐波",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688018",
+   "market": "SH",
+   "name": "乐鑫科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688019",
+   "market": "SH",
+   "name": "安集科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688027",
+   "market": "SH",
+   "name": "国盾量子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688029",
+   "market": "SH",
+   "name": "南微医学",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688032",
+   "market": "SH",
+   "name": "禾迈股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688037",
+   "market": "SH",
+   "name": "芯源微",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688047",
+   "market": "SH",
+   "name": "龙芯中科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688052",
+   "market": "SH",
+   "name": "纳芯微",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688063",
+   "market": "SH",
+   "name": "派能科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688065",
+   "market": "SH",
+   "name": "凯赛生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688072",
+   "market": "SH",
+   "name": "拓荆科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688082",
+   "market": "SH",
+   "name": "盛美上海",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688088",
+   "market": "SH",
+   "name": "虹软科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688099",
+   "market": "SH",
+   "name": "晶晨股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688100",
+   "market": "SH",
+   "name": "威胜信息",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688105",
+   "market": "SH",
+   "name": "诺唯赞",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688107",
+   "market": "SH",
+   "name": "安路科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688114",
+   "market": "SH",
+   "name": "华大智造",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688116",
+   "market": "SH",
+   "name": "天奈科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688120",
+   "market": "SH",
+   "name": "华海清科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688122",
+   "market": "SH",
+   "name": "西部超导",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688153",
+   "market": "SH",
+   "name": "唯捷创芯",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688166",
+   "market": "SH",
+   "name": "博瑞医药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688169",
+   "market": "SH",
+   "name": "石头科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688172",
+   "market": "SH",
+   "name": "燕东微",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688180",
+   "market": "SH",
+   "name": "君实生物-U",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688183",
+   "market": "SH",
+   "name": "生益电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688185",
+   "market": "SH",
+   "name": "康希诺",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688187",
+   "market": "SH",
+   "name": "时代电气",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688188",
+   "market": "SH",
+   "name": "柏楚电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688192",
+   "market": "SH",
+   "name": "迪哲医药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688200",
+   "market": "SH",
+   "name": "华峰测控",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688208",
+   "market": "SH",
+   "name": "道通科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688213",
+   "market": "SH",
+   "name": "思特威",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688220",
+   "market": "SH",
+   "name": "翱捷科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688234",
+   "market": "SH",
+   "name": "天岳先进",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688235",
+   "market": "SH",
+   "name": "百济神州",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688248",
+   "market": "SH",
+   "name": "南网科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688249",
+   "market": "SH",
+   "name": "晶合集成",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688256",
+   "market": "SH",
+   "name": "寒武纪-U",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688266",
+   "market": "SH",
+   "name": "泽璟制药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688276",
+   "market": "SH",
+   "name": "百克生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688278",
+   "market": "SH",
+   "name": "特宝生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688281",
+   "market": "SH",
+   "name": "华秦科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688289",
+   "market": "SH",
+   "name": "圣湘生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688295",
+   "market": "SH",
+   "name": "中复神鹰",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688297",
+   "market": "SH",
+   "name": "中无人机",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688301",
+   "market": "SH",
+   "name": "奕瑞科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688313",
+   "market": "SH",
+   "name": "仕佳光子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688318",
+   "market": "SH",
+   "name": "财富趋势",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688321",
+   "market": "SH",
+   "name": "微芯生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688322",
+   "market": "SH",
+   "name": "奥比中光",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688331",
+   "market": "SH",
+   "name": "荣昌生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688336",
+   "market": "SH",
+   "name": "三生国健",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688343",
+   "market": "SH",
+   "name": "云天励飞",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688347",
+   "market": "SH",
+   "name": "华虹宏力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688348",
+   "market": "SH",
+   "name": "昱能科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688349",
+   "market": "SH",
+   "name": "三一重能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688361",
+   "market": "SH",
+   "name": "中科飞测",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688363",
+   "market": "SH",
+   "name": "华熙生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688375",
+   "market": "SH",
+   "name": "国博电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688385",
+   "market": "SH",
+   "name": "复旦微电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688387",
+   "market": "SH",
+   "name": "信科移动",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688390",
+   "market": "SH",
+   "name": "固德威",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688411",
+   "market": "SH",
+   "name": "海博思创",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688425",
+   "market": "SH",
+   "name": "铁建重工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688469",
+   "market": "SH",
+   "name": "芯联集成",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688475",
+   "market": "SH",
+   "name": "萤石网络",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688498",
+   "market": "SH",
+   "name": "源杰科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688516",
+   "market": "SH",
+   "name": "奥特维",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688520",
+   "market": "SH",
+   "name": "神州细胞",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688521",
+   "market": "SH",
+   "name": "芯原股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688525",
+   "market": "SH",
+   "name": "佰维存储",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688536",
+   "market": "SH",
+   "name": "思瑞浦",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688538",
+   "market": "SH",
+   "name": "和辉光电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688561",
+   "market": "SH",
+   "name": "奇安信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688563",
+   "market": "SH",
+   "name": "航材股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688567",
+   "market": "SH",
+   "name": "孚能科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688568",
+   "market": "SH",
+   "name": "中科星图",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688578",
+   "market": "SH",
+   "name": "艾力斯",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688582",
+   "market": "SH",
+   "name": "芯动联科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688599",
+   "market": "SH",
+   "name": "天合光能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688608",
+   "market": "SH",
+   "name": "恒玄科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688615",
+   "market": "SH",
+   "name": "合合信息",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688617",
+   "market": "SH",
+   "name": "惠泰医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688629",
+   "market": "SH",
+   "name": "华丰科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688676",
+   "market": "SH",
+   "name": "金盘科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688690",
+   "market": "SH",
+   "name": "纳微科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688692",
+   "market": "SH",
+   "name": "达梦数据",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688702",
+   "market": "SH",
+   "name": "盛科通信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688708",
+   "market": "SH",
+   "name": "佳驰科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688709",
+   "market": "SH",
+   "name": "成都华微",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688728",
+   "market": "SH",
+   "name": "格科微",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688772",
+   "market": "SH",
+   "name": "珠海冠宇",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688777",
+   "market": "SH",
+   "name": "中控技术",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688778",
+   "market": "SH",
+   "name": "厦钨新能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688779",
+   "market": "SH",
+   "name": "五矿新能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "688819",
+   "market": "SH",
+   "name": "天能股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "689009",
+   "market": "SH",
+   "name": "九号公司",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000008",
+   "market": "SZ",
+   "name": "神州高铁",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000009",
+   "market": "SZ",
+   "name": "中国宝安",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000012",
+   "market": "SZ",
+   "name": "南玻A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000021",
+   "market": "SZ",
+   "name": "深科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000027",
+   "market": "SZ",
+   "name": "深圳能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000028",
+   "market": "SZ",
+   "name": "国药一致",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000031",
+   "market": "SZ",
+   "name": "大悦城",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000032",
+   "market": "SZ",
+   "name": "深桑达Ａ",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000034",
+   "market": "SZ",
+   "name": "神州数码",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000039",
+   "market": "SZ",
+   "name": "中集集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000046",
+   "market": "SZ",
+   "name": "泛海控股",
+   "delisted": {
+    "date": "2024-02-07",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2024-02-07",
+     "type": "delisting",
+     "detail": "*ST泛海",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "000050",
+   "market": "SZ",
+   "name": "深天马A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000060",
+   "market": "SZ",
+   "name": "中金岭南",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000061",
+   "market": "SZ",
+   "name": "农产品",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000062",
+   "market": "SZ",
+   "name": "深圳华强",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000066",
+   "market": "SZ",
+   "name": "中国长城",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000078",
+   "market": "SZ",
+   "name": "海王生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000088",
+   "market": "SZ",
+   "name": "盐田港",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000089",
+   "market": "SZ",
+   "name": "深圳机场",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000090",
+   "market": "SZ",
+   "name": "天健集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000151",
+   "market": "SZ",
+   "name": "中成股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000155",
+   "market": "SZ",
+   "name": "川能动力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000156",
+   "market": "SZ",
+   "name": "华数传媒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000158",
+   "market": "SZ",
+   "name": "常山北明",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000301",
+   "market": "SZ",
+   "name": "东方盛虹",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000400",
+   "market": "SZ",
+   "name": "许继电气",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000401",
+   "market": "SZ",
+   "name": "冀东水泥",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000402",
+   "market": "SZ",
+   "name": "金融街",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000403",
+   "market": "SZ",
+   "name": "派林生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000415",
+   "market": "SZ",
+   "name": "渤海租赁",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000420",
+   "market": "SZ",
+   "name": "吉林化纤",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000423",
+   "market": "SZ",
+   "name": "东阿阿胶",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000426",
+   "market": "SZ",
+   "name": "兴业银锡",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000429",
+   "market": "SZ",
+   "name": "粤高速A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000488",
+   "market": "SZ",
+   "name": "晨鸣纸业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000501",
+   "market": "SZ",
+   "name": "鄂武商A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000503",
+   "market": "SZ",
+   "name": "海虹控股",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000513",
+   "market": "SZ",
+   "name": "丽珠集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000518",
+   "market": "SZ",
+   "name": "*ST 生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000519",
+   "market": "SZ",
+   "name": "中兵红箭",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000522",
+   "market": "SZ",
+   "name": "白云山 A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000528",
+   "market": "SZ",
+   "name": "柳工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000537",
+   "market": "SZ",
+   "name": "绿发电力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000539",
+   "market": "SZ",
+   "name": "粤电力 A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000540",
+   "market": "SZ",
+   "name": "*ST中天",
+   "delisted": {
+    "date": "2023-06-30",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2023-06-30",
+     "type": "delisting",
+     "detail": "*ST中天",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "000543",
+   "market": "SZ",
+   "name": "皖能电力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000547",
+   "market": "SZ",
+   "name": "航天发展",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000553",
+   "market": "SZ",
+   "name": "安道麦A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000559",
+   "market": "SZ",
+   "name": "万向钱潮",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000563",
+   "market": "SZ",
+   "name": "陕国投A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000564",
+   "market": "SZ",
+   "name": "*ST大集",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000570",
+   "market": "SZ",
+   "name": "苏常柴 A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000581",
+   "market": "SZ",
+   "name": "威孚高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000582",
+   "market": "SZ",
+   "name": "北部湾港",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000591",
+   "market": "SZ",
+   "name": "太阳能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000598",
+   "market": "SZ",
+   "name": "兴蓉环境",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000600",
+   "market": "SZ",
+   "name": "建投能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000623",
+   "market": "SZ",
+   "name": "吉林敖东",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000629",
+   "market": "SZ",
+   "name": "钒钛股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000630",
+   "market": "SZ",
+   "name": "铜陵有色",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000636",
+   "market": "SZ",
+   "name": "风华高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000637",
+   "market": "SZ",
+   "name": "茂化实华",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000656",
+   "market": "SZ",
+   "name": "金科股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000657",
+   "market": "SZ",
+   "name": "中钨高新",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000661",
+   "market": "SZ",
+   "name": "长春高新",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000671",
+   "market": "SZ",
+   "name": "阳光城",
+   "delisted": {
+    "date": "2023-08-16",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2023-08-16",
+     "type": "delisting",
+     "detail": "ST阳光城",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "000681",
+   "market": "SZ",
+   "name": "视觉中国",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000683",
+   "market": "SZ",
+   "name": "博源化工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000685",
+   "market": "SZ",
+   "name": "中山公用",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000686",
+   "market": "SZ",
+   "name": "东北证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000690",
+   "market": "SZ",
+   "name": "宝新能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000703",
+   "market": "SZ",
+   "name": "恒逸石化",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000709",
+   "market": "SZ",
+   "name": "河钢股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000717",
+   "market": "SZ",
+   "name": "中南股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000718",
+   "market": "SZ",
+   "name": "苏宁环球",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000723",
+   "market": "SZ",
+   "name": "美锦能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000727",
+   "market": "SZ",
+   "name": "华东科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000728",
+   "market": "SZ",
+   "name": "国元证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000729",
+   "market": "SZ",
+   "name": "燕京啤酒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000732",
+   "market": "SZ",
+   "name": "泰禾集团",
+   "delisted": {
+    "date": "2023-08-04",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2023-08-04",
+     "type": "delisting",
+     "detail": "ST泰禾",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "000733",
+   "market": "SZ",
+   "name": "振华科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000737",
+   "market": "SZ",
+   "name": "北方铜业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000738",
+   "market": "SZ",
+   "name": "航发控制",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000739",
+   "market": "SZ",
+   "name": "普洛药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000748",
+   "market": "SZ",
+   "name": "长城信息",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000750",
+   "market": "SZ",
+   "name": "国海证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000755",
+   "market": "SZ",
+   "name": "山西三维",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000758",
+   "market": "SZ",
+   "name": "中色股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000778",
+   "market": "SZ",
+   "name": "新兴铸管",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000783",
+   "market": "SZ",
+   "name": "长江证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000785",
+   "market": "SZ",
+   "name": "居然智家",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000786",
+   "market": "SZ",
+   "name": "北新建材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000799",
+   "market": "SZ",
+   "name": "酒鬼酒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000800",
+   "market": "SZ",
+   "name": "一汽解放",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000807",
+   "market": "SZ",
+   "name": "云铝股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000811",
+   "market": "SZ",
+   "name": "烟台冰轮",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000813",
+   "market": "SZ",
+   "name": "德展健康",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000815",
+   "market": "SZ",
+   "name": "美利纸业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000818",
+   "market": "SZ",
+   "name": "航锦科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000825",
+   "market": "SZ",
+   "name": "太钢不锈",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000826",
+   "market": "SZ",
+   "name": "启迪环境",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000830",
+   "market": "SZ",
+   "name": "鲁西化工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000831",
+   "market": "SZ",
+   "name": "中国稀土",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000851",
+   "market": "SZ",
+   "name": "高鸿股份",
+   "delisted": {
+    "date": "2025-11-11",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2025-11-11",
+     "type": "delisting",
+     "detail": "*ST高鸿",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "000869",
+   "market": "SZ",
+   "name": "张裕A",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000877",
+   "market": "SZ",
+   "name": "天山股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000878",
+   "market": "SZ",
+   "name": "云南铜业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000883",
+   "market": "SZ",
+   "name": "湖北能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000887",
+   "market": "SZ",
+   "name": "中鼎股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000890",
+   "market": "SZ",
+   "name": "法尔胜",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000893",
+   "market": "SZ",
+   "name": "亚钾国际",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000898",
+   "market": "SZ",
+   "name": "鞍钢股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000921",
+   "market": "SZ",
+   "name": "海信家电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000930",
+   "market": "SZ",
+   "name": "中粮科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000932",
+   "market": "SZ",
+   "name": "华菱钢铁",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000933",
+   "market": "SZ",
+   "name": "神火股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000937",
+   "market": "SZ",
+   "name": "冀中能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000951",
+   "market": "SZ",
+   "name": "中国重汽",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000958",
+   "market": "SZ",
+   "name": "电投产融",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000959",
+   "market": "SZ",
+   "name": "首钢股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000960",
+   "market": "SZ",
+   "name": "锡业股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000961",
+   "market": "SZ",
+   "name": "中南建设",
+   "delisted": {
+    "date": "2024-07-11",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2024-07-11",
+     "type": "delisting",
+     "detail": "ST中南",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "000967",
+   "market": "SZ",
+   "name": "盈峰环境",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000970",
+   "market": "SZ",
+   "name": "中科三环",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000975",
+   "market": "SZ",
+   "name": "银泰黄金",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000983",
+   "market": "SZ",
+   "name": "山西焦煤",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000987",
+   "market": "SZ",
+   "name": "越秀资本",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000988",
+   "market": "SZ",
+   "name": "华工科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000990",
+   "market": "SZ",
+   "name": "诚志股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000997",
+   "market": "SZ",
+   "name": "新大陆",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000998",
+   "market": "SZ",
+   "name": "隆平高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "000999",
+   "market": "SZ",
+   "name": "华润三九",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001203",
+   "market": "SZ",
+   "name": "大中矿业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001213",
+   "market": "SZ",
+   "name": "中铁特货",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001221",
+   "market": "SZ",
+   "name": "悍高集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001227",
+   "market": "SZ",
+   "name": "兰州银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001286",
+   "market": "SZ",
+   "name": "陕西能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001309",
+   "market": "SZ",
+   "name": "德明利",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001386",
+   "market": "SZ",
+   "name": "马可波罗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001389",
+   "market": "SZ",
+   "name": "广合科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001696",
+   "market": "SZ",
+   "name": "宗申动力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001872",
+   "market": "SZ",
+   "name": "招商港口",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001914",
+   "market": "SZ",
+   "name": "招商积余",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "001965",
+   "market": "SZ",
+   "name": "招商公路",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002002",
+   "market": "SZ",
+   "name": "鸿达兴业",
+   "delisted": {
+    "date": "2024-03-18",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2024-03-18",
+     "type": "delisting",
+     "detail": "ST鸿达",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "002004",
+   "market": "SZ",
+   "name": "华邦健康",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002007",
+   "market": "SZ",
+   "name": "华兰生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002008",
+   "market": "SZ",
+   "name": "大族激光",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002010",
+   "market": "SZ",
+   "name": "传化智联",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002013",
+   "market": "SZ",
+   "name": "中航机电",
+   "delisted": null,
+   "events": [
+    {
+     "date": "2023-03-17",
+     "type": "merger",
+     "detail": "中航机电→中航机载 (SZ002013→SH600372)",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "002019",
+   "market": "SZ",
+   "name": "亿帆医药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002025",
+   "market": "SZ",
+   "name": "航天电器",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002028",
+   "market": "SZ",
+   "name": "思源电气",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002030",
+   "market": "SZ",
+   "name": "达安基因",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002031",
+   "market": "SZ",
+   "name": "巨轮股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002032",
+   "market": "SZ",
+   "name": "苏泊尔",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002038",
+   "market": "SZ",
+   "name": "双鹭药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002044",
+   "market": "SZ",
+   "name": "美年健康",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002048",
+   "market": "SZ",
+   "name": "宁波华翔",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002051",
+   "market": "SZ",
+   "name": "中工国际",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002056",
+   "market": "SZ",
+   "name": "横店东磁",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002064",
+   "market": "SZ",
+   "name": "华峰化学",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002065",
+   "market": "SZ",
+   "name": "东华软件",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002074",
+   "market": "SZ",
+   "name": "国轩高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002075",
+   "market": "SZ",
+   "name": "沙钢股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002078",
+   "market": "SZ",
+   "name": "太阳纸业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002080",
+   "market": "SZ",
+   "name": "中材科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002081",
+   "market": "SZ",
+   "name": "金螳螂",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002085",
+   "market": "SZ",
+   "name": "万丰奥威",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002092",
+   "market": "SZ",
+   "name": "ST中泰",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002093",
+   "market": "SZ",
+   "name": "国脉科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002097",
+   "market": "SZ",
+   "name": "山河智能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002110",
+   "market": "SZ",
+   "name": "三钢闽光",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002120",
+   "market": "SZ",
+   "name": "韵达股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002124",
+   "market": "SZ",
+   "name": "天邦食品",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002126",
+   "market": "SZ",
+   "name": "银轮股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002127",
+   "market": "SZ",
+   "name": "南极电商",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002128",
+   "market": "SZ",
+   "name": "电投能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002130",
+   "market": "SZ",
+   "name": "沃尔核材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002131",
+   "market": "SZ",
+   "name": "利欧股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002138",
+   "market": "SZ",
+   "name": "顺络电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002146",
+   "market": "SZ",
+   "name": "荣盛发展",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002152",
+   "market": "SZ",
+   "name": "广电运通",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002153",
+   "market": "SZ",
+   "name": "石基信息",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002154",
+   "market": "SZ",
+   "name": "报喜鸟",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002155",
+   "market": "SZ",
+   "name": "湖南黄金",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002156",
+   "market": "SZ",
+   "name": "通富微电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002157",
+   "market": "SZ",
+   "name": "正邦科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002174",
+   "market": "SZ",
+   "name": "游族网络",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002180",
+   "market": "SZ",
+   "name": "纳思达",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002183",
+   "market": "SZ",
+   "name": "怡亚通",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002185",
+   "market": "SZ",
+   "name": "华天科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002187",
+   "market": "SZ",
+   "name": "广百股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002191",
+   "market": "SZ",
+   "name": "劲嘉股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002192",
+   "market": "SZ",
+   "name": "融捷股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002195",
+   "market": "SZ",
+   "name": "岩山科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002202",
+   "market": "SZ",
+   "name": "金风科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002203",
+   "market": "SZ",
+   "name": "海亮股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002212",
+   "market": "SZ",
+   "name": "天融信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002217",
+   "market": "SZ",
+   "name": "合力泰",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002221",
+   "market": "SZ",
+   "name": "东华能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002223",
+   "market": "SZ",
+   "name": "鱼跃医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002233",
+   "market": "SZ",
+   "name": "塔牌集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002240",
+   "market": "SZ",
+   "name": "盛新锂能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002242",
+   "market": "SZ",
+   "name": "九阳股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002244",
+   "market": "SZ",
+   "name": "滨江集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002249",
+   "market": "SZ",
+   "name": "大洋电机",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002250",
+   "market": "SZ",
+   "name": "联化科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002252",
+   "market": "SZ",
+   "name": "上海莱士",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002261",
+   "market": "SZ",
+   "name": "拓维信息",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002262",
+   "market": "SZ",
+   "name": "恩华药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002265",
+   "market": "SZ",
+   "name": "建设工业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002266",
+   "market": "SZ",
+   "name": "浙富控股",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002268",
+   "market": "SZ",
+   "name": "电科网安",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002271",
+   "market": "SZ",
+   "name": "东方雨虹",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002273",
+   "market": "SZ",
+   "name": "水晶光电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002281",
+   "market": "SZ",
+   "name": "光迅科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002294",
+   "market": "SZ",
+   "name": "信立泰",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002299",
+   "market": "SZ",
+   "name": "圣农发展",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002302",
+   "market": "SZ",
+   "name": "西部建设",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002312",
+   "market": "SZ",
+   "name": "川发龙蟒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002317",
+   "market": "SZ",
+   "name": "众生药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002318",
+   "market": "SZ",
+   "name": "久立特材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002326",
+   "market": "SZ",
+   "name": "永太科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002335",
+   "market": "SZ",
+   "name": "科华数据",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002340",
+   "market": "SZ",
+   "name": "格林美",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002353",
+   "market": "SZ",
+   "name": "杰瑞股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002368",
+   "market": "SZ",
+   "name": "太极股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002372",
+   "market": "SZ",
+   "name": "伟星新材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002373",
+   "market": "SZ",
+   "name": "千方科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002375",
+   "market": "SZ",
+   "name": "亚厦股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002382",
+   "market": "SZ",
+   "name": "蓝帆医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002384",
+   "market": "SZ",
+   "name": "东山精密",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002385",
+   "market": "SZ",
+   "name": "大北农",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002387",
+   "market": "SZ",
+   "name": "维信诺",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002390",
+   "market": "SZ",
+   "name": "信邦制药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002396",
+   "market": "SZ",
+   "name": "星网锐捷",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002399",
+   "market": "SZ",
+   "name": "海普瑞",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002402",
+   "market": "SZ",
+   "name": "和而泰",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002407",
+   "market": "SZ",
+   "name": "多氟多",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002408",
+   "market": "SZ",
+   "name": "齐翔腾达",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002409",
+   "market": "SZ",
+   "name": "雅克科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002410",
+   "market": "SZ",
+   "name": "广联达",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002414",
+   "market": "SZ",
+   "name": "高德红外",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002416",
+   "market": "SZ",
+   "name": "爱施德",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002419",
+   "market": "SZ",
+   "name": "天虹股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002422",
+   "market": "SZ",
+   "name": "科伦药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002423",
+   "market": "SZ",
+   "name": "中粮资本",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002424",
+   "market": "SZ",
+   "name": "贵州百灵",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002429",
+   "market": "SZ",
+   "name": "兆驰股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002430",
+   "market": "SZ",
+   "name": "杭氧股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002432",
+   "market": "SZ",
+   "name": "九安医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002434",
+   "market": "SZ",
+   "name": "万里扬",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002436",
+   "market": "SZ",
+   "name": "兴森科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002439",
+   "market": "SZ",
+   "name": "启明星辰",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002440",
+   "market": "SZ",
+   "name": "闰土股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002444",
+   "market": "SZ",
+   "name": "巨星科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002458",
+   "market": "SZ",
+   "name": "益生股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002461",
+   "market": "SZ",
+   "name": "珠江啤酒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002463",
+   "market": "SZ",
+   "name": "沪电股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002465",
+   "market": "SZ",
+   "name": "海格通信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002468",
+   "market": "SZ",
+   "name": "申通快递",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002470",
+   "market": "SZ",
+   "name": "*ST金正",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002472",
+   "market": "SZ",
+   "name": "双环传动",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002487",
+   "market": "SZ",
+   "name": "大金重工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002497",
+   "market": "SZ",
+   "name": "雅化集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002500",
+   "market": "SZ",
+   "name": "山西证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002503",
+   "market": "SZ",
+   "name": "搜于特",
+   "delisted": {
+    "date": "2023-08-11",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2023-08-11",
+     "type": "delisting",
+     "detail": "*ST搜特",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "002505",
+   "market": "SZ",
+   "name": "鹏都农牧",
+   "delisted": {
+    "date": "2024-08-30",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2024-08-30",
+     "type": "delisting",
+     "detail": "鹏都农牧",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "002506",
+   "market": "SZ",
+   "name": "协鑫集成",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002507",
+   "market": "SZ",
+   "name": "涪陵榨菜",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002508",
+   "market": "SZ",
+   "name": "老板电器",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002511",
+   "market": "SZ",
+   "name": "中顺洁柔",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002517",
+   "market": "SZ",
+   "name": "恺英网络",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002518",
+   "market": "SZ",
+   "name": "科士达",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002531",
+   "market": "SZ",
+   "name": "天顺风能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002532",
+   "market": "SZ",
+   "name": "天山铝业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002544",
+   "market": "SZ",
+   "name": "杰赛科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002557",
+   "market": "SZ",
+   "name": "洽洽食品",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002558",
+   "market": "SZ",
+   "name": "巨人网络",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002563",
+   "market": "SZ",
+   "name": "森马服饰",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002568",
+   "market": "SZ",
+   "name": "百润股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002572",
+   "market": "SZ",
+   "name": "索菲亚",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002583",
+   "market": "SZ",
+   "name": "海能达",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002589",
+   "market": "SZ",
+   "name": "瑞康医药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002595",
+   "market": "SZ",
+   "name": "豪迈科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002600",
+   "market": "SZ",
+   "name": "领益智造",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002601",
+   "market": "SZ",
+   "name": "龙佰集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002603",
+   "market": "SZ",
+   "name": "以岭药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002607",
+   "market": "SZ",
+   "name": "中公教育",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002608",
+   "market": "SZ",
+   "name": "江苏国信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002624",
+   "market": "SZ",
+   "name": "完美世界",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002625",
+   "market": "SZ",
+   "name": "光启技术",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002635",
+   "market": "SZ",
+   "name": "安洁科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002640",
+   "market": "SZ",
+   "name": "*ST跨境",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002648",
+   "market": "SZ",
+   "name": "卫星化学",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002653",
+   "market": "SZ",
+   "name": "海思科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002670",
+   "market": "SZ",
+   "name": "国盛证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002673",
+   "market": "SZ",
+   "name": "西部证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002683",
+   "market": "SZ",
+   "name": "广东宏大",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002690",
+   "market": "SZ",
+   "name": "美亚光电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002701",
+   "market": "SZ",
+   "name": "奥瑞金",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002705",
+   "market": "SZ",
+   "name": "新宝股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002709",
+   "market": "SZ",
+   "name": "天赐材料",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002738",
+   "market": "SZ",
+   "name": "中矿资源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002739",
+   "market": "SZ",
+   "name": "儒意电影",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002745",
+   "market": "SZ",
+   "name": "木林森",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002756",
+   "market": "SZ",
+   "name": "永兴材料",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002761",
+   "market": "SZ",
+   "name": "浙江建投",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002773",
+   "market": "SZ",
+   "name": "康弘药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002791",
+   "market": "SZ",
+   "name": "坚朗五金",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002797",
+   "market": "SZ",
+   "name": "第一创业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002807",
+   "market": "SZ",
+   "name": "江阴银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002812",
+   "market": "SZ",
+   "name": "恩捷股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002815",
+   "market": "SZ",
+   "name": "崇达技术",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002818",
+   "market": "SZ",
+   "name": "富森美",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002821",
+   "market": "SZ",
+   "name": "凯莱英",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002831",
+   "market": "SZ",
+   "name": "裕同科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002837",
+   "market": "SZ",
+   "name": "英维克",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002839",
+   "market": "SZ",
+   "name": "张家港行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002841",
+   "market": "SZ",
+   "name": "视源股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002850",
+   "market": "SZ",
+   "name": "科达利",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002851",
+   "market": "SZ",
+   "name": "麦格米特",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002865",
+   "market": "SZ",
+   "name": "钧达股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002867",
+   "market": "SZ",
+   "name": "周大生",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002901",
+   "market": "SZ",
+   "name": "大博医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002920",
+   "market": "SZ",
+   "name": "德赛西威",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002925",
+   "market": "SZ",
+   "name": "盈趣科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002926",
+   "market": "SZ",
+   "name": "华西证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002936",
+   "market": "SZ",
+   "name": "郑州银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002939",
+   "market": "SZ",
+   "name": "长城证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002941",
+   "market": "SZ",
+   "name": "新疆交建",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002945",
+   "market": "SZ",
+   "name": "华林证券",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002946",
+   "market": "SZ",
+   "name": "新乳业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002948",
+   "market": "SZ",
+   "name": "青岛银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002958",
+   "market": "SZ",
+   "name": "青农商行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002966",
+   "market": "SZ",
+   "name": "苏州银行",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002984",
+   "market": "SZ",
+   "name": "森麒麟",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "002985",
+   "market": "SZ",
+   "name": "北摩高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "003021",
+   "market": "SZ",
+   "name": "兆威机电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "003022",
+   "market": "SZ",
+   "name": "联泓新科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "003031",
+   "market": "SZ",
+   "name": "中瓷电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "003035",
+   "market": "SZ",
+   "name": "南网能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300001",
+   "market": "SZ",
+   "name": "特锐德",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300002",
+   "market": "SZ",
+   "name": "神州泰岳",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300003",
+   "market": "SZ",
+   "name": "乐普医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300009",
+   "market": "SZ",
+   "name": "安科生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300010",
+   "market": "SZ",
+   "name": "豆神教育",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300012",
+   "market": "SZ",
+   "name": "华测检测",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300017",
+   "market": "SZ",
+   "name": "网宿科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300024",
+   "market": "SZ",
+   "name": "机器人",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300026",
+   "market": "SZ",
+   "name": "红日药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300037",
+   "market": "SZ",
+   "name": "新宙邦",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300054",
+   "market": "SZ",
+   "name": "鼎龙股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300058",
+   "market": "SZ",
+   "name": "蓝色光标",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300070",
+   "market": "SZ",
+   "name": "碧水源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300072",
+   "market": "SZ",
+   "name": "海新能科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300073",
+   "market": "SZ",
+   "name": "当升科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300088",
+   "market": "SZ",
+   "name": "长信科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300100",
+   "market": "SZ",
+   "name": "双林股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300113",
+   "market": "SZ",
+   "name": "顺网科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300115",
+   "market": "SZ",
+   "name": "长盈精密",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300118",
+   "market": "SZ",
+   "name": "东方日升",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300133",
+   "market": "SZ",
+   "name": "华策影视",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300134",
+   "market": "SZ",
+   "name": "大富科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300136",
+   "market": "SZ",
+   "name": "信维通信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300140",
+   "market": "SZ",
+   "name": "节能环境",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300142",
+   "market": "SZ",
+   "name": "沃森生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300144",
+   "market": "SZ",
+   "name": "宋城演艺",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300146",
+   "market": "SZ",
+   "name": "汤臣倍健",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300166",
+   "market": "SZ",
+   "name": "东方国信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300168",
+   "market": "SZ",
+   "name": "万达信息",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300180",
+   "market": "SZ",
+   "name": "华峰超纤",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300182",
+   "market": "SZ",
+   "name": "捷成股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300207",
+   "market": "SZ",
+   "name": "欣旺达",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300212",
+   "market": "SZ",
+   "name": "易华录",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300223",
+   "market": "SZ",
+   "name": "北京君正",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300244",
+   "market": "SZ",
+   "name": "迪安诊断",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300251",
+   "market": "SZ",
+   "name": "光线传媒",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300253",
+   "market": "SZ",
+   "name": "卫宁健康",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300257",
+   "market": "SZ",
+   "name": "开山股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300271",
+   "market": "SZ",
+   "name": "华宇软件",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300274",
+   "market": "SZ",
+   "name": "阳光电源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300285",
+   "market": "SZ",
+   "name": "国瓷材料",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300296",
+   "market": "SZ",
+   "name": "利亚德",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300315",
+   "market": "SZ",
+   "name": "掌趣科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300316",
+   "market": "SZ",
+   "name": "晶盛机电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300324",
+   "market": "SZ",
+   "name": "旋极信息",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300339",
+   "market": "SZ",
+   "name": "润和软件",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300346",
+   "market": "SZ",
+   "name": "南大光电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300357",
+   "market": "SZ",
+   "name": "我武生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300363",
+   "market": "SZ",
+   "name": "博腾股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300373",
+   "market": "SZ",
+   "name": "扬杰科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300376",
+   "market": "SZ",
+   "name": "易事特",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300383",
+   "market": "SZ",
+   "name": "光环新网",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300390",
+   "market": "SZ",
+   "name": "天华新能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300394",
+   "market": "SZ",
+   "name": "天孚通信",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300395",
+   "market": "SZ",
+   "name": "菲利华",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300418",
+   "market": "SZ",
+   "name": "昆仑万维",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300432",
+   "market": "SZ",
+   "name": "富临精工",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300438",
+   "market": "SZ",
+   "name": "鹏辉能源",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300442",
+   "market": "SZ",
+   "name": "润泽科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300450",
+   "market": "SZ",
+   "name": "先导智能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300454",
+   "market": "SZ",
+   "name": "深信服",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300458",
+   "market": "SZ",
+   "name": "全志科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300459",
+   "market": "SZ",
+   "name": "金科文化",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300463",
+   "market": "SZ",
+   "name": "迈克生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300474",
+   "market": "SZ",
+   "name": "景嘉微",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300475",
+   "market": "SZ",
+   "name": "香农芯创",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300476",
+   "market": "SZ",
+   "name": "胜宏科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300482",
+   "market": "SZ",
+   "name": "万孚生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300487",
+   "market": "SZ",
+   "name": "蓝晓科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300496",
+   "market": "SZ",
+   "name": "中科创达",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300502",
+   "market": "SZ",
+   "name": "新易盛",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300529",
+   "market": "SZ",
+   "name": "健帆生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300548",
+   "market": "SZ",
+   "name": "长芯博创",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300558",
+   "market": "SZ",
+   "name": "贝达药业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300567",
+   "market": "SZ",
+   "name": "精测电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300568",
+   "market": "SZ",
+   "name": "星源材质",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300570",
+   "market": "SZ",
+   "name": "太辰光",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300573",
+   "market": "SZ",
+   "name": "兴齐眼药",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300595",
+   "market": "SZ",
+   "name": "欧普康视",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300601",
+   "market": "SZ",
+   "name": "康泰生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300604",
+   "market": "SZ",
+   "name": "长川科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300618",
+   "market": "SZ",
+   "name": "寒锐钴业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300620",
+   "market": "SZ",
+   "name": "光库科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300623",
+   "market": "SZ",
+   "name": "捷捷微电",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300627",
+   "market": "SZ",
+   "name": "华测导航",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300630",
+   "market": "SZ",
+   "name": "普利制药",
+   "delisted": {
+    "date": "2025-05-22",
+    "source": "https://www.szse.cn/market/stock/suspend/index.html"
+   },
+   "events": [
+    {
+     "date": "2025-05-22",
+     "type": "delisting",
+     "detail": "普利退",
+     "source": "https://www.szse.cn/market/stock/suspend/index.html"
+    }
+   ]
+  },
+  {
+   "code": "300666",
+   "market": "SZ",
+   "name": "江丰电子",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300676",
+   "market": "SZ",
+   "name": "华大基因",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300677",
+   "market": "SZ",
+   "name": "英科医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300679",
+   "market": "SZ",
+   "name": "电连技术",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300682",
+   "market": "SZ",
+   "name": "朗新集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300699",
+   "market": "SZ",
+   "name": "光威复材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300718",
+   "market": "SZ",
+   "name": "长盛轴承",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300724",
+   "market": "SZ",
+   "name": "捷佳伟创",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300735",
+   "market": "SZ",
+   "name": "光弘科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300741",
+   "market": "SZ",
+   "name": "华宝股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300748",
+   "market": "SZ",
+   "name": "金力永磁",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300751",
+   "market": "SZ",
+   "name": "迈为股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300757",
+   "market": "SZ",
+   "name": "罗博特科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300759",
+   "market": "SZ",
+   "name": "康龙化成",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300763",
+   "market": "SZ",
+   "name": "锦浪科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300765",
+   "market": "SZ",
+   "name": "新诺威",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300769",
+   "market": "SZ",
+   "name": "德方纳米",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300776",
+   "market": "SZ",
+   "name": "帝尔激光",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300803",
+   "market": "SZ",
+   "name": "指南针",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300832",
+   "market": "SZ",
+   "name": "新产业",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300850",
+   "market": "SZ",
+   "name": "新强联",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300857",
+   "market": "SZ",
+   "name": "协创数据",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300861",
+   "market": "SZ",
+   "name": "美畅股份",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300866",
+   "market": "SZ",
+   "name": "安克创新",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300869",
+   "market": "SZ",
+   "name": "康泰医学",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300888",
+   "market": "SZ",
+   "name": "稳健医疗",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300919",
+   "market": "SZ",
+   "name": "中伟新材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300953",
+   "market": "SZ",
+   "name": "震裕科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300957",
+   "market": "SZ",
+   "name": "贝泰妮",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "300972",
+   "market": "SZ",
+   "name": "万辰集团",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301029",
+   "market": "SZ",
+   "name": "怡合达",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301165",
+   "market": "SZ",
+   "name": "锐捷网络",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301200",
+   "market": "SZ",
+   "name": "大族数控",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301236",
+   "market": "SZ",
+   "name": "软通动力",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301267",
+   "market": "SZ",
+   "name": "华厦眼科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301301",
+   "market": "SZ",
+   "name": "川宁生物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301308",
+   "market": "SZ",
+   "name": "江波龙",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301358",
+   "market": "SZ",
+   "name": "湖南裕能",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301377",
+   "market": "SZ",
+   "name": "鼎泰高科",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301498",
+   "market": "SZ",
+   "name": "乖宝宠物",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301526",
+   "market": "SZ",
+   "name": "国际复材",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301536",
+   "market": "SZ",
+   "name": "星宸科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301606",
+   "market": "SZ",
+   "name": "绿联科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "301611",
+   "market": "SZ",
+   "name": "珂玛科技",
+   "delisted": null,
+   "events": []
+  },
+  {
+   "code": "302132",
+   "market": "SZ",
+   "name": "中航成飞",
+   "delisted": null,
+   "events": []
+  }
+ ]
+}
