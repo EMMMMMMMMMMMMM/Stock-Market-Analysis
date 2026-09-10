@@ -471,6 +471,21 @@ export function createEngine(deps) {
   }
 
   /**
+   * 待锁开盘价的计划代码（P2 execOpen 覆盖边界修复）：
+   * execDate=今日且尚无 execOpen 的引擎计划代码——可能既不在自选也无持仓（如协议 S 新计划），
+   * 盘中扫描与盘后日报拉行情前并入 codes，保证 server 侧自洽，不依赖前端 Account 页补锁
+   */
+  function pendingExecOpenCodes(today = dateStr()) {
+    const db = loadWb();
+    const codes = new Set();
+    for (const p of db.plans) {
+      if (p.source !== 'engine' || p.execDate !== today || p.execOpen != null || !p.code) continue;
+      codes.add(p.code);
+    }
+    return [...codes];
+  }
+
+  /**
    * 执行日开盘价快照（P2 开盘价闭环约束）：
    * execDate=今日且尚无 execOpen 的引擎计划，行情首次可见 open 即锁定（幂等，不回算历史）
    * 盘中 60s 轮询与 15:10 日报双落点兜底；当日 quote.open 全天恒定，晚开机也能锁到
@@ -658,10 +673,11 @@ export function createEngine(deps) {
       ...watch.map((s) => s.code),
       ...positions.map((p) => p.code),
       ...rules.map((r) => r.code),
+      ...pendingExecOpenCodes(today),   // P2：待锁开盘价计划可能不在自选/持仓，拉行情前并入保 server 自洽
     ])];
     if (codes.length === 0) {
       status.lastScan.intraday = new Date().toISOString();
-      return { skipped: '无自选/持仓/规则' };
+      return { skipped: '无自选/持仓/规则/待执行计划' };
     }
 
     let quotes = {};
@@ -970,7 +986,11 @@ export function createEngine(deps) {
     const { trades } = loadAccount();
     const positions = replayPositions(trades);
     const watch = loadWatchlist().stocks;
-    const codes = [...new Set([...positions.map((p) => p.code), ...watch.map((s) => s.code)])];
+    const codes = [...new Set([
+      ...positions.map((p) => p.code),
+      ...watch.map((s) => s.code),
+      ...pendingExecOpenCodes(today),   // P2：待锁开盘价计划可能不在自选/持仓，拉行情前并入保 server 自洽
+    ])];
 
     let quotes = {};
     try {
