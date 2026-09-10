@@ -120,7 +120,8 @@ async function fetchIndustry(code) {
 /**
  * 创建卖出协议引擎实例
  * deps：fetchKLine（K 线拉取，engine 注入）/ loadWatchlist / getPositions（持仓回放）/
- *       emitEvent（事件统一入口）/ addEnginePlan（交易计划）/ loadEngineState / saveEngineState
+ *       emitEvent（事件统一入口）/ addEnginePlan（交易计划）/ loadEngineState / saveEngineState /
+ *       nextTradingDay（下一交易日串，P2 台账 S 计划预期执行日用）
  */
 export function createSellProtocol(deps) {
   const status = { lastResult: null };
@@ -253,8 +254,11 @@ export function createSellProtocol(deps) {
           es.sigKeys.push(sigKey);
           if (es.sigKeys.length > 500) es.sigKeys.splice(0, es.sigKeys.length - 500);
           summary.signals.push({ code, name, date: view.sigDate, advice: view.advice.title });
+          // P2 执行偏差台账：sigClose 取信号日日K真实收盘（daily 为当日拉取的日线序列）
+          const sigClose = daily.find((k) => k.date === view.sigDate)?.close;
           deps.addEnginePlan(code, name, 'S',
-            `【卖出协议】${name}(${code}) ${view.sigDate} 日K S 信号（${view.reason}），${view.advice.title}，${sp.windowRuleText(view.windowDays, view.eventDefer)}`);
+            `【卖出协议】${name}(${code}) ${view.sigDate} 日K S 信号（${view.reason}），${view.advice.title}，${sp.windowRuleText(view.windowDays, view.eventDefer)}`,
+            { sigClose, execDate: deps.nextTradingDay?.(), signalDate: view.sigDate, signalScope: 'daily-protocol' });
         }
       }
 

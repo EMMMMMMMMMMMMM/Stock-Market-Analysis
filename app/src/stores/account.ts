@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { DEFAULT_FEE, type FeeConfig } from './fees';
+import type { BaseSource } from '../core/executionLedger';
 
 /** 券商账户 */
 export interface AccountInfo {
@@ -24,6 +25,12 @@ export interface TradeRecord {
   stampTax?: number;  // 印花税
   commission?: number; // 佣金
   transferFee?: number; // 过户费
+  // —— P2 执行偏差台账（2026-09-10，可选字段旧数据零影响）——
+  planId?: string;      // 关联的引擎计划 id
+  planPrice?: number;   // 冗余锁定关联时的计划价（防计划被删后台账失联）
+  basePrice?: number;   // 关联成交时锁定的最终基准价
+  baseSource?: BaseSource; // 基准价来源（plan/open/close），展示须显式标注
+  baseDate?: string;    // 基准价对应日期（open 取 execDate，close 取信号日）
 }
 
 /** A 股现行税费率（默认值，可在账户页「费率设置」自定义，配置存 localStorage） */

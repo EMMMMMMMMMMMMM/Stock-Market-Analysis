@@ -5,12 +5,13 @@ import { Button } from 'antd';
  * loading → 骨架屏（图表板块仿 K 线蜡烛+量柱，列表板块行骨架）；
  * fail → 拉取失败面板（含「重新拉取」按钮）；empty → 无数据提示
  */
-export default function DataStateView({ state, kind = 'list', height, onRetry, emptyText = '暂无数据' }: {
+export default function DataStateView({ state, kind = 'list', height, onRetry, emptyText = '暂无数据', failTitle = '行情拉取失败' }: {
   state: 'loading' | 'fail' | 'empty';
   kind?: 'chart' | 'list';
   height?: number;
   onRetry: () => void;
   emptyText?: string;
+  failTitle?: string;
 }) {
   if (state === 'loading') {
     if (kind === 'chart') {
@@ -47,7 +48,7 @@ export default function DataStateView({ state, kind = 'list', height, onRetry, e
   }
   return (
     <div className="data-fail" style={height ? { height } : undefined}>
-      <div className="data-fail-title">行情拉取失败</div>
+      <div className="data-fail-title">{failTitle}</div>
       <div className="data-fail-sub">网络异常或数据源暂不可用，可稍后重试</div>
       <Button size="small" onClick={onRetry}>重新拉取</Button>
     </div>

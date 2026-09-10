@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as ind from '../app/src/core/indicators.ts';
+import * as ex from '../app/src/core/executionLedger.ts';
 import { createSellProtocol } from './sellProtocol.mjs';
 import { fetchTencentMinuteK, mkline5ToDayItems } from './tencentMinute.mjs';
 
@@ -54,6 +55,13 @@ function isTradingDay(d = new Date()) {
   const day = d.getDay();
   if (day === 0 || day === 6) return false;
   return !isHoliday(d);
+}
+
+/** 自 d 起的下一个交易日（不含当日；节假日顺延，交易日历口径） */
+function nextTradingDay(d = new Date()) {
+  const nd = new Date(d);
+  do { nd.setDate(nd.getDate() + 1); } while (!isTradingDay(nd));
+  return dateStr(nd);
 }
 
 /** 是否处于交易时段（与前端 isMarketOpen 同口径：工作日 9:15~11:30 / 13:00~15:00） */
@@ -440,8 +448,13 @@ export function createEngine(deps) {
     }
   }
 
-  /** 引擎生成交易计划（P3-3：写入 workbench.json plans，来源标记「引擎」） */
-  function addEnginePlan(code, name, signalType, text) {
+  /**
+   * 引擎生成交易计划（P3-3：写入 workbench.json plans，来源标记「引擎」）
+   * exec（P2 执行偏差台账）：{ sigClose, execDate, signalDate, signalScope } 结构化字段，
+   * 供前端台账计算滑点（sigClose 必须传信号K线真实收盘价，禁止误用 SignalPoint.price 绘图标注价；
+   * signalDate 为信号K线归属日，tick 补跑等场景计划创建日可晚于信号日，不得用 date 冒充）
+   */
+  function addEnginePlan(code, name, signalType, text, exec = {}) {
     const db = loadWb();
     db.plans.unshift({
       id: `eng-${Date.now()}-${code}`,
@@ -449,8 +462,30 @@ export function createEngine(deps) {
       done: false, date: dateStr(),
       createdAt: new Date().toISOString(),
       source: 'engine', signalType,
+      ...(exec.sigClose != null ? { sigClose: +exec.sigClose.toFixed(3) } : {}),
+      ...(exec.execDate ? { execDate: exec.execDate } : {}),
+      ...(exec.signalDate ? { signalDate: exec.signalDate } : {}),
+      ...(exec.signalScope ? { signalScope: exec.signalScope } : {}),
     });
     saveWb(db);
+  }
+
+  /**
+   * 执行日开盘价快照（P2 开盘价闭环约束）：
+   * execDate=今日且尚无 execOpen 的引擎计划，行情首次可见 open 即锁定（幂等，不回算历史）
+   * 盘中 60s 轮询与 15:10 日报双落点兜底；当日 quote.open 全天恒定，晚开机也能锁到
+   */
+  function lockExecOpens(quotes) {
+    const today = dateStr();
+    const db = loadWb();
+    let n = 0;
+    for (const p of db.plans) {
+      if (p.source !== 'engine' || p.execDate !== today || p.execOpen != null) continue;
+      const open = quotes?.[p.code]?.open;
+      if (open != null && open > 0) { p.execOpen = +open.toFixed(3); n++; }
+    }
+    if (n > 0) saveWb(db);
+    return n;
   }
 
   /** 代码 → 名称（自选股优先，持仓兜底） */
@@ -469,6 +504,7 @@ export function createEngine(deps) {
     addEnginePlan,
     loadEngineState,
     saveEngineState,
+    nextTradingDay,   // P2 台账：协议 S 计划的预期执行日按交易日历推算
   });
 
   /* ---------------- 止损线盯守（设计方案 4.1~4.3）：引擎持仓线 + 静态初始线兜底 ---------------- */
@@ -541,12 +577,13 @@ export function createEngine(deps) {
           },
         });
         if (r.created) {
-          fired++; status.stats.events++;
-          if (kind !== 'near') {
-            addEnginePlan(code, name, 'S',
-              `【引擎·止损】${name}(${code}) 现价跌破静态止损线 ${stop}（入场均价 − 2.5×周ATR14），按纪律离场评估`);
+            fired++; status.stats.events++;
+            if (kind !== 'near') {
+              addEnginePlan(code, name, 'S',
+                `【引擎·止损】${name}(${code}) 现价跌破静态止损线 ${stop}（入场均价 − 2.5×周ATR14），按纪律离场评估`,
+                { sigClose: quote.price, execDate: nextTradingDay(), signalScope: 'stop' });
+            }
           }
-        }
       };
 
       // ①②引擎持仓线：openTrade live 注入重算（含 1R 保本、2R 追踪上移）；触及瞬间回放平仓、state 棘轮保留触线前值
@@ -581,7 +618,8 @@ export function createEngine(deps) {
             fired++; status.stats.events++;
             if (held && !action.replay) {
               addEnginePlan(code, name, 'S',
-                `【引擎·止损】${name}(${code}) 现价跌破引擎止损线 ${action.stop}（2.5ATR 追踪止损${eng.openTrade && action.stop >= eng.openTrade.entryPrice ? '，已上移至保本/追踪线' : ''}），按纪律离场评估`);
+                `【引擎·止损】${name}(${code}) 现价跌破引擎止损线 ${action.stop}（2.5ATR 追踪止损${eng.openTrade && action.stop >= eng.openTrade.entryPrice ? '，已上移至保本/追踪线' : ''}），按纪律离场评估`,
+                { sigClose: quote.price, execDate: nextTradingDay(), signalScope: 'stop' });
             }
           }
         } else if (action.kind === 'near') {
@@ -635,6 +673,9 @@ export function createEngine(deps) {
       status.lastScan.intraday = new Date().toISOString();
       return { error: status.lastError };
     }
+
+    // P2 执行偏差台账：执行日开盘价快照（execDate=今日的引擎计划首次见到 open 即锁定）
+    lockExecOpens(quotes);
 
     let fired = 0;
 
@@ -811,10 +852,13 @@ export function createEngine(deps) {
                 approvedB++;
                 holdingCodes.add(code);
               }
+              // P2 执行偏差台账：sigClose 取信号根周K真实收盘（SignalPoint.price 是绘图标注价，禁用）
+              const sigClose = week.find((k) => k.date === p.date)?.close;
               addEnginePlan(code, name, p.type,
                 isB
                   ? `【引擎·B信号】${name}(${code}) ${p.date} 周K ${p.reason}，生产口径已通过沪深300 MA40 与 N=${ind.PRODUCTION_MAX_POSITIONS} 容量门控，次周开盘入场评估`
-                  : `【引擎·S信号】${name}(${code}) ${p.date} 引擎退出（${p.reason}），评估减仓`);
+                  : `【引擎·S信号】${name}(${code}) ${p.date} 引擎退出（${p.reason}），评估减仓`,
+                { sigClose, execDate: nextTradingDay(), signalDate: p.date, signalScope: 'weekly' });
             }
           }
         }
@@ -856,6 +900,33 @@ export function createEngine(deps) {
 
   const fmtMoney = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
 
+  /** 上月月份串（'YYYY-MM' → 前一月） */
+  const prevMonthOf = (ym) => {
+    const [y, m] = ym.split('-').map(Number);
+    return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  };
+
+  /**
+   * P2 执行偏差月度摘要（纯文本 5~8 行，每月首交易日盘后日报附上月）：
+   * 复用前端 core/executionLedger.ts 单一口径（Node 原生 TS 剥离同构加载，禁止复制 JS 口径）
+   */
+  function execMonthlySummaryText(month) {
+    const m = ex.summarizeExecMonthly(ex.computeExecLedger(loadWb().plans, loadAccount().trades))
+      .find((x) => x.month === month);
+    if (!m || m.total === 0) return `**执行偏差（${month}）**：无入账计划（台账 2026-09 起前向积累）`;
+    const sign = (v) => `${v >= 0 ? '+' : ''}${v}`;
+    const slipLine = (s, label) => s && s.n > 0
+      ? `- ${label}滑点：均值 ${sign(s.slipMean)}bp · 中位 ${sign(s.slipMedian)}bp · P90 ${sign(s.slipP90)}bp（n=${s.n}）`
+      : null;
+    return [
+      `**执行偏差（${month}）**：入账 ${m.total} 笔（待执行 ${m.byStatus.pending} · 已成交 ${m.byStatus.filled} · 部分 ${m.byStatus.partial} · 未成交 ${m.byStatus.missed + m.byStatus.blocked}）`,
+      slipLine(m.buy, '买入'),
+      slipLine(m.sell, '卖出'),
+      `- 未成交率 ${m.missRate != null ? `${m.missRate}%` : '—'} · 延迟均值 ${m.delayMean != null ? `${m.delayMean} 天` : '—'} · 滑点成本 ${m.merged.costYuan != null ? `${m.merged.costYuan.toFixed(2)} 元` : '—'}`
+        + (m.topSlip ? `（Top1：${m.topSlip.code} ${sign(m.topSlip.slipBp)}bp / ${m.topSlip.costYuan.toFixed(2)} 元）` : ''),
+    ].filter(Boolean).join('\n');
+  }
+
   /** 日报正文（markdown，推送与自动日记共用） */
   function reportText(r) {
     const L = [];
@@ -887,6 +958,10 @@ export function createEngine(deps) {
     L.push('');
     L.push(`**当日交易**：${r.trades.length} 笔${r.trades.length > 0 ? '：' + r.trades.map((t) => `${t.direction === 'buy' ? '买' : '卖'} ${t.name} ${t.qty}股@${t.price}`).join('；') : ''}`);
     L.push(`**预警触发**：${r.alertCount} 条${r.alertSamples.length > 0 ? `（${r.alertSamples.join('；')}）` : ''}`);
+    if (r.execSummary) {
+      L.push('');
+      L.push(r.execSummary);
+    }
     return L.join('\n');
   }
 
@@ -904,6 +979,17 @@ export function createEngine(deps) {
       status.stats.quoteFails++;
       status.lastError = `日报行情拉取失败：${err.message}`;
     }
+
+    // P2 执行偏差台账：执行日开盘价快照兜底锁定（盘中已锁定的幂等跳过；行情失败不锁）
+    if (Object.keys(quotes).length > 0) lockExecOpens(quotes);
+
+    // P2 月度摘要：本月首次生成日报时附上月执行偏差（lastExecSummaryMonth 棘轮防重）
+    const es = loadEngineState();
+    const month = today.slice(0, 7);
+    const execSummary = es.lastExecSummaryMonth !== month
+      ? execMonthlySummaryText(prevMonthOf(month))
+      : null;
+    if (execSummary) es.lastExecSummaryMonth = month;
 
     // 持仓盯市（含分级与距止损）
     const posRows = [];
@@ -952,6 +1038,7 @@ export function createEngine(deps) {
       alertCount: eventsToday.length,
       alertSamples: eventsToday.slice(0, 5).map((e) => `${e.time} ${e.message}`),
       trades: tradesToday,
+      execSummary,
     };
 
     // 存档（按日期 upsert，保留最近 90 期）
@@ -976,7 +1063,6 @@ export function createEngine(deps) {
     // 推送（未开启时仅存档；发送失败不抛错）
     await sendPushText(`StockRadar 盘后日报 ${today}`, reportText(report));
 
-    const es = loadEngineState();
     es.lastReportDate = today;
     saveEngineState(es);
     status.stats.reports++;

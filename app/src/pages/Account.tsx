@@ -5,24 +5,44 @@ import { PlusOutlined, SettingOutlined, ReloadOutlined, DownloadOutlined, Upload
 import { useAccount, calcFees, computePositions, type TradeRecord } from '../stores/account';
 import { useFeeConfig, DEFAULT_FEE, type FeeConfig } from '../stores/fees';
 import { useWatchlist } from '../stores/watchlist';
+import { useWorkbench } from '../stores/workbench';
 import { fetchQuotes, isMarketOpen, type LiveQuote } from '../api/market';
+import { todayStr } from '../api/workbench';
+import { resolveBase } from '../core/executionLedger';
 import { downloadTradesCsv, parseTradesCsv } from '../utils/csv';
 import { antd } from '../antd-static';
 import SideHedgePanel from '../components/SideHedgePanel';
 import PortfolioRiskPanel from '../components/PortfolioRiskPanel';
 import SurgeDayBadge from '../components/SurgeDayBadge';
+import TradePlanSelect, { isExecutablePlan } from '../components/TradePlanSelect';
+import ExecLedgerPanel from '../components/ExecLedgerPanel';
 
 /** 账户与交易管理 */
 export default function Account() {
   const { accounts, trades, loaded, loadAll, addAccount, removeAccount, addTrade, removeTrade } = useAccount();
   const { stocks } = useWatchlist();
+  const { plans, loaded: wbLoaded, loadAll: wbLoadAll, reload: wbReload, updatePlan } = useWorkbench();
 
-  // 首次进入从本地数据服务拉取（数据存 data/account.json）
+  // 首次进入从本地数据服务拉取（数据存 data/account.json）；工作台计划并行拉取（P2 执行台账关联用）
+  // 任一数据源失败记录失败态（执行偏差 Tab 显示重试），不再永久吞掉卡 loading
+  const [accFailed, setAccFailed] = useState(false);
+  const [wbFailed, setWbFailed] = useState(false);
   useEffect(() => {
     loadAll().catch(() => {
       antd.message.error('本地数据服务未启动：请先运行 cd server && npm install && npm start');
+      setAccFailed(true);
     });
-  }, [loadAll]);
+    wbLoadAll().catch(() => setWbFailed(true));   // 计划拉取失败仅影响台账 Tab 失败态，不弹全局错误
+  }, [loadAll, wbLoadAll]);
+
+  /** 执行偏差 Tab 失败重试：账户与工作台并行重拉（失败可能来自任一数据源） */
+  const retryExecData = () => {
+    setAccFailed(false);
+    setWbFailed(false);
+    loadAll().catch(() => setAccFailed(true));
+    wbReload().catch(() => setWbFailed(true));
+  };
+
   const [accOpen, setAccOpen] = useState(false);
   const [tradeOpen, setTradeOpen] = useState(false);
   const [feeOpen, setFeeOpen] = useState(false);
@@ -40,7 +60,15 @@ export default function Account() {
     }
     return [...qtyMap.entries()].filter(([, q]) => q > 0).map(([c]) => c);
   }, [trades]);
-  const codesKey = useMemo(() => holdingCodes.join(','), [holdingCodes]);
+  /** 待执行引擎计划代码（P2 台账：录入成交时锁定执行日开盘价基准需要实时行情 open） */
+  const execPlanCodes = useMemo(
+    () => [...new Set(plans.filter(isExecutablePlan).map((p) => p.code).filter((c): c is string => !!c))],
+    [plans],
+  );
+  const codesKey = useMemo(
+    () => [...new Set([...holdingCodes, ...execPlanCodes])].join(','),
+    [holdingCodes, execPlanCodes],
+  );
 
   /** 持仓实时行情：挂载即拉一次，之后盘中 30s 轮询；失败保留上轮数据 */
   const [liveQuotes, setLiveQuotes] = useState<Record<string, LiveQuote>>({});
@@ -91,14 +119,28 @@ export default function Account() {
   const onAddTrade = async () => {
     const v = await tradeForm.validateFields();
     const fees = calcFees(v.direction, v.price, v.qty, fee);
+    const plan = plans.find((p) => p.id === v.planId);
+    // 基准价当场锁定（开盘价闭环：当前行情 open 仅执行日当天可用，防事后回算历史开盘价）
+    const liveOpen = plan && plan.execDate === todayStr() ? liveQuotes[v.code]?.open : undefined;
+    const base = plan ? resolveBase(plan, { liveOpen, liveDate: todayStr() }) : null;
     const t: TradeRecord = {
       id: `t${Date.now()}`, accountId: v.accountId, code: v.code, name: v.name,
       direction: v.direction, price: v.price, qty: v.qty,
       time: `${v.date.format('YYYY-MM-DD')}${v.clock ? ` ${v.clock.format('HH:mm')}` : ''}`,
       stampTax: +fees.stampTax.toFixed(2), commission: +fees.commission.toFixed(2), transferFee: +fees.transferFee.toFixed(2),
+      planId: plan?.id,
+      planPrice: plan?.planPrice,
+      basePrice: base?.basePrice,
+      baseSource: base?.baseSource,
+      baseDate: base?.baseDate,
     };
     try {
       await addTrade(t);
+      // 执行日当天且计划尚无 execOpen 快照 → 回写计划（与引擎 lockExecOpens 同口径，未成交行/后续展示共用）
+      if (plan && plan.execOpen == null && liveOpen != null && liveOpen > 0) {
+        updatePlan(plan.id, { execOpen: +liveOpen.toFixed(3) })
+          .catch(() => { /* 回写失败不阻塞成交保存，引擎快照兜底 */ });
+      }
       const feeSum = fees.commission + fees.stampTax + fees.transferFee;
       antd.message.success(`${v.direction === 'buy' ? '买入' : '卖出'}记录已保存，税费合计 ${feeSum.toFixed(2)} 元`);
     } catch {
@@ -378,6 +420,19 @@ export default function Account() {
                 </>
               ),
             },
+            {
+              key: 'execution',
+              label: '执行偏差',
+              children: (
+                <ExecLedgerPanel
+                  plans={plans}
+                  trades={trades}
+                  loading={!loaded || !wbLoaded}
+                  failed={accFailed || wbFailed}
+                  onRetry={retryExecData}
+                />
+              ),
+            },
           ]}
         />
       </div>
@@ -428,6 +483,8 @@ export default function Account() {
               <InputNumber style={{ width: '100%' }} min={100} step={100} />
             </Form.Item>
           </div>
+          {/* 关联引擎计划（P2 执行偏差台账：提交时锁定基准价，记录滑点/完成度/延迟） */}
+          <TradePlanSelect plans={plans} />
           <div style={{ display: 'flex', gap: 12 }}>
             <Form.Item name="date" label="成交日期" rules={[{ required: true, message: '请选择日期' }]} style={{ flex: 1 }}>
               <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" allowClear={false} />

@@ -5,6 +5,7 @@
  * - 工作台数据（今日计划/交易日记/个股笔记）：本地服务 /api/workbench 持久化
  */
 import { getJSON } from './market';
+import type { ExecMissReason, ExecPlanStatus, ExecSignalScope } from '../core/executionLedger';
 
 /** 今日计划项（盘前清单第四步，服务端持久化） */
 export interface PlanItem {
@@ -17,6 +18,16 @@ export interface PlanItem {
   createdAt: string;
   source?: 'manual' | 'engine';         // 来源：手写 vs 服务端引擎自动生成（P3-3）
   signalType?: 'B' | 'S' | 'T-buy' | 'T-sell'; // 引擎计划附带的信号类型
+  // —— P2 执行偏差台账（2026-09-10，可选字段旧数据零影响）——
+  signalDate?: string;      // 信号K线归属日（周K=信号周收盘日/协议日K=信号日；区别于计划创建日 date）
+  sigClose?: number;         // 信号K线收盘价（引擎写入，非绘图标注价）
+  execDate?: string;         // 预期执行日（交易日历口径，引擎写入）
+  execOpen?: number;         // 执行日开盘价快照（执行日当天行情首次可见时锁定）
+  planPrice?: number;        // 计划/挂单价（手填；留空以执行日开盘价为基准）
+  planQty?: number;          // 计划数量（手填；留空不计算完成度）
+  execStatus?: ExecPlanStatus;       // 人工确认状态（filled/partial 由台账派生）
+  missReason?: ExecMissReason | null;  // 未成交原因；null=撤销落定时显式清除（JSON 传输丢 undefined，清字段必须传 null）
+  signalScope?: ExecSignalScope;     // 计划来源细分（周K B/S · 协议日K S · 止损 S）
 }
 
 /** 交易日记情绪标记 */

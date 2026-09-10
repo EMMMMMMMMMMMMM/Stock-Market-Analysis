@@ -14,6 +14,7 @@ interface WorkbenchState {
   reload: () => Promise<void>;
   addPlan: (text: string, code?: string, codeName?: string) => Promise<void>;
   togglePlan: (id: string) => Promise<void>;
+  updatePlan: (id: string, patch: Partial<PlanItem>) => Promise<void>;
   removePlan: (id: string) => Promise<void>;
   saveDiary: (date: string, mood: DiaryMood, pnlAttribution: string, review: string) => Promise<void>;
   removeDiary: (id: string) => Promise<void>;
@@ -67,6 +68,15 @@ export const useWorkbench = create<WorkbenchState>()((set) => ({
     const plans = await wbApi<PlanItem[]>(`/plans/${id}`, {
       method: 'PUT',
       body: JSON.stringify({ done: !cur.done }),
+    });
+    set({ plans });
+  },
+
+  // 计划部分字段合并更新（P2 台账：execStatus/missReason 人工落定与撤销）
+  updatePlan: async (id, patch) => {
+    const plans = await wbApi<PlanItem[]>(`/plans/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
     });
     set({ plans });
   },
