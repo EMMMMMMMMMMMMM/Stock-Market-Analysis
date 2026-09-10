@@ -18,6 +18,11 @@ type QueryResult = { status: 'ok'; quote: LiveQuote } | { status: 'notfound' } |
 /** 代码查询状态：idle 未满 6 位 / loading 查询中 / 其余为接口结果 */
 type QueryState = { status: 'idle' } | { status: 'loading' } | QueryResult;
 
+/** 行情数字安全格式化：存量自选记录可能缺数字字段（行情接口不可达时 rowOf 直接返回存量值），缺失/非有限值显示 — 占位 */
+export function fmtNum(v: number | undefined, suffix = ''): string {
+  return typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(2)}${suffix}` : '—';
+}
+
 /** 个股中心 · 自选股列表入口 */
 export default function StockCenter() {
   const navigate = useNavigate();
@@ -183,15 +188,10 @@ export default function StockCenter() {
   const onSubmit = async () => {
     const v = await form.validateFields();
     const name = (resolvedName ?? v.name) as string;
-    // 行情优先取接口查询结果；接口失败才用占位值（列表 3s 轮询会随即覆盖为真实行情）
-    const q = query.status === 'ok' ? query.quote : null;
+    // 行情数字不入库：列表 3s 轮询实时拉取，接口不可达时显示 — 占位
     addStock({
       code: v.code,
       name,
-      price: q?.price ?? 10,
-      changePct: q?.changePct ?? 0,
-      volumeRatio: q?.volumeRatio ?? 0,
-      turnover: q?.turnover ?? 0,
       group: v.group ?? '',
       signal: null,
     });
@@ -259,6 +259,8 @@ export default function StockCenter() {
           <tbody>
             {list.map((raw) => {
               const s = rowOf(raw);
+              // 行情缺失时 changePct 无 up/down 着色（灰占位与 — 一致）
+              const pctCls = typeof s.changePct === 'number' ? (s.changePct >= 0 ? 'up' : 'down') : '';
               return (
                 <tr
                   key={s.code}
@@ -271,12 +273,12 @@ export default function StockCenter() {
                   <td className="spark-cell">
                     {spark[s.code] ? <Sparkline data={spark[s.code] as IntradayItem[]} /> : <Sparkline data={[]} />}
                   </td>
-                  <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>{s.price.toFixed(2)}</td>
-                  <td className={`num ${s.changePct >= 0 ? 'up' : 'down'}`}>
-                    {s.changePct >= 0 ? '+' : ''}{s.changePct.toFixed(2)}%
+                  <td className={`num ${pctCls}`}>{fmtNum(s.price)}</td>
+                  <td className={`num ${pctCls}`}>
+                    {typeof s.changePct === 'number' ? `${s.changePct >= 0 ? '+' : ''}${s.changePct.toFixed(2)}%` : '—'}
                   </td>
-                  <td className="num">{s.volumeRatio.toFixed(2)}</td>
-                  <td className="num">{s.turnover.toFixed(2)}%</td>
+                  <td className="num">{fmtNum(s.volumeRatio)}</td>
+                  <td className="num">{fmtNum(s.turnover, '%')}</td>
                   <td>
                     {s.signal === 'B' && <span className="tag tag-down">B 买入</span>}
                     {s.signal === 'S' && <span className="tag tag-up">S 卖出</span>}

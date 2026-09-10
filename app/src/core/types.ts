@@ -6,11 +6,11 @@
 export interface StockInfo {
   code: string;
   name: string;
-  price: number;
-  changePct: number;   // 涨跌幅 %
-  volumeRatio: number; // 量比
-  turnover: number;    // 换手率 %
-  group: string;        // 分组（'' 表示未分组）
+  price?: number;      // 已废弃入库：自选列表行情由 3s 轮询实时拉取，文件不再存静态快照
+  changePct?: number;  // 涨跌幅 %（同上，实时拉取）
+  volumeRatio?: number;// 量比（同上，实时拉取）
+  turnover?: number;   // 换手率 %（同上，实时拉取）
+  group: string;       // 分组（'' 表示未分组）
   signal: 'B' | 'S' | null; // B/S 信号
 }
 

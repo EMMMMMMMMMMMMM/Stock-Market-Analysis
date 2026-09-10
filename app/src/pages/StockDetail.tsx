@@ -749,13 +749,10 @@ export default function StockDetail() {
   const inWatchlist = stocks.some((s) => s.code === rawCode);
   const addWatch = async () => {
     const v = await watchForm.validateFields();
+    // 行情数字不入库：自选列表行情实时拉取，接口不可达时显示 — 占位
     addStock({
       code: rawCode,
       name,
-      price: liveQuote?.price ?? curPrice ?? 10,
-      changePct: liveQuote?.changePct ?? 0,
-      volumeRatio: liveQuote?.volumeRatio ?? 0,
-      turnover: liveQuote?.turnover ?? 0,
       group: v.group ?? '',
       signal: null,
     });
