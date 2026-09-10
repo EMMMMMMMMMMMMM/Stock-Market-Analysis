@@ -2,7 +2,7 @@
   "meta": {
     "script": "backtest/research_structure_alert.mjs",
     "timeframe": "weekly",
-    "runAt": "2026-09-10T10:35:38.748Z",
+    "runAt": "2026-09-10T10:55:35.146Z",
     "dataDir": "backtest/data15tr",
     "dataEnd": "2026-08-26",
     "thresholds": {
@@ -344,7 +344,7 @@
       "alert": false,
       "mtmAlert": false,
       "borderline": false,
-      "note": "数据末端进行中年：已平仓口径受删失偏差压低，人工复核须同看 MTM 对照口径"
+      "note": "数据末端年进行中：已平仓口径受删失偏差压低，人工复核须同看 MTM 对照口径"
     }
   ],
   "verdict": {
@@ -377,12 +377,17 @@
       "mtmAlert": false,
       "note": "进行中年已平仓胜率受删失偏差压低（3I 已证明），复核须同时看 MTM 对照口径"
     },
+    "lastValidAlertYears": [
+      "2018",
+      "2021"
+    ],
+    "baselineUpdated": true,
     "manualReviewRequired": false,
     "ruleChangeAllowed": false,
     "conclusionLevel": {
       "raw": "原始计算通过锚点自检：全期已平仓 354 笔（对齐 diag 落盘 354）、candByYear/tradeByYear 与 diag 逐年逐位一致、末端年 2026 MTM 对齐 pool 权威口径（已平仓 6 笔、在持仓 6 笔、含浮动 12 笔）",
-      "alert": "触发 3I 结构重估警报年份（全清单）：2018、2021；压线标记：2021（28%~32%，不改变判定布尔）；其中历史存量 2018、2021、末端进行中 无、本次新增 无——manualReviewRequired=false",
-      "action": "不构成任何规则改动（ruleChangeAllowed=false）：manualReviewRequired 仅在锚点与数据完整性均通过（anchorOk && dataOk）且末端进行中年或本次新增年份触发时置真——历史存量与无效数据（锚点/数据未通过）均不置真，触发后按设计方案 §3.5 人工复核流程处理，禁止从本脚本派生停开/降仓/过滤动作"
+      "alert": "触发 3I 结构重估警报年份（全清单）：2018、2021；压线标记：2021（28%~32%，不改变判定布尔）；其中历史存量 2018、2021、末端年（进行中）触发否、本次新增 无——manualReviewRequired=false",
+      "action": "不构成任何规则改动（ruleChangeAllowed=false）：manualReviewRequired 仅在有效运行（anchorOk && dataOk）且末端进行中年或本次新增年份触发时置真——历史存量、无效运行、完整末端年复跑均不置真；比较基线 lastValidAlertYears 仅由有效运行刷新（无效运行携带旧基线防污染），触发后按设计方案 §3.5 人工复核流程处理，禁止从本脚本派生停开/降仓/过滤动作"
     }
   }
 }

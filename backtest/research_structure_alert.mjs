@@ -2,21 +2,20 @@
  * 3I 结构重估警报（P3 报告监控题，2026-09-10）
  * 冻结口径：docs/设计方案_3I结构重估警报.md；权威依据：docs/BS信号计算逻辑.md 3I 节「监控」行
  * 判定阈值（3I 字面，不调参）：候选数 >25/年 且 已平仓胜率 <30% → 该年「结构重估警报」
- *   - 候选   = 周K MACD 零轴上金叉且非弱级（applyCooldown 冷却前、生产门控前，与 3I 池温口径逐字一致）
- *   - 已平仓 = V4.1 主仓 20周/2.5ATR 逐笔（在持仓阻塞同股后续信号——pool_weekly15 2026-08-31 去重口径）
- *   - MTM   = 在持仓按数据末端收盘计浮动盈亏并入信号年（对照口径，防删失偏差误报，不改变主判定）
+ *   - 候选 = 周K MACD 零轴上金叉且非弱级（冷却前、生产门控前，与 3I 池温口径逐字一致）；
+ *     已平仓 = V4.1 主仓 20周/2.5ATR 逐笔（在持仓阻塞同股后续信号，pool_weekly15 2026-08-31 去重口径）；
+ *     MTM = 在持仓按数据末端收盘计浮动盈亏并入信号年（对照口径，防删失偏差误报，不改变主判定）
  * 锚点自检（AGENTS.md §3.3 第 5 条，任一不一致即 anchorOk=false，禁止解读）：
  *   ① 全期已平仓笔数 = diag 落盘 tradeByYear 求和，并与 pool 落盘 main.n 互检（动态，不写死快照数字）；
  *   ② candByYear / tradeByYear 与 research_2026_diag.json 逐位一致；
  *   ③ 末端年（跟随数据末端动态变化，非固定年份）MTM 对齐 pool_weekly15_tr.json 对应年份行。
- *   锚点目的是校验本脚本管线与权威管线同构而非数据未变——主池 data15tr 更新后先重跑 diag / pool_weekly15
- *   重建权威落盘，本脚本锚点自动跟随新口径；未重建则锚点失败（提示先重跑），属预期防线。
- * 主池构成校验：动态锚点无法识别「缺股后 diag/pool 也基于残缺目录同源重建」的漂移，
- *   以 fetch_pool15.mjs 的 POOL 定义（版本控制内的单一事实源）为独立参照比对缺股/多股——任一不满足
- *   即 dataOk=false 禁止解读；同代码多文件（改名残留等）与清单内部重复同样拦截；主池构成变更属研究决策，
- *   须同步更新 fetch_pool15.mjs 并重建数据后本校验自动跟随。
- * 红线：只报警不动作（manualReviewRequired 仅在锚点与数据完整性均通过且末端进行中年或本次新增
- *   触发年份时置真；历史存量与无效数据均不置真），ruleChangeAllowed 恒 false；不接入任何生产代码。
+ *   锚点目的是校验管线同构而非数据未变：data15tr 更新后先重跑 diag/pool_weekly15 重建权威落盘，锚点自动跟随。
+ * 主池构成校验：动态锚点无法识别「缺股后 diag/pool 也基于残缺目录同源重建」与「改名后新旧文件同时残留」
+ *   两类漂移，以 fetch_pool15.mjs 的 POOL 定义（版本控制内的单一事实源）为独立参照比对缺股/多股/
+ *   同代码多文件重复/清单内部重复——任一不满足即 dataOk=false 禁止解读。
+ * 红线：只报警不动作，ruleChangeAllowed 恒 false；manualReviewRequired 仅有效运行（anchorOk && dataOk）
+ *   且末端进行中年（数据末端年 = 运行年；冻结快照/新年未补首根视为完整年）或本次新增触发年份时置真；
+ *   比较基线 lastValidAlertYears 仅由有效运行刷新，无效运行携带旧有效基线。
  * 用法：node backtest/research_structure_alert.mjs（幂等，覆盖写 output_v33/structure_alert.json）
  */
 import fs from 'node:fs';
@@ -44,7 +43,8 @@ function readCsv(file) {
     const p = lines[i].split(',');
     if (p.length < 7) continue;
     const b = { date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] };
-    if (b.open <= 0 || b.high <= 0 || b.low <= 0 || b.close <= 0) throw new Error(`${file} ${b.date} 非法价格`);
+    // 非有限值（abc/空串→NaN、溢出→Infinity）与 0 比较均为 false 会绕过价格校验，须先全字段 Number.isFinite
+    if (![b.open, b.high, b.low, b.close, b.volume, b.amount].every(Number.isFinite) || b.open <= 0 || b.high <= 0 || b.low <= 0 || b.close <= 0 || b.volume < 0 || b.amount < 0) throw new Error(`${file} ${b.date} 非法值（非有限或价格/量额越界）`);
     bars.push(b);
   }
   return bars;
@@ -246,6 +246,8 @@ const closedByYear = {}, openByYear = {};
 for (const t of trades) { const y = t.date.slice(0, 4); (closedByYear[y] ??= []).push(t.netReturn); }
 for (const t of openTrades) { const y = t.date.slice(0, 4); (openByYear[y] ??= []).push(t.unreal); }
 const tradeByYear = {}; for (const y of Object.keys(closedByYear)) tradeByYear[y] = closedByYear[y].length;
+// 末端年进行中判定：数据末端年 = 运行年才是未完整年；冻结历史快照复跑或新年尚未补入首根数据时，末端年已是完整年
+const latestYearInProgress = dq.latestYear != null && dq.latestYear === String(new Date().getFullYear());
 
 const yearKeys = [...new Set([...Object.keys(candByYear), ...Object.keys(closedByYear), ...Object.keys(openByYear)])].sort();
 const yearRows = yearKeys.map((y) => {
@@ -261,9 +263,9 @@ const yearRows = yearKeys.map((y) => {
   const alert = candN > CAND_MIN && winRate != null && winRate < WR_MAX;
   const mtmAlert = candN > CAND_MIN && mtmCombinedWinRate != null && mtmCombinedWinRate < WR_MAX;
   const borderline = candN > CAND_MIN && winRate != null && winRate >= BORDER_LO && winRate <= BORDER_HI;
-  let note = '';
-  if (y === dq.latestYear) note = '数据末端进行中年：已平仓口径受删失偏差压低，人工复核须同看 MTM 对照口径';
-  if (candN > CAND_MIN && closedN === 0) note = '候选回暖但尚无已平仓样本，无法判定（false 为字面口径）';
+  let note = y === dq.latestYear
+    ? (latestYearInProgress ? '数据末端年进行中：已平仓口径受删失偏差压低，人工复核须同看 MTM 对照口径' : '数据末端年为完整年（冻结快照或新年未补首根），不按删失偏差解读')
+    : (candN > CAND_MIN && closedN === 0 ? '候选回暖但尚无已平仓样本，无法判定（false 为字面口径）' : '');
   return { year: y, candN, closedN, winRate, meanRet, mtmOpenN, mtmOpenMeanRet, mtmCombinedN, mtmCombinedWinRate, mtmCombinedMeanRet, alert, mtmAlert, borderline, note };
 });
 
@@ -319,37 +321,35 @@ const dataIssues = [
 const dataOk = dataIssues.length === 0;
 
 // ---------- verdict（机器可读，三层结论分开写） ----------
-const alertYears = yearRows.filter((r) => r.alert).map((r) => r.year);
-const borderlineYears = yearRows.filter((r) => r.borderline).map((r) => r.year);
-const latestRow = yearRows.find((r) => r.year === dq.latestYear);
-const latestYearAlert = latestRow?.alert ?? false;
-// 历史存量触发：非末端年的触发年份（已过去的结构恶化年，属回看事实，不驱动人工复核标记）
-const historicalAlertYears = alertYears.filter((y) => y !== dq.latestYear);
-// 本次运行相对上次落盘新增的触发年份（如由进行中转为完整后触发的年份）；首次固化时视为存量、不报警
-let prevAlertYears = null;
-try { prevAlertYears = JSON.parse(fs.readFileSync(OUT, 'utf8'))?.verdict?.alertYears ?? null; } catch {}
-const newAlertYears = prevAlertYears == null ? [] : alertYears.filter((y) => !prevAlertYears.includes(y));
-// manualReviewRequired 只代表「当前/新增周期需要人工处理」；历史存量（如 2018/2021）不置真；
-// 锚点或数据完整性未通过时本结果禁止解读，亦恒不置真（防止无效数据恰好形成末端年/新增警报时误报复核）
-const manualReviewRequired = anchorOk && dataOk && (latestYearAlert || newAlertYears.length > 0);
+const alertYears = yearRows.filter((r) => r.alert).map((r) => r.year), borderlineYears = yearRows.filter((r) => r.borderline).map((r) => r.year), latestRow = yearRows.find((r) => r.year === dq.latestYear);
+const latestYearAlertRaw = latestRow?.alert ?? false;
+const latestYearAlert = latestYearInProgress && latestYearAlertRaw; // 完整末端年触发只算存量，不计复核标记
+const historicalAlertYears = latestYearInProgress ? alertYears.filter((y) => y !== dq.latestYear) : alertYears.slice();
+// 比较基线：仅有效运行刷新 lastValidAlertYears，无效运行携带旧有效基线（防丢年后误报新增/吞掉新警报）
+let prevValidAlertYears = null;
+try { const pv = JSON.parse(fs.readFileSync(OUT, 'utf8'))?.verdict; prevValidAlertYears = pv?.lastValidAlertYears !== undefined ? pv.lastValidAlertYears : pv?.alertYears ?? null; } catch {}
+const newAlertYears = prevValidAlertYears == null ? [] : alertYears.filter((y) => !prevValidAlertYears.includes(y));
+const validRun = anchorOk && dataOk; // manualReviewRequired 只代表「当前/新增周期需人工处理」：历史存量、无效运行均不置真
+const manualReviewRequired = validRun && (latestYearAlert || newAlertYears.length > 0);
 const latestYearStatus = {
-  year: dq.latestYear, inProgress: true, alert: latestYearAlert, candN: latestRow?.candN ?? 0,
+  year: dq.latestYear, inProgress: latestYearInProgress, alert: latestYearAlertRaw, candN: latestRow?.candN ?? 0,
   closedN: latestRow?.closedN ?? 0, winRate: latestRow?.winRate ?? null, mtmCombinedN: latestRow?.mtmCombinedN ?? 0,
   mtmCombinedWinRate: latestRow?.mtmCombinedWinRate ?? null, mtmCombinedMeanRet: latestRow?.mtmCombinedMeanRet ?? null,
-  mtmAlert: latestRow?.mtmAlert ?? false, note: '进行中年已平仓胜率受删失偏差压低（3I 已证明），复核须同时看 MTM 对照口径',
+  mtmAlert: latestRow?.mtmAlert ?? false,
+  note: latestYearInProgress ? '进行中年已平仓胜率受删失偏差压低（3I 已证明），复核须同时看 MTM 对照口径' : '数据末端年为完整年（冻结快照或新年未补首根），不按删失偏差解读',
 };
 const verdict = {
-  anchorOk, dataOk, anchorDiffs,
-  alertYears, historicalAlertYears, latestYearAlert, newAlertYears, borderlineYears, latestYearStatus,
+  anchorOk, dataOk, anchorDiffs, alertYears, historicalAlertYears, latestYearAlert, newAlertYears, borderlineYears, latestYearStatus,
+  lastValidAlertYears: validRun ? alertYears : prevValidAlertYears, baselineUpdated: validRun,
   manualReviewRequired, ruleChangeAllowed: false,
   conclusionLevel: {
     raw: anchorOk && dataOk
       ? `原始计算通过锚点自检：全期已平仓 ${trades.length} 笔（对齐 diag 落盘 ${expectedN}）、candByYear/tradeByYear 与 diag 逐年逐位一致、末端年 ${dq.latestYear} MTM 对齐 pool 权威口径（已平仓 ${latestRow?.closedN ?? 0} 笔、在持仓 ${latestRow?.mtmOpenN ?? 0} 笔、含浮动 ${latestRow?.mtmCombinedN ?? 0} 笔）`
       : `锚点或数据完整性未通过（${[...anchorDiffs, ...dataIssues].join('；')}），本次结果禁止解读，先排查数据更新或口径漂移`,
     alert: alertYears.length
-      ? `触发 3I 结构重估警报年份（全清单）：${alertYears.join('、')}${borderlineYears.length ? `；压线标记：${borderlineYears.join('、')}（28%~32%，不改变判定布尔）` : ''}；其中历史存量 ${historicalAlertYears.join('、') || '无'}、末端进行中 ${latestYearAlert ? dq.latestYear : '无'}、本次新增 ${newAlertYears.join('、') || '无'}——manualReviewRequired=${manualReviewRequired}`
+      ? `触发 3I 结构重估警报年份（全清单）：${alertYears.join('、')}${borderlineYears.length ? `；压线标记：${borderlineYears.join('、')}（28%~32%，不改变判定布尔）` : ''}；其中历史存量 ${historicalAlertYears.join('、') || '无'}、末端年（${latestYearInProgress ? '进行中' : '完整'}）触发${latestYearAlertRaw ? '是' : '否'}、本次新增 ${newAlertYears.join('、') || '无'}——manualReviewRequired=${manualReviewRequired}`
       : '无年份触发 3I 结构重估警报（候选 >25/年 且 已平仓胜率 <30% 未同时成立）',
-    action: '不构成任何规则改动（ruleChangeAllowed=false）：manualReviewRequired 仅在锚点与数据完整性均通过（anchorOk && dataOk）且末端进行中年或本次新增年份触发时置真——历史存量与无效数据（锚点/数据未通过）均不置真，触发后按设计方案 §3.5 人工复核流程处理，禁止从本脚本派生停开/降仓/过滤动作',
+    action: '不构成任何规则改动（ruleChangeAllowed=false）：manualReviewRequired 仅在有效运行（anchorOk && dataOk）且末端进行中年或本次新增年份触发时置真——历史存量、无效运行、完整末端年复跑均不置真；比较基线 lastValidAlertYears 仅由有效运行刷新（无效运行携带旧基线防污染），触发后按设计方案 §3.5 人工复核流程处理，禁止从本脚本派生停开/降仓/过滤动作',
   },
 };
 
@@ -371,8 +371,7 @@ const meta = {
 };
 fs.writeFileSync(OUT, JSON.stringify({ meta, years: yearRows, verdict }, null, 2));
 
-const pct = (v) => v == null ? '  —  ' : `${(v * 100).toFixed(1)}%`;
-const ret = (v) => v == null ? '    —   ' : `${(v * 100).toFixed(2)}%`;
+const pct = (v) => v == null ? '  —  ' : `${(v * 100).toFixed(1)}%`, ret = (v) => v == null ? '    —   ' : `${(v * 100).toFixed(2)}%`;
 console.log(`===== 3I 结构重估警报（P3）=====`);
 console.log(`数据：${dq.stockN} 股 · 日K ${dq.dateRange.first} 起 至 ${dq.dataEndDaily}（周K 末根 ${dq.dateRange.last}）· TR 总回报口径（候选 ${Object.values(candByYear).reduce((a, b) => a + b, 0)} 个，已平仓 ${trades.length} 笔，在持仓 ${openTrades.length} 笔）`);
 console.log(`锚点：${anchorOk ? `全部通过（全期 ${trades.length} 笔对齐 diag/pool 落盘 / candByYear / tradeByYear / 末端年 ${dq.latestYear} MTM）` : '未通过，禁止解读'}`);
@@ -388,11 +387,12 @@ for (const r of yearRows) {
 console.log(`\n触发与提示：`);
 console.log(`  警报年份全清单（候选 >25 且 已平仓胜率 <30%）：${alertYears.length ? alertYears.join('、') : '无'}`);
 console.log(`  其中历史存量：${historicalAlertYears.length ? historicalAlertYears.join('、') : '无'}（已过去的结构恶化年，不置人工复核标记）`);
-console.log(`  本次新增（相对上次落盘）：${newAlertYears.length ? newAlertYears.join('、') : '无'}`);
+console.log(`  本次新增（相对上次有效基线）：${newAlertYears.length ? newAlertYears.join('、') : '无'}`);
 console.log(`  压线标记（候选 >25 且 胜率 28%~32%）：${borderlineYears.length ? borderlineYears.join('、') : '无'}`);
 console.log(`  MTM 对照触发：${yearRows.filter((r) => r.mtmAlert).map((r) => r.year).join('、') || '无'}`);
-console.log(`  数据末端年 ${dq.latestYear}：进行中${latestYearAlert ? ' 且已触发警报' : '，未触发'}——已平仓 ${latestRow?.closedN ?? 0} 笔 ${pct(latestRow?.winRate)}，含浮动 ${latestRow?.mtmCombinedN ?? 0} 笔 ${pct(latestRow?.mtmCombinedWinRate)} ${ret(latestRow?.mtmCombinedMeanRet)}，按删失偏差优先解释`);
-console.log(`  manualReviewRequired=${manualReviewRequired}（锚点与数据完整性通过且末端年或新增触发时才置真；历史存量与无效数据不置真）`);
+console.log(`  数据末端年 ${dq.latestYear}：${latestYearInProgress ? '进行中' : '完整年（冻结快照或新年未补首根）'}${latestYearAlertRaw ? ' 且已触发警报' : '，未触发'}——已平仓 ${latestRow?.closedN ?? 0} 笔 ${pct(latestRow?.winRate)}，含浮动 ${latestRow?.mtmCombinedN ?? 0} 笔 ${pct(latestRow?.mtmCombinedWinRate)} ${ret(latestRow?.mtmCombinedMeanRet)}${latestYearInProgress ? '，按删失偏差优先解释' : ''}`);
+console.log(`  比较基线 lastValidAlertYears=${JSON.stringify(verdict.lastValidAlertYears)}（本次${validRun ? '有效运行，已刷新' : '无效运行，携带旧有效基线'}）`);
+console.log(`  manualReviewRequired=${manualReviewRequired}（有效运行且末端年或新增触发时才置真；历史存量、无效运行、完整末端年复跑均不置真）`);
 console.log(`\n===== verdict（三层结论）=====`);
 console.log(`[原始计算] ${verdict.conclusionLevel.raw}`);
 console.log(`[警报判定] ${verdict.conclusionLevel.alert}`);
