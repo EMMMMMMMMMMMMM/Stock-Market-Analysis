@@ -340,6 +340,16 @@ console.log(`IS 期望改善通过：${results.filter((r) => r.improves).map((r)
 
 // ---------- JSON 导出（供文档引用与追溯） ----------
 const out = {
+  meta: {
+    generatedAt: new Date().toISOString(),
+    script: 'research_pattern_gate.mjs',
+    subject: '形态/顶背离质量闸门检验（B信号买点增强·方向1）',
+    timeframe: 'weekly',
+    barSemantics: 'detectTopPatterns/topDivergences 按传入序列的 bar 工作；本脚本传入周K（日K 经 toWeekly 聚合），全部窗口/间距参数均为周 bar。日K展示与周K研究共用同一套参数系为有意设计（设计文档 §3.19.4 二）',
+    patternParams: { minInputBars: 60, swingConfirmBars: 3, swingReverseMinPct: 0.03, diamondWindowBars: [28, 36, 44], hitWindowsWeeks: [4, 8, 10, 13] },
+    patternSource: '直接 import 前端 TS 源（app/src/core/patterns.ts / divergence.ts），与展示层零漂移',
+    oosEnd: OOS_END,
+  },
   baseline: { all: baseAll, oos: baseOos, is: baseIs, openTrades: mainOpen },
   variants: results.map(({ hit, miss, ...r }) => ({ ...r, hitN: r.hitN, hitAll: hit.all, hitOos: hit.oos, hitIs: hit.is, missAll: miss.all, missOos: miss.oos, missIs: miss.is })),
   breakdown,

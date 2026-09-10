@@ -301,6 +301,10 @@ const out = {
   meta: {
     generatedAt: new Date().toISOString(), script: 'research_second_start.mjs',
     subject: '二次启动跨池复验（P0）', oosEnd: OOS_END, wMain: W_MAIN, wSub: W_SUB,
+    timeframe: 'weekly',
+    barSemantics: 'detectTopPatterns/topDivergences 按传入序列的 bar 工作；本脚本传入周K（日K 经 toWeekly 聚合），全部窗口/间距参数均为周 bar。日K展示与周K研究共用同一套参数系为有意设计（设计文档 §3.19.4 二）',
+    patternParams: { minInputBars: 60, swingConfirmBars: 3, swingReverseMinPct: 0.03, diamondWindowBars: [28, 36, 44], hitWindowsWeeks: [W_SUB, W_MAIN] },
+    patternSource: '直接 import 前端 TS 源（app/src/core/patterns.ts / divergence.ts），与展示层零漂移',
     caliber: 'netReturn（与 3L 同口径，无 T 层/仓位分级）',
     rules: '预注册三重判定：①主窗 IS 胜率差≥+5pp 且期望差>0（命中≥10 笔）②剔 Top3 后方向保留 ③10/13 周窗同向',
     warning: '科技池按 2026-09-06 市值筛选有幸存者/赢家偏差；同板块相关性强，有效样本 ≈ 名义 1/3~1/2',

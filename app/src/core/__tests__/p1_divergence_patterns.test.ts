@@ -1,12 +1,12 @@
 /**
  * 顶背离 + 顶部形态识别单元测试（V4.2 P1）：
  * 摆动骨架交替性、M顶（相近双顶+颈线确认）、头肩顶（五点结构+外推颈线）、
- * 钻石顶（三段宽度结构）、MACD/RSI/量价背离（价格新高指标未新高）
+ * 钻石顶（三段宽度结构 + detectedAt 逐前缀可达性重放）、MACD/RSI/量价背离（价格新高指标未新高）
  * 合成数据说明：平台段加确定性小抖动（真实行情噪声的替代），否则高低完全相同
  * 时摆动点（要求严格高于/低于 ±3 邻域）无法产生
  */
 import { describe, expect, test } from 'vitest';
-import { swingPivots, detectTopPatterns } from '../patterns';
+import { swingPivots, detectTopPatterns, type TopPattern } from '../patterns';
 import { topDivergences } from '../divergence';
 import type { KLineItem } from '../types';
 
@@ -39,6 +39,48 @@ function ramp(n: number, base: number, gain: number, v = 1000, giStart = 0): KLi
     const p = base + (gain * j) / Math.max(1, n - 1) + w;
     return { date: dateOf(giStart + j), open: p, high: p + 0.4, low: p - 0.4, close: p, volume: v };
   });
+}
+
+/** 合法 OHLC 断言：low ≤ min(open,close) ≤ max(open,close) ≤ high */
+function expectLegalOHLC(items: KLineItem[]) {
+  for (const b of items) {
+    expect(Math.min(b.open, b.close)).toBeGreaterThanOrEqual(b.low - 1e-9);
+    expect(Math.max(b.open, b.close)).toBeLessThanOrEqual(b.high + 1e-9);
+    expect(b.low).toBeLessThanOrEqual(b.high);
+  }
+}
+
+/** 定幅平台段（钻石顶构造）：n 根 mid±amp 平台（高低不带抖动），量 1000 */
+const mkBand = (n: number, mid: number, amp: number, gi: number): KLineItem[] =>
+  Array.from({ length: n }, (_, j) => {
+    const w = wig(gi + j);
+    return { date: dateOf(gi + j), open: mid + w, high: mid + amp, low: mid - amp, close: mid + w, volume: 1000 };
+  });
+
+/**
+ * 形状化钻石：lead 根前导 + 44 根窗口，上沿先升至 114 再回落、下沿 t=20 尖底 84 后回升。
+ * 量能设计（s2 前段 2000 / 后段 100 / 末段 500）使 W=44 档强度胜出。
+ * 底部 bar 位于窗口内 t=20（绝对索引 lead+20）；末段包络 ≈ 92.25（钻石底 84 之后、
+ * 候选 bar 之前的最低 low）。detectedAt 由前缀重放决定（lead=20 时 P*=60，60 根入口下限绑定）。
+ */
+function diamondShape(
+  finalBar: { open: number; high: number; low: number; close: number },
+  lead = 20,
+): KLineItem[] {
+  const volOf = (t: number) => (t < 14 ? 1000 : t < 20 ? 2000 : t < 28 ? 100 : 500);
+  const win: KLineItem[] = [];
+  for (let t = 0; t < 44; t++) {
+    const upper = t <= 20 ? 103 + (11 * t) / 20 : 114 - (11 * (t - 20)) / 23;
+    const lower = t === 20 ? 84 : t < 20 ? 99 - (7 * t) / 19 : 92 + (10 * (t - 21)) / 22;
+    if (t === 43) {
+      win.push({ date: dateOf(lead + 43), open: finalBar.open, high: finalBar.high, low: finalBar.low, close: finalBar.close, volume: volOf(t) });
+    } else {
+      const w = wig(lead + t);
+      const close = (upper + lower) / 2;
+      win.push({ date: dateOf(lead + t), open: close + w, high: upper + w, low: lower + w, close: close + w, volume: volOf(t) });
+    }
+  }
+  return [...build({ n: lead, base: 100 }), ...win];
 }
 
 describe('swingPivots · 高低交替骨架', () => {
@@ -105,74 +147,116 @@ describe('detectTopPatterns · 头肩顶', () => {
 describe('detectTopPatterns · 钻石顶', () => {
   test('中段最宽+末段收敛的菱形结构', () => {
     // 前导 20 根 + 形态 44 根（窄14 → 宽14 → 窄16），形态恰好充满 44 根检测窗口
-    const mk = (n: number, mid: number, amp: number, gi: number) =>
-      Array.from({ length: n }, (_, j) => {
-        const w = wig(gi + j);
-        return { date: dateOf(gi + j), open: mid + w, high: mid + amp, low: mid - amp, close: mid + w, volume: 1000 };
-      });
     const items = [
       ...build({ n: 20, base: 100 }),
-      ...mk(14, 100, 2, 20),
-      ...mk(14, 105, 9, 34),
-      ...mk(16, 103, 1.5, 48),
+      ...mkBand(14, 100, 2, 20),
+      ...mkBand(14, 105, 9, 34),
+      ...mkBand(16, 103, 1.5, 48),
     ];
     expect(items.length).toBe(64);
+    expectLegalOHLC(items);
     const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
     expect(dia).toBeDefined();
     expect(dia?.points.length).toBe(6);
     expect(dia?.status).toBe('forming');       // 平台式构造无破位，保持形成中
     expect(dia?.confirmedAt).toBeNull();
+    // P=60~63 前缀重放均不可达（见前缀重放测试）→ detectedAt 兜底为本次调用末根
+    expect(dia?.pivotDate).toBe(items[items.length - 1].date);
+    expect(dia?.detectedAt).toBe(items[items.length - 1].date);
   });
 });
 
 describe('detectTopPatterns · 钻石顶确认语义（P0 修复，冻结定义见设计文档 §3.19.4）', () => {
-  /**
-   * 形状化钻石：44 根窗口，上沿先升至 114 再回落、下沿 t=20 尖底 84 后回升，前导 20 根。
-   * 量能设计（s2 前段 2000 / 后段 100 / 末段 500）使 W=44 档强度胜出，
-   * detectedAt 断言按 W=44 末段首根（窗口倒数第 16 根）计。
-   * 末段包络 ≈ 92.2（钻石底 84 之后、候选 bar 之前的最低 low）。
-   */
-  function diamondShape(finalBar: { high: number; low: number; close: number }): KLineItem[] {
-    const volOf = (t: number) => (t < 14 ? 1000 : t < 20 ? 2000 : t < 28 ? 100 : 500);
-    const win: KLineItem[] = [];
-    for (let t = 0; t < 44; t++) {
-      const upper = t <= 20 ? 103 + (11 * t) / 20 : 114 - (11 * (t - 20)) / 23;
-      const lower = t === 20 ? 84 : t < 20 ? 99 - (7 * t) / 19 : 92 + (10 * (t - 21)) / 22;
-      const w = wig(20 + t);
-      if (t === 43) {
-        win.push({ date: dateOf(63), open: finalBar.close + w, high: finalBar.high, low: finalBar.low, close: finalBar.close, volume: volOf(t) });
-      } else {
-        const close = (upper + lower) / 2;
-        win.push({ date: dateOf(20 + t), open: close + w, high: upper + w, low: lower + w, close: close + w, volume: volOf(t) });
-      }
-    }
-    return [...build({ n: 20, base: 100 }), ...win];
-  }
   test('末段收敛未破位 → 形成中', () => {
-    const items = diamondShape({ high: 103.3, low: 101.7, close: 102.5 });
+    const items = diamondShape({ open: 102.1, high: 103.3, low: 101.7, close: 102.5 });
+    expectLegalOHLC(items);
     const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
     expect(dia).toBeDefined();
     expect(dia?.status).toBe('forming');
     expect(dia?.confirmedAt).toBeNull();
     expect(dia?.declinePct).toBe(0);
+    expect(dia?.detectedAt).toBe(items[59].date);   // P*=60，见前缀重放测试
   });
   test('末段收盘跌破收敛下沿 → 已确认（下沿只含确认 bar 之前的数据）', () => {
-    // 收盘 90 跌破包络 ≈92.2；low 90.5 仍高于钻石底 84，极值居中不被破坏
-    const items = diamondShape({ high: 93, low: 90.5, close: 90 });
+    // 合法 OHLC：low 89.8 ≤ close 90.2 ≤ high 94.6；low 89.8 仍高于钻石底 84（极值居中不被破坏），
+    // close 90.2 跌破确认 bar 之前形成的包络 ≈ 92.25
+    const items = diamondShape({ open: 94, high: 94.6, low: 89.8, close: 90.2 });
+    expectLegalOHLC(items);
     const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
     expect(dia).toBeDefined();
     expect(dia?.status).toBe('confirmed');
     expect(dia?.pivotDate).toBe(items[items.length - 1].date);
-    expect(dia?.detectedAt).toBe(items[items.length - 16].date);   // W=44 末段首根
-    expect(dia?.confirmedAt).toBe(items[items.length - 1].date);    // 确认 bar 即末段末根
+    expect(dia?.detectedAt).toBe(items[59].date);                        // P*=60（60 根入口下限绑定）
+    expect(dia?.detectedAt).not.toBe(items[items.length - 16].date);     // 禁止回填为 W=44 末段首根
+    expect(dia?.confirmedAt).toBe(items[items.length - 1].date);         // 确认 bar 即末段末根
     expect(dia?.declinePct).toBeGreaterThan(0);
   });
   test('下影刺破包络但收盘收回 → 始终不确认', () => {
-    const items = diamondShape({ high: 104.3, low: 90.5, close: 94 });
+    // low 90.5 已刺破包络 ≈ 92.25 但 close 94 收回——仅收盘口径不构成确认
+    const items = diamondShape({ open: 93.9, high: 104.3, low: 90.5, close: 94 });
+    expectLegalOHLC(items);
     const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
     expect(dia).toBeDefined();
     expect(dia?.status).toBe('forming');
     expect(dia?.confirmedAt).toBeNull();
+  });
+});
+
+describe('detectTopPatterns · 钻石顶前缀重放（detectedAt 逐前缀可达性，§3.19.6）', () => {
+  /**
+   * 前缀重放验证（全入口）：detectedAt 之前的每个 ≥60 根前缀均不得输出同一（同底部）钻石，
+   * 到 detectedAt 对应前缀（长度 = detIdx+1，末根即 detectedAt）首次可输出。
+   * 返回 detectedAt 的索引供路径断言。
+   */
+  function expectPrefixReplay(items: KLineItem[], dia: TopPattern): number {
+    const detIdx = items.findIndex((b) => b.date === dia.detectedAt);
+    expect(detIdx).toBeGreaterThanOrEqual(59);            // 不得早于 60 根入口下限对应前缀的末根
+    const botDate = dia.points[4].date;                   // points[4] = 钻石底 bar（结构同一性锚点）
+    for (let P = 60; P <= detIdx; P++) {
+      const p = detectTopPatterns(items.slice(0, P)).find((x) => x.type === 'DIAMOND');
+      expect(p == null || p.points[4].date !== botDate).toBe(true);
+    }
+    const pStar = detectTopPatterns(items.slice(0, detIdx + 1)).find((x) => x.type === 'DIAMOND');
+    expect(pStar?.points[4].date).toBe(botDate);
+    return detIdx;
+  }
+  test('重放命中早于当前 bar 且绑定 60 根入口下限（P*=60）', () => {
+    const items = diamondShape({ open: 94, high: 94.6, low: 89.8, close: 90.2 });
+    const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
+    expect(dia).toBeDefined();
+    const detIdx = expectPrefixReplay(items, dia!);
+    const botIdx = items.findIndex((b) => b.date === dia?.points[4].date);
+    expect(botIdx).toBe(40);
+    expect(detIdx).toBe(59);                                        // P*=60：b+11=51<60，由入口下限绑定
+    expect(detIdx).toBeLessThan(items.length - 1);                  // 早于当前 bar（非兜底）
+    expect(dia?.detectedAt).not.toBe(items[items.length - 16].date);  // 阻止末段首根回填回归
+  });
+  test('几何下界绑定（P*=b+11>60）：60 根合法前缀不可达，b+11 起首次输出', () => {
+    // lead=30 使底部 bar 移至绝对索引 50：b+11=61>60，首次可达由几何下界决定而非入口下限
+    const items = diamondShape({ open: 102.1, high: 103.3, low: 101.7, close: 102.5 }, 30);
+    expectLegalOHLC(items);
+    const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
+    expect(dia).toBeDefined();
+    const detIdx = expectPrefixReplay(items, dia!);
+    const botIdx = items.findIndex((b) => b.date === dia?.points[4].date);
+    expect(botIdx).toBe(50);
+    expect(detIdx).toBe(60);                                        // P*=61=b+11：几何下界绑定
+    expect(dia?.detectedAt).not.toBe(items[items.length - 16].date);  // 末段首根=items[58]
+    expect(dia?.detectedAt).not.toBe(items[59].date);               // 亦非入口下限前缀末根
+    expect(dia?.detectedAt).not.toBe(items[items.length - 1].date); // 亦非兜底当前 bar
+  });
+  test('无更早可达前缀 → detectedAt 兜底为本次调用末根', () => {
+    const items = [
+      ...build({ n: 20, base: 100 }),
+      ...mkBand(14, 100, 2, 20),
+      ...mkBand(14, 105, 9, 34),
+      ...mkBand(16, 103, 1.5, 48),
+    ];
+    const dia = detectTopPatterns(items).find((p) => p.type === 'DIAMOND');
+    expect(dia).toBeDefined();
+    const detIdx = expectPrefixReplay(items, dia!);
+    expect(detIdx).toBe(items.length - 1);                          // P*=L=64：全部更早前缀不可达 → 兜底
+    expect(dia?.detectedAt).not.toBe(items[items.length - 16].date);  // 阻止末段首根回填回归
   });
 });
 

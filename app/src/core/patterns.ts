@@ -25,7 +25,7 @@ export interface TopPattern {
   date: string;
   /** 图形关键点日期（= date 的语义别名，供研究样本统一落盘口径） */
   pivotDate: string;
-  /** 结构首个可被算法检出的日期（M/HS=关键点右侧第 3 根；DIAMOND=末段首根） */
+  /** 结构首个可被算法检出的日期（M/HS=关键点右侧第 3 根；DIAMOND=逐前缀重放首次可达前缀的末根，无更早可达时兜底为本次末根，见设计文档 §3.19.6） */
   detectedAt: string;
   /** 确认日（首次收盘跌破颈线/下沿；未确认为 null；允许早于 detectedAt，见设计文档 §3.19.4） */
   confirmedAt: string | null;
@@ -209,15 +209,15 @@ function detectHS(items: KLineItem[], pivots: SwingPoint[]): TopPattern[] {
 }
 
 /**
- * 钻石顶：窗口三等分，中段最宽（扩张）、末段显著收窄、极值点居中；
- * 确认=收盘跌破收敛端下沿。窗口在 28/36/44 三档中取强度最高者
+ * 钻石顶单次扫描：对 items 前 P 根（前缀末根 = items[P-1]）按 28/36/44 三档窗口
+ * 取强度最优候选；返回候选（detectedAt 留空由外层回填）与底部 bar 绝对索引（结构锚点）
  */
-function detectDiamond(items: KLineItem[]): TopPattern[] {
-  const win = Math.min(44, items.length - 5);
-  if (win < 28) return [];
-  let best: TopPattern | null = null;
-  for (const W of [28, 36, 44].filter((w) => w <= items.length)) {
-    const seg = items.slice(items.length - W);
+function scanDiamond(items: KLineItem[], P: number): { pattern: TopPattern; iBotAbs: number } | null {
+  const win = Math.min(44, P - 5);
+  if (win < 28) return null;
+  let best: { pattern: TopPattern; iBotAbs: number } | null = null;
+  for (const W of [28, 36, 44].filter((w) => w <= P)) {
+    const seg = items.slice(P - W, P);
     const third = Math.floor(W / 3);
     const s1 = seg.slice(0, third), s2 = seg.slice(third, third * 2), s3 = seg.slice(third * 2);
     const rangeOf = (arr: KLineItem[]) => Math.max(...arr.map((a) => a.high)) - Math.min(...arr.map((a) => a.low));
@@ -268,15 +268,39 @@ function detectDiamond(items: KLineItem[]): TopPattern[] {
       status: confirmed ? 'confirmed' : 'forming',
       date: s3[s3.length - 1].date,
       pivotDate: s3[s3.length - 1].date,
-      detectedAt: seg[third * 2].date,
+      detectedAt: '',
       confirmedAt: confirmed ? seg[confirmIdx].date : null,
       declinePct: +declinePct.toFixed(2),
       strength,
       points,
     };
-    if (!best || candidate.strength > best.strength) best = candidate;
+    if (!best || candidate.strength > best.pattern.strength) best = { pattern: candidate, iBotAbs: P - W + iBot };
   }
-  return best ? [best] : [];
+  return best;
+}
+
+/**
+ * 钻石顶入口：窗口三等分，中段最宽（扩张）、末段显著收窄、极值点居中；
+ * 确认=收盘跌破收敛端下沿（独立水平包络口径，§3.19.4）。
+ * detectedAt 按逐前缀可达性验证回填（§3.19.6）：以底部 bar 为结构同一性锚点，
+ * 自 P = max(60, b+11) 起逐前缀重放扫描（60=入口下限；b+11=底部落入最小窗
+ * 28 根中段的必要下界），首个输出同底钻石的前缀末根即首次可检出日；
+ * 无更早可达前缀时兜底为本次调用末根，禁止回填至尚不可检出的历史日期
+ */
+function detectDiamond(items: KLineItem[]): TopPattern[] {
+  const L = items.length;
+  const cur = scanDiamond(items, L);
+  if (!cur) return [];
+  const b = cur.iBotAbs;
+  for (let P = Math.max(60, b + 11); P < L; P++) {
+    const c = scanDiamond(items, P);
+    if (c && c.iBotAbs === b) {
+      cur.pattern.detectedAt = items[P - 1].date;
+      return [cur.pattern];
+    }
+  }
+  cur.pattern.detectedAt = items[L - 1].date;
+  return [cur.pattern];
 }
 
 /**
