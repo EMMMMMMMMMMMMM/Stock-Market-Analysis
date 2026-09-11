@@ -31,11 +31,11 @@ export type Period = 'day' | 'week' | 'month' | 'year';
 export function aggregateKLine(items: KLineItem[], period: Period): KLineItem[] {
   if (period === 'day') return items;
   const keyOf = (d: string) => {
-    const dt = new Date(d);
     if (period === 'week') {
-      // ISO 周起始（周一）
-      const day = (dt.getDay() + 6) % 7;
-      dt.setDate(dt.getDate() - day);
+      // ISO 周起始（周一），纯 UTC 计算，与本机时区无关（与后端 isoWeekKey 同规则）
+      const dt = new Date(`${d.slice(0, 10)}T00:00:00Z`);
+      const day = (dt.getUTCDay() + 6) % 7;
+      dt.setUTCDate(dt.getUTCDate() - day);
       return dt.toISOString().slice(0, 10);
     }
     if (period === 'month') return d.slice(0, 7);

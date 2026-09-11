@@ -9,16 +9,21 @@
  * - 个股停牌一周及跨多周恢复
  * - 周K OHLCV 正确性
  * - weekOf/weekEnd 与周K逐根对应
- * - mainOnly 与 mainPlusTActual 胜负翻转
- * - theory/normalized/dollar 三套 PF 各自同源
+ * - 上海 / UTC / 美西时区周键一致（纯 UTC 计算）
+ * - 五口径统计直接调用生产 computeAllCalibers（不复制统计实现）
  *
  * 用法：node --test backtest/verify_week_iso.mjs
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { isoWeekKey, toWeekly, buildWeekMaps } from './weekKey.mjs';
+import { computeAllCalibers } from './portfolio/metrics.mjs';
 
 const mkBar = (date, o, h, l, c, v = 100) => ({ date, open: o, high: h, low: l, close: c, volume: v });
+const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 
 /* ==================== isoWeekKey 单元测试 ==================== */
 
@@ -184,78 +189,136 @@ describe('buildWeekMaps', () => {
   });
 });
 
-/* ==================== 五口径同源测试 ==================== */
+/* ==================== 跨时区一致性（上海 / UTC / 美西） ==================== */
 
-describe('五口径胜率同源', () => {
-  // 构造模拟 closed 交易数据
-  const SIZING = { A: 1.0, B: 0.7, C: 0.4 };
-  // 工具：从收益数组计算 stat（与 signals.mjs stat 同构）
-  function stat(list) {
-    if (!list.length) return null;
-    const wins = list.filter((v) => v > 0), losses = list.filter((v) => v <= 0);
-    const gw = wins.reduce((a, b) => a + b, 0), gl = Math.abs(losses.reduce((a, b) => a + b, 0));
-    return { n: list.length, wr: wins.length / list.length, mean: list.reduce((a, b) => a + b, 0) / list.length, pf: gl > 0 ? gw / gl : null };
-  }
-  // 复现 metrics.mjs computeAllCalibers 的提取逻辑
-  function computeAllCalibers(closed) {
-    const SIZING2 = { A: 1.0, B: 0.7, C: 0.4 };
-    const tradeSegBy = (list, extractor) => {
-      const returns = list.map(extractor).filter((v) => v != null && Number.isFinite(v));
-      return stat(returns);
-    };
-    return {
-      mainOnly: tradeSegBy(closed, (t) => t.netReturn),
-      mainPlusTActual: tradeSegBy(closed, (t) => {
-        const baseUnit = t.capital / SIZING2[t.tier];
-        return baseUnit > 0 ? t.pnl / baseUnit : null;
-      }),
-      theoryCombo: tradeSegBy(closed, (t) => t.comboReturn),
-      normalizedActual: tradeSegBy(closed, (t) => t.capital > 0 ? t.pnl / t.capital : null),
-      dollarPnl: tradeSegBy(closed, (t) => t.pnl),
-    };
-  }
-
-  // 构造交易：主仓赢、T 轮亏损（翻转场景）
-  // 交易1: netReturn=+5%, combo=+5%+0.03=+8%, pnl=+50(baseUnit=10*1.0=10 → 50/10=+5%) T亏损
-  // 交易2: netReturn=-3%, combo=-3%*0.7=-2.1%+0=-2.1%, pnl=-21(baseUnit=10/0.7*1.0? 不对)
-  // 简化：直接构造每口径的不同赢/亏结果
-  const closed = [
-    // 主仓赢、T 翻亏：mainOnly > 0, mainPlusTActual < 0
-    { netReturn: 0.05, pnl: -10, comboReturn: 0.02, capital: 100, tier: 'A' },
-    // 主仓亏、T 翻赢：mainOnly < 0, mainPlusTActual > 0
-    { netReturn: -0.03, pnl: 10, comboReturn: 0.01, capital: 100, tier: 'A' },
-    // 纯赢
-    { netReturn: 0.08, pnl: 80, comboReturn: 0.11, capital: 100, tier: 'A' },
+describe('跨时区周键一致', () => {
+  const dates = ['2026-09-07', '2026-09-12', '2024-01-01', '2024-12-30', '2025-01-03', '2010-10-08', '2024-02-19'];
+  const bars = [
+    mkBar('2026-09-04', 10, 11, 9, 10.5),
+    mkBar('2026-09-07', 10.5, 12, 10, 11),
+    mkBar('2024-12-30', 10, 11, 9, 10.5),
+    mkBar('2025-01-03', 12, 14, 11, 13),
   ];
-
-  it('mainOnly 与 mainPlusTActual 胜负可翻转', () => {
-    const c = computeAllCalibers(closed);
-    // mainOnly: [5%, -3%, 8%] → 2胜1负
-    assert.equal(c.mainOnly.n, 3);
-    assert.equal(c.mainOnly.wr, 2 / 3);
-    // mainPlusTActual: pnl/A_baseUnit = [-10/100, 10/100, 80/100] = [-10%, +10%, +80%] → 2胜1负
-    // 但翻转：交易1 mainOnly>0 但 mainPlusTActual<0
-    assert.equal(c.mainPlusTActual.n, 3);
-    assert.equal(c.mainPlusTActual.wr, 2 / 3);
-    // 验证翻转存在：交易1 mainOnly 赢(5%)但 mainPlusTActual 亏(-10%)
-    const t1Main = closed[0].netReturn > 0;
-    const t1Actual = (closed[0].pnl / (closed[0].capital / SIZING[closed[0].tier])) > 0;
-    assert.ok(t1Main, '交易1主仓赢');
-    assert.ok(!t1Actual, '交易1主仓+T翻亏');
+  const weekKeyUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'weekKey.mjs')).href;
+  const expected = JSON.stringify({
+    keys: dates.map(isoWeekKey),
+    weeklyDates: toWeekly(bars).map((b) => b.date),
   });
 
-  it('theory/normalized/dollar 三套 PF 各自同源', () => {
+  for (const tz of ['Asia/Shanghai', 'UTC', 'America/Los_Angeles']) {
+    it(`${tz} 周键与周 K 聚合结果一致`, () => {
+      const script = `
+import { isoWeekKey, toWeekly } from ${JSON.stringify(weekKeyUrl)};
+const dates = ${JSON.stringify(dates)};
+const bars = ${JSON.stringify(bars)};
+console.log(JSON.stringify({ keys: dates.map(isoWeekKey), weeklyDates: toWeekly(bars).map((b) => b.date) }));
+`;
+      const r = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+        env: { ...process.env, TZ: tz },
+        encoding: 'utf8',
+      });
+      assert.equal(r.status, 0, `${tz} 子进程失败：${r.stderr}`);
+      assert.equal(r.stdout.trim(), expected, `${tz} 周键与主进程不一致`);
+    });
+  }
+});
+
+/* ==================== 五口径统计（直接调用生产 computeAllCalibers） ==================== */
+
+describe('五口径胜率统计（生产函数）', () => {
+  // 设计方案 §3.2 建议数据：不同 tier / 不同 capital，保证五种归一化 PF 可区分
+  const closed = [
+    { netReturn: 0.05, pnl: -10, comboReturn: 0.02, capital: 100, tier: 'A' },
+    { netReturn: -0.03, pnl: 14, comboReturn: -0.01, capital: 140, tier: 'B' },
+    { netReturn: -0.02, pnl: 20, comboReturn: 0.04, capital: 20, tier: 'C' },
+  ];
+
+  it('五种口径样本数均等于合法输入交易数', () => {
     const c = computeAllCalibers(closed);
-    // theoryCombo: returns = [0.02, 0.01, 0.11] → 3胜0负 → PF=null(无亏损)
-    assert.equal(c.theoryCombo.n, 3);
-    assert.equal(c.theoryCombo.wr, 1.0);
-    assert.equal(c.theoryCombo.pf, null, '全胜无亏损 PF=null');
-    // normalizedActual: pnl/capital = [-0.1, 0.1, 0.8] → 2胜1负
-    assert.equal(c.normalizedActual.n, 3);
-    assert.notEqual(c.normalizedActual.pf, c.theoryCombo.pf, 'normalized PF 与 theoryCombo PF 不同（来源不同）');
-    // dollarPnl: pnl = [-10, 10, 80] → 2胜1负
-    assert.equal(c.dollarPnl.n, 3);
-    // dollarPnl 与 normalizedActual 的 PF 应该相同（相同收益的符号一致，只是量级不同）
-    assert.equal(c.dollarPnl.pf, c.normalizedActual.pf, 'dollar 与 normalized 同号 → PF 相同');
+    for (const name of ['mainOnly', 'mainPlusTActual', 'theoryCombo', 'normalizedActual', 'dollarPnl']) {
+      assert.equal(c[name].n, 3, `${name}.n 应等于交易数`);
+    }
+  });
+
+  it('mainOnly：n/wr/mean/pf', () => {
+    const s = computeAllCalibers(closed).mainOnly; // [0.05, -0.03, -0.02]
+    assert.equal(s.n, 3);
+    assert.ok(near(s.wr, 1 / 3));
+    assert.ok(near(s.mean, 0));
+    assert.ok(near(s.pf, 1.00));
+  });
+
+  it('mainPlusTActual：n/wr/mean/pf（pnl ÷ capital/SIZING[tier]）', () => {
+    const s = computeAllCalibers(closed).mainPlusTActual; // [-0.10, 0.07, 0.40]
+    assert.equal(s.n, 3);
+    assert.ok(near(s.wr, 2 / 3));
+    assert.ok(near(s.mean, 0.37 / 3));
+    assert.ok(near(s.pf, 4.70));
+  });
+
+  it('theoryCombo：n/wr/mean/pf（comboReturn）', () => {
+    const s = computeAllCalibers(closed).theoryCombo; // [0.02, -0.01, 0.04]
+    assert.equal(s.n, 3);
+    assert.ok(near(s.wr, 2 / 3));
+    assert.ok(near(s.mean, 0.05 / 3));
+    assert.ok(near(s.pf, 6.00));
+  });
+
+  it('normalizedActual：n/wr/mean/pf（pnl ÷ capital）', () => {
+    const s = computeAllCalibers(closed).normalizedActual; // [-0.10, 0.10, 1.00]
+    assert.equal(s.n, 3);
+    assert.ok(near(s.wr, 2 / 3));
+    assert.ok(near(s.mean, 1.00 / 3));
+    assert.ok(near(s.pf, 11.00));
+  });
+
+  it('dollarPnl：n/wr/mean/pf（人民币盈亏）', () => {
+    const s = computeAllCalibers(closed).dollarPnl; // [-10, 14, 20]
+    assert.equal(s.n, 3);
+    assert.ok(near(s.wr, 2 / 3));
+    assert.ok(near(s.mean, 8));
+    assert.ok(near(s.pf, 3.40));
+  });
+
+  it('主仓盈利可被实际 T 翻为亏损（交易1），主仓亏损可被实际 T 翻为盈利（交易2）', () => {
+    const c = computeAllCalibers(closed);
+    // mainOnly 收益 [0.05, -0.03, -0.02]：仅交易1盈利（wr=1/3）
+    assert.ok(near(c.mainOnly.wr, 1 / 3), 'mainOnly 仅交易1盈利');
+    // mainPlusTActual 收益 [-0.10, 0.07, 0.40]：交易2/3盈利（wr=2/3）→ 交易1由赢翻亏、交易2由亏翻赢
+    assert.ok(near(c.mainPlusTActual.wr, 2 / 3), 'mainPlusTActual 交易2/3盈利');
+    // 两口径 PF 精确值只能由翻转后的收益数组推出：mainOnly gw=0.05/gl=0.05；mainPlusTActual gw=0.47/gl=0.10
+    assert.ok(near(c.mainOnly.pf, 1.00));
+    assert.ok(near(c.mainPlusTActual.pf, 4.70));
+  });
+
+  it('五种口径 PF 数值可区分（同号不保证盈亏金额比例一致）', () => {
+    const c = computeAllCalibers(closed);
+    // normalizedActual 与 dollarPnl 胜负符号完全相同（各 2 胜 1 负），但 PF 分别为 11.00 与 3.40
+    assert.ok(near(c.normalizedActual.pf, 11.00));
+    assert.ok(near(c.dollarPnl.pf, 3.40));
+    assert.notEqual(c.normalizedActual.pf, c.dollarPnl.pf, '同号口径 PF 不必然相同');
+    const pfs = [c.mainOnly.pf, c.mainPlusTActual.pf, c.theoryCombo.pf, c.normalizedActual.pf, c.dollarPnl.pf];
+    assert.equal(new Set(pfs.map((v) => v.toFixed(6))).size, 5, '五种口径 PF 应互不相同');
+  });
+
+  it('空数组返回统一空统计', () => {
+    const c = computeAllCalibers([]);
+    const empty = { n: 0, wr: null, mean: null, pf: null };
+    for (const name of ['mainOnly', 'mainPlusTActual', 'theoryCombo', 'normalizedActual', 'dollarPnl']) {
+      assert.deepEqual(c[name], empty, `${name} 空统计`);
+    }
+  });
+
+  it('非法字段直接抛错，不静默少算', () => {
+    const cases = [
+      { label: 'netReturn 非有限数', t: { netReturn: null, pnl: 10, comboReturn: 0.01, capital: 100, tier: 'A' } },
+      { label: 'pnl 为 NaN', t: { netReturn: 0.01, pnl: NaN, comboReturn: 0.01, capital: 100, tier: 'A' } },
+      { label: 'comboReturn 缺失', t: { netReturn: 0.01, pnl: 10 } },
+      { label: 'capital 为 0', t: { netReturn: 0.01, pnl: 10, comboReturn: 0.01, capital: 0, tier: 'A' } },
+      { label: 'tier 非法', t: { netReturn: 0.01, pnl: 10, comboReturn: 0.01, capital: 100, tier: 'X' } },
+    ];
+    for (const { label, t } of cases) {
+      assert.throws(() => computeAllCalibers([t]), Error, `${label} 应抛错`);
+    }
   });
 });

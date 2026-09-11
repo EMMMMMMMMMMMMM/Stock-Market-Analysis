@@ -12,9 +12,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { applyCooldown, computeTiers, DATA_DIR, loadStocks, OOS_END, readCsv, stat, toWeekly } from './signals.mjs';
+import { applyCooldown, computeTiers, DATA_DIR, loadStocks, readCsv, toWeekly } from './signals.mjs';
 import { runModeB } from './engine.mjs';
-import { computeMetrics } from './metrics.mjs';
+import { computeMetrics, computeAllCalibers } from './metrics.mjs';
 
 const OUT = path.resolve('backtest/output_portfolio/final_production_audit.json');
 const INITIAL_CASH = 1_000_000;
@@ -22,9 +22,9 @@ const K = 10;
 
 const pct = (v, d = 2) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
 const num = (v, d = 2) => (v == null ? '—' : v.toFixed(d));
-const compactStat = (st) => st ? { n: st.n, winRate: st.wr, mean: st.mean, pf: st.pf } : { n: 0, winRate: null, mean: null, pf: null };
-const statWinRate = (st) => st?.winRate ?? st?.wr ?? null;
-const fmtStat = (st) => st && st.n ? `${st.n}笔 ${pct(statWinRate(st), 0)} 期望${pct(st.mean)} PF${num(st.pf)}` : '0笔';
+// 收益率口径与人民币口径必须使用不同格式化函数（二次修复 §3.3）
+const fmtReturn = (seg) => seg?.n ? `${seg.n}笔 ${pct(seg.wr, 0)} 期望${pct(seg.mean)} PF${num(seg.pf)}` : '0笔';
+const fmtDollar = (seg) => seg?.n ? `${seg.n}笔 ${pct(seg.wr, 0)} 平均盈亏${num(seg.mean)}元 PF${num(seg.pf)}` : '0笔';
 
 function sma(vals, n) {
   const out = new Array(vals.length).fill(null);
@@ -71,28 +71,18 @@ function countMa40Blocked(stocks, tiers, gate) {
 }
 
 function groupStats(closed, keyFn) {
-  const SIZING = { A: 1.0, B: 0.7, C: 0.4 };
   const by = new Map();
   for (const t of closed) {
     const key = keyFn(t);
     if (!by.has(key)) by.set(key, []);
     by.get(key).push(t);
   }
-  return [...by.entries()].map(([key, list]) => {
-    const mainReturns = list.map((t) => t.netReturn).filter((v) => v != null && Number.isFinite(v));
-    const comboReturns = list.map((t) => t.comboReturn).filter((v) => v != null && Number.isFinite(v));
-    const actualReturns = list.map((t) => {
-      const baseUnit = t.capital / SIZING[t.tier];
-      return baseUnit > 0 ? t.pnl / baseUnit : null;
-    }).filter((v) => v != null && Number.isFinite(v));
-    return {
-      key,
-      mainOnly: compactStat(stat(mainReturns)),
-      theoryCombo: compactStat(stat(comboReturns)),
-      mainPlusTActual: compactStat(stat(actualReturns)),
-      pnl: Math.round(list.reduce((a, t) => a + t.pnl, 0)),
-    };
-  }).sort((a, b) => b.mainOnly.n - a.mainOnly.n || String(a.key).localeCompare(String(b.key), 'zh-Hans-CN'));
+  // 切片统计必须复用生产 computeAllCalibers，禁止复制提取公式（二次修复 §3.3）
+  return [...by.entries()].map(([key, list]) => ({
+    key,
+    ...computeAllCalibers(list),
+    pnl: Math.round(list.reduce((a, t) => a + t.pnl, 0)),
+  })).sort((a, b) => b.mainOnly.n - a.mainOnly.n || String(a.key).localeCompare(String(b.key), 'zh-Hans-CN'));
 }
 
 function brief(result, metrics) {
@@ -202,9 +192,11 @@ for (const row of layers) {
   const c = m.calibers;
   console.log(`${row.id} ${row.name}`);
   console.log(`  账户：总收益 ${pct(m.account.totalReturn, 1)} / 年化 ${pct(m.account.annualReturn)} / 回撤 ${pct(m.account.maxDrawdown)} / Calmar ${num(m.account.calmar)}`);
-  console.log(`  主仓(mainOnly)：全期 ${fmtStat(c.mainOnly.full)} | IS ${fmtStat(c.mainOnly.is)}`);
-  console.log(`  主仓+实际T(mainPlusTActual)：全期 ${fmtStat(c.mainPlusTActual.full)} | IS ${fmtStat(c.mainPlusTActual.is)}`);
-  console.log(`  理论combo(theoryCombo)：全期 ${fmtStat(c.theoryCombo.full)} | IS ${fmtStat(c.theoryCombo.is)}`);
+  console.log(`  主仓(mainOnly)：全期 ${fmtReturn(c.mainOnly.full)} | IS ${fmtReturn(c.mainOnly.is)} | OOS ${fmtReturn(c.mainOnly.oos)}`);
+  console.log(`  主仓+实际T(mainPlusTActual)：全期 ${fmtReturn(c.mainPlusTActual.full)} | IS ${fmtReturn(c.mainPlusTActual.is)} | OOS ${fmtReturn(c.mainPlusTActual.oos)}`);
+  console.log(`  理论combo(theoryCombo)：全期 ${fmtReturn(c.theoryCombo.full)} | IS ${fmtReturn(c.theoryCombo.is)} | OOS ${fmtReturn(c.theoryCombo.oos)}`);
+  console.log(`  实际归一(normalizedActual)：全期 ${fmtReturn(c.normalizedActual.full)} | IS ${fmtReturn(c.normalizedActual.is)} | OOS ${fmtReturn(c.normalizedActual.oos)}`);
+  console.log(`  人民币盈亏(dollarPnl)：全期 ${fmtDollar(c.dollarPnl.full)} | IS ${fmtDollar(c.dollarPnl.is)} | OOS ${fmtDollar(c.dollarPnl.oos)}`);
   console.log(`  结构：平仓 ${m.structure.closed} / 浮动 ${m.structure.floating} / 平均持仓 ${num(m.structure.avgPositions, 1)} / T执行 ${m.structure.tExecuted}/${m.structure.tPlanned}`);
   if (row.ma40) console.log(`  MA40：候选 ${row.ma40.candidates} / 拦截 ${row.ma40.blocked}（${pct(row.ma40.blockedRate)}）`);
 }

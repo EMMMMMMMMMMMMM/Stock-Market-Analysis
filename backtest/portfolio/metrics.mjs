@@ -45,17 +45,25 @@ function tradeSegBy(list, extractor) {
  * - normalizedActual：实际盈亏 / 实际资金（pnl / capital）
  * - dollarPnl：人民币盈亏（pnl 绝对值）
  * 每套统计的胜率、期望、PF 均来自同一个收益数组，禁止拼接。
+ *
+ * 输入校验：任一交易字段非法直接抛错，禁止静默少算（二次修复 §3.2 决策）。
+ * 测试与切片统计必须复用本函数，不得复制提取公式。
  */
-function computeAllCalibers(closed) {
+export function computeAllCalibers(closed) {
   const SIZING = { A: 1.0, B: 0.7, C: 0.4 };
+  closed.forEach((t, i) => {
+    const tag = `第 ${i} 笔（${t.code ?? '?'} @ ${t.sigDate ?? '?'}）`;
+    if (!Number.isFinite(t.netReturn)) throw new Error(`${tag} netReturn 非法：${t.netReturn}`);
+    if (!Number.isFinite(t.comboReturn)) throw new Error(`${tag} comboReturn 非法：${t.comboReturn}`);
+    if (!Number.isFinite(t.pnl)) throw new Error(`${tag} pnl 非法：${t.pnl}`);
+    if (!Number.isFinite(t.capital) || t.capital <= 0) throw new Error(`${tag} capital 非法：${t.capital}`);
+    if (!SIZING[t.tier]) throw new Error(`${tag} tier 非法：${t.tier}`);
+  });
   return {
     mainOnly: tradeSegBy(closed, (t) => t.netReturn),
-    mainPlusTActual: tradeSegBy(closed, (t) => {
-      const baseUnit = t.capital / SIZING[t.tier];
-      return baseUnit > 0 ? t.pnl / baseUnit : null;
-    }),
+    mainPlusTActual: tradeSegBy(closed, (t) => t.pnl / (t.capital / SIZING[t.tier])),
     theoryCombo: tradeSegBy(closed, (t) => t.comboReturn),
-    normalizedActual: tradeSegBy(closed, (t) => t.capital > 0 ? t.pnl / t.capital : null),
+    normalizedActual: tradeSegBy(closed, (t) => t.pnl / t.capital),
     dollarPnl: tradeSegBy(closed, (t) => t.pnl),
   };
 }
@@ -220,7 +228,10 @@ export function buildReport(experiment, metrics, result) {
   const pct = (v, d = 2) => v == null ? '—' : `${(v * 100).toFixed(d)}%`;
   const num = (v, d = 2) => v == null ? '—' : v.toFixed(d);
   const c = metrics.calibers ?? {};
-  const fmt = (seg) => seg && seg.n ? `${seg.n}笔 胜率${pct(seg.wr, 0)} 期望${pct(seg.mean)} PF${num(seg.pf)}` : '0笔';
+  // 收益率口径与人民币口径必须使用不同格式化函数（二次修复 §3.3）
+  const fmtReturn = (seg) => seg?.n ? `${seg.n}笔 胜率${pct(seg.wr, 0)} 期望${pct(seg.mean)} PF${num(seg.pf)}` : '0笔';
+  const fmtDollar = (seg) => seg?.n ? `${seg.n}笔 胜率${pct(seg.wr, 0)} 平均盈亏${num(seg.mean)}元 PF${num(seg.pf)}` : '0笔';
+  const segOf = (name, part) => c[name] ? (name === 'dollarPnl' ? fmtDollar(c[name][part]) : fmtReturn(c[name][part])) : '—';
   return {
     实验编号: experiment.id,
     实验名称: experiment.name,
@@ -230,28 +241,34 @@ export function buildReport(experiment, metrics, result) {
     参数空间: experiment.paramSpace,
     样本范围: `${metrics.meta.firstDate} ~ ${metrics.meta.lastDate}（${num(metrics.meta.years, 1)} 年，49 股，data15tr 总回报复权）`,
     运行配置: { K: config.K, maxPositions: config.maxPositions, initialCash: config.initialCash, tWeight: config.tWeight, industryCap: config.industryCap ?? '∞', sortMode: config.sortMode ?? 'A', cashCoef: config.cashCoef ?? '拒绝', industryLadder: config.industryLadder ?? '关', positionsCoef: config.positionsCoef ?? '关', healthGate: config.healthGate ?? '关' },
-    /* 五口径 IS/OOS/全周期（审计 P1：禁止拼接不同来源） */
+    /* 五口径 IS/OOS/全周期（审计 P1：禁止拼接不同来源；dollarPnl 单位为元） */
     IS: {
-      mainOnly: c.mainOnly ? fmt(c.mainOnly.is) : '—',
-      mainPlusTActual: c.mainPlusTActual ? fmt(c.mainPlusTActual.is) : '—',
-      theoryCombo: c.theoryCombo ? fmt(c.theoryCombo.is) : '—',
+      mainOnly: segOf('mainOnly', 'is'),
+      mainPlusTActual: segOf('mainPlusTActual', 'is'),
+      theoryCombo: segOf('theoryCombo', 'is'),
+      normalizedActual: segOf('normalizedActual', 'is'),
+      dollarPnl: segOf('dollarPnl', 'is'),
     },
     OOS: {
-      mainOnly: c.mainOnly ? fmt(c.mainOnly.oos) : '—',
-      mainPlusTActual: c.mainPlusTActual ? fmt(c.mainPlusTActual.oos) : '—',
-      theoryCombo: c.theoryCombo ? fmt(c.theoryCombo.oos) : '—',
+      mainOnly: segOf('mainOnly', 'oos'),
+      mainPlusTActual: segOf('mainPlusTActual', 'oos'),
+      theoryCombo: segOf('theoryCombo', 'oos'),
+      normalizedActual: segOf('normalizedActual', 'oos'),
+      dollarPnl: segOf('dollarPnl', 'oos'),
     },
     全周期: {
-      mainOnly: c.mainOnly ? fmt(c.mainOnly.full) : '—',
-      mainPlusTActual: c.mainPlusTActual ? fmt(c.mainPlusTActual.full) : '—',
-      theoryCombo: c.theoryCombo ? fmt(c.theoryCombo.full) : '—',
+      mainOnly: segOf('mainOnly', 'full'),
+      mainPlusTActual: segOf('mainPlusTActual', 'full'),
+      theoryCombo: segOf('theoryCombo', 'full'),
+      normalizedActual: segOf('normalizedActual', 'full'),
+      dollarPnl: segOf('dollarPnl', 'full'),
     },
     交易数量: { 已平仓: metrics.efficiency.closedTrades, 浮动: metrics.efficiency.floatingTrades, 被拒: metrics.efficiency.rejectedSignals },
     资金利用率: pct(metrics.structure.capitalUtilization),
     年化: pct(metrics.returns.annualReturn),
     期望: pct(metrics.returns.expectancy),
     PF: num(metrics.returns.pf),
-    口径说明: '期望与 PF 来自 theoryCombo（主仓分级+全部计划T）收益数组；五口径明细见 IS/OOS/全周期字段',
+    口径说明: '期望与 PF 来自 theoryCombo（主仓分级+全部计划T）收益数组；dollarPnl 均值单位为元，不得按百分比解读；五口径明细见 IS/OOS/全周期字段',
     最大回撤: `${pct(metrics.risk.maxDrawdown)}（${metrics.risk.maxDrawdownRange}）`,
     Calmar: num(metrics.risk.calmar),
     最大连续亏损: `${metrics.risk.maxConsecutiveLosses} 笔`,

@@ -11,10 +11,10 @@
  * - buildWeekMaps(daily)  — 返回 { weekOf, weekEnd }，供引擎逐日映射周 bar 索引
  */
 
-/** 将日期字符串转为该日所属 ISO 自然周的周一日期字符串 */
+/** 将日期字符串转为该日所属 ISO 自然周的周一日期字符串（纯 UTC 计算，与本机时区无关） */
 export function isoWeekKey(dateStr) {
-  const dt = new Date(dateStr); // UTC 午夜（与前端 aggregateKLine 一致）
-  const day = (dt.getDay() + 6) % 7; // 周一=0, 周日=6
+  const dt = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
+  const day = (dt.getUTCDay() + 6) % 7; // 周一=0, 周日=6
   dt.setUTCDate(dt.getUTCDate() - day);
   return dt.toISOString().slice(0, 10);
 }

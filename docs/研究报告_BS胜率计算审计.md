@@ -1,6 +1,6 @@
 # B/S 胜率计算审计与修复要求
 
-> 状态：修复已完成，全部重跑通过，结论全部维持。新权威数字：L3 全期 166 笔 / 主仓+T 账户交易胜率 58.43% / IS 54 笔 44.44%。旧数字（159 笔 / 58% / IS 51%）已废止。
+> 状态：修复已完成，全部重跑通过；生产规则与最终采纳决策维持不变，但 3H 初筛结果已翻转并改记为「初筛通过但噪声级不采纳」，ETF 载体证据强度降级（详见 §8.6~§8.7，禁止概括为「结论全部维持」）。新权威数字：L3 全期 166 笔 / 主仓+T 账户交易胜率 58.43% / IS 54 笔 44.44%。旧数字（159 笔 / 58% / IS 51%）已废止。二次修复（UTC 周键 + 五口径唯一统计入口 + 文档勘误）见 §九。
 
 ## 一、已确认问题
 
@@ -208,7 +208,7 @@ JSON（`final_production_audit.json`）× 控制台（`run_final_production_audi
 1. ✅ ISO 周边界测试全部通过（17/17）；
 2. ✅ 聚合、退出和 T 层只保留一套周键实现（`weekKey.mjs`）；
 3. ✅ 主仓、主仓+T、理论 combo 和人民币 PnL 口径完全分离（`computeAllCalibers`）；
-4. ✅ 所有受影响研究完成同构复跑与差异归因（全部结论维持）；
+4. ✅ 所有受影响研究完成同构复跑与差异归因（生产规则与最终采纳决策维持不变；3H 初筛翻转改记「初筛通过但噪声级不采纳」、ETF 载体证据强度降级，见 §8.6~§8.7 分层结论）；
 5. ✅ 文档不再混称"B 信号胜率""账户交易胜率"和"B/S 胜率"（报告标题、五口径标注、S 协议单列）；
 6. ✅ 新权威数字经 JSON、控制台和文档三方一致验证。
 
@@ -233,4 +233,41 @@ JSON（`final_production_audit.json`）× 控制台（`run_final_production_audi
 3. **V4.0 基线两处同步**：基准 F——OOS PF 2.16 / 全期 1.92 / MA40 过滤后 2.57 → 2.64 / 2.11 / 2.97；「第二优先级」段——OOS PF 2.16 vs IS 1.18 → 2.64 vs 0.91，预期收益设定口径 +1.01%/笔（IS）→ -0.58%/笔、+6.60%/笔（OOS）→ +8.08%/笔（均附修正前对照）。
 
 结论：3C 证伪维持、3H 改记为「初筛翻转但噪声级不采纳」、V4.0 基线数字同步——**无生产规则变更**（3H 新证据不满足 §3.3.4 账户质量同向与 §3.4 功效门槛，不触发重新立项）。`docs/BS信号计算逻辑.md` 全文旧数字残留扫描通过（3J/宇通案例/组合层 L2 的 3.47 均为同数值不同含义，非 3C 组合过滤引用）。
+
+## 九、二次修复实施与验收记录（2026-09-12）
+
+> 台账：`docs/设计方案_BS胜率计算审计二次修复.md`（含全部决策项与实施 checklist）。本节只记结论与三方核对证据。
+
+### 9.1 修复内容（四项）
+
+1. **UTC 周键**：`backtest/weekKey.mjs` `isoWeekKey()` 与前端 `app/src/core/types.ts` `aggregateKLine()` 周分支全部改为纯 UTC 日期方法（`new Date('YYYY-MM-DDT00:00:00Z')` + `getUTCDay()`/`setUTCDate()`），消除本地时区依赖；上海时区下输出零漂移，仅消除跨时区运行风险。
+2. **五口径唯一统计入口**：`backtest/portfolio/metrics.mjs` 导出生产 `computeAllCalibers()`，非法 `tier/capital/netReturn/comboReturn/pnl` 直接抛错（禁止静默少算）；`backtest/verify_week_iso.mjs` 删除统计副本，直接导入生产函数测试（含三笔不同 tier/capital 构造数据、五口径 n/wr/mean/pf 容差断言、空数组统一空统计、非法字段抛错、上海/UTC/美西子进程 TZ 对拍）；`run_final_production_audit.mjs` `groupStats()` 切片统计同样复用该函数。
+3. **报告与控制台五口径补齐**：`buildReport()` IS/OOS/全周期补 `normalizedActual`、`dollarPnl`（收益率口径与人民币口径分用 `fmtReturn`/`fmtDollar`）；最终审计控制台打印五口径 × 全期/IS/OOS；切片 JSON 字段统一为 `{n, wr, mean, pf}`（原 `winRate` 字段废止）。
+4. **文档勘误**：`docs/BS信号计算逻辑.md` 3AA 五口径表修正（原 `normalizedActual`/`dollarPnl` 误抄 `mainPlusTActual` 的 +8.38%/PF3.46）；`mainOnly` 统一命名为「L3 账户筛选后已成交交易的主仓胜率」，删除「B 信号本身胜率」表述并新增 446/371/166 三分母区分表；17.3 节同步改称。
+
+### 9.2 重跑与零漂移核对
+
+`node backtest/portfolio/run_baseline.mjs --baseline` 与 `node backtest/portfolio/run_final_production_audit.mjs` 重跑完成：L0~L3 四层账户指标（总收益/年化/回撤/Calmar）、交易数（303/247/164/166）、MA40 候选 446/拦截 126、五口径全期/IS/OOS 的 n/wr/mean/pf 与修复前落盘逐位一致。**UTC 修复前后权威交易、收益及 PF 零漂移，仅消除跨时区运行风险**——「结论维持」声明继续有效，无需扩大重跑范围。
+
+### 9.3 机读 JSON → 文档字段核对表（L3 层）
+
+数据源：`backtest/output_portfolio/final_production_audit.json` → `layers[3].metrics.calibers`（数组下标 3 = L3；`full`/`is`/`oos` 段各含 `n/wr/mean/pf`）。
+
+| JSON 字段 | 值 | 文档位置 |
+|---|---|---|
+| `mainOnly.full` | n=166, wr=48.19%, mean=+9.35%, pf=3.31 | `BS信号计算逻辑.md` 3AA 五口径表第 1 行 / 17.3 第 2 条 |
+| `mainPlusTActual.full` | n=166, wr=58.43%, mean=+8.38%, pf=3.46 | 3AA 表第 2 行 / 17.3 第 1 条 |
+| `theoryCombo.full` | n=166, wr=60.84%, mean=+10.87%, pf=3.58 | 3AA 表第 3 行 / 17.3 第 3 条 |
+| `normalizedActual.full` | n=166, wr=58.43%, mean=+12.23%, pf=3.48 | 3AA 表第 4 行 |
+| `dollarPnl.full` | n=166, wr=58.43%, mean=+15,267.96元, pf=2.47 | 3AA 表第 5 行（元单位） |
+| `*.is`（五口径） | n=54；wr 24.07/44.44/44.44/44.44/44.44%；mean -2.23/-0.83/-0.32/-1.79%/-3,180.69元；pf 0.58/0.85/0.95/0.73/0.84 | 3AA 五口径表 IS 列 |
+| `*.oos`（五口径） | n=112；wr 59.82/65.18/68.75/65.18/65.18%；mean +14.93/+12.82/+16.26/+18.99%/+24,162.85元；pf 5.32/6.23/6.42/5.64/5.06 | 3AA 五口径表 OOS 列 |
+
+控制台（`run_final_production_audit.mjs` 五口径 × 全期/IS/OOS 输出）与本表同源同值；`dollarPnl.mean` 均以「元」呈现，未套用百分比格式。
+
+### 9.4 验收结论
+
+1. 锚点复现：四层账户与五口径全部数字与修复前逐位一致（零漂移）；
+2. 初筛/采纳分层：本轮为工程口径修复，不改变任何初筛结果或采纳决策，3H/ETF 的 §8.7 分层结论继续有效；
+3. 生产规则零变更：信号层与协议层代码未动，周键修复只影响时间边界计算的时区安全性。
 
