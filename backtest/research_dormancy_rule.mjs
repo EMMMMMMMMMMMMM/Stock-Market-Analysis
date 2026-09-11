@@ -4,12 +4,13 @@
  *       2011/2018/2022 同款顶部钝化年。本脚本回答两个问题：
  *   ① 监控指标能否在死年份前 1/3 段点亮（识别及时性）
  *   ② 「亮起时停新开仓」能否双段提高胜率与期望（规则价值）
- * 口径：与 research_tier_rule15.mjs 完全同构（354 笔主配置 + V1 分级 + k3/j5 全量 w=1），
+ * 口径：与 research_tier_rule15.mjs 完全同构（371 笔主配置 + V1 分级 + k3/j5 全量 w=1），
  *       每笔标注 touched1R（持仓期内最高价触及 entry+1R，即 simulateWeekly 的保本触发条件）
  * 判定标准（项目规范）：双段（OOS/IS）期望同时改善才算通过——胜率抬升但期望下降 = 灭
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -31,21 +32,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = []; let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    if (prevDow == null || dow < prevDow) {
-      if (cur) out.push(cur);
-      cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
-    } else {
-      cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume;
-    }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -210,7 +196,7 @@ for (const s of stocks) {
   }
 }
 trades.sort((a, b) => (a.date < b.date ? -1 : 1));
-console.log(`主配置交易: ${trades.length} 笔（应为 354）`);
+console.log(`主配置交易: ${trades.length} 笔（应为 371）`);
 console.log(`触及 1R 全样本: ${trades.filter((t) => t.touched1R).length}/${trades.length} = ${(trades.filter((t) => t.touched1R).length / trades.length * 100).toFixed(0)}%（历史均值 38% 口径）\n`);
 
 // V4.1 组合口径（V1 分级 + A/B 开T 全量 w=1）

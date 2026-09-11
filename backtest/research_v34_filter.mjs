@@ -1,9 +1,9 @@
 /**
  * V3.4 议题终结验证（2026-08-28）：V3.2 遗留的"强 B 质量倒挂 + ADX/乖离过滤层适配"
- * 问题：入场质量过滤层在日频时代（V3.2/V3.3）全部失效，换到周K框架（V4.0 主仓 354 笔）后，
+ * 问题：入场质量过滤层在日频时代（V3.2/V3.3）全部失效，换到周K框架（V4.0 主仓 371 笔）后，
  *       ADX / MA60乖离 / 距20周高 / 量比 作为【过滤层】（直接剔除信号）能否带来双段稳定增益？
  *       V4.1 已用 ATR/close 分级做风险预算（3E 节），本测试回答过滤层是否还有独立价值。
- * 设计：354 笔主配置交易（零轴上金叉 20周/2.5ATR），每个因子取【信号周】数值，
+ * 设计：371 笔主配置交易（零轴上金叉 20周/2.5ATR），每个因子取【信号周】数值，
  *       网格阈值剔除（高值剔除/低值剔除两种方向），看 OOS（2010~2021-07）/ IS（2021-08 后）
  *       双段 PF 与期望是否同向改善；另测 level 分组重现 V3.2 强B倒挂。
  * 判定：某过滤配置"有效"= OOS/IS 双段 PF 均不低于基线且至少一段实质改善（IS 期望 +50% 以上）
@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -31,19 +32,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume, amount: b.amount }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; cur.amount += b.amount; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -187,7 +175,7 @@ for (const s of stocks) {
     trades.push({ netReturn: tr.netReturn, date: sig.date, code: s.code, name: s.name, ...sig });
   }
 }
-console.log(`主配置交易: ${trades.length} 笔（应为 354）\n`);
+console.log(`主配置交易: ${trades.length} 笔（应为 371）\n`);
 
 function stat(list) {
   if (!list.length) return null;

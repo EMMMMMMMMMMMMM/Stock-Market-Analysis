@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { isoWeekKey } from './weekKey.mjs';
 
 const DIR_TR = path.resolve('backtest/data15tr');
 const DIR_HFQ = path.resolve('backtest/data15');
@@ -25,15 +26,13 @@ function readCsv(dir, file) {
   return bars;
 }
 function weeklyRets(bars) {
-  // 以ISO周聚合（周一为界），返回 [{date, r}]
+  // 以ISO自然周聚合（周一为界），返回 [{date, r}]
   const wk = [];
-  let cur = null, prevDow = null;
+  let cur = null, curKey = null;
   for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) wk.push(cur); cur = { date: b.date, close: b.close, prev: cur ? cur.close : null }; }
+    const key = isoWeekKey(b.date);
+    if (key !== curKey) { if (cur) wk.push(cur); cur = { date: b.date, close: b.close, prev: cur ? cur.close : null }; curKey = key; }
     else cur.close = b.close;
-    prevDow = dow;
   }
   if (cur) wk.push(cur);
   return wk.filter((w) => w.prev != null).map((w) => ({ date: w.date, r: w.close / w.prev - 1 }));
@@ -56,7 +55,7 @@ for (const f of trFiles) {
   const [, code, name] = m;
   const tr = readCsv(DIR_TR, f);
   const hfqFile = fs.readdirSync(DIR_HFQ).find((x) => x.startsWith(`d_${code}_`) && x.endsWith('_日K_后复权.csv'));
-  const emFile = fs.readdirSync(DIR_EM5).find((x) => x.startsWith(`d_${code}_`) && x.endsWith('_日K_前复权.csv'));
+  const emFile = fs.existsSync(DIR_EM5) ? fs.readdirSync(DIR_EM5).find((x) => x.startsWith(`d_${code}_`) && x.endsWith('_日K_前复权.csv')) : null;
   const hfq = hfqFile ? readCsv(DIR_HFQ, hfqFile) : [];
   const em = emFile ? readCsv(DIR_EM5, emFile) : [];
   const trRet = tr.at(-1).close / tr[0].close - 1;
@@ -91,8 +90,8 @@ console.log(`\nTR-hfq全期差>50pt: ${summary.trHfqBigGap}只；TR-东财最大
 console.log('\n===== A) 指数：腾讯 data15 vs 东财 data（收盘价应一致）=====');
 for (const code of ['000001', '000300']) {
   const f1 = fs.readdirSync(DIR_HFQ).find((x) => x.startsWith(`idx_${code}_`) && x.endsWith('_日K_后复权.csv'));
-  const f2 = fs.readdirSync(DIR_EM5).find((x) => x.startsWith(`idx_${code}_`) && x.endsWith('_日K_前复权.csv'));
-  if (!f1 || !f2) { console.log(`${code}: 缺文件`); continue; }
+  const f2 = fs.existsSync(DIR_EM5) ? fs.readdirSync(DIR_EM5).find((x) => x.startsWith(`idx_${code}_`) && x.endsWith('_日K_前复权.csv')) : null;
+  if (!f1 || !f2) { console.log(`${code}: 缺文件（${!f1 ? '腾讯' : '东财'}数据）`); continue; }
   const m1 = new Map(readCsv(DIR_HFQ, f1).map((b) => [b.date, b.close]));
   const m2 = new Map(readCsv(DIR_EM5, f2).map((b) => [b.date, b.close]));
   let same = 0, diff = 0, maxRel = 0;

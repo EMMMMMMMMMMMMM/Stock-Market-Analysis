@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -34,19 +35,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -165,7 +153,7 @@ const allRatios = stocks.flatMap((s) => s.cands.map((c) => c.atrRatio).filter((v
 const q4 = (p) => allRatios[Math.min(allRatios.length - 1, Math.floor(p * allRatios.length))];
 const TIERS = { t1: q4(1 / 3), t2: q4(2 / 3) };
 
-// ---- 354 笔主仓 ----
+// ---- 371 笔主仓 ----
 const trades = [];
 for (const s of stocks) {
   const fired = applyCooldown(s.cands.map((c) => ({ ...c })), TIERS);
@@ -181,7 +169,7 @@ for (const s of stocks) {
     trades.push({ s, sig, tr, date: sig.date, code: s.code, name: s.name, netReturn: tr.netReturn });
   }
 }
-console.log(`主配置交易: ${trades.length} 笔（应为 354）\n`);
+console.log(`主配置交易: ${trades.length} 笔（应为 371）\n`);
 
 // ---- T 叠加（锚B k8%/j5%），买入端三口径，卖出端固定次日开盘 ----
 // buyMode: 'open' = 次日开盘买入（3D 基线）

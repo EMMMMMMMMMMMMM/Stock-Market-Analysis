@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { engineWeeklySignals } from '../app/src/core/indicators.ts';
+import { toWeekly } from '../backtest/weekKey.mjs';
 
 const DATA_DIR = path.resolve(import.meta.dirname, '..', 'backtest/data15');
 const FILE_RE = /^d_\d{6}_.*_日K_后复权\.csv$/;
@@ -20,20 +21,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5] });
   }
   return bars;
-}
-
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { ...b }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 
 const out = {};

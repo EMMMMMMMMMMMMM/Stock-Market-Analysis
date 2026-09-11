@@ -48,6 +48,7 @@
  * 默认 null，既有批次复跑逐位不变；过滤函数只接收执行时已知的 sig/stock，不允许看未来收益。
  */
 import { applyCooldown, BASE } from './signals.mjs';
+import { buildWeekMaps } from '../weekKey.mjs';
 import { simulateWeekly, tOverlay, tOverlayDetail } from './simulate.mjs';
 import { industryOf } from './industryMap.mjs';
 
@@ -156,18 +157,9 @@ export function runModeB(stocks, tiers, config = {}) {
   const healthGate = config.healthGate ?? null;         // P5:健康度门控 {dd,coef} 触发日 dd20>dd → T 单位×coef(0=跳过该轮)
   const signalFilter = config.signalFilter ?? null;     // 诊断专用:生产入场过滤(如 MA40),默认关闭不影响 P1~P6
 
-  // 预计算：每根日 K 所属周 bar 索引 + 每周最后交易日索引（与 toWeekly 同一判定）
+  // 预计算：每根日 K 所属周 bar 索引 + 每周最后交易日索引（ISO 自然周，与 toWeekly 同一判定）
   for (const s of stocks) {
-    const weekOf = new Array(s.daily.length);
-    const weekEnd = [];
-    let w = -1, prevDow = null;
-    for (let i = 0; i < s.daily.length; i++) {
-      const dow = new Date(s.daily[i].date + 'T00:00:00').getDay();
-      if (prevDow == null || dow < prevDow) w++;
-      weekOf[i] = w;
-      weekEnd[w] = i;
-      prevDow = dow;
-    }
+    const { weekOf, weekEnd } = buildWeekMaps(s.daily);
     s.weekOf = weekOf;
     s.weekEnd = weekEnd;
   }

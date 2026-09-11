@@ -1,28 +1,32 @@
 /**
  * 拥挤度纳入 V4.1 分级体系研究（3C 节遗留议题终结，2026-08-31）
  * 背景：3C 节四类 regime 代理变量中，动量拥挤度（过去 13 周全池金叉数 expanding 分位）
- *       是唯一对 IS 段有实质改善的变量（主仓口径 IS PF 1.18→1.35）；3E 节将其列为分级
+ *       是唯一对 IS 段有实质改善的变量（主仓口径 IS PF 0.91→1.14，ISO 修正后）；3E 节将其列为分级
  *       体系候选因子。本脚本验证"拥挤时降仓"叠加在 V4.1 组合（ATR 分级 + A/B 做T）上的效果。
  *
- * 结论（2026-08-31，354 笔主配置，双段口径）：
- *   1) 主仓口径复现 3C：不拥挤 IS 期望 +1.77%（PF 1.35）vs 拥挤 +0.08%（PF 1.01）——变量本身有效
- *   2) 组合口径证伪：θ×d 全 32 个降仓配置 IS 期望全部低于 V4.1 基准（2.38%），0/32 通过
- *   3) 机制：IS 段拥挤组 40 笔主仓打平（+0.08%）但做T贡献 +1.12%/笔——降仓压掉的是 T 的正收益
- *      （日线均值回归与周线动量独立，T 在动量拥挤衰减期照样工作，正是 3D 节"对 2021 后衰减
- *       免疫性更好"的体现）
- *   4) 次级发现：B 级（中波动）拥挤时全期归零（-0.04%/60笔 vs 不拥挤 +5.09%/64笔）——
- *      拥挤识别对 B 级主仓有效，但该效应用降仓实现会连 T 一起压掉
- *   5) 全期 PF 有改善（θ0.7~0.8 d0.4 → PF 2.45 vs 2.31）但 IS 期望下降，按"IS 期望优先"
- *      原则不采纳——拥挤降仓正式终结，与过滤规则同命运（3C 裁定重申：降仓方向也失效于组合层）
+ * 结论（2026-08-31 初版；2026-09-11 ISO 自然周修正后全量重跑改记，371 笔主配置，双段口径）：
+ *   1) 主仓口径复现 3C：不拥挤 IS 期望 +0.78%（PF 1.14）vs 拥挤 -2.16%（PF 0.70）——变量本身有效
+ *   2) 组合口径初筛翻转：ISO 修正后 19/32 配置通过筛选（IS 期望 +1.03~+1.51% vs 基准 +1.30%），
+ *      修正前为 0/32；但最优改善仅 +0.21pp 噪声级（IS 95 笔功效死锁），且最优配置 OOS 期望
+ *      7.92%→7.22%、全期期望 6.23%→5.76% 双降，不满足「IS 期望改善与账户质量同向」——不采纳维持
+ *   3) 机制（修正后反转）：IS 段拥挤组 44 笔主仓 -2.16% + T 收益合计 -16.6% → 组合 -2.53%/笔为负——
+ *      修正前「压仓压掉的是 T 的正贡献」解释失效；k8/j5 口径下 IS 拥挤组 T 贡献亦为负
+ *   4) 次级发现：B 级（中波动）拥挤时全期归零（+0.03%/61笔 PF1.00 vs 不拥挤 +6.03%/71笔 PF2.10）——
+ *      拥挤识别对 B 级主仓有效（修正后更显著），但该效应用降仓实现会连 T 一起压掉
+ *   5) 口径边界：本脚本组合基准与扫描均为 k8/j5 T 层（2026-08-31 原始口径），现行正式方案 k3/j5
+ *      组合 IS 期望 +2.91%（3E 官方口径）远高于全部扫描值上限，跨口径未验证不构成重新立项依据
+ *      ——拥挤降仓维持不进 V4.1，regime 择时关闭结论不变
  *
- * 设计：先复现三基准（基线 PF1.92 / 做T IS+0.89% / V4.1 组合），再做 6 格矩阵 + θ×d 扫描。
- * 口径注：[3] V4.1 组合复现值（PF2.31/56%/IS 2.38%）与 3E 文档记载（PF2.26/54%/IS 1.89%）的出入
- *       系口径差：阈值（池内候选三分位 vs 固定 0.053/0.069）+ T 记账（全次数求和×仓位 vs 每笔
- *       一次均值×1.0，见 research_tier_rule15.mjs）。扫描与基准同口径对比，结论不受影响。
+ * 设计：先复现三基准（基线 / 做T / V4.1 组合），再做 6 格矩阵 + θ×d 扫描。
+ * 口径注（2026-09-11 ISO 修正后）：[3] V4.1 组合复现值（PF2.55/57%/IS +1.30%）与 3E 文档
+ *       官方记载（PF2.72/56%/IS +2.91%）的出入系口径差：阈值（池内候选三分位 vs 固定
+ *       0.053/0.069）+ T 记账（全次数求和×仓位 k8/j5 vs 每笔一次均值 k3/j5）。扫描与基准
+ *       同口径（k8/j5）对比，结论不受口径差影响，但跨口径不可直接比大小。
  * 用法：node backtest/research_crowd_tier.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -44,19 +48,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -203,7 +194,7 @@ const allRatios = stocks.flatMap((s) => s.cands.map((c) => c.atrRatio).filter((v
 const q4 = (p) => allRatios[Math.min(allRatios.length - 1, Math.floor(p * allRatios.length))];
 const TIERS = { t1: q4(1 / 3), t2: q4(2 / 3) };
 
-// ---- 354 笔主配置 ----
+// ---- 371 笔主配置 ----
 const trades = [];
 for (const s of stocks) {
   const fired = applyCooldown(s.cands.map((c) => ({ ...c })), TIERS);
@@ -278,7 +269,7 @@ const segStat = (list, a, b) => stat(seg(list, a, b).map((t) => t.netReturn));
 console.log('===== 口径验证（应复现文档数字）=====');
 const baseStat = { oos: segStat(trades, '0000', OOS_END), is: segStat(trades, OOS_END, '9999'), all: stat(trades.map((t) => t.netReturn)) };
 console.log(`[1] 不分仓基线  全期 ${pfmt(baseStat.all)} | OOS ${pfmt(baseStat.oos)} | IS ${pfmt(baseStat.is)}`);
-console.log('    预期: 全期 354笔 胜率46% 期望5.19% PF1.92 | IS 89笔 胜率35% 期望1.01% PF1.18');
+console.log('    预期: 全期 371笔 胜率47% 期望5.86% PF2.11 | IS 95笔 胜率33% 期望-0.58% PF0.91');
 
 const tAll = [], tSeg = { oos: [], is: [] };
 for (const t of trades) {
@@ -286,7 +277,7 @@ for (const t of trades) {
   (t.date < OOS_END ? tSeg.oos : tSeg.is).push(...t.tRets);
 }
 console.log(`[2] 全仓做T     全部 ${pfmt(stat(tAll))} | OOS ${pfmt(stat(tSeg.oos))} | IS ${pfmt(stat(tSeg.is))}`);
-console.log('    预期: 全部 450次 胜率69% 期望1.76% | IS 93次 胜率61% 期望0.89%');
+console.log('    预期: 全部 435次 胜率68% 期望1.55% | IS 99次 胜率58% 期望-0.07%（3D 修正后口径）');
 
 // 加权组合：每笔贡献 = w×(主仓 + T收益和)；A/B 级开 T，C 级免 T（V4.1）
 const W41 = { A: 1.0, B: 0.7, C: 0.4 };
@@ -303,7 +294,7 @@ function combo(list, wOf) {
 }
 const v41 = combo(trades, (t) => W41[t.tier]);
 console.log(`[3] V4.1 加权组合(A1.0/B0.7/C0.4+A/B做T) 全期 ${pfmt(v41.all)} | OOS ${pfmt(v41.oos)} | IS ${pfmt(v41.is)}`);
-console.log('    预期: 全期 PF2.26 胜率54% | IS 期望1.89%');
+console.log('    预期: 全期 PF2.55 胜率57% | IS 期望1.30%（本脚本 k8/j5 同口径，2026-09-11 ISO 修正后）');
 
 // ---- 6 格矩阵：ATR 级 × 拥挤/不拥挤（主仓口径，看条件结构）----
 console.log('\n===== A/B/C 级 × 拥挤度（crowdPct≥0.7 为拥挤）主仓收益结构 =====');
@@ -328,14 +319,14 @@ out.mainOnly = ms;
 console.log(`不拥挤(${crowdNot.length}笔) 全期 ${pfmt(ms.not.all)} | OOS ${pfmt(ms.not.oos)} | IS ${pfmt(ms.not.is)}`);
 console.log(`拥挤(${crowdYes.length}笔)   全期 ${pfmt(ms.yes.all)} | OOS ${pfmt(ms.yes.oos)} | IS ${pfmt(ms.yes.is)}`);
 
-// 拥挤组的组合贡献拆解（主仓 vs T）：解释为什么降仓在组合口径下失效
+// 拥挤组的组合贡献拆解（主仓 vs T）：解释降仓在组合口径下的净效应方向（ISO 修正后为负，修正前为正）
 const crowdYesIS = crowdYes.filter((t) => t.date >= OOS_END);
 const mMean = stat(crowdYesIS.map((t) => t.netReturn))?.mean ?? 0;
 const tSum = crowdYesIS.reduce((a, t) => a + t.tRets.reduce((x, y) => x + y, 0), 0);
 const tCnt = crowdYesIS.reduce((a, t) => a + t.tRets.length, 0);
 out.crowdISDecomp = { n: crowdYesIS.length, mainMean: mMean, tCount: tCnt, tSum, comboMean: (mMean * crowdYesIS.length + tSum) / crowdYesIS.length };
 console.log(`\nIS 段拥挤组拆解(${crowdYesIS.length}笔): 主仓均值${(mMean * 100).toFixed(2)}% + T收益合计${(tSum * 100).toFixed(1)}%(${tCnt}次) → 组合均值${(out.crowdISDecomp.comboMean * 100).toFixed(2)}%/笔`);
-console.log('（组合口径为正 → 压仓压掉的是正贡献，这就是 0/32 的机制）');
+console.log('（组合口径为负 → ISO 修正后降仓方向与亏损源同侧；修正前为正、压仓压掉正贡献，旧机制已失效）');
 
 // ---- 方案扫描：拥挤时降仓（全局折扣 / 降一档）----
 console.log('\n===== 方案扫描：拥挤（crowdPct≥θ）时降仓 =====');

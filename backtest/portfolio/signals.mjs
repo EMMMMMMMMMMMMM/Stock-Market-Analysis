@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { isoWeekKey, toWeekly, buildWeekMaps } from '../weekKey.mjs';
 
 export const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -28,21 +29,7 @@ export function readCsv(file) {
   return bars;
 }
 
-export function toWeekly(bars) {
-  const out = []; let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    if (prevDow == null || dow < prevDow) {
-      if (cur) out.push(cur);
-      cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
-    } else {
-      cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume;
-    }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
+export { toWeekly, isoWeekKey, buildWeekMaps };
 
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }

@@ -1,11 +1,12 @@
 /**
- * 最终生产口径总账与算法审计
+ * B 侧账户交易统计与算法审计
  *
  * 目标：
- * 1. 把研究逐笔口径、账户级口径、生产叠加层拆开列数；
+ * 1. 五口径分列：mainOnly（主仓）/ mainPlusTActual（主仓+实际T）/ theoryCombo（主仓分级+全部计划T）
+ *    / normalizedActual（实际盈亏/实际资金）/ dollarPnl（人民币盈亏），禁止拼接不同来源；
  * 2. 叠加已验证生产过滤（沪深300 MA40）与正式容量上限 N=8；
- * 3. 同时输出「理论 combo 口径」和「账户实际成交金额口径」，避免把现金不足跳过 T 轮误当实盘收益；
- * 4. S 协议因资金流历史窗口只有约 120 天，单独列为短窗证据，不硬并入 15 年总胜率。
+ * 3. S 协议因资金流历史窗口只有约 120 天，单独列为短窗证据，不硬并入 15 年总账；
+ * 4. 不混称「B信号胜率」「账户交易胜率」和「B/S胜率」。
  *
  * 用法：node backtest/portfolio/run_final_production_audit.mjs
  */
@@ -18,7 +19,6 @@ import { computeMetrics } from './metrics.mjs';
 const OUT = path.resolve('backtest/output_portfolio/final_production_audit.json');
 const INITIAL_CASH = 1_000_000;
 const K = 10;
-const SIZING = { A: 1.0, B: 0.7, C: 0.4 };
 
 const pct = (v, d = 2) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
 const num = (v, d = 2) => (v == null ? '—' : v.toFixed(d));
@@ -70,32 +70,29 @@ function countMa40Blocked(stocks, tiers, gate) {
   return { candidates, blocked, pass: candidates - blocked, blockedRate: blocked / candidates, byYear: Object.fromEntries([...byYear.entries()].sort()) };
 }
 
-function actualContribution(t) {
-  const baseUnit = t.capital / SIZING[t.tier];
-  return baseUnit > 0 ? t.pnl / baseUnit : null;
-}
-
-function actualTradeStats(closed) {
-  const clean = closed.map(actualContribution).filter((v) => v != null);
-  return {
-    full: compactStat(stat(clean)),
-    oos: compactStat(stat(closed.filter((t) => t.sigDate < OOS_END).map(actualContribution).filter((v) => v != null))),
-    is: compactStat(stat(closed.filter((t) => t.sigDate >= OOS_END).map(actualContribution).filter((v) => v != null))),
-  };
-}
-
 function groupStats(closed, keyFn) {
+  const SIZING = { A: 1.0, B: 0.7, C: 0.4 };
   const by = new Map();
   for (const t of closed) {
     const key = keyFn(t);
     if (!by.has(key)) by.set(key, []);
     by.get(key).push(t);
   }
-  return [...by.entries()].map(([key, list]) => ({
-    key,
-    actual: compactStat(stat(list.map(actualContribution).filter((v) => v != null))),
-    pnl: Math.round(list.reduce((a, t) => a + t.pnl, 0)),
-  })).sort((a, b) => b.actual.n - a.actual.n || String(a.key).localeCompare(String(b.key), 'zh-Hans-CN'));
+  return [...by.entries()].map(([key, list]) => {
+    const mainReturns = list.map((t) => t.netReturn).filter((v) => v != null && Number.isFinite(v));
+    const comboReturns = list.map((t) => t.comboReturn).filter((v) => v != null && Number.isFinite(v));
+    const actualReturns = list.map((t) => {
+      const baseUnit = t.capital / SIZING[t.tier];
+      return baseUnit > 0 ? t.pnl / baseUnit : null;
+    }).filter((v) => v != null && Number.isFinite(v));
+    return {
+      key,
+      mainOnly: compactStat(stat(mainReturns)),
+      theoryCombo: compactStat(stat(comboReturns)),
+      mainPlusTActual: compactStat(stat(actualReturns)),
+      pnl: Math.round(list.reduce((a, t) => a + t.pnl, 0)),
+    };
+  }).sort((a, b) => b.mainOnly.n - a.mainOnly.n || String(a.key).localeCompare(String(b.key), 'zh-Hans-CN'));
 }
 
 function brief(result, metrics) {
@@ -108,14 +105,8 @@ function brief(result, metrics) {
       calmar: metrics.risk.calmar,
       worstYear: metrics.risk.worstYear,
     },
-    signalQuality: {
-      theoryCombo: {
-        full: compactStat(metrics.segments.full),
-        oos: compactStat(metrics.segments.oos),
-        is: compactStat(metrics.segments.is),
-      },
-      actualMoney: actualTradeStats(result.closed),
-    },
+    /* 五口径胜率总账（审计 P1：禁止拼接不同来源） */
+    calibers: metrics.calibers,
     structure: {
       closed: metrics.efficiency.closedTrades,
       floating: metrics.efficiency.floatingTrades,
@@ -190,8 +181,8 @@ const payload = {
     ma40IndexFile: gate.idxFile,
     notes: [
       'L0/L1 与既有 V4.2 组合层研究同源；L2/L3 只叠加已验证生产过滤 MA40，不新增算法条件。',
-      'theoryCombo 是价格结构口径；actualMoney 按账户实际成交金额反推，能反映现金不足跳过 T 轮与 tWeight。',
-      'S 协议历史资金流只有约 120 天可回测，单独列为短窗协议证据，不硬合成 15 年胜率。',
+      '五口径：mainOnly（主仓收益）/ mainPlusTActual（主仓+实际T归一化）/ theoryCombo（主仓分级+全部计划T）/ normalizedActual（实际盈亏/实际资金）/ dollarPnl（人民币盈亏）。每套统计的胜率/期望/PF 来自同一收益数组，禁止拼接。',
+      'S 协议历史资金流只有约 120 天可回测，单独列为短窗协议证据，不并入 15 年 B 侧账户交易统计。',
     ],
   },
   layers,
@@ -205,18 +196,20 @@ const payload = {
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(payload, null, 2));
 
-console.log('===== 最终生产口径总账 =====');
+console.log('===== B 侧账户交易统计 =====');
 for (const row of layers) {
   const m = row.metrics;
+  const c = m.calibers;
   console.log(`${row.id} ${row.name}`);
   console.log(`  账户：总收益 ${pct(m.account.totalReturn, 1)} / 年化 ${pct(m.account.annualReturn)} / 回撤 ${pct(m.account.maxDrawdown)} / Calmar ${num(m.account.calmar)}`);
-  console.log(`  理论combo：全期 ${fmtStat(m.signalQuality.theoryCombo.full)} | IS ${fmtStat(m.signalQuality.theoryCombo.is)}`);
-  console.log(`  账户实际：全期 ${fmtStat(m.signalQuality.actualMoney.full)} | IS ${fmtStat(m.signalQuality.actualMoney.is)}`);
+  console.log(`  主仓(mainOnly)：全期 ${fmtStat(c.mainOnly.full)} | IS ${fmtStat(c.mainOnly.is)}`);
+  console.log(`  主仓+实际T(mainPlusTActual)：全期 ${fmtStat(c.mainPlusTActual.full)} | IS ${fmtStat(c.mainPlusTActual.is)}`);
+  console.log(`  理论combo(theoryCombo)：全期 ${fmtStat(c.theoryCombo.full)} | IS ${fmtStat(c.theoryCombo.is)}`);
   console.log(`  结构：平仓 ${m.structure.closed} / 浮动 ${m.structure.floating} / 平均持仓 ${num(m.structure.avgPositions, 1)} / T执行 ${m.structure.tExecuted}/${m.structure.tPlanned}`);
   if (row.ma40) console.log(`  MA40：候选 ${row.ma40.candidates} / 拦截 ${row.ma40.blocked}（${pct(row.ma40.blockedRate)}）`);
 }
 if (sProtocol) {
-  console.log('===== S 协议短窗证据（不并入 15 年总胜率）=====');
+  console.log('===== S 协议短窗证据（不并入 15 年 B 侧账户交易统计）=====');
   console.log(`  当前 T=2：${sProtocol.currentT2.all.n} 笔，均值 ${pct(sProtocol.currentT2.all.mean)}，胜率 ${pct(sProtocol.currentT2.all.win, 0)}`);
   console.log(`  R1：${sProtocol.r1.all.n} 笔，均值 ${pct(sProtocol.r1.all.mean)}，胜率 ${pct(sProtocol.r1.all.win, 0)}，相对 T=2 差 ${pct(sProtocol.r1.diff.mean)}`);
 }

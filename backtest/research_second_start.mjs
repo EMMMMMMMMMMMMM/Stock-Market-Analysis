@@ -9,13 +9,14 @@
  *   ① 科技池 IS 段（≥2021-08）：13 周命中组 vs 池内基线，胜率差 ≥ +5pp 且期望差 > 0
  *   ② 剔 Top3 大赢家后胜率差方向保留（> 0）
  *   ③ 10 周窗与 13 周窗胜率差同向（符号翻转即否决）
- * 自检：主池 354 笔须逐位复现 3L 节表格（10 周 IS 11 笔 55%/+6.38%、13 周 IS 20 笔 50%/+3.14%），不符即中止
+ * 自检：主池 371 笔须逐位复现新基线（ISO周聚合修正后；10 周 IS 10 笔 70%/+7.88%、13 周 IS 20 笔 50%/+2.00%），不符即中止
  * 解读警示：科技池按 2026-09-06 市值筛选有幸存者/赢家偏差；同板块相关性强，有效样本 ≈ 名义 1/3~1/2
  * 用法：node --import ./scripts/register-ts.mjs backtest/research_second_start.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { toWeekly } from './weekKey.mjs';
 
 // ---------- 形态/背离模块：直接引前端 TS 源（Node 原生类型剥离 + register-ts 相对导入钩子） ----------
 const { detectTopPatterns } = await import(pathToFileURL(path.resolve('app/src/core/patterns.ts')).href);
@@ -48,24 +49,6 @@ function readCsv(file) {
 function readTechJson(file) {
   const j = JSON.parse(fs.readFileSync(path.join(TECH_DIR, file), 'utf8'));
   return j.rows.map((r) => ({ date: r[0], open: r[1], high: r[3], low: r[4], close: r[2], volume: r[5], amount: r[6] }));
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) {
-      if (cur) out.push(cur);
-      cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
-    } else {
-      cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low);
-      cur.close = b.close; cur.volume += b.volume;
-    }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -229,7 +212,7 @@ const selfCheck = [];
 for (const w of [W_SUB, W_MAIN]) {
   const hitTrades = mainTrades.filter((t) => hit(t, w));
   const is = stat(isOf(hitTrades).map((t) => t.netReturn)), oos = stat(oosOf(hitTrades).map((t) => t.netReturn));
-  const expect = w === W_SUB ? { isN: 11, isWr: 0.55, isMean: 0.0638 } : { isN: 20, isWr: 0.50, isMean: 0.0314 };
+  const expect = w === W_SUB ? { isN: 10, isWr: 0.70, isMean: 0.0788 } : { isN: 20, isWr: 0.50, isMean: 0.0200 };
   const ok = is && is.n === expect.isN && Math.abs(is.wr - expect.isWr) < 0.005 && Math.abs(is.mean - expect.isMean) < 0.0005;
   selfCheck.push(ok);
   console.log(`${w} 周窗命中 全期 ${pfmt(stat(hitTrades.map((t) => t.netReturn)))}`);

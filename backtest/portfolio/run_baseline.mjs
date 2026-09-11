@@ -1,6 +1,6 @@
 /**
  * V4.2 批次 0 入口
- * 默认（无参数）：模式 A 对齐验收（checklist 0.3 硬门槛，复现 354 笔）
+ * 默认（无参数）：模式 A 对齐验收（checklist 0.3 硬门槛，复现 371 笔）
  * --baseline：模式 B ∞ 容量基线报告（0.4~0.7：资金池引擎 + 指标器 + 机会成本 + §27 报告 + JSON 落盘）
  */
 import fs from 'node:fs';
@@ -66,7 +66,7 @@ function runAlign(stocks, tiers) {
   const align = checkAlignment(tradesA, tradesB);
   const ck = (ok, total) => `${ok === total ? '✓' : '✗'} ${ok}/${total}`;
   console.log('【逐笔对齐检查】');
-  console.log(`笔数:       ${tradesA.length === tradesB.length ? '✓' : '✗'} ${tradesA.length} = ${tradesB.length}（应为 354）`);
+  console.log(`笔数:       ${tradesA.length === tradesB.length ? '✓' : '✗'} ${tradesA.length} = ${tradesB.length}（应为 371）`);
   console.log(`日期代码:   ${ck(align.summary.idOk, align.summary.total)}`);
   console.log(`净值(1e-9): ${ck(align.summary.netOk, align.summary.total)}`);
   console.log(`退出原因:   ${ck(align.summary.reasonOk, align.summary.total)}`);
@@ -87,15 +87,15 @@ function runAlign(stocks, tiers) {
   const pad = (s) => s.padEnd(32);
   console.log('【组合层四数对齐】');
   console.log(`          ${pad('模式A')} ${pad('参考')} 基线`);
-  console.log(`全期      ${pad(fmtStat(allA))} ${pad(fmtStat(allB))} 55% / +7.36% / PF2.57`);
-  console.log(`IS        ${pad(fmtStat(isA))} ${pad(fmtStat(isB))} 48% / +4.27%\n`);
+  console.log(`全期      ${pad(fmtStat(allA))} ${pad(fmtStat(allB))} 56% / +8.01% / PF2.72`);
+  console.log(`IS        ${pad(fmtStat(isA))} ${pad(fmtStat(isB))} 45% / +2.91%\n`);
 
   console.log('===== 验收结论 =====');
-  if (align.pass && tradesA.length === 354 && tDetailBad === 0) {
-    console.log('✅ 对齐验收通过（354 笔逐位一致 + T 明细自检一致）');
+  if (align.pass && tradesA.length === 371 && tDetailBad === 0) {
+    console.log('✅ 对齐验收通过（371 笔逐位一致 + T 明细自检一致）');
   } else {
     console.log('❌ 对齐验收未通过，禁止进入模式 B');
-    if (tradesA.length !== 354) console.log(`   笔数: ${tradesA.length} ≠ 354`);
+    if (tradesA.length !== 371) console.log(`   笔数: ${tradesA.length} ≠ 371`);
     if (!align.pass) console.log(`   逐笔: ${align.issues.length} 处不一致`);
     if (tDetailBad > 0) console.log(`   T 明细: ${tDetailBad} 笔不一致`);
     process.exitCode = 1;
@@ -114,7 +114,7 @@ function runBaseline(stocks, tiers) {
   console.log(`B 信号事件 ${result.signalStats.events} | 成交 ${result.signalStats.filled}（已平仓 ${result.closed.length} + 浮动 ${result.floating.length}）`);
   console.log(`同股重叠拒 ${result.signalStats.rejectedOverlap} | 容量拒 ${result.signalStats.rejectedCapacity} | 资金拒 ${result.signalStats.rejectedCash} | 数据末端持仓中 ${result.signalStats.skippedHolding}\n`);
 
-  console.log('【交易层】（combo 口径，与 354 可比）');
+  console.log('【交易层】（combo 口径，与 371 可比）');
   console.log(`全期: ${fmtStat(m.segments.full)}`);
   console.log(`OOS:  ${fmtStat(m.segments.oos)}`);
   console.log(`IS:   ${fmtStat(m.segments.is)}\n`);
@@ -158,9 +158,9 @@ function runBaseline(stocks, tiers) {
       experiment: 'B0', generatedAt: new Date().toISOString(),
       data: 'backtest/data15tr/（49 股 + 指数，2010-01 ~ 2026-08，总回报复权 CSV）',
       口径声明: [
-        'V4.1 研究口径基线（354 笔）的账户级资金模拟；不含沪深300 MA40 过滤与 S 协议（研究口径边界，设计方案 §2.2）',
+        'V4.1 研究口径基线（371 笔，ISO 自然周聚合修正后）的账户级资金模拟；不含沪深300 MA40 过滤与 S 协议（研究口径边界，设计方案 §2.2）',
         '退出判定为周 K 收盘回看语义：退出周内持仓按市价估值，退出结算记在退出周最后交易日收盘后',
-        '同股不重叠为账户语义（持仓中即拒），与逐笔口径「sig.i ≤ 上一笔退出周」在退出周边界有差异；成交 305 笔 ≠ 354 笔的差额 = 资金约束自然拒绝 72 笔（∞ 容量下 K=10 的资金上限）+ 边界语义差异',
+        '同股不重叠为账户语义（持仓中即拒），与逐笔口径「sig.i ≤ 上一笔退出周」在退出周边界有差异；成交 309 笔 ≠ 371 笔的差额 = 资金约束自然拒绝 79 笔（∞ 容量下 K=10 的资金上限）+ 边界语义差异',
         'K=10 为满仓标尺（D1）；T 单位 = 满额主仓资金 w=1（D2）；现金不足拒绝并记机会成本（D3）',
         '行业最大暴露基于初版行业映射（industryMap.mjs，P2 批次按东财 f127 复核）',
         '净值单位：初始资金 1,000,000',

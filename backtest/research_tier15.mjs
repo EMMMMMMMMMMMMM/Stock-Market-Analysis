@@ -1,7 +1,7 @@
 /**
  * 分级体系周线重建 · 任务 4（进度清单 20260827）
  * 背景：日频确认计分制已证伪（确认分=3 PF 0.39 最差）；需在周线级别重新校准信号分级。
- * 方法：354 笔主配置交易（零轴上金叉 + 20周/2.5ATR，TR 口径）逐笔标注候选因子，
+ * 方法：371 笔主配置交易（零轴上金叉 + 20周/2.5ATR，TR 口径）逐笔标注候选因子，
  *       单因子三分位切分，OOS/IS 双段分组统计——只有双段方向一致的因子才能入选分级。
  * 候选因子（全部只用截至信号周的数据，无未来函数）：
  *   1. confirm     确认分（trendOk/osc/vol 三项，0~3）
@@ -19,6 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -39,19 +40,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -173,7 +161,7 @@ const allRatios = stocks.flatMap((s) => s.cands.map((c) => c.atrRatio).filter((v
 const q4 = (p) => allRatios[Math.min(allRatios.length - 1, Math.floor(p * allRatios.length))];
 const TIERS = { t1: q4(1 / 3), t2: q4(2 / 3) };
 
-// ---- 重建 354 笔主配置交易 ----
+// ---- 重建 371 笔主配置交易 ----
 const trades = [];
 for (const s of stocks) {
   const fired = applyCooldown(s.cands.map((c) => ({ ...c })), TIERS);
@@ -189,7 +177,7 @@ for (const s of stocks) {
     trades.push({ netReturn: tr.netReturn, date: sig.date, code: s.code, name: s.name, sig, s, tr });
   }
 }
-console.log(`主配置交易: ${trades.length} 笔（应为 354）`);
+console.log(`主配置交易: ${trades.length} 笔（应为 371）`);
 console.log(`基线 OOS: ${pfmt(stat(trades.filter((t) => t.date < OOS_END).map((t) => t.netReturn)))}`);
 console.log(`基线 IS:  ${pfmt(stat(trades.filter((t) => t.date >= OOS_END).map((t) => t.netReturn)))}\n`);
 
@@ -284,7 +272,7 @@ function cut3(name, key) {
   return out;
 }
 
-console.log('===== 候选因子单因子三分位切分（354 笔）=====');
+console.log('===== 候选因子单因子三分位切分（371 笔）=====');
 const factors = [];
 factors.push(cut3('1. 确认分 confirm (trendOk/osc/vol)', 'confirm'));
 factors.push(cut3('2. ADX 原值', 'adx'));

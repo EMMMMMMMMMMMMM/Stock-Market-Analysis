@@ -1,6 +1,6 @@
 /**
  * 持仓期内日线级"做T"增强测试（2026-08-27，回应用户做T提案）
- * 问题：周线主仓（零轴上金叉 + 20周/2.5ATR，354 笔）持有期间，不动主仓，
+ * 问题：周线主仓（零轴上金叉 + 20周/2.5ATR，371 笔）持有期间，不动主仓，
  *       用日K做"跌加弹减"T 单位能否增厚收益？
  * 规则：T 买入 = 日收盘 ≤ 锚定价 × (1-k)；T 卖出 = 日收盘 ≥ T买价 × (1+j)
  *       锚定价两种：A=主仓入场价（固定）；B=入场以来最高收盘（随持仓上移，更贴近真实做T）
@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -32,19 +33,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -161,7 +149,7 @@ const allRatios = stocks.flatMap((s) => s.cands.map((c) => c.atrRatio).filter((v
 const q4 = (p) => allRatios[Math.min(allRatios.length - 1, Math.floor(p * allRatios.length))];
 const TIERS = { t1: q4(1 / 3), t2: q4(2 / 3) };
 
-// ---- 重建 354 笔主配置交易（与 research_regime15.mjs 完全一致）----
+// ---- 重建 371 笔主配置交易（与 research_regime15.mjs 完全一致）----
 const trades = [];
 for (const s of stocks) {
   const fired = applyCooldown(s.cands.map((c) => ({ ...c })), TIERS);
@@ -177,7 +165,7 @@ for (const s of stocks) {
     trades.push({ s, sig, tr, netReturn: tr.netReturn, date: sig.date, code: s.code, name: s.name });
   }
 }
-console.log(`主配置交易: ${trades.length} 笔（应为 354）`);
+console.log(`主配置交易: ${trades.length} 笔（应为 371）`);
 
 // ---- T 叠加模拟 ----
 // anchorMode: 'entry'=主仓入场价固定锚；'peak'=入场以来最高收盘（随持仓上移）

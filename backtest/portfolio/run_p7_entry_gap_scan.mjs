@@ -185,11 +185,11 @@ function anchorCheck(inf) {
     ['Calmar', m.risk.calmar, am.account.calmar],
     ['已平仓', m.efficiency.closedTrades, am.structure.closed],
     ['浮动', m.efficiency.floatingTrades, am.structure.floating],
-    ['实际全期胜率', inf.money.full.winRate, am.signalQuality.actualMoney.full.winRate],
-    ['实际全期期望', inf.money.full.mean, am.signalQuality.actualMoney.full.mean],
-    ['实际全期PF', inf.money.full.pf, am.signalQuality.actualMoney.full.pf],
-    ['实际IS胜率', inf.money.is.winRate, am.signalQuality.actualMoney.is.winRate],
-    ['实际IS期望', inf.money.is.mean, am.signalQuality.actualMoney.is.mean],
+    ['实际全期胜率', inf.money.full.winRate, am.calibers.mainPlusTActual.full.wr],
+    ['实际全期期望', inf.money.full.mean, am.calibers.mainPlusTActual.full.mean],
+    ['实际全期PF', inf.money.full.pf, am.calibers.mainPlusTActual.full.pf],
+    ['实际IS胜率', inf.money.is.winRate, am.calibers.mainPlusTActual.is.wr],
+    ['实际IS期望', inf.money.is.mean, am.calibers.mainPlusTActual.is.mean],
   ];
   const items = cmp.map(([item, p7, l3v]) => ({ item, p7, l3: l3v }));
   return { available: true, pass: items.every((i) => Math.abs(i.p7 - i.l3) < 1e-9), items };

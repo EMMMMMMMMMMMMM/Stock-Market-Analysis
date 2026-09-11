@@ -7,12 +7,13 @@
  *   B. 指数 52 周动量 正/负
  *   C. 指数波动率状态：沪深300 26 周已实现波动率，expanding 分位（高波动 = 分位≥60%）
  *   D. 动量拥挤度：过去 13 周全池 MACD 金叉候选数，expanding 分位（拥挤 = 分位≥70%）
- * 分析：354 笔逐笔标注变量后条件切分（OOS / IS / 全期 / 2021~2023 弱年段 / 分年）
+ * 分析：371 笔逐笔标注变量后条件切分（OOS / IS / 全期 / 2021~2023 弱年段 / 分年）
  * 判定：能在 2021~2023 系统性降仓、且不明显削减 2024~2026 盈利交易者为有效变量
  * 用法：node backtest/research_regime15.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -33,19 +34,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -170,7 +158,7 @@ const allRatios = stocks.flatMap((s) => s.cands.map((c) => c.atrRatio).filter((v
 const q4 = (p) => allRatios[Math.min(allRatios.length - 1, Math.floor(p * allRatios.length))];
 const TIERS = { t1: q4(1 / 3), t2: q4(2 / 3) };
 
-// ---- 重建 354 笔主配置交易 ----
+// ---- 重建 371 笔主配置交易 ----
 const trades = [];
 for (const s of stocks) {
   const fired = applyCooldown(s.cands.map((c) => ({ ...c })), TIERS);
@@ -186,7 +174,7 @@ for (const s of stocks) {
     trades.push({ netReturn: tr.netReturn, date: sig.date, code: s.code, name: s.name });
   }
 }
-console.log(`主配置交易: ${trades.length} 笔（应为 354）`);
+console.log(`主配置交易: ${trades.length} 笔（应为 371）`);
 console.log(`OOS: ${pfmt(stat(trades.filter((t) => t.date < OOS_END).map((t) => t.netReturn)))}`);
 console.log(`IS:  ${pfmt(stat(trades.filter((t) => t.date >= OOS_END).map((t) => t.netReturn)))}\n`);
 
@@ -274,7 +262,7 @@ function cut(label, cond, keepTrue) {
   return { in: stat(inGroup.map((t) => t.netReturn)), out: stat(outGroup.map((t) => t.netReturn)) };
 }
 
-console.log('===== regime 代理变量条件切分（354 笔）=====');
+console.log('===== regime 代理变量条件切分（371 笔）=====');
 const fA = cut('A. 沪深300 周线 MA40 上方（基准）', null, (t) => t.ma40Up);
 const fB = cut('B. 沪深300 52 周动量为正', null, (t) => t.mom52Pos);
 const fC = cut('C. 沪深300 波动率分位 < 60%（低波动）', null, (t) => !t.volHigh);

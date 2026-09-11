@@ -1,5 +1,5 @@
 /**
- * V4.1 354 笔亏损单诊断切片（失败单「诊疗」用）
+ * V4.1 371 笔亏损单诊断切片（失败单「诊疗」用）
  * 复用 V4.2 引擎信号层与单笔模拟（零逻辑改动），逐笔口径与 run_baseline 模式 A 逐位同构；
  * 在此基础上补充诊断字段：MAE/MFE（日内口径）、持仓周数、风险单位占比、T 层明细
  * 输出：backtest/output_portfolio/trades_v41_detail.json + 控制台聚合切片表
@@ -67,8 +67,8 @@ for (const s of stocks) {
 }
 trades.sort((a, b) => (a.sigDate < b.sigDate ? -1 : 1));
 
-if (trades.length !== 354) {
-  console.error(`笔数 ${trades.length} ≠ 354，口径异常终止`);
+if (trades.length !== 371) {
+  console.error(`笔数 ${trades.length} ≠ 371，口径异常终止`);
   process.exit(1);
 }
 
@@ -103,7 +103,7 @@ const allCombo = stat(trades.map((t) => t.comboReturn));
 const allMain = stat(trades.map((t) => t.netReturn));
 const isList = trades.filter((t) => t.seg === 'IS');
 const oosList = trades.filter((t) => t.seg === 'OOS');
-console.log('===== V4.1 354 笔 · 亏损单诊断切片 =====\n');
+console.log('===== V4.1 371 笔 · 亏损单诊断切片 =====\n');
 console.log('【总览】');
 console.log(`全期 combo：${pfmt(allCombo)}（官方口径）`);
 console.log(`全期 主仓：${pfmt(allMain)}`);
@@ -179,7 +179,7 @@ trades.slice().sort((a, b) => a.netReturn - b.netReturn).slice(0, 25).forEach((t
 const out = {
   meta: {
     script: 'diag_v41_losses.mjs', generatedAt: new Date().toISOString(),
-    口径: 'V4.1 研究口径逐笔 354 笔（与 run_baseline 模式 A 逐位同构）；netReturn=主仓净收益、comboReturn=仓位加权+T层、mfe/mae=入场日至退出周首日的日K极值（诊断字段，非回测口径）',
+    口径: 'V4.1 研究口径逐笔 371 笔（与 run_baseline 模式 A 逐位同构）；netReturn=主仓净收益、comboReturn=仓位加权+T层、mfe/mae=入场日至退出周首日的日K极值（诊断字段，非回测口径）',
     data: 'backtest/data15tr（49 股 + 指数，2010-01 ~ 2026-08，总回报复权 CSV）',
   },
   trades,
@@ -211,7 +211,7 @@ ${pctCell(r.netReturn)}${pctCell(r.comboReturn)}${pctCell(r.mfe)}${pctCell(r.mae
 const html = `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>V4.1 354 笔明细 · 亏损单诊疗</title>
+<title>V4.1 371 笔明细 · 亏损单诊疗</title>
 <style>
 :root{--bg:#141414;--fg:#d9d9d9;--dim:#8c8c8c;--line:#2e2e2e;--up:#e05d5d;--dn:#4ea1e0;--hl:#3a2c14}
 body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",monospace;padding:20px}
@@ -231,22 +231,22 @@ tr[data-loss="1"] td{background:rgba(224,93,93,.05)}
 .up{color:var(--up)}.dn{color:var(--dn)}
 .legend{color:var(--dim);font-size:11px;margin-top:14px;line-height:1.8}
 </style></head><body>
-<h1>V4.1 354 笔逐笔明细 · 亏损单诊疗切片</h1>
+<h1>V4.1 371 笔逐笔明细 · 亏损单诊疗切片</h1>
 <div class="sub">研究口径（周K 零上金叉 · 次周开盘入场 · 2.5ATR/20周退出 · A/B 级叠 T 层）｜ 生成于 ${new Date().toISOString().slice(0, 10)} ｜ 数据源 backtest/data15tr</div>
 <div class="cards">
-<div class="card"><div class="k">全期 combo（官方口径）</div><div class="v">354 笔 · 55% · +7.36% · PF 2.57</div></div>
-<div class="card"><div class="k">全期 主仓</div><div class="v">46% · +5.19% · PF 1.92</div></div>
-<div class="card"><div class="k">IS（2021-08 后）</div><div class="v">89 笔 · 48% · +4.27%</div></div>
-<div class="card"><div class="k">OOS</div><div class="v">265 笔 · 57% · +8.40%</div></div>
-<div class="card"><div class="k">主仓亏损单</div><div class="v">192 笔 · 合计 -2006.7pp</div></div>
+<div class="card"><div class="k">全期 combo（官方口径）</div><div class="v">371 笔 · 56% · +8.01% · PF 2.72</div></div>
+<div class="card"><div class="k">全期 主仓</div><div class="v">47% · +5.86% · PF 2.11</div></div>
+<div class="card"><div class="k">IS（2021-08 后）</div><div class="v">95 笔 · 45% · +2.91%</div></div>
+<div class="card"><div class="k">OOS</div><div class="v">276 笔 · 60% · +9.76%</div></div>
+<div class="card"><div class="k">主仓亏损单</div><div class="v">197 笔 · 合计 -1960.2pp</div></div>
 </div>
 <div class="filters">
-<button class="chip on" data-f="all">全部 354</button>
-<button class="chip" data-f="loss">主仓亏损 192</button>
-<button class="chip" data-f="comboLoss">combo 亏损 160</button>
-<button class="chip" data-f="tierC">C 级 117</button>
-<button class="chip" data-f="stop">止损类 103</button>
-<button class="chip" data-f="timeLoss">时间退出亏损 43</button>
+<button class="chip on" data-f="all">全部 371</button>
+<button class="chip" data-f="loss">主仓亏损 197</button>
+<button class="chip" data-f="comboLoss">combo 亏损 162</button>
+<button class="chip" data-f="tierC">C 级 115</button>
+<button class="chip" data-f="stop">止损类 108</button>
+<button class="chip" data-f="timeLoss">时间退出亏损 38</button>
 </div>
 <div style="overflow:auto;max-height:78vh;border:1px solid var(--line);border-radius:8px">
 <table id="tbl"><thead><tr>

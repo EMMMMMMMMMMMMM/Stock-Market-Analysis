@@ -5,7 +5,7 @@
  *   ① 命中组 vs 未命中组的 IS 期望差与 OOS 期望差须同向（防单段偶然）
  *   ② 闸门模拟：剔除命中组后 IS 期望须超过基准 +1.01%
  *   ③ 命中样本双段均须足量（<10 笔判"样本不可判"）
- * 数据：data15tr 自建总回报周K（与主配置基线同口径，354 笔）
+ * 数据：data15tr 自建总回报周K（与主配置基线同口径，371 笔）
  * 形态源：直接 import 前端 V4.2 TS 模块（patterns.ts / divergence.ts），与展示层零漂移
  * 无未来函数：每笔交易只用信号周（金叉周）及之前的周K做检测；新鲜度按关键点距信号周周数计
  * 边界：形态/背离的 date 为关键点（第二顶/右肩/收敛端/第二高点）日期，确认日可能更晚——
@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { toWeekly } from './weekKey.mjs';
 
 // ---------- 形态/背离模块：直接引前端 TS 源（Node 原生类型剥离 + register-ts 相对导入钩子） ----------
 const { detectTopPatterns } = await import(pathToFileURL(path.resolve('app/src/core/patterns.ts')).href);
@@ -41,26 +42,6 @@ function readCsv(file) {
     bars.push(b);
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) {
-      if (cur) out.push(cur);
-      cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
-    } else {
-      cur.high = Math.max(cur.high, b.high);
-      cur.low = Math.min(cur.low, b.low);
-      cur.close = b.close;
-      cur.volume += b.volume;
-    }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -219,7 +200,7 @@ const baseIs = stat(main.filter((t) => t.date >= OOS_END).map((t) => t.netReturn
 
 console.log('===== 口径验证（应复现文档主配置基线）=====');
 console.log(`基线  全期 ${pfmt(baseAll)} | OOS ${pfmt(baseOos)} | IS ${pfmt(baseIs)}`);
-console.log(`预期  全期 354笔 胜率46% 期望5.19% PF1.92 | OOS 265笔 49% 6.60% 2.16 | IS 89笔 35% 1.01% 1.18`);
+console.log(`预期  全期 371笔 胜率47% 期望5.86% PF2.11 | OOS 276笔 52% 8.08% 2.64 | IS 95笔 33% -0.58% 0.91`);
 console.log(`在持仓 ${mainOpen.length} 笔（数据边缘，不入闸门统计，与主引擎一致）\n`);
 
 // ---------- 形态/背离标注：每笔交易在信号周时点回看（无未来函数） ----------

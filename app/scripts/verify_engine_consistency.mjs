@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { toWeekly } from '../../backtest/weekKey.mjs';
 
 // ---------- 回测引擎侧（逐行照搬 pool_weekly15.mjs 相关函数） ----------
 const BASE = {
@@ -37,27 +38,6 @@ function readCsv(file) {
   }
   return bars;
 }
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) {
-      if (cur) out.push(cur);
-      cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
-    } else {
-      cur.high = Math.max(cur.high, b.high);
-      cur.low = Math.min(cur.low, b.low);
-      cur.close = b.close;
-      cur.volume += b.volume;
-    }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
-
 function buildAll(bars, code) {
   const closes = bars.map((b) => b.close);
   const { dif, dea } = macdSeries(closes);

@@ -19,6 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -39,19 +40,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -196,7 +184,7 @@ const fmtT = (st) => st ? `${st.n}笔 ${(st.wr * 100).toFixed(0)}% 期望${(st.m
 const baseAll = stat(trades.map((t) => t.netReturn));
 const baseOos = stat(trades.filter((t) => t.date < OOS_END).map((t) => t.netReturn));
 const baseIs = stat(trades.filter((t) => t.date >= OOS_END).map((t) => t.netReturn));
-console.log(`主配置交易: ${trades.length} 笔 | 基线 全期 ${fmtT(baseAll)} | OOS ${fmtT(baseOos)} | IS ${fmtT(baseIs)}（应为 354/46%/5.19% | 265/49%/6.60% | 89/35%/1.01%）\n`);
+console.log(`主配置交易: ${trades.length} 笔 | 基线 全期 ${fmtT(baseAll)} | OOS ${fmtT(baseOos)} | IS ${fmtT(baseIs)}（应为 371/47%/5.86% | 276/52%/8.08% | 95/33%/-0.58%）\n`);
 
 // ---------- 通用 T 模拟器（正T 金字塔 / 倒T / 双向，次日开盘执行） ----------
 function tSim(trade, cfg) {

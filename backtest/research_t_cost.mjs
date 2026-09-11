@@ -4,7 +4,7 @@
  *   Q1 T 收益是否依赖"一仓多次做T"？（每笔主仓 T 次数分布 + 仅首T对照 + 官方记账口径对比）
  *   Q2 手续费+印花税+滑点全计之下，T 是否仍为正？（成本阶梯 9 档扫描 + IS 盈亏平衡滑点）
  *
- * 结论（2026-08-31，354 笔 / 450 轮，口径复现 3D 全部数字）：
+ * 结论（2026-08-31，371 笔 / 450 轮，口径复现 3D 全部数字）：
  *   1) 成本早已全计：每次往返摩擦 ≈0.30%（滑点0.1%×2 + 佣金0.025%×2 + 印花税万5卖单边
  *      + 过户费0.001%×2）；毛收益 2.07% − 摩擦 ≈ 净 1.76%/次，历史已报告数字全为净收益
  *   2) 不依赖多轮：频次 1轮143/2轮73/3轮28/4+轮18，过半触发笔仅 1 轮；IS 段仅首轮贡献
@@ -18,12 +18,13 @@
  * 口径：与 3D/3F 同构——锚B 收盘出信号次日开盘成交，T 单位=主仓同规模；
  *       2026-09-01 起正式参数由 k8%/j5% 改为 k3%/j5%（3N 采纳，用户决策），本脚本同步重跑
  *       成本敏感性与 IS 盈亏平衡滑点（k3 单轮毛收益更薄，此项为关键风险验证）
- *       主配置 354 笔（data15tr 总回报），V4.1 分级固定阈值 0.053/0.069，A/B 开T、C 免T
+ *       主配置 371 笔（data15tr 总回报），V4.1 分级固定阈值 0.053/0.069，A/B 开T、C 免T
  * 设计：T 路径（买卖触发）与成本无关 → 先跑一遍路径记录每轮 (买价,卖价)，再按不同成本假设重结算
  * 用法：node backtest/research_t_cost.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -45,19 +46,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -243,7 +231,7 @@ console.log('===== 0) 口径验证（现行成本，k3/j5 应复现 3N·A3：833
 console.log(`全部 ${pfmt(cur.all)} | OOS ${pfmt(cur.oos)} | IS ${pfmt(cur.is)}`);
 
 // ---- 1) 每笔主仓的 T 次数分布 ----
-console.log('\n===== 1) T 次数分布（354 笔主仓）=====');
+console.log('\n===== 1) T 次数分布（371 笔主仓）=====');
 const freq = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
 for (const t of trades) freq[Math.min(4, t.rounds.length)]++;
 const nWith = trades.filter((t) => t.rounds.length > 0).length;
@@ -271,7 +259,7 @@ const contrib = (list, mode) => {
   return { perTradeAll: sum / list.length, perTTrade: n ? sum / n : 0, nT: n };
 };
 const allList = trades;
-for (const [label, list] of [['全期(354笔)', allList], ['IS(89笔)', isTrades]]) {
+for (const [label, list] of [['全期(371笔)', allList], ['IS(95笔)', isTrades]]) {
   const s1 = contrib(list, 'sum'), s2 = contrib(list, 'first'), s3 = contrib(list, 'mean');
   console.log(`${label} 全量和:${(s1.perTradeAll * 100).toFixed(2)}%/笔 | 仅首T:${(s2.perTradeAll * 100).toFixed(2)}%/笔 | 官方均值口径:${(s3.perTradeAll * 100).toFixed(2)}%/笔（开T笔数 ${s3.nT}）`);
 }

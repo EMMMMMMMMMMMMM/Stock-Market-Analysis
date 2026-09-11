@@ -8,7 +8,7 @@
  * 口径：与 research_tech_pool.mjs 完全同构——周K 信号（64 周暖机）→ 冷却（池内三分位）→ 次周开盘入场
  *   → 2.5ATR 追踪止损 + 20 周时间退出 → 组合 = 信号收益×分级仓位（A1.0/B0.7/C0.4 固定 0.053/0.069）
  *   + A/B 做T（k3/j5 全轮次 w=1，研究逐笔口径，非 L3 生产口径）
- * 对照：主池 49 股全管线复现 354 笔基线（锚点自检，不一致时禁止解读后续结果）
+ * 对照：主池 49 股全管线复现 371 笔基线（ISO 自然周聚合修正后；锚点自检，不一致时禁止解读后续结果）
  * 有效样本：股票簇重采样折算 DEFF（只折股票簇，未含年份/行情段簇；正式研究须按 §3.18.1 双簇）
  * 解读警示：两池均按当前板块成分回填历史（幸存者偏差）；同板块高同涨同跌；
  *   本报告定位为样本量画像，不构成任何规则改动依据
@@ -16,6 +16,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -68,21 +69,6 @@ function loadPool(dir, groupField) {
 
 /* ==================== 管线（与 research_tech_pool.mjs 逐行同构） ==================== */
 
-function toWeekly(bars) {
-  const out = []; let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    if (prevDow == null || dow < prevDow) {
-      if (cur) out.push(cur);
-      cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
-    } else {
-      cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume;
-    }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
 function kdjSeries(bars) { const k = [], d = []; let ck = 50, cd = 50; for (let i = 0; i < bars.length; i++) { const s = Math.max(0, i - BASE.kdjN + 1); let hn = -Infinity, ln = Infinity; for (let j = s; j <= i; j++) { hn = Math.max(hn, bars[j].high); ln = Math.min(ln, bars[j].low); } const rsv = hn === ln ? 50 : ((bars[i].close - ln) / (hn - ln)) * 100; ck = (2 / 3) * ck + (1 / 3) * rsv; cd = (2 / 3) * cd + (1 / 3) * ck; k.push(ck); d.push(cd); } return { k, d }; }
@@ -363,7 +349,7 @@ function reportPool(label, poolSize, trades, mainTrades, mainSet, mainLabel, gro
 
 /* ==================== 主流程 ==================== */
 
-// ① 主池 49 只全管线（锚点自检：应为 354 笔，不一致禁止解读后续结果）
+// ① 主池 49 只全管线（锚点自检：应为 371 笔，ISO 自然周聚合修正后；不一致禁止解读后续结果）
 const trFiles = fs.readdirSync(TR_DIR).filter((f) => /^d_\d{6}_.*_日K_总回报\.csv$/.test(f));
 const mainPool = trFiles.map((f) => {
   const m = f.match(/_(\d{6})_(.+)_日K_/);
@@ -371,7 +357,7 @@ const mainPool = trFiles.map((f) => {
   return { code: m[1], name: m[2], group: null, daily, bars: toWeekly(daily), cands: buildAll(toWeekly(daily), m[1]) };
 });
 const mainTrades = runPool(mainPool);
-console.log(`===== 主池基线复现（应为 354 笔，胜率 55% 期望 +7.36%） =====`);
+console.log(`===== 主池基线复现（应为 371 笔，胜率 56% 期望 +8.01%） =====`);
 console.log(`全池: ${pfmt(stat(mainTrades.map((t) => t.combo)))}\n`);
 
 // ② 银行池 42 只 + ③ 零售池 84 只 + ④ 科技池 40 只

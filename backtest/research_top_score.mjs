@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { toWeekly } from './weekKey.mjs';
 
 // ---------- 前端 V4.2 模块直引（登顶评分全链路，与详情页零漂移） ----------
 const core = (f) => import(pathToFileURL(path.resolve(`app/src/core/${f}.ts`)).href);
@@ -43,26 +44,6 @@ function readCsv(file) {
     bars.push(b);
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) {
-      if (cur) out.push(cur);
-      cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
-    } else {
-      cur.high = Math.max(cur.high, b.high);
-      cur.low = Math.min(cur.low, b.low);
-      cur.close = b.close;
-      cur.volume += b.volume;
-    }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -214,7 +195,7 @@ const baseOos = stat(trades.filter((t) => t.date < OOS_END).map((t) => t.netRetu
 const baseIs = stat(trades.filter((t) => t.date >= OOS_END).map((t) => t.netReturn));
 console.log('===== 口径验证（应复现文档主配置基线）=====');
 console.log(`基线  全期 ${pfmt(baseAll)} | OOS ${pfmt(baseOos)} | IS ${pfmt(baseIs)}`);
-console.log(`预期  全期 354笔 46% 5.19% PF1.92 | OOS 265笔 49% 6.60% 2.16 | IS 89笔 35% 1.01% 1.18\n`);
+console.log(`预期  全期 371笔 47% 5.86% PF2.11 | OOS 276笔 52% 8.08% 2.64 | IS 95笔 33% -0.58% 0.91\n`);
 
 // ---------- 逐笔持仓期采样评分（每 5 个交易日一次，前端同口径） ----------
 const SCORE_WIN = 320;   // 评分输入窗口（P3 压力位标准）
@@ -257,7 +238,7 @@ for (const t of trades) {
 }
 
 console.log(`===== 采样规模 =====`);
-console.log(`354 笔持仓 → ${samples.length} 个评分时点（每 5 个交易日采样）`);
+console.log(`371 笔持仓 → ${samples.length} 个评分时点（每 5 个交易日采样）`);
 const gradeDist = ['低', '中', '高', '极高'].map((g) => {
   const sub = samples.filter((x) => x.grade === g);
   return `${g} ${sub.length}（${((sub.length / samples.length) * 100).toFixed(1)}%）`;

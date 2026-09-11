@@ -6,6 +6,7 @@
 // 用法：node backtest/research_fund_robust.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const DATA_DIR = path.resolve('backtest/data15tr');
 const FUND_DIR = path.resolve('backtest/data15fund');
@@ -19,12 +20,6 @@ function readCsv(file) {
   const bars = [];
   for (let i = 1; i < lines.length; i++) { const p = lines[i].split(','); if (p.length < 7) continue; bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] }); }
   return bars;
-}
-function toWeekly(bars) {
-  const out = []; let cur = null, prevDow = null;
-  for (const b of bars) { const dow = new Date(b.date + 'T00:00:00').getDay(); const nw = prevDow == null || dow < prevDow; if (nw) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; } else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; } prevDow = dow; }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }

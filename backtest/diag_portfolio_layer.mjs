@@ -8,6 +8,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { isoWeekKey } from './weekKey.mjs';
 
 const DIR = 'backtest/data15';
 const files = readdirSync(DIR).filter((f) => f.startsWith('d_') && f.endsWith('.csv'));
@@ -27,10 +28,7 @@ function loadBars(file) {
 function toWeekly(bars) {
   const weekMap = new Map();
   for (const b of bars) {
-    const d = new Date(b.date + 'T00:00:00');
-    const day = (d.getDay() + 6) % 7; // 周一=0
-    const monday = new Date(d); monday.setDate(d.getDate() - day);
-    const key = monday.toISOString().slice(0, 10);
+    const key = isoWeekKey(b.date);
     if (!weekMap.has(key)) weekMap.set(key, { date: key, o: b.o, h: b.h, l: b.l, c: b.c });
     else { const w = weekMap.get(key); w.h = Math.max(w.h, b.h); w.l = Math.min(w.l, b.l); w.c = b.c; }
   }

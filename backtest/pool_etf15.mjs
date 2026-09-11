@@ -19,6 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -48,26 +49,6 @@ function readCsv(file) {
     bars.push(b);
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) {
-      if (cur) out.push(cur);
-      cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
-    } else {
-      cur.high = Math.max(cur.high, b.high);
-      cur.low = Math.min(cur.low, b.low);
-      cur.close = b.close;
-      cur.volume += b.volume;
-    }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -316,11 +297,43 @@ for (const code of ['510300', '510500']) {
   console.log(`${row.name}  全期: ${pfmt(row.all)} | OOS: ${row.oos ? `PF${row.oos.pf?.toFixed(2) ?? '∞'} ${row.oos.n}笔` : '0笔'} | IS: ${row.is ? `PF${row.is.pf?.toFixed(2) ?? '∞'} ${row.is.n}笔` : '0笔'}`);
 }
 
+// ---- 6) 稳健性复核（leave-one-out / bootstrap / 剔除牛年，2026-09-11 ISO 修正后补齐落盘）----
+console.log('\n===== 6) 稳健性复核 =====');
+// 6a. leave-one-out：逐只剔除 ETF 后重算全池 PF，检验结论是否被单只 ETF 驱动
+const loo = stocks.map((s) => {
+  const rest = main.filter((t) => t.code !== s.code).map((t) => t.netReturn);
+  return { code: s.code, name: s.name, all: stat(rest) };
+});
+const looPfs = loo.map((r) => r.all?.pf).filter((v) => v != null);
+console.log(`leave-one-out 全期 PF: ${Math.min(...looPfs).toFixed(2)} ~ ${Math.max(...looPfs).toFixed(2)}`);
+// 6b. bootstrap：固定种子 LCG，2,000 次有放回重采样，统计全池 PF<1 概率（种子固定保证幂等可复现）
+let seed = 20260911;
+const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const rets = main.map((t) => t.netReturn);
+const BOOT = 2000;
+let lt1 = 0;
+for (let b = 0; b < BOOT; b++) {
+  const sample = Array.from({ length: rets.length }, () => rets[Math.floor(rnd() * rets.length)]);
+  const st = stat(sample);
+  if (st.pf != null && st.pf < 1) lt1++;
+}
+console.log(`bootstrap ${BOOT} 次: PF<1 概率 ${((lt1 / BOOT) * 100).toFixed(1)}%（为正置信度 ${((1 - lt1 / BOOT) * 100).toFixed(0)}%）`);
+// 6c. 剔除 2017/2020 牛年后全池统计（牛市依赖检验）
+const BULL = ['2017', '2020'];
+const exBull = stat(main.filter((t) => !BULL.includes(t.date.slice(0, 4))).map((t) => t.netReturn));
+console.log(`剔除 ${BULL.join('/')} 牛年: ${pfmt(exBull)}`);
+
 fs.writeFileSync(path.resolve('backtest/output_v33/pool_etf15.json'), JSON.stringify({
   perEtf: perEtf.map((r) => ({ code: r.code, name: r.name, group: r.group, listed: r.listed, all: r.all, oos: r.oos, is: r.is })),
   main: { oos, is: is_, all, n: main.length },
   years: yearStats,
   plateau: plateau.map((r) => ({ te: r.te, sa: r.sa, oos: r.oos, is: r.is, all: r.all })),
   regimeFilter: filterRows.map((r) => ({ n: r.n, oos: r.oos, is: r.is, all: r.all })),
+  robustness: {
+    leaveOneOut: loo.map((r) => ({ code: r.code, name: r.name, all: r.all })),
+    leaveOneOutPfRange: [Math.min(...looPfs), Math.max(...looPfs)],
+    bootstrap: { iterations: BOOT, seed: 20260911, pfLt1Prob: lt1 / BOOT },
+    exBullYears: { years: BULL, all: exBull },
+  },
 }, null, 2));
 console.log('\n已导出: backtest/output_v33/pool_etf15.json');

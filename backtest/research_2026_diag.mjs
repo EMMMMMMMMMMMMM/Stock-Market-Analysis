@@ -2,7 +2,7 @@
  * 2026 年样本全亏诊断（2026-08-31）
  * 现象：pool_weekly15.mjs 分年 2026: 6笔 0% 期望 -9.37%（hfq 口径；TR 口径 -10.72%）
  *
- * 结论（2026-08-31，data15tr 总回报口径，354 笔研究口径）：
+ * 结论（2026-08-31，data15tr 总回报口径，371 笔研究口径）：
  *   1) 删失偏差是主因：20 周时间退出 → 亏损单 2~15 周止损入账、盈利单持仓未入账。
  *      2026 实际入场 13 笔 = 已平仓 6（全亏）+ 在持仓 7（含美的×2 A 级浮盈 +13.4%/+9.7%）。
  *      含浮动口径：13 笔主仓均值 -3.4%、V4.1 加权 ≈ -0.8~-1.6%/笔——"全亏"实为"微亏磨损"
@@ -17,7 +17,7 @@
  *      → 美的 04/07 两笔并发，实盘单持仓约束下第二笔不成立）；信号层不改（6 笔样本
  *      改规则 = 数据窥探，regime 应对已双向证伪 3C/3H/3G）
  * 口径注：pool_weekly15.mjs 默认 USE_TR=false 跑 data15（后复权 351 笔），本脚本与
- *       3C~3H 研究口径一致用 data15tr（总回报 354 笔）；同一套引擎代码，仅数据源开关不同。
+ *       3C~3H 研究口径一致用 data15tr（总回报 371 笔）；同一套引擎代码，仅数据源开关不同。
  * 后续：报告层两项修复已于 2026-08-31 实施于 pool_weekly15.mjs（分年 MTM 列 +
  *       数据边缘同股去重——在持仓阻塞同股后续信号，美的 07-06 并发笔不再出现）；
  *       本脚本保留"不阻塞"原始行为作为偏差现象的存档记录（故在持仓 7 笔）。
@@ -25,6 +25,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -45,19 +46,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }

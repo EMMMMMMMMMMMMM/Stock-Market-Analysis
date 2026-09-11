@@ -19,12 +19,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { toWeekly } from './weekKey.mjs';
 
 // ---------- 卖出协议模块：直接引前端 TS 源（Node 原生类型剥离 + register-ts 相对导入钩子） ----------
 const sp = await import(pathToFileURL(path.resolve('app/src/core/sellProtocol.ts')).href);
 const { BANK_BASKET, TECH_BASKET, ROT_STRONG, sellSideOf, rotationSideOf } = sp;
 
-// ---------- 交易管线（与 research_fund_gate.mjs 完全一致，354 笔主配置） ----------
+// ---------- 交易管线（与 research_fund_gate.mjs 完全一致，371 笔主配置） ----------
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
   confirmWindow: 6, slippage: 0.001, strongAdxMin: 20,
@@ -45,19 +46,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -187,7 +175,7 @@ const stocks = files.map((f) => {
 // 主日历：上证指数（A 股全交易日，2010 起）
 const calendar = readCsv('idx_000001_上证指数_日K_总回报.csv').map((b) => b.date);
 
-// ---------- 交易流水（354 笔主配置，与 research_fund_gate 一致） ----------
+// ---------- 交易流水（371 笔主配置，与 research_fund_gate 一致） ----------
 const allRatios = stocks.flatMap((s) => s.cands.map((c) => c.atrRatio).filter((v) => v != null)).sort((a, b) => a - b);
 const q4 = (p) => allRatios[Math.min(allRatios.length - 1, Math.floor(p * allRatios.length))];
 const TIERS = { t1: q4(1 / 3), t2: q4(2 / 3) };
@@ -299,7 +287,7 @@ const pearson = (xs, ys) => {
 console.log('===== 0) 标注覆盖与载体一致性 =====');
 const etfAnn = trades.filter((t) => t.etfSide), bskAnn = trades.filter((t) => t.bskSide);
 const earliest = (list) => list.reduce((m, t) => (t.date < m ? t.date : m), '9999').slice(0, 10);
-console.log(`354 笔主配置：ETF 载体可标注 ${etfAnn.length} 笔（最早 ${earliest(etfAnn)}）｜篮子载体可标注 ${bskAnn.length} 笔（最早 ${earliest(bskAnn)}）`);
+console.log(`371 笔主配置：ETF 载体可标注 ${etfAnn.length} 笔（最早 ${earliest(etfAnn)}）｜篮子载体可标注 ${bskAnn.length} 笔（最早 ${earliest(bskAnn)}）`);
 const noBsk = trades.filter((t) => !t.bskSide);
 console.log(`篮子缺失 ${noBsk.length} 笔: ${noBsk.map((t) => `${t.name}${t.date.slice(0, 7)}(${(t.netReturn * 100).toFixed(1)}%)`).join('、')}`);
 const both = trades.filter((t) => t.etfSide && t.bskSide);
@@ -325,7 +313,7 @@ etfRes.C2 = branchReport('对比② 科技侧 vs 其余（ETF）', etfAnn, (t) =
 etfRes.C3 = branchReport('对比③ 两侧明确 vs 中性（ETF）', etfAnn, (t) => t.etfSide !== 'neutral');
 
 // ================= 2) 载体扩展：篮子载体（sellProtocol 同口径，15 年全池） =================
-console.log('\n===== 2) 载体扩展：篮子载体风格 3 档（BANK_BASKET×TECH_BASKET，全池 354 笔） =====');
+console.log('\n===== 2) 载体扩展：篮子载体风格 3 档（BANK_BASKET×TECH_BASKET，全池 371 笔） =====');
 for (const sideName of ['bank', 'neutral', 'tech']) {
   const list = bskAnn.filter((t) => t.bskSide === sideName);
   const st = segStats(list);

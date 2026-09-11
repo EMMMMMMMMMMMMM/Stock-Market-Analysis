@@ -24,17 +24,39 @@ function maxDrawdownOf(series) {
   return { maxDD, peakDate, troughDate };
 }
 
-function tradeSeg(list) {
-  if (!list.length) return { n: 0, wr: null, mean: null, pf: null, amountMean: null };
-  const combo = list.map((t) => t.comboReturn);
-  const pnl = list.map((t) => t.pnl);
-  const st = stat(combo);
-  const wins = pnl.filter((v) => v > 0).reduce((a, b) => a + b, 0);
-  const losses = Math.abs(pnl.filter((v) => v <= 0).reduce((a, b) => a + b, 0));
+/** 从单一收益数组计算胜率/期望/PF（禁止拼接不同来源） */
+function statFromReturns(returns) {
+  if (!returns.length) return { n: 0, wr: null, mean: null, pf: null };
+  return stat(returns);
+}
+
+/** 按指定提取器计算分段统计（每套指标的 wr/mean/PF 均来自同一收益数组） */
+function tradeSegBy(list, extractor) {
+  if (!list.length) return { n: 0, wr: null, mean: null, pf: null };
+  const returns = list.map(extractor).filter((v) => v != null && Number.isFinite(v));
+  return statFromReturns(returns);
+}
+
+/**
+ * 五口径胜率总账（审计 P1 修复）
+ * - mainOnly：主仓收益（netReturn），不含 T
+ * - mainPlusTActual：主仓 + 实际 T 的人民币盈亏归一化（pnl / baseUnit）
+ * - theoryCombo：主仓分级 + 全部计划 T（comboReturn）
+ * - normalizedActual：实际盈亏 / 实际资金（pnl / capital）
+ * - dollarPnl：人民币盈亏（pnl 绝对值）
+ * 每套统计的胜率、期望、PF 均来自同一个收益数组，禁止拼接。
+ */
+function computeAllCalibers(closed) {
+  const SIZING = { A: 1.0, B: 0.7, C: 0.4 };
   return {
-    n: list.length, wr: st.wr, mean: st.mean,
-    amountMean: pnl.reduce((a, b) => a + b, 0) / list.length,
-    pf: losses > 0 ? wins / losses : null,
+    mainOnly: tradeSegBy(closed, (t) => t.netReturn),
+    mainPlusTActual: tradeSegBy(closed, (t) => {
+      const baseUnit = t.capital / SIZING[t.tier];
+      return baseUnit > 0 ? t.pnl / baseUnit : null;
+    }),
+    theoryCombo: tradeSegBy(closed, (t) => t.comboReturn),
+    normalizedActual: tradeSegBy(closed, (t) => t.capital > 0 ? t.pnl / t.capital : null),
+    dollarPnl: tradeSegBy(closed, (t) => t.pnl),
   };
 }
 
@@ -56,10 +78,15 @@ export function computeMetrics(result) {
   const oosDays = dayDiff(oosSeries[0].date, last.date);
   const oosAnnualReturn = oosDays > 0 ? Math.pow(1 + oosTotalReturn, 365.25 / oosDays) - 1 : null;
 
-  /* ===== 交易层统计（按信号日切 IS/OOS，与 354 口径一致）===== */
-  const segFull = tradeSeg(closed);
-  const segOos = tradeSeg(closed.filter((t) => t.sigDate < OOS_END));
-  const segIs = tradeSeg(closed.filter((t) => t.sigDate >= OOS_END));
+  /* ===== 交易层统计：五口径分别计算 full/oos/is（审计 P1 修复）===== */
+  const closedOos = closed.filter((t) => t.sigDate < OOS_END);
+  const closedIs = closed.filter((t) => t.sigDate >= OOS_END);
+  const calibersFull = computeAllCalibers(closed);
+  const calibersOos = computeAllCalibers(closedOos);
+  const calibersIs = computeAllCalibers(closedIs);
+  const segFull = calibersFull.theoryCombo;
+  const segOos = calibersOos.theoryCombo;
+  const segIs = calibersIs.theoryCombo;
 
   /* ===== 风险类 ===== */
   const ddFull = maxDrawdownOf(navSeries);
@@ -134,7 +161,7 @@ export function computeMetrics(result) {
   const tExecuted = closed.reduce((a, t) => a + t.tRounds, 0);
   const tSkippedTotal = closed.reduce((a, t) => a + t.tSkipped, 0) + floating.reduce((a, t) => a + t.tSkipped, 0);
 
-  /* ===== 年度拆分（交易层）===== */
+  /* ===== 年度拆分（交易层，theoryCombo 口径）===== */
   const byYear = new Map();
   for (const t of closed) {
     const y = t.sigDate.slice(0, 4);
@@ -142,7 +169,7 @@ export function computeMetrics(result) {
     byYear.get(y).push(t);
   }
   const yearly = [...byYear.entries()].map(([y, list]) => {
-    const s = tradeSeg(list);
+    const s = tradeSegBy(list, (t) => t.comboReturn);
     return { year: y, n: s.n, wr: s.wr, mean: s.mean, pnl: list.reduce((a, t) => a + t.pnl, 0) };
   });
 
@@ -169,6 +196,14 @@ export function computeMetrics(result) {
       turnoverRate, turnoverAmount: turnover, costAmount, slipAmount,
     },
     segments: { full: segFull, oos: segOos, is: segIs },
+    /* 五口径分段统计（审计 P1：mainOnly / mainPlusTActual / theoryCombo / normalizedActual / dollarPnl） */
+    calibers: {
+      mainOnly: { full: calibersFull.mainOnly, oos: calibersOos.mainOnly, is: calibersIs.mainOnly },
+      mainPlusTActual: { full: calibersFull.mainPlusTActual, oos: calibersOos.mainPlusTActual, is: calibersIs.mainPlusTActual },
+      theoryCombo: { full: calibersFull.theoryCombo, oos: calibersOos.theoryCombo, is: calibersIs.theoryCombo },
+      normalizedActual: { full: calibersFull.normalizedActual, oos: calibersOos.normalizedActual, is: calibersIs.normalizedActual },
+      dollarPnl: { full: calibersFull.dollarPnl, oos: calibersOos.dollarPnl, is: calibersIs.dollarPnl },
+    },
     pnl: { realizedPnl, floatingPnl, mtmReturn },
     tLayer: { plannedRounds: tPlanned, executedRounds: tExecuted, skippedRounds: tSkippedTotal },
     yearly,
@@ -184,23 +219,39 @@ export function buildReport(experiment, metrics, result) {
   const { config } = result;
   const pct = (v, d = 2) => v == null ? '—' : `${(v * 100).toFixed(d)}%`;
   const num = (v, d = 2) => v == null ? '—' : v.toFixed(d);
+  const c = metrics.calibers ?? {};
+  const fmt = (seg) => seg && seg.n ? `${seg.n}笔 胜率${pct(seg.wr, 0)} 期望${pct(seg.mean)} PF${num(seg.pf)}` : '0笔';
   return {
     实验编号: experiment.id,
     实验名称: experiment.name,
     研究假设: experiment.hypothesis,
-    基准: 'V4.1（354 笔研究口径基线）',
+    基准: 'V4.1（371 笔研究口径基线，ISO 自然周聚合修正后）',
     唯一改变变量: experiment.changedVar,
     参数空间: experiment.paramSpace,
     样本范围: `${metrics.meta.firstDate} ~ ${metrics.meta.lastDate}（${num(metrics.meta.years, 1)} 年，49 股，data15tr 总回报复权）`,
     运行配置: { K: config.K, maxPositions: config.maxPositions, initialCash: config.initialCash, tWeight: config.tWeight, industryCap: config.industryCap ?? '∞', sortMode: config.sortMode ?? 'A', cashCoef: config.cashCoef ?? '拒绝', industryLadder: config.industryLadder ?? '关', positionsCoef: config.positionsCoef ?? '关', healthGate: config.healthGate ?? '关' },
-    IS: metrics.segments.is ? `${metrics.segments.is.n}笔 胜率${pct(metrics.segments.is.wr, 0)} 期望${pct(metrics.segments.is.mean)} PF${num(metrics.segments.is.pf)}` : '—',
-    OOS: metrics.segments.oos ? `${metrics.segments.oos.n}笔 胜率${pct(metrics.segments.oos.wr, 0)} 期望${pct(metrics.segments.oos.mean)} PF${num(metrics.segments.oos.pf)}` : '—',
-    全周期: `${metrics.segments.full.n}笔 胜率${pct(metrics.segments.full.wr, 0)} 期望${pct(metrics.segments.full.mean)} PF${num(metrics.segments.full.pf)}`,
+    /* 五口径 IS/OOS/全周期（审计 P1：禁止拼接不同来源） */
+    IS: {
+      mainOnly: c.mainOnly ? fmt(c.mainOnly.is) : '—',
+      mainPlusTActual: c.mainPlusTActual ? fmt(c.mainPlusTActual.is) : '—',
+      theoryCombo: c.theoryCombo ? fmt(c.theoryCombo.is) : '—',
+    },
+    OOS: {
+      mainOnly: c.mainOnly ? fmt(c.mainOnly.oos) : '—',
+      mainPlusTActual: c.mainPlusTActual ? fmt(c.mainPlusTActual.oos) : '—',
+      theoryCombo: c.theoryCombo ? fmt(c.theoryCombo.oos) : '—',
+    },
+    全周期: {
+      mainOnly: c.mainOnly ? fmt(c.mainOnly.full) : '—',
+      mainPlusTActual: c.mainPlusTActual ? fmt(c.mainPlusTActual.full) : '—',
+      theoryCombo: c.theoryCombo ? fmt(c.theoryCombo.full) : '—',
+    },
     交易数量: { 已平仓: metrics.efficiency.closedTrades, 浮动: metrics.efficiency.floatingTrades, 被拒: metrics.efficiency.rejectedSignals },
     资金利用率: pct(metrics.structure.capitalUtilization),
     年化: pct(metrics.returns.annualReturn),
     期望: pct(metrics.returns.expectancy),
     PF: num(metrics.returns.pf),
+    口径说明: '期望与 PF 来自 theoryCombo（主仓分级+全部计划T）收益数组；五口径明细见 IS/OOS/全周期字段',
     最大回撤: `${pct(metrics.risk.maxDrawdown)}（${metrics.risk.maxDrawdownRange}）`,
     Calmar: num(metrics.risk.calmar),
     最大连续亏损: `${metrics.risk.maxConsecutiveLosses} 笔`,

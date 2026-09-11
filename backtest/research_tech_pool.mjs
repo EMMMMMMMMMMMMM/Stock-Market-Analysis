@@ -2,16 +2,17 @@
  * 科技扩池 V4.1 回测（任务批次3）
  * 问题：科技股 IS 样本（2021-08 后）在主池仅 9 笔，无法判断「科技板块在当前环境下行不行」
  * 数据：backtest/data15tech/{code}.json（fetch_tech_pool.mjs 抓取，40 只，后复权，含幸存者/赢家偏差）
- * 口径：与 research_dormancy_rule.mjs（P0 基线 354 笔复现脚本）完全同构——
+ * 口径：与 research_dormancy_rule.mjs（P0 基线 371 笔复现脚本）完全同构——
  *   周K 信号（64 周暖机）→ 冷却（池内三分位）→ 次日开盘入场 → 2.5ATR 追踪止损 + 20 周时间退出
  *   → V4.1 组合 = 信号收益×分级仓位（A1.0/B0.7/C0.4，固定阈值 0.053/0.069）+ A/B 做T（k3/j5 全轮次 w=1）
- * 对照：主池 49 股全管线（复现 354 笔基线后取科技 9 只子集，与 2026-09-05 板块拆解同口径）
+ * 对照：主池 49 股全管线（复现 371 笔基线后取科技 9 只子集，与 2026-09-05 板块拆解同口径）
  * 解读警示：名单按 2026-09-06 流通市值筛选，IS 段结论偏乐观（幸存者/赢家偏差）；
  *   同板块同时段交易相关性强，名义笔数的有效样本 ≈ 独立笔数的 1/3~1/2
  * 用法：node backtest/research_tech_pool.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -47,21 +48,6 @@ function readTechJson(file) {
 
 /* ==================== 管线（与 research_dormancy_rule.mjs 同构） ==================== */
 
-function toWeekly(bars) {
-  const out = []; let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    if (prevDow == null || dow < prevDow) {
-      if (cur) out.push(cur);
-      cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
-    } else {
-      cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume;
-    }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
 function kdjSeries(bars) { const k = [], d = []; let ck = 50, cd = 50; for (let i = 0; i < bars.length; i++) { const s = Math.max(0, i - BASE.kdjN + 1); let hn = -Infinity, ln = Infinity; for (let j = s; j <= i; j++) { hn = Math.max(hn, bars[j].high); ln = Math.min(ln, bars[j].low); } const rsv = hn === ln ? 50 : ((bars[i].close - ln) / (hn - ln)) * 100; ck = (2 / 3) * ck + (1 / 3) * rsv; cd = (2 / 3) * cd + (1 / 3) * ck; k.push(ck); d.push(cd); } return { k, d }; }
@@ -255,7 +241,7 @@ const mainPool = trFiles.map((f) => {
   return { code: m[1], name: m[2], industry: null, daily, bars: toWeekly(daily), cands: buildAll(toWeekly(daily), m[1]) };
 });
 const mainTrades = runPool(mainPool);
-console.log(`===== 主池基线复现（应为 354 笔） =====`);
+console.log(`===== 主池基线复现（应为 371 笔） =====`);
 const mainBase = stat(mainTrades.map((t) => t.combo));
 console.log(`全池: ${pfmt(mainBase)}\n`);
 const mainTech = mainTrades.filter((t) => MAIN_TECH.has(t.code));

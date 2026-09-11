@@ -1,6 +1,6 @@
 /**
  * 做T 算法一致性验证（k3/j5 方案，2026-09-01）：
- *   1) 复现官方回测数字（research_tier_rule15.mjs 口径：354 笔 / 833 轮 / 98% 触发率 / 单轮 +1.98%）
+ *   1) 复现官方回测数字（research_tier_rule15.mjs 口径，ISO 自然周修正后：371 笔 / 848 轮 / 97% 触发率 / 单轮 +2.00%）
  *   2) 前端 tOverlay（app/src/core/indicators.ts，默认参数 k=0.03/j=0.05）与回测内嵌逻辑逐笔对比：
  *      轮次数、锚定值、触发价——量化两处已知语义差异（锚初始 close vs open、退出日强平轮）
  * 运行：node --import ./scripts/register-ts.mjs scripts/verify_t_overlay.mjs
@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { tOverlay } from '../app/src/core/indicators.ts';
+import { toWeekly } from '../backtest/weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -29,19 +30,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -214,10 +202,10 @@ for (const t of trades) {
 }
 const mean = allReturns.reduce((a, b) => a + b, 0) / allReturns.length;
 console.log('===== 步骤 1：官方回测数字复现（回测内嵌逻辑，k3/j5） =====');
-console.log(`主配置交易: ${trades.length} 笔（官方 354）`);
-console.log(`触发笔数: ${withT}/${trades.length} = ${(withT / trades.length * 100).toFixed(0)}%（官方 348/354 = 98%）`);
-console.log(`总轮次: ${totalRounds}（官方 833）`);
-console.log(`单轮净收益: ${(mean * 100).toFixed(2)}%（官方 +1.98%）`);
+console.log(`主配置交易: ${trades.length} 笔（官方 371）`);
+console.log(`触发笔数: ${withT}/${trades.length} = ${(withT / trades.length * 100).toFixed(0)}%（官方 361/371 = 97%）`);
+console.log(`总轮次: ${totalRounds}（官方 848）`);
+console.log(`单轮净收益: ${(mean * 100).toFixed(2)}%（官方 +2.00%）`);
 console.log(`单轮胜率: ${(allReturns.filter((v) => v > 0).length / allReturns.length * 100).toFixed(0)}%（官方 71%）`);
 
 // 步骤 2：前端 tOverlay 逐笔对比（默认参数调用，验证 k=0.03/j=0.05 已生效）
@@ -236,7 +224,7 @@ for (const t of perTrade) {
   if (Math.abs(fe.anchor - bt.peak) < 0.005) anchorMatch++;
   else anchorDiff.push({ code: t.code, date: bt.entryDate, fe: fe.anchor, bt: bt.peak });
 }
-console.log('\n===== 步骤 2：前端 tOverlay vs 回测逻辑（逐笔，354 笔） =====');
+console.log('\n===== 步骤 2：前端 tOverlay vs 回测逻辑（逐笔，371 笔） =====');
 console.log(`轮次一致: ${roundMatch}/${perTrade.filter((t) => t.bt).length}（预期 = 回测轮数 − 退出日强平轮 ${feCount}）`);
 console.log(`锚定一致（±0.005）: ${anchorMatch}/${perTrade.filter((t) => t.bt).length}`);
 if (roundDiff.length) {
@@ -257,13 +245,13 @@ perTrade.filter((t) => t.bt && t.bt.results.length >= 2 && t.fe).slice(0, 3).for
 // 断言
 console.log('\n===== 断言 =====');
 const errs = [];
-if (trades.length !== 354) errs.push(`交易笔数 ${trades.length} ≠ 354`);
-if (totalRounds !== 833) errs.push(`总轮次 ${totalRounds} ≠ 833`);
-if (Math.abs(mean - 0.0198454) > 0.0005) errs.push(`单轮均值 ${(mean * 100).toFixed(3)}% 与官方 1.9845% 偏差超限`);
+if (trades.length !== 371) errs.push(`交易笔数 ${trades.length} ≠ 371`);
+if (totalRounds !== 848) errs.push(`总轮次 ${totalRounds} ≠ 848`);
+if (Math.abs(mean - 0.0200004) > 0.0005) errs.push(`单轮均值 ${(mean * 100).toFixed(3)}% 与官方 2.0000% 偏差超限`);
 if (roundDiff.length) errs.push(`前端/回测轮次不一致 ${roundDiff.length} 笔（超出退出日强平解释范围）`);
 if (errs.length) { console.log('FAIL：'); errs.forEach((e) => console.log('  ✗ ' + e)); process.exit(1); }
-console.log('  ✓ 交易笔数 = 354（主配置复现）');
-console.log('  ✓ 总轮次 = 833（k3/j5 官方数字复现）');
-console.log('  ✓ 单轮净收益 = +1.98%（全成本口径）');
+console.log('  ✓ 交易笔数 = 371（主配置复现，ISO 自然周修正后）');
+console.log('  ✓ 总轮次 = 848（k3/j5 官方数字复现）');
+console.log('  ✓ 单轮净收益 = +2.00%（全成本口径）');
 console.log(`  ✓ 前端 tOverlay 默认参数（k=0.03/j=0.05）与回测逻辑逐笔同构（${roundMatch} 笔轮次一致，差异均为退出日强平轮的已知语义差）`);
 console.log('PASS：做T 算法前端与回测引擎一致，k3/j5 参数生效且计算逻辑准确无误');

@@ -2,12 +2,13 @@
  * 分级体系 ETF 跨载体检验 · 任务 4 第三步（进度清单 20260827）
  * 问题：ATR/close 分级因子在 ETF 载体上是否同样有效（跨载体一致性）？
  * 方法：ETF 池 43 笔交易（pool_etf15 同构引擎）按 ATR/close 三分位分组，
- *       与个股池 354 笔的 A/B/C 分级对照。ETF 成本无印花税。
+ *       与个股池 371 笔的 A/B/C 分级对照。ETF 成本无印花税。
  * 判定：若 ETF 上低 ATR 组同样优于高 ATR 组（双段方向一致），则因子为跨载体结构。
  * 用法：node backtest/research_tier_etf15.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -28,19 +29,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }

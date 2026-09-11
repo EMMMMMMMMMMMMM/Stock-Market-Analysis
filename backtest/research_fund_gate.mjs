@@ -6,7 +6,7 @@
  * 数据：东财 RPT_LICO_FN_CPD 季度财报（fetch_fund15.mjs），1999 起完整，NOTICE_DATE 齐全。
  * 标注：入场时点最新已公告财报 = noticeDate <= 信号周五（严格无未来函数，周末公告不入）。
  *
- * 结论（2026-08-31，354 笔全标注，假设证伪，方向关闭）：
+ * 结论（2026-08-31，371 笔全标注，假设证伪，方向关闭）：
  *   1) 假设被 2026 直接证伪：6 笔亏损里 5 笔净利同比高增长（讯飞+80.6%/宁德+42.3%/宇通
  *      +35.4%/紫光+25%），唯一净利下滑的神华反而是亏最少的——高增长+金叉=增长已定价
  *   2) IS 三分位倒 U：净利同比低 -0.91% / 中 +5.86% / 高 -1.73%（26%胜率 PF0.76 最差）
@@ -31,6 +31,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { toWeekly } from './weekKey.mjs';
 
 const BASE = {
   macdFast: 12, macdSlow: 26, macdSignal: 9, kdjN: 9, rsiN: 14, ma60: 60, adxN: 14, atrN: 14,
@@ -52,19 +53,6 @@ function readCsv(file) {
     bars.push({ date: p[0], open: +p[1], high: +p[2], low: +p[3], close: +p[4], volume: +p[5], amount: +p[6] });
   }
   return bars;
-}
-function toWeekly(bars) {
-  const out = [];
-  let cur = null, prevDow = null;
-  for (const b of bars) {
-    const dow = new Date(b.date + 'T00:00:00').getDay();
-    const newWeek = prevDow == null || dow < prevDow;
-    if (newWeek) { if (cur) out.push(cur); cur = { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; }
-    else { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; }
-    prevDow = dow;
-  }
-  if (cur) out.push(cur);
-  return out;
 }
 function ema(vals, n) { const k = 2 / (n + 1), out = []; let prev = vals[0]; for (let i = 0; i < vals.length; i++) { prev = i === 0 ? vals[0] : vals[i] * k + prev * (1 - k); out.push(prev); } return out; }
 function macdSeries(closes) { const e12 = ema(closes, BASE.macdFast), e26 = ema(closes, BASE.macdSlow); const dif = e12.map((v, i) => v - e26[i]); return { dif, dea: ema(dif, BASE.macdSignal) }; }
@@ -251,7 +239,7 @@ const segOf = (t, a, b) => t.date >= a && t.date < b;
 // ---- 0) 覆盖验证 ----
 console.log('===== 0) 标注覆盖 =====');
 const noFund = trades.filter((t) => !t.fund);
-console.log(`354 笔中成功标注 ${trades.length - noFund.length} 笔，缺失 ${noFund.length} 笔${noFund.length ? '（' + noFund.map((t) => t.name).join('/') + '）' : ''}`);
+console.log(`371 笔中成功标注 ${trades.length - noFund.length} 笔，缺失 ${noFund.length} 笔${noFund.length ? '（' + noFund.map((t) => t.name).join('/') + '）' : ''}`);
 if (trades[0].fund) {
   const f = trades[0].fund;
   console.log(`示例首笔 ${trades[0].name} ${trades[0].date}: 最新财报 ${f.latest.qdate} 公告${f.latest.noticeDate} 陈旧${f.staleDays}天 净利同比${f.latest.npYoY?.toFixed(1)}% 营收同比${f.latest.revYoY?.toFixed(1)}%`);
@@ -319,7 +307,7 @@ const comboMean = (list) => {
   const vals = list.map((t) => W41[t.tier] * t.netReturn);
   return { n: vals.length, mean: vals.reduce((a, b) => a + b, 0) / vals.length, wr: list.filter((t) => t.netReturn > 0).length / list.length };
 };
-for (const [label, list] of [['V4.1 基准(354)', gateOff], ['V1 闸门后', gateOn]]) {
+for (const [label, list] of [['V4.1 基准(371)', gateOff], ['V1 闸门后', gateOn]]) {
   const isL = list.filter((t) => segOf(t, OOS_END, '9999'));
   const oosL = list.filter((t) => segOf(t, '0000', OOS_END));
   const a = comboMean(list), i = comboMean(isL), o = comboMean(oosL);
