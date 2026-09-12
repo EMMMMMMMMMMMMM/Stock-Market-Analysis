@@ -426,7 +426,7 @@ export function intradaySignals(items: IntradayItem[]): IntradaySignalPoint[] {
   return pts;
 }
 
-/* ============ 盘中 live 注入与止损盯守（3O 落地：docs/设计方案_分时级预备信号徽章与止损线盘中监控.md） ============ */
+/* ============ 盘中 live 注入与止损盯守（3O 落地：docs/已实现/设计方案_分时级预备信号徽章与止损线盘中监控.md） ============ */
 
 /** 本地时区 YYYY-MM-DD（engine.mjs / 前端共用口径） */
 export function dateStrLocal(d = new Date()): string {

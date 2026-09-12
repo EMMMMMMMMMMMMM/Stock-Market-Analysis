@@ -236,7 +236,7 @@ JSON（`final_production_audit.json`）× 控制台（`run_final_production_audi
 
 ## 九、二次修复实施与验收记录（2026-09-12）
 
-> 台账：`docs/设计方案_BS胜率计算审计二次修复.md`（含全部决策项与实施 checklist）。本节只记结论与三方核对证据。
+> 台账：`docs/已实现/设计方案_BS胜率计算审计二次修复.md`（含全部决策项与实施 checklist）。本节只记结论与三方核对证据。
 
 ### 9.1 修复内容（四项）
 

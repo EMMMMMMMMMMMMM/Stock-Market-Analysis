@@ -263,7 +263,7 @@ for (const cell of grid) {
       hypothesis: '健康度(3M 组合3 家族,dd20 触发日口径)对 T 层风险有判别力:低健康度时的 T 买入(深回撤接飞刀)后续回撤更大,降低 T 权限可改善组合收益质量;主仓与入场端全部不变',
       changedVar: `T 买入权限 ${cell.name};N=8/cap=∞/sortA/P4 三系数全默认/K/tWeight/初始资金全部同批次 4`,
       paramSpace: 'T50B7/T0B7(dd20>7.5% → T 单位×0.5/×0) | T50B10/T0B10(dd20>10% → ×0.5/×0)——阈值先验固定,忠实复用 3M 早退变体 B7/B10,不做穷举拟合',
-      conclusion: '见 docs/研究报告_V4.2批次5_P5健康度调T.md',
+      conclusion: '见 docs/已实现/研究报告_V4.2批次5_P5健康度调T.md',
       nextStage: '按 §6 优先级由用户确认后进入批次 6(P6 相关性集中度)',
       optimalParam: '见对比表',
       plateau: '—(离散阈值两档,判别力归因替代)',

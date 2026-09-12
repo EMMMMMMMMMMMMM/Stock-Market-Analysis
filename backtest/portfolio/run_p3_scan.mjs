@@ -216,7 +216,7 @@ for (const mode of MODES) {
       hypothesis: '同日多 B 信号竞争有限容量/资金时,用执行时已知信息排序(ATR 等级/信号新鲜度/组合暴露)可优于代码升序的先到先得;有效则表现为 OOS 期望/回撤改善且不牺牲全周期稳定性',
       changedVar: `同日事件处理顺序 sortMode = ${mode}(${MODE_NAME[mode]});N=8/cap=∞/K/tWeight/初始资金全部同批次 0`,
       paramSpace: 'A(代码升序基准)/B(ATR 等级)/C(B+新鲜度)/D(C+组合暴露)——§11 四基准',
-      conclusion: '见 docs/研究报告_V4.2批次3_P3竞争排序.md',
+      conclusion: '见 docs/已实现/研究报告_V4.2批次3_P3竞争排序.md',
       nextStage: '按 §6 优先级由用户确认后进入批次 4(P4 组合级资金分配)',
       optimalParam: '见对比表',
       plateau: '—(排序为离散基准,无相邻档跳变;作用面统计替代)',
