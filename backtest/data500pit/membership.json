@@ -7,7 +7,14 @@
   "fetchDate": "2026-09-10",
   "uniqueCodes": 1000,
   "intervalRecords": 1097,
-  "memberVersion": "2026-09-10"
+  "memberVersion": "2026-09-10",
+  "split": {
+   "development": ["2007-01-04", "2018-12-31"],
+   "validation": ["2019-01-01", "2023-06-30"],
+   "sealedHoldout": ["2023-07-01", "2026-09-10"],
+   "frozenAt": "2026-09-12",
+   "note": "任务B冻结（用户确认，见设计方案 §十一）；提交后禁止修改；sealedHoldout 一次性运行前不得查看标签、收益分桶或调阈值"
+  }
  },
  "members": [
   {
