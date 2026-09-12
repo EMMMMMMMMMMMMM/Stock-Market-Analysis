@@ -4,7 +4,7 @@
 > **写入颗粒度与 TRAE 记忆一致**：只记关键增量（硬约束、已证结论、生产状态、用户偏好变更），不做逐对话流水记录；普通对话、临时调试、无结论的探索**不写入**；同主题新增信息**合并入既有条目**而非另起一条，过时内容随手删（2026-09-07 起收敛式维护，防止堆积）。
 > 与 AGENTS.md 的分工：AGENTS.md 管「怎么干活」（规范），本文件管「干过什么、什么被证明、现在什么状态」（事实）。
 > 冲突仲裁：算法结论以 `docs/BS信号计算逻辑.md` 为准；本文件记录实现硬约束与生产状态。
-> 最后更新：2026-09-11
+> 最后更新：2026-09-12
 
 ## 一、实现硬约束（改动相关代码前必读）
 
@@ -18,6 +18,7 @@
 - **轮动行业归类**：东财 f127 行业名部分带罗马数字级别后缀（实测 2026-09-04：银行/证券/保险返回「银行Ⅱ」等，半导体/软件开发等无后缀），`INDUSTRY_SIDE` 匹配前必须经 `normIndustry` 去末尾 Ⅰ~Ⅴ 后缀（`sellProtocol.ts`），否则银行股全量误落未分类；「证券Ⅱ/保险Ⅱ」规范化后仍有意不收录。
 - **东财行情匹配键**：`fetchQuotes` 的 ulist 接口匹配键必须用 secid（f13 市场 + f12 代码），不能用 bareCode——sh000001 上证指数与 sz000001 平安银行同码时后者覆盖前者（2026-09-07 实测实锤，异动监测接线时发现并修复，影响全部行情拉取）。
 - **自选股行情数字不入库（2026-09-10 定稿）**：`data/watchlist.json` 只存 `{code,name,group,signal}`，price/changePct/volumeRatio/turnover 四个静态快照字段已删除（与 BS 算法无关——引擎只读 code/name，行情展示全靠 3s 轮询实时拉取，接口不可达时显示 `—`）；`StockInfo` 四字段可选化，两处写入端（StockCenter onSubmit / StockDetail addWatch）不再写行情数字，`StockCenter.tsx` 行情列走 `fmtNum` 安全格式化，`StockDetail.tsx` headQuote 回退分支须判数字有效性（`info?.price != null`）否则 undefined.toFixed 白屏。watchlist 记录本身不可删——它是引擎 B/S 扫描池与分时地基 22 只池。
+- **中证500 PIT 数据集（`backtest/data500pit/`，2026-09-12 阶段 1 验收通过）**：1000 只唯一成分股 TR 日K（腾讯 raw + 东财/新浪双源事件，与三池同管线同口径）+ `membership.json` 1097 条 PIT 区间（带 sourceHash）+ `industry_map.json`（三池回填 50 + 东财 f127 923 + gaps 27，退市股无返回登记不编造）。**边界日双计语义（阶段 2 取样硬约束）**：源数据集把 opt-in/opt-out 同日记为调整事件日，22 个双计边界日成员数=500+当日调出数（官方口径「第二个星期五收市后生效」，即边界日当天仍是旧成分）——取样落在边界日必须按 `effectiveFrom > t` 排除当日调入，取调整前名单。对拍基线：与三池重合 50 只中 49 只逐位一致、000501 全序列恒定比率 1.015373（事件数 14 vs 13 因子链差异，`verify_csi500_pit.mjs` 白名单，新增差异股禁止静默加白）；主池 `data15tr` 重合 2 只（002044/600066）7729 样本日零差异。行业字段为 f127 当前快照非 point-in-time，用作「当时行业」分组须标注偏差画像。验收命令 `node --test backtest/verify_csi500_pit.mjs`（5/5）；数据修复与缺口登记在 `pool.json` meta.dataFixes/gaps（含 300308 中际旭创区间缺失，影响约 0.2% 声明不修）。
 - **板块池数据口径硬约束（2026-09-10，TR 重建已完成）**：科技/银行/零售三池日K一律 TR 总回报口径（腾讯 raw + 东财/新浪双源事件 → 乘法因子），**禁止 qfq/hfq 入回测**——qfq 高分红股负价（银行池 13/42 只共 5809 根、科技池 6/40 只共 2388 根）、hfq 系统性收益压缩均不可用。TR 重建脚本 `backtest/fetch_sector_tr.mjs`（幂等跳过 meta.source 含「TR」，`--force` 强制重建），三池 166 只 504,607 根已全部重建、零负价、主池同股逐位对拍通过；证据链与进度见 `docs/进度_四组样本基建.md`。
 - **ISO 周键纯 UTC 硬约束（2026-09-12 二次修复定稿）**：历史 `YYYY-MM-DD` K 线聚合及回测周键一律使用纯 UTC 日期方法（`new Date(dateStr+'T00:00:00Z')` + `getUTCDay()/setUTCDate()`），**禁止在该类周键中使用本地时区解析**（`new Date(dateStr)`）**与本地星期方法**（`getDay()/setDate()`）——否则上海/UTC/美西跨设备运行周 K 边界不一致。回测周边界唯一实现为 `backtest/weekKey.mjs` `isoWeekKey()`，前端 `app/src/core/types.ts` `aggregateKLine` 周分支采用同一规则（跨时区测试上海/UTC/美西三档一致，`backtest/verify_week_iso.mjs`）。周 K 日期语义保留**首个交易日**日期，不改为不存在的周一日期。生产侧实时交易日历、交易时段和调度函数继续使用 Asia/Shanghai 本地市场时间，不属于历史 K 线聚合周键，禁止因本条擅自改为 UTC。**五口径统计唯一入口**：`computeAllCalibers()`（`backtest/portfolio/metrics.mjs`，非法 netReturn/comboReturn/pnl/capital/tier 直接抛错禁止静默少算），测试与切片统计（byTier/byYear/byExitReason）必须复用该函数，禁止复制提取公式；`dollarPnl` 均值单位为元不得套百分比格式。
 
@@ -64,7 +65,7 @@
 ## 四、剩余提升路径（仅此三条，其余已穷尽）
 
 1. ~~IS 样本自然积累~~ **用户裁定暂停（2026-09-08）：现有 354 笔样本视为足够，「等样本积累后重估」类研究（如二次启动 IS 复验路径）不再立项，除非用户主动再提起**（分时数据地基不受影响——那是数据积累线非回测样本重估）；
-2. **中证500历史成分扩池 + 假启动分类已由用户明确重启（2026-09-10，方案待确认）**：设计草案 `docs/设计方案_中证500历史成分与假启动分类.md`；固定 V4.1/L3，不重新调参，以 point-in-time 历史成分扩大独立样本，冻结 `falseStart = 已平仓且主仓退出前从未触及 1R`（当前模拟器 1R=2.5ATR）标签；无新数据或明确新机制时只做画像，不组合已证伪七类条件。用户确认方案后先做历史成分/临时调整/退市股行情的数据源 go/no-go 审计，不直接批量抓取；
+2. **中证500历史成分扩池 + 假启动分类（2026-09-10 用户重启）**：设计 `docs/设计方案_中证500历史成分与假启动分类.md`；固定 V4.1/L3 不重新调参，以 point-in-time 历史成分扩大独立样本，冻结 `falseStart = 已平仓且主仓退出前从未触及 1R`（当前模拟器 1R=2.5ATR）标签；无新数据或明确新机制时只做画像，不组合已证伪七类条件。**阶段 0 数据源审计 + 阶段 1 数据基建已完成并验收（2026-09-12，数据集口径见第一节 data500pit 条目，验收记录见设计方案 §十二）**；下一步 = 任务 B 冻结 split 三段边界（development 2007~2018 / validation 2019~2023H1 / sealedHoldout 2023H2~，**待用户确认写入 `membership.json.meta.split` 后才允许跑阶段 2 标签脚本，agent 不得自行写入**）；
 3. 3I 监控阈值：候选数 >25/年 且已平仓胜率 <30% 时触发结构重估——**已固化为 `backtest/research_structure_alert.mjs`（2026-09-10，幂等脚本 + `output_v33/structure_alert.json` 落盘 + verdict 三层结论，只报警不动作 `ruleChangeAllowed` 恒 false）**；锚点全部从 diag/pool 权威落盘**动态读取**（不写死快照数字：全期笔数=diag tradeByYear 求和并与 pool main.n 互检、末端年 MTM 跟随数据末端年份）；`manualReviewRequired` 仅锚点与数据完整性均通过（`anchorOk && dataOk`，无效数据不置真）且末端进行中年（数据末端年=运行年；冻结快照/新年未补首根视为完整年）触发或相对 `lastValidAlertYears` 有效基线新增触发年份时置真（历史存量如 2018/2021 不置真）——**比较基线 `lastValidAlertYears` 仅由有效运行刷新，无效运行携带旧基线防污染**（防丢年后误报新增/吞掉新警报，已污染链实测）；`dataOk` 含全部股票**日 K 末端**分布唯一性校验（周 K 末根 date 是周首日，个股停在周中被同周掩盖——校验必须用 `dailyLastDateByStock` 真实日 K 末端，周 K 末端 `weeklyLastDateByStock` 仅展示）与**主池构成校验**（以 `fetch_pool15.mjs` POOL 为权威清单比对 `missingExpectedCodes`/`extraCodes`/`duplicatePresentCodes`——动态锚点无法识别「缺股后权威落盘被同源重建」与「改名后新旧文件同时残留」，构成校验是该两类场景的唯一防线）；CSV 解析（异常均含文件名行号）：空白数值单元格先行拒绝（`+''` 得 0 而非 NaN，会冒充合法 0 绕过校验）+ 日期须 `YYYY-MM-DD` 真实日历日且逐行严格递增（重复/乱序防 toWeekly 并入错误周）+ OHLC/volume/amount 全字段 `Number.isFinite` + 价格>0、量额≥0（拦 NaN/Infinity 绕过校验）+ 列数 <7 直接抛异常（拦断行静默丢弃防指标序列少根；空白行单独忽略）。历史回看触发 2018/2021，2022/2023/2026 池冷不触发；主池 data15tr 更新后**先重跑 diag/pool_weekly15 重建权威落盘**再跑本脚本，锚点即自动跟随新口径。注意「触及 1R 率滚动监控→停新开」已证伪，见第二节——死年份事前识别结构性不可行，勿重试。
 
 ## 五、用户偏好（UI/交互，影响实现选择）
