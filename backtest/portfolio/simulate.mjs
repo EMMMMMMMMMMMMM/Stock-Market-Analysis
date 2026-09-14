@@ -13,14 +13,19 @@ export function simulateWeekly(bars, sig, entryIdx, entryRaw, stopAtr, timeExit)
   const R = stopAtr * sig.atr;
   let stop = entryRaw - R;
   let exitIdx = -1, exitRaw = 0, reason = '';
-  let hi = entryRaw, beDone = false;
+  let hi = entryRaw, lo = entryRaw, beDone = false, touchedAtIdx = null;
   const last = entryIdx + timeExit - 1;
   for (let j = entryIdx; j < Math.min(bars.length, entryIdx + timeExit); j++) {
     const b = bars[j];
     if (b.open <= stop) { exitIdx = j; exitRaw = b.open; reason = '跳空止损'; break; }
     if (b.low <= stop) { exitIdx = j; exitRaw = stop; reason = stop < entryRaw ? '止损' : (stop >= entryRaw * 1.015 ? '追踪止盈' : '保本退出'); break; }
     hi = Math.max(hi, b.high);
-    if (!beDone && hi >= entryRaw + R) { stop = Math.max(stop, entryRaw * 1.001); beDone = true; }
+    lo = Math.min(lo, b.low);
+    if (!beDone && hi >= entryRaw + R) {
+      stop = Math.max(stop, entryRaw * 1.001);
+      beDone = true;
+      touchedAtIdx = j;
+    }
     if (hi >= entryRaw + 2 * R) stop = Math.max(stop, hi - R);
   }
   if (exitIdx < 0) {
@@ -28,7 +33,14 @@ export function simulateWeekly(bars, sig, entryIdx, entryRaw, stopAtr, timeExit)
     exitIdx = last; exitRaw = bars[last].close; reason = '时间退出';
   }
   const exitNet = exitRaw * (1 - BASE.slippage) * (1 - BASE.sellCost);
-  return { status: '成交', netReturn: exitNet / entry - 1, exitIdx, reason, touched1R: hi >= entryRaw + R };
+  return {
+    status: '成交', netReturn: exitNet / entry - 1, exitIdx, reason,
+    touched1R: hi >= entryRaw + R,
+    // 诊断字段只复用模拟路径中的已计算极值，不参与任何交易决策。
+    mfeR: R > 0 ? (hi - entryRaw) / R : null,
+    maeR: R > 0 ? (entryRaw - lo) / R : null,
+    weeksTo1R: touchedAtIdx == null ? null : touchedAtIdx - entryIdx + 1,
+  };
 }
 
 export function tOverlay(trade) {

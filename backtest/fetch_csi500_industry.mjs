@@ -1,6 +1,6 @@
 /**
  * 任务 A：补齐 backtest/data500pit 个股 meta.industry + 生成 industry_map.json
- * 规格见 docs/设计方案_中证500历史成分与假启动分类.md §十一 任务 A。
+ * 规格见 docs/已实现/设计方案_中证500历史成分与假启动分类.md §十一 任务 A。
  * - 三池回填 50 只（科技15+银行16+零售19）：读 data15tech/bank/retail 的 pool.json，不发起网络请求；
  * - 其余 950 只：东财 push2/push2delay 单股接口 f127 抓取；
  * - 仍失败 → industry:null，计入 gaps，禁止编造；
