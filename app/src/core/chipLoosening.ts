@@ -104,6 +104,7 @@ const A_STOCK_PREFIXES = ['000', '001', '002', '003', '300', '301', '600', '601'
 /**
  * 筹码松动是否适用于该代码（纯分类函数，不散落页面）：
  * 排除全球品种路由代码（东财 secid 原样）、带 sh 前缀的上证指数族（sh000001 与 sz000001 同码异类）
+ * 及东财板块指数段（sh880~889，沪市个股无 88 开头；北交所 88 段仅 bj 前缀与裸码保留）
  */
 export function supportsChipLooseningCode(code: string): boolean {
   if (!code) return false;
@@ -111,7 +112,7 @@ export function supportsChipLooseningCode(code: string): boolean {
   const m = /^(sh|sz|bj)(\d{6})$/.exec(code);
   const bare = m ? m[2] : code;
   if (!BARE_RE.test(bare)) return false;
-  if (m && m[1] === 'sh' && ['000', '001', '002', '003'].some((p) => bare.startsWith(p))) return false;
+  if (m && m[1] === 'sh' && /^(000|001|002|003|88)/.test(bare)) return false;
   return A_STOCK_PREFIXES.some((p) => bare.startsWith(p));
 }
 
@@ -146,6 +147,8 @@ interface DayCore {
   highZone: boolean;
   position120: number | null;
   distHigh120: number | null;
+  /** §4.3：量为有限非负（barOk 已保证）且窗口内存在正量日；与质量档正交，limited 日也可能为 true */
+  volumeValid: boolean;
   decile: number;
   score: number;
   rawState: ChipLooseningState;
@@ -160,13 +163,14 @@ interface DayCore {
 function computeDayCore(bars: readonly KLineItem[], t: number): DayCore {
   const bad = (reason: string): DayCore => ({
     quality: 'invalid', reason, highZone: false, position120: null, distHigh120: null, decile: 255,
+    volumeValid: false,
     score: 0, rawState: 'none',
     a: { volRatio5: null, score: 0 }, b: { ret5: null, range5: null, efficiency5: null, bearish5: 0, lastBear: false, base: false, score: 0 },
     c: { weakCloseDays: 0, shadowDays: 0, score: 0 },
     d: { centerOld: null, centerRecent: null, centerShift: null, topShare: null, valid: false, score: 0 },
     e: { breakClose10: false, dropFromHigh20: false, score: 0 }, costBand: null,
   });
-  const limited = (reason: string): DayCore => ({ ...bad(reason), quality: 'limited' });
+  const limited = (reason: string, volumeValid = false): DayCore => ({ ...bad(reason), quality: 'limited', volumeValid });
   if (t < 119) return { ...bad(`至少需要 120 根日K（当前 ${t + 1} 根）`), quality: 'insufficient' };
 
   const s = t - 119;
@@ -186,8 +190,8 @@ function computeDayCore(bars: readonly KLineItem[], t: number): DayCore {
     if (b.low < low120) low120 = b.low;
     if (b.volume > 0) posVolDays++;
   }
-  if (gapOver) return limited('近 120 根内相邻交易日间隔超过 20 个自然日');
-  if (posVolDays < 100) return limited(`正成交量交易日不足 100 根（当前 ${posVolDays}）`);
+  if (gapOver) return limited('近 120 根内相邻交易日间隔超过 20 个自然日', posVolDays > 0);
+  if (posVolDays < 100) return limited(`正成交量交易日不足 100 根（当前 ${posVolDays}）`, posVolDays > 0);
   if (high120 <= low120) return bad('120 根窗口价格退化（high≤low）');
 
   const close = bars[t].close;
@@ -282,6 +286,7 @@ function computeDayCore(bars: readonly KLineItem[], t: number): DayCore {
 
   return {
     quality: 'ok', highZone, position120, distHigh120,
+    volumeValid: true, // ok 档已保证正量日 ≥100
     decile: Math.min(9, Math.floor(position120 * 10)),
     score, rawState,
     a: { volRatio5, score: aScore },
@@ -345,7 +350,7 @@ export function chipLooseningDay(bars: readonly KLineItem[], t: number, priceMod
     rawState: core.rawState,
     factors: core.quality === 'ok' ? buildFactors(core) : [],
     costBand: core.costBand ?? undefined,
-    dataQuality: { quality: core.quality, sampleBars: t + 1, priceMode, volumeValid: core.quality === 'ok' },
+    dataQuality: { quality: core.quality, sampleBars: t + 1, priceMode, volumeValid: core.volumeValid },
   };
   if (core.quality === 'ok') return base;
   return { ...base, score: 0, rawState: 'none' };
