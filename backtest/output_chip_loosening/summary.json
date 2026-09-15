@@ -1,9 +1,9 @@
 {
   "meta": {
     "script": "research_chip_loosening.mjs",
-    "scriptVersion": "research-chip-loosening-v9",
+    "scriptVersion": "research-chip-loosening-v13",
     "algorithmVersion": "chip-loosening-v1",
-    "generatedAt": "2026-09-15T10:19:52.412Z",
+    "generatedAt": "2026-09-15T15:28:37.819Z",
     "split": {
       "development": [
         "2007-01-04",
@@ -20,21 +20,21 @@
     },
     "sourceFiles": {
       "core": {
-        "path": "app/src/core/chipLoosening.ts",
-        "sha256": "3678858faf00b51efe15c5d4d1fdf569b8a79c478f4a3aaee085a789b30ffeea"
+        "path": "app\\src\\core\\chipLoosening.ts",
+        "sha256": "84a63742371c4229b73147d4825a2afd13f9b014e2446a94d11d3954401af346"
       }
     },
     "outputPolicy": {
-      "directory": "backtest/output_chip_loosening",
+      "directory": "backtest\\output_chip_loosening",
       "format": "json",
       "maxFileSizeBytes": 2097152,
       "csvAllowed": false
     }
   },
   "status": {
-    "stage": "5C-3",
-    "state": "fwd-stats-written",
-    "message": "收益与回撤统计骨架已落盘：对 5B-1 候选事件行逐事件计算 fwdRet/fwdDd 六列并输出描述统计（events_fwd_stats.json，全池/各池 × 互斥 maxState × 三窗口）；窗口样本数与 5C-2 命中计数逐位互检（n===hitNByHorizon[h]）、byMaxState 互斥和===rawN，不满足抛错不落盘。纯描述性画像（均值/中位/下跌占比/回撤均值中位最差），非交易胜率、非规则有效性结论；配对对照与配对差异属 7A-3、事件级明细分册属 7A-2。",
+    "stage": "5D-4",
+    "state": "effective-n-callpoint-written",
+    "message": "effectiveN 调用点骨架已落盘：直接复用 csi500Research.mjs::twoWayClusterMean，冻结 pairedRet20/pairedDd20 连续差值区间与二元不利方向率 effectiveN、全池/板块/子行业/三段调用矩阵、输入契约及阻塞原因；7A-2/7A-3 配对明细未生成，故 computed=false/effectiveN=null，待 7C-3 显式运行，不用 rawN 或 0 冒充。",
     "dataReadersConnected": true,
     "dataReadersRegistered": true,
     "compactWriterReady": true,
@@ -44,9 +44,89 @@
     "eventCountsWritten": true,
     "hitCountsWritten": true,
     "fwdStatsWritten": true,
+    "splitCountsWritten": true,
+    "sectorCountsWritten": true,
+    "sourceSensWritten": true,
+    "effectiveNCallpointWritten": true,
+    "effectiveNComputed": false,
     "eventsGenerated": false,
     "fakeResultsAllowed": false,
     "thresholdsChanged": false
+  },
+  "effectiveN": {
+    "file": "effective_n_plan.json",
+    "state": "blocked-awaiting-paired-controls",
+    "callable": true,
+    "computed": false,
+    "value": null,
+    "implementation": "直接 import csi500Research.mjs::twoWayClusterMean，reps=1000/seed=500，算法零复制",
+    "endpoints": [
+      "pairedRet20",
+      "pairedDd20"
+    ],
+    "aggregation": "连续差值保留原始区间；effectiveN 按二元不利方向率折算，两个主端点取较小值",
+    "callsPlanned": 21,
+    "blockers": 4,
+    "unblockTask": "7A-2/7A-3 明细就绪后由 7C-3 调用；字段缺失抛错，禁止用 rawN 或 0 冒充",
+    "noVerdict": true
+  },
+  "sourceSens": {
+    "file": "source_sensitivity.json",
+    "state": "written",
+    "sampleCount": {
+      "total": 12,
+      "participating": 9,
+      "excluded": 3
+    },
+    "compareModes": "TR 总回报=基准（data15tr 本地，与事件台账/对拍字段同源）/前复权=对照（腾讯 fqkline，7C-2 运行时抓取），单源登记于 chipSourceSens.mjs COMPARE_MODES",
+    "compareFields": "日级 quality/highZone/position120/distHigh120/rawState/score + 事件级 eventExists/detectedAt/confirmedAt/maxRawState（事件级仅 T 系事件行适用）",
+    "flipRules": "F1 高位门控翻转 / F2 单日状态翻转 / F3 触发门槛翻转(score>=40) / F4 事件结论翻转（存在性或等级；C/B 行不适用），冻结定义见文件 meta.flipRules",
+    "trBaseline": "固定样本 TR 基线已落盘，与 5B-3 fixed_sample_fields.json（daySnapshot 六字段+行内 score/detectedAt/confirmedAt/state）逐位互检（运行时断言，不一致抛错禁止落盘）",
+    "qfq": "占位（awaiting-7c2-run）：7C-2 按 COMPARE_MODES.qfq 登记协议分段抓取 6 股前复权日 K（范围=fetchPlan 各股 TR 序列首尾日期），同套 sensSide/flipsOf 填充 perSample.qfq/flips/fieldDiff 与 flipCounts",
+    "verdictPolicy": "翻转事实由 7C-2 落盘；任一主要结论翻转判为不稳健的最终裁定属 7E-2",
+    "noVerdict": true
+  },
+  "eventSectors": {
+    "file": "by_sector.json",
+    "state": "written",
+    "rawN": 67900,
+    "stockN": 1212,
+    "poolsRawN": {
+      "csi500Pit": 54598,
+      "techSector": 2236,
+      "bankSector": 2537,
+      "retailSector": 4328
+    },
+    "anchorPoolRawN": 4201,
+    "subGroupN": {
+      "csi500Pit": 121,
+      "techSector": 11,
+      "bankSector": 4,
+      "retailSector": 4
+    },
+    "groupPolicy": "分组标签来源单源登记于 chipSectors.mjs SECTOR_SOURCES（csi500Pit=industry_map 一级行业当前快照仅标注偏差画像、techSector/bankSector/retailSector=pool.json 子行业/四层/四子行业、mainAnchor49 恒 null 不进板块交付）；子行业/一级行业按 rawN 降序、并列标签升序；标签缺失入各池 unmapped 组",
+    "crossCheck": "子行业+unmapped 求和=池计数（rawN 与 stockN）、锚点池+四板块池=全池 total、全部与 5C-1 events_counts.json 逐位互检（运行时断言）",
+    "dataSource": "5B-1 候选事件行同源内存数据 + 分组标签源文件（industry_map.json / 三专项池 pool.json）",
+    "enso": "独立事件切片位置已登记（enso 块：eventN 占位、notAnIndustrySector、日历清单盘点），切片取样与实数属 9C-4",
+    "deferred": "hitNByHorizon 分组命中（台账生成时按 hit* 列统计）/effectiveN 调用点已由 5D-4 登记（实数属 7C-3）/eventN（位置已登记，实数属 9C-4）",
+    "noVerdict": true
+  },
+  "eventSplits": {
+    "file": "events_split_counts.json",
+    "state": "written",
+    "rawN": 67900,
+    "bySplitRawN": {
+      "development": 28824,
+      "validation": 22854,
+      "recentEvaluation": 16222
+    },
+    "outOfRangeN": 0,
+    "splitPolicy": "development=2007-01-04..2018-12-31 / validation=2019-01-01..2023-06-30 / recentEvaluation=2023-07-01..2026-09-10，按 detectedAt 闭区间归属，冻结边界不重新划界（上篇 §8.1）",
+    "naming": "第三段 recentEvaluation 不称 sealed holdout（汇总结果已在其他研究公开，P0-F）",
+    "crossCheck": "三段和+outOfRange === 5C-1 rawN/stockN/byMaxState（落盘前逐位互检）",
+    "dataSource": "5B-1 候选事件行同源内存数据（与 candidate_events_{dataset} 分册逐位同源）",
+    "deferred": "三段方向统计（7C-1）/effectiveN 调用点已由 5D-4 登记（实数属 7C-3）/eventN（ENSO 位置已由 5D-2 by_sector.json 登记，实数属 9C-4）",
+    "noVerdict": true
   },
   "eventFwd": {
     "file": "events_fwd_stats.json",
@@ -86,7 +166,7 @@
     "statPolicy": "meanRet/medianRet/downRate（fwdRet<0 占比，非交易胜率）/meanDd/medianDd/worstDd",
     "pairedControl": "对照日与配对差异不入事件台账，由 7A-3 独立文件落盘；事件级明细由 computeFwd 幂等复算，明细分册属 7A-2",
     "dataSource": "5B-1 候选事件行 + 各股日 K 序列（逐股加载一次）",
-    "deferred": "pairedDiff（7A-3）/effectiveN（5D-4）/eventN（5D-2、ENSO 切片）",
+    "deferred": "pairedDiff（7A-3）/三段方向分组（7C-1，切分口径已由 5D-1 落盘）/effectiveN 调用点已由 5D-4 登记（实数属 7C-3）/eventN（ENSO 位置已由 5D-2 by_sector.json 登记，实数属 9C-4）",
     "noVerdict": true
   },
   "eventHits": {
@@ -108,7 +188,7 @@
     "exclusionPolicy": "不足 h 窗口只从 hitNByHorizon[h] 排除，不从 rawN 排除（事件保留于其他满足窗口与无条件画像）",
     "monotonicInvariant": "hit5 >= hit10 >= hit20（运行时断言，全池与各池）",
     "dataSource": "5B-1 候选事件行 + 各股日 K 序列（逐股加载一次）",
-    "deferred": "fwdRet/fwdDd 数值（5C-3）/effectiveN（5D-4）/eventN（5D-2、ENSO 切片）",
+    "deferred": "fwdRet/fwdDd 数值（5C-3）/effectiveN 调用点已由 5D-4 登记（实数属 7C-3）/eventN（ENSO 位置已由 5D-2 by_sector.json 登记，实数属 9C-4）",
     "noVerdict": true
   },
   "eventCounts": {
@@ -126,7 +206,7 @@
     "mutexInvariant": "watch+warning+confirmed === rawN（硬不变式，运行时断言）",
     "stockNCrossPoolPolicy": "全池 stockN=各池之和（跨池重复股票不去重，统一去重由 9D 处理）",
     "dataSource": "5B-1 候选事件行同源内存数据（与 candidate_events_{dataset} 分册逐位同源）",
-    "deferred": "hitNByHorizon.{5,10,20} 已由 5C-2 落盘 events_hit_counts.json；effectiveN（5D-4）/eventN（5D-2、ENSO 切片）仍占位",
+    "deferred": "hitNByHorizon.{5,10,20} 已由 5C-2 落盘 events_hit_counts.json；effectiveN 调用点已由 5D-4 登记、实数属 7C-3；eventN 位置已由 5D-2 by_sector.json 登记（实数属 9C-4）",
     "noVerdict": true
   },
   "fixedSamples": {
@@ -153,7 +233,7 @@
     "filledBy": "5B-3：code/dataset/asOf/detectedAt/confirmedAt/state/score/windowEnd/dataQuality/sourceHash/五因子得分与原始值/costBandLow/High",
     "rowSemantics": "T 系事件行 + C/B1 日级对照边界行（detectedAt/asOf=null）+ B2~B4 登记行（除 code/dataset 外全 null），详见文件 meta.rowSemantics",
     "deferred": "sector（5D-2）/split（5D-1）/hit*（5C-2）/fwd*（5C-3）/inL3Path（10A-1）本阶段 null 占位",
-    "daySnapshot": "meta.daySnapshot 登记单日完整判定摘要（quality/highZone/position120/distHigh120/rawState），供 7C-2 源敏感性与人工复算对拍",
+    "daySnapshot": "meta.daySnapshot 登记单日完整判定摘要（quality/highZone/position120/distHigh120/rawState），供 5D-3 源敏感性 TR 基线互检与 7C-2 前复权对照、人工复算对拍",
     "noVerdict": true
   },
   "screening": {
@@ -243,7 +323,7 @@
           "file": "candidate_events_bankSector.json",
           "dataset": "bankSector",
           "rowCount": 2537,
-          "bytes": 179614
+          "bytes": 179615
         },
         {
           "file": "candidate_events_csi500Pit_2007-2019.json",
@@ -253,7 +333,7 @@
             "2019"
           ],
           "rowCount": 27346,
-          "bytes": 1911885
+          "bytes": 1911886
         },
         {
           "file": "candidate_events_csi500Pit_2020-2026.json",
@@ -263,25 +343,25 @@
             "2026"
           ],
           "rowCount": 27252,
-          "bytes": 1902486
+          "bytes": 1902487
         },
         {
           "file": "candidate_events_mainAnchor49.json",
           "dataset": "mainAnchor49",
           "rowCount": 4201,
-          "bytes": 304962
+          "bytes": 304963
         },
         {
           "file": "candidate_events_retailSector.json",
           "dataset": "retailSector",
           "rowCount": 4328,
-          "bytes": 317657
+          "bytes": 317658
         },
         {
           "file": "candidate_events_techSector.json",
           "dataset": "techSector",
           "rowCount": 2236,
-          "bytes": 158852
+          "bytes": 158853
         }
       ]
     }
@@ -505,7 +585,10 @@
     "events_counts.json",
     "events_hit_counts.json",
     "events_fwd_stats.json",
+    "events_split_counts.json",
     "by_sector.json",
+    "source_sensitivity.json",
+    "effective_n_plan.json",
     "events_schema.json",
     "events_{scope}.json"
   ],

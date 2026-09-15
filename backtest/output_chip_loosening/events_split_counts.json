@@ -1,0 +1,309 @@
+{
+  "description": "筹码松动三段时间切分计数（5D-1，正式口径骨架）：development/validation/recentEvaluation 分段计数与越界登记，纯描述性计数，不含胜率/期望/收益等结论性判断，不含三段方向一致性结论（属 7C-1）",
+  "scriptVersion": "research-chip-loosening-v13",
+  "algorithmVersion": "chip-loosening-v1",
+  "generatedAt": "2026-09-15T15:28:37.366Z",
+  "dataSource": "5B-1 候选事件行（candidate_events_{dataset}*.json 同源内存数据，每事件一行、以 detectedAt 只计一次；判定直接 import 前端 buildChipLooseningEvents，未复制算法口径）",
+  "priceMode": "TR",
+  "thresholdsChanged": false,
+  "splitPolicy": {
+    "frozenBoundaries": "development=2007-01-04..2018-12-31 / validation=2019-01-01..2023-06-30 / recentEvaluation=2023-07-01..2026-09-10（复用中证500已冻结日期以便横向比较，上篇 §8.1；三段都不得因本次结果重新划界）",
+    "assignKey": "按事件 detectedAt（首检日，asOf 同源）闭区间归属；confirmedAt/endedAt 不参与分段——跨段事件（首检与确认/结束分属两段）整体归入首检日所在段（事件以首检日只计一次的同一口径）",
+    "boundarySemantics": "闭区间 [from, to]：2018-12-31 归 development、2019-01-01 归 validation、2023-07-01 归 recentEvaluation、2026-09-10 归 recentEvaluation；三段首尾相邻连续不重叠（运行时断言），[2007-01-04, 2026-09-10] 内任一日期唯一归属一段",
+    "naming": "第三段定名 recentEvaluation——2023-07-01..2026-09-10 的汇总结果已在其他研究中公开，本课题不得再称 sealed holdout，也不得宣称未窥视验证（P0-F/上篇 §8.1）；中证500既有脚本内的旧段名变量不受本课题改名约束，不得反向改写",
+    "outOfRange": "detectedAt 落在三段之外（早于 2007-01-04 或晚于 2026-09-10）的事件计入 outOfRange 组：只从三段统计排除、不从事件总体 rawN 排除，保留于无条件画像（与 5C-2 不足窗口排除同思路）；本批数据无越界事件，口径先行登记防数据追加后末端新事件越界",
+    "stockN": "段内与组级同键去重：池内按 code、全池按 dataset+code（跨池双计，与 5C-1 stockN 口径逐位同源）；同一股票可在多段各有事件，各段 stockN 之和可大于组 stockN，不做求和互检（描述性参考）",
+    "ensoPolicy": "ENSO 为事件日历非行情池，不入池级分段计数（eventN 位置已由 5D-2 by_sector.json 登记，实数属 9C-4）",
+    "crossCheck": "组级 rawN/stockN/byMaxState 与 5C-1 events_counts.json 同池逐位互检；段内互斥和=段 rawN；三段和+outOfRange=组 rawN；分池分段求和与全池合计逐位互检——全部运行时断言，不满足抛错禁止落盘"
+  },
+  "deferredCounts": {
+    "effectiveN": "调用点已由 5D-4 effective_n_plan.json 登记；须等 7A-2/7A-3 配对明细后由 7C-3 运行，当前不得用 rawN 或 0 冒充",
+    "eventN": "仅 ENSO 切片必填——位置已由 5D-2 by_sector.json 登记（enso 块），实数属 9C-4 切片取样",
+    "splitDirection": "三段方向统计（各段收益/回撤画像与方向一致性判定）——属 7C-1，本文件只登记分段计数骨架"
+  },
+  "noVerdict": true,
+  "total": {
+    "rawN": 67900,
+    "stockN": 1212,
+    "byMaxState": {
+      "watch": 47136,
+      "warning": 12805,
+      "confirmed": 7959
+    },
+    "splits": {
+      "development": {
+        "rawN": 28824,
+        "stockN": 918,
+        "byMaxState": {
+          "watch": 19957,
+          "warning": 5478,
+          "confirmed": 3389
+        }
+      },
+      "validation": {
+        "rawN": 22854,
+        "stockN": 1162,
+        "byMaxState": {
+          "watch": 15876,
+          "warning": 4194,
+          "confirmed": 2784
+        }
+      },
+      "recentEvaluation": {
+        "rawN": 16222,
+        "stockN": 1193,
+        "byMaxState": {
+          "watch": 11303,
+          "warning": 3133,
+          "confirmed": 1786
+        }
+      }
+    },
+    "outOfRange": {
+      "rawN": 0,
+      "stockN": 0,
+      "byMaxState": {
+        "watch": 0,
+        "warning": 0,
+        "confirmed": 0
+      }
+    }
+  },
+  "datasets": {
+    "mainAnchor49": {
+      "rawN": 4201,
+      "stockN": 49,
+      "byMaxState": {
+        "watch": 3148,
+        "warning": 717,
+        "confirmed": 336
+      },
+      "splits": {
+        "development": {
+          "rawN": 2200,
+          "stockN": 46,
+          "byMaxState": {
+            "watch": 1612,
+            "warning": 387,
+            "confirmed": 201
+          }
+        },
+        "validation": {
+          "rawN": 1259,
+          "stockN": 49,
+          "byMaxState": {
+            "watch": 975,
+            "warning": 190,
+            "confirmed": 94
+          }
+        },
+        "recentEvaluation": {
+          "rawN": 742,
+          "stockN": 49,
+          "byMaxState": {
+            "watch": 561,
+            "warning": 140,
+            "confirmed": 41
+          }
+        }
+      },
+      "outOfRange": {
+        "rawN": 0,
+        "stockN": 0,
+        "byMaxState": {
+          "watch": 0,
+          "warning": 0,
+          "confirmed": 0
+        }
+      }
+    },
+    "csi500Pit": {
+      "rawN": 54598,
+      "stockN": 997,
+      "byMaxState": {
+        "watch": 37774,
+        "warning": 10214,
+        "confirmed": 6610
+      },
+      "splits": {
+        "development": {
+          "rawN": 23070,
+          "stockN": 752,
+          "byMaxState": {
+            "watch": 15931,
+            "warning": 4364,
+            "confirmed": 2775
+          }
+        },
+        "validation": {
+          "rawN": 18503,
+          "stockN": 950,
+          "byMaxState": {
+            "watch": 12846,
+            "warning": 3329,
+            "confirmed": 2328
+          }
+        },
+        "recentEvaluation": {
+          "rawN": 13025,
+          "stockN": 978,
+          "byMaxState": {
+            "watch": 8997,
+            "warning": 2521,
+            "confirmed": 1507
+          }
+        }
+      },
+      "outOfRange": {
+        "rawN": 0,
+        "stockN": 0,
+        "byMaxState": {
+          "watch": 0,
+          "warning": 0,
+          "confirmed": 0
+        }
+      }
+    },
+    "techSector": {
+      "rawN": 2236,
+      "stockN": 40,
+      "byMaxState": {
+        "watch": 1707,
+        "warning": 305,
+        "confirmed": 224
+      },
+      "splits": {
+        "development": {
+          "rawN": 790,
+          "stockN": 29,
+          "byMaxState": {
+            "watch": 570,
+            "warning": 127,
+            "confirmed": 93
+          }
+        },
+        "validation": {
+          "rawN": 799,
+          "stockN": 40,
+          "byMaxState": {
+            "watch": 626,
+            "warning": 98,
+            "confirmed": 75
+          }
+        },
+        "recentEvaluation": {
+          "rawN": 647,
+          "stockN": 40,
+          "byMaxState": {
+            "watch": 511,
+            "warning": 80,
+            "confirmed": 56
+          }
+        }
+      },
+      "outOfRange": {
+        "rawN": 0,
+        "stockN": 0,
+        "byMaxState": {
+          "watch": 0,
+          "warning": 0,
+          "confirmed": 0
+        }
+      }
+    },
+    "bankSector": {
+      "rawN": 2537,
+      "stockN": 42,
+      "byMaxState": {
+        "watch": 1744,
+        "warning": 609,
+        "confirmed": 184
+      },
+      "splits": {
+        "development": {
+          "rawN": 839,
+          "stockN": 24,
+          "byMaxState": {
+            "watch": 586,
+            "warning": 180,
+            "confirmed": 73
+          }
+        },
+        "validation": {
+          "rawN": 806,
+          "stockN": 41,
+          "byMaxState": {
+            "watch": 507,
+            "warning": 237,
+            "confirmed": 62
+          }
+        },
+        "recentEvaluation": {
+          "rawN": 892,
+          "stockN": 42,
+          "byMaxState": {
+            "watch": 651,
+            "warning": 192,
+            "confirmed": 49
+          }
+        }
+      },
+      "outOfRange": {
+        "rawN": 0,
+        "stockN": 0,
+        "byMaxState": {
+          "watch": 0,
+          "warning": 0,
+          "confirmed": 0
+        }
+      }
+    },
+    "retailSector": {
+      "rawN": 4328,
+      "stockN": 84,
+      "byMaxState": {
+        "watch": 2763,
+        "warning": 960,
+        "confirmed": 605
+      },
+      "splits": {
+        "development": {
+          "rawN": 1925,
+          "stockN": 67,
+          "byMaxState": {
+            "watch": 1258,
+            "warning": 420,
+            "confirmed": 247
+          }
+        },
+        "validation": {
+          "rawN": 1487,
+          "stockN": 82,
+          "byMaxState": {
+            "watch": 922,
+            "warning": 340,
+            "confirmed": 225
+          }
+        },
+        "recentEvaluation": {
+          "rawN": 916,
+          "stockN": 84,
+          "byMaxState": {
+            "watch": 583,
+            "warning": 200,
+            "confirmed": 133
+          }
+        }
+      },
+      "outOfRange": {
+        "rawN": 0,
+        "stockN": 0,
+        "byMaxState": {
+          "watch": 0,
+          "warning": 0,
+          "confirmed": 0
+        }
+      }
+    }
+  }
+}
