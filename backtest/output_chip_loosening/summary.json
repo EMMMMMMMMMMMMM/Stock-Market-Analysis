@@ -1,0 +1,245 @@
+{
+  "meta": {
+    "script": "research_chip_loosening.mjs",
+    "scriptVersion": "research-chip-loosening-skeleton-v2",
+    "algorithmVersion": "chip-loosening-v1",
+    "generatedAt": "2026-09-15T03:58:40.783Z",
+    "split": {
+      "development": [
+        "2007-01-04",
+        "2018-12-31"
+      ],
+      "validation": [
+        "2019-01-01",
+        "2023-06-30"
+      ],
+      "recentEvaluation": [
+        "2023-07-01",
+        "2026-09-10"
+      ]
+    },
+    "sourceFiles": {
+      "core": {
+        "path": "app/src/core/chipLoosening.ts",
+        "sha256": "3678858faf00b51efe15c5d4d1fdf569b8a79c478f4a3aaee085a789b30ffeea"
+      }
+    },
+    "outputPolicy": {
+      "directory": "backtest/output_chip_loosening",
+      "format": "json",
+      "maxFileSizeBytes": 2097152,
+      "csvAllowed": false
+    }
+  },
+  "status": {
+    "stage": "5A-2",
+    "state": "skeleton-only",
+    "message": "研究入口、meta 与数据读取骨架已创建；当前只登记样本池可用性，不解析行情、不生成事件或研究指标。",
+    "dataReadersConnected": false,
+    "dataReadersRegistered": true,
+    "fakeResultsAllowed": false
+  },
+  "datasets": [
+    {
+      "id": "mainAnchor49",
+      "role": "权威锚点池：复现既有 L3 基线，确认关闭档零漂移",
+      "path": "backtest/data15tr",
+      "kind": "csv-tr-daily",
+      "status": "registered-not-connected",
+      "directoryExists": true,
+      "dataFileCount": 49,
+      "sampleFiles": [
+        "d_000063_中兴通讯_日K_总回报.csv",
+        "d_000333_美的集团_日K_总回报.csv",
+        "d_000338_潍柴动力_日K_总回报.csv"
+      ],
+      "required": {},
+      "limitation": "49 只主池样本少，不单独证明筹码规则；CSV 为历史存量只读，不新增。",
+      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+    },
+    {
+      "id": "csi500Pit",
+      "role": "中证500 PIT 全池：扩大事件和交易样本，按当时成员关系取样",
+      "path": "backtest/data500pit",
+      "kind": "json-pit-daily",
+      "status": "registered-not-connected",
+      "directoryExists": true,
+      "dataFileCount": 1000,
+      "sampleFiles": [
+        "000008.json",
+        "000009.json",
+        "000012.json"
+      ],
+      "required": {
+        "membership.json": {
+          "exists": true,
+          "parseOk": true,
+          "meta": {
+            "description": "中证500 point-in-time 历史成分区间（半年度定期调整；临时调整未单列）",
+            "source": "unliftedq/index-constitution (CSINDEX 官方公告 + 东方财富)",
+            "sourceHash": "05461ebd14508eac6bb84ab30bd9f49b1f4fa26698eee2dc49b630309c72366b",
+            "fetchDate": "2026-09-10",
+            "memberVersion": "2026-09-10",
+            "uniqueCodes": 1000,
+            "intervalRecords": 1097
+          },
+          "stockN": null,
+          "memberN": 1097
+        },
+        "industry_map.json": {
+          "exists": true,
+          "parseOk": true,
+          "meta": {
+            "description": "中证500 PIT 池行业映射（三池回填 + 东财 f127）",
+            "source": "data15tech/bank/retail pool.json 回填 + 东财 push2/push2delay f57,f127",
+            "fetchedAt": "2026-09-12T08:29:16.348Z",
+            "memberVersion": "2026-09-10",
+            "counts": {
+              "total": 1000,
+              "backfill": 0,
+              "f127": 0,
+              "gaps": 27,
+              "skip": 973,
+              "netRequests": 0
+            }
+          },
+          "stockN": null,
+          "memberN": null
+        },
+        "pool.json": {
+          "exists": true,
+          "parseOk": true,
+          "meta": {
+            "description": "中证500 历史成分数据覆盖统计与缺口",
+            "fetchDate": "2026-09-10"
+          },
+          "stockN": null,
+          "memberN": null
+        }
+      },
+      "limitation": "成员关系 point-in-time；行业映射是当前快照，只能标注偏差画像。",
+      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+    },
+    {
+      "id": "techSector",
+      "role": "科技专项池：科技及子行业画像、跨池方向复核",
+      "path": "backtest/data15tech",
+      "kind": "json-sector-daily",
+      "status": "registered-not-connected",
+      "directoryExists": true,
+      "dataFileCount": 40,
+      "sampleFiles": [
+        "000100.json",
+        "000938.json",
+        "000977.json"
+      ],
+      "required": {
+        "pool.json": {
+          "exists": true,
+          "parseOk": true,
+          "meta": {
+            "desc": "科技扩池 40 只：15 科技行业 × 上市≤2020-06-30 × 非ST × 流通市值前 40，排除主池 9 只科技股",
+            "screenDate": "2026-09-06",
+            "bias": "按筛选日市值排序，含幸存者/赢家偏差"
+          },
+          "stockN": 40,
+          "memberN": null
+        }
+      },
+      "limitation": "2026 筛选日市值排序，含幸存者/赢家偏差。",
+      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+    },
+    {
+      "id": "bankSector",
+      "role": "银行专项池：银行四层画像",
+      "path": "backtest/data15bank",
+      "kind": "json-sector-daily",
+      "status": "registered-not-connected",
+      "directoryExists": true,
+      "dataFileCount": 42,
+      "sampleFiles": [
+        "000001.json",
+        "001227.json",
+        "002142.json"
+      ],
+      "required": {
+        "pool.json": {
+          "exists": true,
+          "parseOk": true,
+          "meta": {
+            "desc": "银行全量池：东财「银行」板块（BK1283）全量 A 股，四分层按 2026 新分类（国有大行/股份行/城商行/农商行）",
+            "source": "eastmoney push2 clist（板块成分）+ push2his kline（日K）",
+            "screenDate": "2026-09-09",
+            "bias": "A股银行无退市史，当前名单≈历史全集（新银行自上市日自然进入）；行业分层按当前分类回填历史"
+          },
+          "stockN": 42,
+          "memberN": null
+        }
+      },
+      "limitation": "当前行业分类回填历史。",
+      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+    },
+    {
+      "id": "retailSector",
+      "role": "零售专项池：一般零售/专业连锁/电商/旅游零售画像",
+      "path": "backtest/data15retail",
+      "kind": "json-sector-daily",
+      "status": "registered-not-connected",
+      "directoryExists": true,
+      "dataFileCount": 84,
+      "sampleFiles": [
+        "000007.json",
+        "000058.json",
+        "000061.json"
+      ],
+      "required": {
+        "pool.json": {
+          "exists": true,
+          "parseOk": true,
+          "meta": {
+            "desc": "零售全量池：东财「商贸零售」母板块（BK1213）四预注册子行业——一般零售/专业连锁/电商/旅游零售（§3.18.3 冻结边界），贸易类排除",
+            "source": "eastmoney push2 clist（板块成分）+ push2his kline（日K）",
+            "screenDate": "2026-09-09",
+            "bias": "当前板块成分回填历史（幸存者偏差：退市零售股不在名单内）；行业分类按当前口径"
+          },
+          "stockN": 87,
+          "memberN": null
+        }
+      },
+      "limitation": "当前成分回填历史；缺可用日 K 的股票只登记，不补抓。",
+      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+    },
+    {
+      "id": "ensoEvents",
+      "role": "ENSO 事件池：厄尔尼诺阶段独立切片",
+      "path": "backtest/data15enso",
+      "kind": "json-event-calendar",
+      "status": "registered-not-connected",
+      "directoryExists": true,
+      "dataFileCount": 1,
+      "sampleFiles": [
+        "roni.json"
+      ],
+      "required": {
+        "roni.json": {
+          "exists": true,
+          "parseOk": true,
+          "meta": {
+            "source": "https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/"
+          },
+          "stockN": null,
+          "memberN": null
+        }
+      },
+      "limitation": "跨行业事件切片，必须另报 eventN，不得伪装成行业板块。",
+      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+    }
+  ],
+  "outputsPlanned": [
+    "summary.json",
+    "by_sector.json",
+    "events_*.json"
+  ],
+  "results": null,
+  "verdict": null
+}

@@ -87,6 +87,7 @@ export interface ChipLooseningEvent {
 export interface ChipLooseningReplay {
   signal: ChipLooseningSignal;
   events: ChipLooseningEvent[];
+  /** 首个 quality=ok 的重放日索引（≥119）；输入非 ok 或全部重放日不可计算时为 -1 */
   firstComputableIdx: number;
   /** 逐日原始等级 0~3；255 = 当日不可计算（数据质量非 ok） */
   rawLevel: Uint8Array;
@@ -462,7 +463,7 @@ export function buildChipLooseningEvents(bars: readonly KLineItem[], priceMode =
     factors: [], dataQuality: { quality, sampleBars: n, priceMode, volumeValid: inputQ.volumeValid, reason },
   });
   if (inputQ.quality !== 'ok') {
-    return { signal: emptySignal(inputQ.quality, inputQ.reason), events: [], firstComputableIdx: 119, rawLevel, decile };
+    return { signal: emptySignal(inputQ.quality, inputQ.reason), events: [], firstComputableIdx: -1, rawLevel, decile };
   }
 
   const steps: ChipMachineStep[] = [];
@@ -503,5 +504,5 @@ export function buildChipLooseningEvents(bars: readonly KLineItem[], priceMode =
       dataQuality: { quality: 'ok', sampleBars: n, priceMode, volumeValid: inputQ.volumeValid },
     };
   }
-  return { signal, events: machine.events, firstComputableIdx: 119, rawLevel, decile };
+  return { signal, events: machine.events, firstComputableIdx: firstOkIdx, rawLevel, decile };
 }
