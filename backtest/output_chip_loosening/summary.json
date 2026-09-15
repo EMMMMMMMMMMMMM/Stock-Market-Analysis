@@ -1,9 +1,9 @@
 {
   "meta": {
     "script": "research_chip_loosening.mjs",
-    "scriptVersion": "research-chip-loosening-skeleton-v2",
+    "scriptVersion": "research-chip-loosening-v9",
     "algorithmVersion": "chip-loosening-v1",
-    "generatedAt": "2026-09-15T03:58:40.783Z",
+    "generatedAt": "2026-09-15T10:19:52.412Z",
     "split": {
       "development": [
         "2007-01-04",
@@ -32,12 +32,273 @@
     }
   },
   "status": {
-    "stage": "5A-2",
-    "state": "skeleton-only",
-    "message": "研究入口、meta 与数据读取骨架已创建；当前只登记样本池可用性，不解析行情、不生成事件或研究指标。",
-    "dataReadersConnected": false,
+    "stage": "5C-3",
+    "state": "fwd-stats-written",
+    "message": "收益与回撤统计骨架已落盘：对 5B-1 候选事件行逐事件计算 fwdRet/fwdDd 六列并输出描述统计（events_fwd_stats.json，全池/各池 × 互斥 maxState × 三窗口）；窗口样本数与 5C-2 命中计数逐位互检（n===hitNByHorizon[h]）、byMaxState 互斥和===rawN，不满足抛错不落盘。纯描述性画像（均值/中位/下跌占比/回撤均值中位最差），非交易胜率、非规则有效性结论；配对对照与配对差异属 7A-3、事件级明细分册属 7A-2。",
+    "dataReadersConnected": true,
     "dataReadersRegistered": true,
-    "fakeResultsAllowed": false
+    "compactWriterReady": true,
+    "candidateEventsGenerated": true,
+    "samplesFrozen": true,
+    "sampleFieldsWritten": true,
+    "eventCountsWritten": true,
+    "hitCountsWritten": true,
+    "fwdStatsWritten": true,
+    "eventsGenerated": false,
+    "fakeResultsAllowed": false,
+    "thresholdsChanged": false
+  },
+  "eventFwd": {
+    "file": "events_fwd_stats.json",
+    "state": "written",
+    "rawN": 67900,
+    "totalByHorizon": {
+      "5": {
+        "n": 67826,
+        "meanRet": 0.005813260061040718,
+        "medianRet": -0.0009547541095330514,
+        "downRate": 0.5037153893787043,
+        "meanDd": -0.04626924756732869,
+        "medianDd": -0.03533059896083307,
+        "worstDd": -0.4095736583738153
+      },
+      "10": {
+        "n": 67781,
+        "meanRet": 0.01012040235192951,
+        "medianRet": -0.0014078235407887218,
+        "downRate": 0.504580929759077,
+        "meanDd": -0.06363810157869063,
+        "medianDd": -0.04941599281221931,
+        "worstDd": -0.6514932125594746
+      },
+      "20": {
+        "n": 67690,
+        "meanRet": 0.016476477863175316,
+        "medianRet": -0.002946916173829306,
+        "downRate": 0.5092923622396218,
+        "meanDd": -0.08820570042334543,
+        "medianDd": -0.06899468728158203,
+        "worstDd": -0.7512960498033853
+      }
+    },
+    "fwdPolicy": "fwdRet[h]=close[t+h]/close[t]-1；fwdDd[h]=min(low[t+1..t+h])/close[t]-1；窗口不完整整窗 null",
+    "crossCheck": "各组各窗口 n === 5C-2 hitNByHorizon[h]（落盘前逐位互检）",
+    "statPolicy": "meanRet/medianRet/downRate（fwdRet<0 占比，非交易胜率）/meanDd/medianDd/worstDd",
+    "pairedControl": "对照日与配对差异不入事件台账，由 7A-3 独立文件落盘；事件级明细由 computeFwd 幂等复算，明细分册属 7A-2",
+    "dataSource": "5B-1 候选事件行 + 各股日 K 序列（逐股加载一次）",
+    "deferred": "pairedDiff（7A-3）/effectiveN（5D-4）/eventN（5D-2、ENSO 切片）",
+    "noVerdict": true
+  },
+  "eventHits": {
+    "file": "events_hit_counts.json",
+    "state": "written",
+    "rawN": 67900,
+    "hitNByHorizon": {
+      "5": 67826,
+      "10": 67781,
+      "20": 67690
+    },
+    "hitN": 67690,
+    "excludedByHorizon": {
+      "5": 74,
+      "10": 119,
+      "20": 210
+    },
+    "windowPolicy": "t=detectedAt 序列 index，t+h 存在即第 h 窗口完整（停牌日不在序列不计入交易日）",
+    "exclusionPolicy": "不足 h 窗口只从 hitNByHorizon[h] 排除，不从 rawN 排除（事件保留于其他满足窗口与无条件画像）",
+    "monotonicInvariant": "hit5 >= hit10 >= hit20（运行时断言，全池与各池）",
+    "dataSource": "5B-1 候选事件行 + 各股日 K 序列（逐股加载一次）",
+    "deferred": "fwdRet/fwdDd 数值（5C-3）/effectiveN（5D-4）/eventN（5D-2、ENSO 切片）",
+    "noVerdict": true
+  },
+  "eventCounts": {
+    "file": "events_counts.json",
+    "state": "written",
+    "rawN": 67900,
+    "stockN": 1212,
+    "byMaxState": {
+      "watch": 47136,
+      "warning": 12805,
+      "confirmed": 7959
+    },
+    "openN": 106,
+    "confirmedAtN": 7959,
+    "mutexInvariant": "watch+warning+confirmed === rawN（硬不变式，运行时断言）",
+    "stockNCrossPoolPolicy": "全池 stockN=各池之和（跨池重复股票不去重，统一去重由 9D 处理）",
+    "dataSource": "5B-1 候选事件行同源内存数据（与 candidate_events_{dataset} 分册逐位同源）",
+    "deferred": "hitNByHorizon.{5,10,20} 已由 5C-2 落盘 events_hit_counts.json；effectiveN（5D-4）/eventN（5D-2、ENSO 切片）仍占位",
+    "noVerdict": true
+  },
+  "fixedSamples": {
+    "file": "fixed_samples.json",
+    "state": "frozen-existing",
+    "frozenAt": "2026-09-15T06:58:28.230Z",
+    "sampleCount": 12,
+    "byClass": {
+      "高位疑似触发": 4,
+      "非高位不触发": 3,
+      "高位不触发（补充）": 1,
+      "数据边界": 4
+    },
+    "driftPolicy": "已冻结样本对照当前筛选结果检查股票级漂移（股票不在池内）并在此登记；日期级漂移不检查（历史日期不受数据追加影响）",
+    "driftedSampleIds": [],
+    "regenerationPolicy": "重新选样须删除 fixed_samples.json 后重跑（无 --force 参数，防止意外覆盖冻结清单）"
+  },
+  "fixedSampleFields": {
+    "file": "fixed_sample_fields.json",
+    "state": "written",
+    "rowCount": 12,
+    "sampleCount": 12,
+    "rowOrder": "行序与 fixed_samples.json 完全一致（meta.sampleIds 按行序登记）",
+    "filledBy": "5B-3：code/dataset/asOf/detectedAt/confirmedAt/state/score/windowEnd/dataQuality/sourceHash/五因子得分与原始值/costBandLow/High",
+    "rowSemantics": "T 系事件行 + C/B1 日级对照边界行（detectedAt/asOf=null）+ B2~B4 登记行（除 code/dataset 外全 null），详见文件 meta.rowSemantics",
+    "deferred": "sector（5D-2）/split（5D-1）/hit*（5C-2）/fwd*（5C-3）/inL3Path（10A-1）本阶段 null 占位",
+    "daySnapshot": "meta.daySnapshot 登记单日完整判定摘要（quality/highZone/position120/distHigh120/rawState），供 7C-2 源敏感性与人工复算对拍",
+    "noVerdict": true
+  },
+  "screening": {
+    "scope": "仅既有样本池（不新抓数据）；ENSO 为事件日历非行情池，不参与股票级候选筛选（5D-2/9C-4 处理）",
+    "overlapPolicy": "各池独立登记，跨池重复股票由 9D 去重，本清单不合并",
+    "candidateClassesFor5B2": {
+      "高位疑似触发": "dataClass='ok' 且 eventCount>0（事件日期见 candidate_events_{dataset}*.json）",
+      "非高位不触发": "dataClass='ok' 且 eventCount=0",
+      "数据边界": "insufficient / invalid / ok-with-limited / missing-file"
+    },
+    "dataClassNotes": {
+      "ok": "整序列合法且无可计算日为 limited（全部重放日可计算）",
+      "ok-with-limited": "整序列合法但存在不可计算日（长停牌间隔/正量日不足），状态机透明穿越",
+      "insufficient": "不足 120 根日 K",
+      "invalid": "非法 K 线/日期非严格升序/文件解析异常",
+      "missing-file": "pool.json 定义但目录无数据文件（如零售池 200058/900923/920065）"
+    },
+    "pools": [
+      {
+        "id": "mainAnchor49",
+        "stocksDefined": 49,
+        "byClass": {
+          "ok-with-limited": 27,
+          "ok": 22
+        },
+        "events": 4201,
+        "openEvents": 6
+      },
+      {
+        "id": "csi500Pit",
+        "stocksDefined": 1000,
+        "byClass": {
+          "ok-with-limited": 516,
+          "ok": 484
+        },
+        "events": 54598,
+        "openEvents": 73
+      },
+      {
+        "id": "techSector",
+        "stocksDefined": 40,
+        "byClass": {
+          "ok-with-limited": 18,
+          "ok": 22
+        },
+        "events": 2236,
+        "openEvents": 1
+      },
+      {
+        "id": "bankSector",
+        "stocksDefined": 42,
+        "byClass": {
+          "ok-with-limited": 4,
+          "ok": 38
+        },
+        "events": 2537,
+        "openEvents": 16
+      },
+      {
+        "id": "retailSector",
+        "stocksDefined": 87,
+        "byClass": {
+          "ok-with-limited": 44,
+          "ok": 40,
+          "missing-file": 3
+        },
+        "events": 4328,
+        "openEvents": 10
+      }
+    ],
+    "totals": {
+      "stocks": 1218,
+      "events": 67900,
+      "byClass": {
+        "ok-with-limited": 609,
+        "ok": 606,
+        "missing-file": 3
+      }
+    },
+    "outputFiles": {
+      "candidates": {
+        "file": "candidates.json",
+        "rowCount": 1218
+      },
+      "candidateEvents": [
+        {
+          "file": "candidate_events_bankSector.json",
+          "dataset": "bankSector",
+          "rowCount": 2537,
+          "bytes": 179614
+        },
+        {
+          "file": "candidate_events_csi500Pit_2007-2019.json",
+          "dataset": "csi500Pit",
+          "yearRange": [
+            "2007",
+            "2019"
+          ],
+          "rowCount": 27346,
+          "bytes": 1911885
+        },
+        {
+          "file": "candidate_events_csi500Pit_2020-2026.json",
+          "dataset": "csi500Pit",
+          "yearRange": [
+            "2020",
+            "2026"
+          ],
+          "rowCount": 27252,
+          "bytes": 1902486
+        },
+        {
+          "file": "candidate_events_mainAnchor49.json",
+          "dataset": "mainAnchor49",
+          "rowCount": 4201,
+          "bytes": 304962
+        },
+        {
+          "file": "candidate_events_retailSector.json",
+          "dataset": "retailSector",
+          "rowCount": 4328,
+          "bytes": 317657
+        },
+        {
+          "file": "candidate_events_techSector.json",
+          "dataset": "techSector",
+          "rowCount": 2236,
+          "bytes": 158852
+        }
+      ]
+    }
+  },
+  "compactOutput": {
+    "format": "fieldNames + rows 两段式（字段名数组 + 按行数组，禁止逐条记录重复长键名）",
+    "eventFieldCount": 41,
+    "eventScopeFiles": [
+      "events_csi500.json",
+      "events_tech.json",
+      "events_bank.json",
+      "events_retail.json",
+      "events_enso.json"
+    ],
+    "schemaFile": "events_schema.json",
+    "maxFileSizeBytes": 2097152,
+    "csvAllowed": false
   },
   "datasets": [
     {
@@ -45,7 +306,7 @@
       "role": "权威锚点池：复现既有 L3 基线，确认关闭档零漂移",
       "path": "backtest/data15tr",
       "kind": "csv-tr-daily",
-      "status": "registered-not-connected",
+      "status": "price-scanned",
       "directoryExists": true,
       "dataFileCount": 49,
       "sampleFiles": [
@@ -55,14 +316,14 @@
       ],
       "required": {},
       "limitation": "49 只主池样本少，不单独证明筹码规则；CSV 为历史存量只读，不新增。",
-      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+      "nextStep": "5B-1 起行情池已接通解析与候选筛选；事件台账字段填充见 5B-3。"
     },
     {
       "id": "csi500Pit",
       "role": "中证500 PIT 全池：扩大事件和交易样本，按当时成员关系取样",
       "path": "backtest/data500pit",
       "kind": "json-pit-daily",
-      "status": "registered-not-connected",
+      "status": "price-scanned",
       "directoryExists": true,
       "dataFileCount": 1000,
       "sampleFiles": [
@@ -118,14 +379,14 @@
         }
       },
       "limitation": "成员关系 point-in-time；行业映射是当前快照，只能标注偏差画像。",
-      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+      "nextStep": "5B-1 起行情池已接通解析与候选筛选；事件台账字段填充见 5B-3。"
     },
     {
       "id": "techSector",
       "role": "科技专项池：科技及子行业画像、跨池方向复核",
       "path": "backtest/data15tech",
       "kind": "json-sector-daily",
-      "status": "registered-not-connected",
+      "status": "price-scanned",
       "directoryExists": true,
       "dataFileCount": 40,
       "sampleFiles": [
@@ -147,14 +408,14 @@
         }
       },
       "limitation": "2026 筛选日市值排序，含幸存者/赢家偏差。",
-      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+      "nextStep": "5B-1 起行情池已接通解析与候选筛选；事件台账字段填充见 5B-3。"
     },
     {
       "id": "bankSector",
       "role": "银行专项池：银行四层画像",
       "path": "backtest/data15bank",
       "kind": "json-sector-daily",
-      "status": "registered-not-connected",
+      "status": "price-scanned",
       "directoryExists": true,
       "dataFileCount": 42,
       "sampleFiles": [
@@ -177,14 +438,14 @@
         }
       },
       "limitation": "当前行业分类回填历史。",
-      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+      "nextStep": "5B-1 起行情池已接通解析与候选筛选；事件台账字段填充见 5B-3。"
     },
     {
       "id": "retailSector",
       "role": "零售专项池：一般零售/专业连锁/电商/旅游零售画像",
       "path": "backtest/data15retail",
       "kind": "json-sector-daily",
-      "status": "registered-not-connected",
+      "status": "price-scanned",
       "directoryExists": true,
       "dataFileCount": 84,
       "sampleFiles": [
@@ -207,7 +468,7 @@
         }
       },
       "limitation": "当前成分回填历史；缺可用日 K 的股票只登记，不补抓。",
-      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+      "nextStep": "5B-1 起行情池已接通解析与候选筛选；事件台账字段填充见 5B-3。"
     },
     {
       "id": "ensoEvents",
@@ -232,13 +493,21 @@
         }
       },
       "limitation": "跨行业事件切片，必须另报 eventN，不得伪装成行业板块。",
-      "nextStep": "后续微任务接入解析函数、字段映射和去重规则后，才允许生成事件样本。"
+      "nextStep": "5B-1 起行情池已接通解析与候选筛选；事件台账字段填充见 5B-3。"
     }
   ],
   "outputsPlanned": [
     "summary.json",
+    "candidates.json",
+    "candidate_events_{dataset}分册.json",
+    "fixed_samples.json",
+    "fixed_sample_fields.json",
+    "events_counts.json",
+    "events_hit_counts.json",
+    "events_fwd_stats.json",
     "by_sector.json",
-    "events_*.json"
+    "events_schema.json",
+    "events_{scope}.json"
   ],
   "results": null,
   "verdict": null
