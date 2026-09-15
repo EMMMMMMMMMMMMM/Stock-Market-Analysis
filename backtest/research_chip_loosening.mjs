@@ -1,21 +1,21 @@
 /**
  * 筹码松动代理预警研究脚本。
  *
- * 阶段 5C-3 收益与回撤统计骨架：对 5B-1 候选事件行逐事件计算 fwdRet/fwdDd 六列
- * 并输出描述统计骨架 events_fwd_stats.json（口径冻结，上篇 §8.2）：
- * - fwdRet[h]=close[t+h]/close[t]-1；fwdDd[h]=min(low[t+1..t+h])/close[t]-1；
- * - 窗口不完整整窗 null，与 5C-2 排除口径逐位互检（n===hitNByHorizon[h]）；
- * - 统计分组：全池/各池 × 互斥 maxState × 三窗口；纯描述性画像非胜率结论；
- * - 配对对照字段位置登记：对照与配对差异由 7A-3 独立文件落盘，事件级明细
- *   由 computeFwd 幂等复算不单独落盘（超 2MB，明细分册属 7A-2）；
- * - 5A/5B/5C-1/5C-2 骨架（meta/schema/候选清单/冻结样本/对拍字段/互斥计数/窗口命中）保留。
+ * 阶段 5D-4 effectiveN 调用点骨架：直接复用 csi500Research.mjs::twoWayClusterMean，
+ * 冻结 pairedRet20/pairedDd20 主端点、全池/板块/子行业/三段调用矩阵、输入契约与阻塞提示；
+ * 7A-2/7A-3 配对明细尚未生成，故不提前运行 7C-3、不写伪 effectiveN。
+ * - 5A/5B/5C/5D-1~5D-3 骨架与落盘产物全部保留。
  *
  * 数据解析、全池扫描与候选落盘组件化于 backtest/chipScreen.mjs；
  * 固定样本选取组件化于 backtest/chipSamples.mjs；
  * 对拍字段输出组件化于 backtest/chipEventFields.mjs；
  * 事件计数口径组件化于 backtest/chipCounts.mjs；
  * 未来窗口命中口径组件化于 backtest/chipHits.mjs；
- * 未来收益与回撤统计组件化于 backtest/chipFwd.mjs（规范三：超限文件新增内容剥离）。
+ * 未来收益与回撤统计组件化于 backtest/chipFwd.mjs；
+ * 三段时间切分口径组件化于 backtest/chipSplits.mjs；
+ * 分组输出骨架组件化于 backtest/chipSectors.mjs；
+ * 源敏感性骨架组件化于 backtest/chipSourceSens.mjs（规范三：超限文件新增内容剥离）。
+ * effectiveN 调用点骨架组件化于 backtest/chipEffectiveN.mjs。
  *
  * 用法（Node 26 原生 TS 剥离；Node 22 须加 --experimental-strip-types）：
  *   node backtest/research_chip_loosening.mjs
@@ -34,22 +34,21 @@ import { buildFixedSampleFields, FIELDS_FILE } from './chipEventFields.mjs';
 import { writeEventCounts, COUNTS_FILE } from './chipCounts.mjs';
 import { writeHitCounts, HITS_FILE } from './chipHits.mjs';
 import { writeFwdStats, FWD_FILE } from './chipFwd.mjs';
+import { writeSplitCounts, splitOf, SPLIT, SPLITS_FILE } from './chipSplits.mjs';
+import { writeSectorCounts, SECTOR_SOURCES, SECTORS_FILE, buildSectorMaps, sectorOf } from './chipSectors.mjs';
+import { writeSensitivity, SOURCE_SENS_FILE, COMPARE_MODES, FLIP_RULES } from './chipSourceSens.mjs';
+import { writeEffectiveNPlan, EFFECTIVE_N_FILE, CLUSTER_CONFIG, EFFECTIVE_N_ENDPOINTS, estimateEndpoint, estimatePrimaryPair } from './chipEffectiveN.mjs';
 
-const SCRIPT_VERSION = 'research-chip-loosening-v9';
+const SCRIPT_VERSION = 'research-chip-loosening-v13';
 const DEFAULT_OUT_DIR = path.resolve('backtest/output_chip_loosening');
-const SPLIT = {
-  development: ['2007-01-04', '2018-12-31'],
-  validation: ['2019-01-01', '2023-06-30'],
-  recentEvaluation: ['2023-07-01', '2026-09-10'],
-};
 
 // 事件明细字段名数组（两段式紧凑 JSON 的列定义，rows[i][j] 对应 name）。
 // plannedBy 标注该字段由哪个微任务填充；5A-3 只登记定义，数据行由 5B-3 起填充。
 const EVENT_FIELD_SPECS = [
   { name: 'code', note: '股票代码（6 位）', plannedBy: '5B-3' },
   { name: 'dataset', note: '样本池标识（mainAnchor49/csi500Pit/techSector/bankSector/retailSector/ensoEvents），9D 去重与 5D-3 源敏感性共用', plannedBy: '5B-3' },
-  { name: 'sector', note: '板块/子行业分组标签，分组清单由 5D-2 登记', plannedBy: '5D-2' },
-  { name: 'split', note: '三段切分 development/validation/recentEvaluation', plannedBy: '5D-1' },
+  { name: 'sector', note: '板块/子行业分组标签（chipSectors.mjs sectorOf 填充）：csi500Pit=一级行业（industry_map 当前快照，偏差画像）、techSector=科技子行业、bankSector=银行四层、retailSector=零售四子行业（三池 pool.json）、mainAnchor49 恒 null（锚点池不进板块交付）、标签缺失为 null（计入 by_sector.json unmapped）', plannedBy: '5D-2' },
+  { name: 'split', note: '三段切分 development/validation/recentEvaluation（按 detectedAt 闭区间归属，越界为 null，边界冻结于 chipSplits.mjs，2023-07-01 起段不得称 sealed holdout）', plannedBy: '5D-1' },
   { name: 'asOf', note: '事件参照日，恒等于 detectedAt（事件以首检日只计一次）', plannedBy: '5B-3' },
   { name: 'detectedAt', note: '事件首次检测日（首个非 none 原始状态日）', plannedBy: '5B-3' },
   { name: 'confirmedAt', note: '首次确认日，未确认为 null', plannedBy: '5B-3' },
@@ -90,8 +89,9 @@ const EVENT_FIELD_SPECS = [
 ];
 
 // 事件明细分文件策略：按上篇 §8.2 交付顺序登记板块分册文件名。
-// 子行业与其余一级行业按样本量降序，文件名在 5D-2 分组骨架确定后登记；
-// 主池 mainAnchor49 是锚点与对拍样本池（5B-2 对拍落盘承载），不进入板块事件明细交付。
+// 子行业/一级行业拆分册命名 events_{dataset}__{sector}.json（5D-2 登记，见 filePolicy.sectorVolumes
+// 与 by_sector.json filePlan：中证500按一级行业样本量降序拆分，科技/银行/零售优先由池级分册
+// 行内 sector 列承载）；主池 mainAnchor49 是锚点与对拍样本池（5B-2 对拍落盘承载），不进入板块事件明细交付。
 const EVENT_FILE_SCOPES = [
   { file: 'events_csi500.json', scope: 'csi500Pit', note: '交付顺序 1：中证500 PIT 全池' },
   { file: 'events_tech.json', scope: 'techSector', note: '交付顺序 2：科技专项池' },
@@ -121,10 +121,9 @@ function printHelp() {
   console.log([
     '用法：node backtest/research_chip_loosening.mjs [--out-dir DIR]',
     '',
-    '阶段 5C-3：对 5B-1 候选事件行逐事件计算 fwdRet/fwdDd 六列并输出描述统计骨架',
-    '（events_fwd_stats.json，全池/各池 × 互斥 maxState × 三窗口），窗口样本数与',
-    '5C-2 命中计数逐位互检；不新抓数据、不调阈值、不写结论性胜率判断；',
-    '配对对照与配对差异待 7A-3、事件级明细分册待 7A-2。',
+    '阶段 5D-4：effectiveN 调用点骨架——直接复用 csi500Research.twoWayClusterMean，',
+    '登记 pairedRet20/pairedDd20 主端点、全池/板块/子行业/三段调用矩阵及输入契约；',
+    '7A-2/7A-3 配对明细尚未生成，明确阻塞并保留 null，不提前运行 7C-3、不写伪结果。',
   ].join('\n'));
 }
 
@@ -198,21 +197,20 @@ function buildEventSchemaMeta(algorithmVersion) {
     filePolicy: {
       pattern: 'events_{scope}.json',
       scopes: EVENT_FILE_SCOPES,
-      deferred:
-        '科技/银行/零售子行业与中证500其余一级行业（按样本量降序）的文件名由 5D-2 分组骨架登记；'
-          + '主池 mainAnchor49 为锚点与对拍样本池（5B-2 对拍落盘承载），不进入板块事件明细交付',
+      sectorVolumes: '子行业/一级行业拆分册 events_{dataset}__{sector}.json（5D-2 登记）：中证500全池分册按一级行业拆分（清单与顺序=by_sector.json byIndustry 数组序，样本量降序）；科技/银行/零售子行业视图优先由池级分册行内 sector 列承载，池级分册超限时按子行业拆分；单册仍超限按事件年份合并分块（5B-1 先例）；主池 mainAnchor49 为锚点与对拍样本池（5B-2 对拍落盘承载），不进入板块事件明细交付',
       overflow: `单文件超过 ${MAX_JSON_BYTES} 字节时按更细板块继续拆分，禁止改存 CSV/Excel`,
     },
     sourcePolicy:
       '事件行 dataset 对应样本池；主池/PIT/专项池行情一律 TR 总回报口径；'
-        + '源哈希按文件级记录于事件行 sourceHash，算法参数版本见 algorithmVersion',
+        + '源哈希按文件级记录于事件行 sourceHash，算法参数版本见 algorithmVersion；'
+        + '前复权(qfq)对照口径与翻转判定由 5D-3 source_sensitivity.json 登记（qfq 侧 7C-2 填充）',
     maxFileSizeBytes: MAX_JSON_BYTES,
     csvAllowed: false,
     rowCount: 0,
   };
 }
 
-function buildPayload(args, screening, written, samples, fields, counts, hits, fwd) {
+function buildPayload(args, screening, written, samples, fields, counts, hits, fwd, splits, sectors, sens, effectiveN) {
   const algorithmVersion = readChipVersion(CORE_FILE);
   const datasets = DATASET_SPECS.map(scanDataset).map((d) => ({
     ...d,
@@ -241,10 +239,10 @@ function buildPayload(args, screening, written, samples, fields, counts, hits, f
       },
     },
     status: {
-      stage: '5C-3',
-      state: 'fwd-stats-written',
+      stage: '5D-4',
+      state: 'effective-n-callpoint-written',
       message:
-        '收益与回撤统计骨架已落盘：对 5B-1 候选事件行逐事件计算 fwdRet/fwdDd 六列并输出描述统计（events_fwd_stats.json，全池/各池 × 互斥 maxState × 三窗口）；窗口样本数与 5C-2 命中计数逐位互检（n===hitNByHorizon[h]）、byMaxState 互斥和===rawN，不满足抛错不落盘。纯描述性画像（均值/中位/下跌占比/回撤均值中位最差），非交易胜率、非规则有效性结论；配对对照与配对差异属 7A-3、事件级明细分册属 7A-2。',
+        'effectiveN 调用点骨架已落盘：直接复用 csi500Research.mjs::twoWayClusterMean，冻结 pairedRet20/pairedDd20 连续差值区间与二元不利方向率 effectiveN、全池/板块/子行业/三段调用矩阵、输入契约及阻塞原因；7A-2/7A-3 配对明细未生成，故 computed=false/effectiveN=null，待 7C-3 显式运行，不用 rawN 或 0 冒充。',
       dataReadersConnected: true,
       dataReadersRegistered: true,
       compactWriterReady: true,
@@ -254,9 +252,74 @@ function buildPayload(args, screening, written, samples, fields, counts, hits, f
       eventCountsWritten: true,
       hitCountsWritten: true,
       fwdStatsWritten: true,
+      splitCountsWritten: true,
+      sectorCountsWritten: true,
+      sourceSensWritten: true,
+      effectiveNCallpointWritten: true,
+      effectiveNComputed: false,
       eventsGenerated: false,
       fakeResultsAllowed: false,
       thresholdsChanged: false,
+    },
+    effectiveN: {
+      file: EFFECTIVE_N_FILE,
+      state: effectiveN.state,
+      callable: effectiveN.callable,
+      computed: effectiveN.computed,
+      value: null,
+      implementation: '直接 import csi500Research.mjs::twoWayClusterMean，reps=1000/seed=500，算法零复制',
+      endpoints: EFFECTIVE_N_ENDPOINTS.map((e) => e.id),
+      aggregation: '连续差值保留原始区间；effectiveN 按二元不利方向率折算，两个主端点取较小值',
+      callsPlanned: effectiveN.callN,
+      blockers: effectiveN.blockerN,
+      unblockTask: '7A-2/7A-3 明细就绪后由 7C-3 调用；字段缺失抛错，禁止用 rawN 或 0 冒充',
+      noVerdict: true,
+    },
+    sourceSens: {
+      file: SOURCE_SENS_FILE,
+      state: 'written',
+      sampleCount: sens.sampleCount,
+      compareModes: 'TR 总回报=基准（data15tr 本地，与事件台账/对拍字段同源）/前复权=对照（腾讯 fqkline，7C-2 运行时抓取），单源登记于 chipSourceSens.mjs COMPARE_MODES',
+      compareFields: '日级 quality/highZone/position120/distHigh120/rawState/score + 事件级 eventExists/detectedAt/confirmedAt/maxRawState（事件级仅 T 系事件行适用）',
+      flipRules: 'F1 高位门控翻转 / F2 单日状态翻转 / F3 触发门槛翻转(score>=40) / F4 事件结论翻转（存在性或等级；C/B 行不适用），冻结定义见文件 meta.flipRules',
+      trBaseline: '固定样本 TR 基线已落盘，与 5B-3 fixed_sample_fields.json（daySnapshot 六字段+行内 score/detectedAt/confirmedAt/state）逐位互检（运行时断言，不一致抛错禁止落盘）',
+      qfq: `占位（awaiting-7c2-run）：7C-2 按 COMPARE_MODES.qfq 登记协议分段抓取 ${sens.fetchPlanN} 股前复权日 K（范围=fetchPlan 各股 TR 序列首尾日期），同套 sensSide/flipsOf 填充 perSample.qfq/flips/fieldDiff 与 flipCounts`,
+      verdictPolicy: '翻转事实由 7C-2 落盘；任一主要结论翻转判为不稳健的最终裁定属 7E-2',
+      noVerdict: true,
+    },
+    eventSectors: {
+      file: SECTORS_FILE,
+      state: 'written',
+      rawN: sectors.counts.total.rawN,
+      stockN: sectors.counts.total.stockN,
+      poolsRawN: Object.fromEntries(['csi500Pit', 'techSector', 'bankSector', 'retailSector'].map(
+        (d) => [d, sectors.counts.sectors[d].rawN],
+      )),
+      anchorPoolRawN: sectors.counts.anchorPool.rawN,
+      subGroupN: Object.fromEntries(['csi500Pit', 'techSector', 'bankSector', 'retailSector'].map(
+        (d) => [d, sectors.counts.sectors[d][SECTOR_SOURCES[d].subKey].length],
+      )),
+      groupPolicy: '分组标签来源单源登记于 chipSectors.mjs SECTOR_SOURCES（csi500Pit=industry_map 一级行业当前快照仅标注偏差画像、techSector/bankSector/retailSector=pool.json 子行业/四层/四子行业、mainAnchor49 恒 null 不进板块交付）；子行业/一级行业按 rawN 降序、并列标签升序；标签缺失入各池 unmapped 组',
+      crossCheck: '子行业+unmapped 求和=池计数（rawN 与 stockN）、锚点池+四板块池=全池 total、全部与 5C-1 events_counts.json 逐位互检（运行时断言）',
+      dataSource: '5B-1 候选事件行同源内存数据 + 分组标签源文件（industry_map.json / 三专项池 pool.json）',
+      enso: '独立事件切片位置已登记（enso 块：eventN 占位、notAnIndustrySector、日历清单盘点），切片取样与实数属 9C-4',
+      deferred: 'hitNByHorizon 分组命中（台账生成时按 hit* 列统计）/effectiveN 调用点已由 5D-4 登记（实数属 7C-3）/eventN（位置已登记，实数属 9C-4）',
+      noVerdict: true,
+    },
+    eventSplits: {
+      file: SPLITS_FILE,
+      state: 'written',
+      rawN: splits.counts.total.rawN,
+      bySplitRawN: Object.fromEntries(['development', 'validation', 'recentEvaluation'].map(
+        (name) => [name, splits.counts.total.splits[name].rawN],
+      )),
+      outOfRangeN: splits.counts.total.outOfRange.rawN,
+      splitPolicy: 'development=2007-01-04..2018-12-31 / validation=2019-01-01..2023-06-30 / recentEvaluation=2023-07-01..2026-09-10，按 detectedAt 闭区间归属，冻结边界不重新划界（上篇 §8.1）',
+      naming: '第三段 recentEvaluation 不称 sealed holdout（汇总结果已在其他研究公开，P0-F）',
+      crossCheck: '三段和+outOfRange === 5C-1 rawN/stockN/byMaxState（落盘前逐位互检）',
+      dataSource: '5B-1 候选事件行同源内存数据（与 candidate_events_{dataset} 分册逐位同源）',
+      deferred: '三段方向统计（7C-1）/effectiveN 调用点已由 5D-4 登记（实数属 7C-3）/eventN（ENSO 位置已由 5D-2 by_sector.json 登记，实数属 9C-4）',
+      noVerdict: true,
     },
     eventFwd: {
       file: FWD_FILE,
@@ -268,7 +331,7 @@ function buildPayload(args, screening, written, samples, fields, counts, hits, f
       statPolicy: 'meanRet/medianRet/downRate（fwdRet<0 占比，非交易胜率）/meanDd/medianDd/worstDd',
       pairedControl: '对照日与配对差异不入事件台账，由 7A-3 独立文件落盘；事件级明细由 computeFwd 幂等复算，明细分册属 7A-2',
       dataSource: '5B-1 候选事件行 + 各股日 K 序列（逐股加载一次）',
-      deferred: 'pairedDiff（7A-3）/effectiveN（5D-4）/eventN（5D-2、ENSO 切片）',
+      deferred: 'pairedDiff（7A-3）/三段方向分组（7C-1，切分口径已由 5D-1 落盘）/effectiveN 调用点已由 5D-4 登记（实数属 7C-3）/eventN（ENSO 位置已由 5D-2 by_sector.json 登记，实数属 9C-4）',
       noVerdict: true,
     },
     eventHits: {
@@ -282,7 +345,7 @@ function buildPayload(args, screening, written, samples, fields, counts, hits, f
       exclusionPolicy: '不足 h 窗口只从 hitNByHorizon[h] 排除，不从 rawN 排除（事件保留于其他满足窗口与无条件画像）',
       monotonicInvariant: 'hit5 >= hit10 >= hit20（运行时断言，全池与各池）',
       dataSource: '5B-1 候选事件行 + 各股日 K 序列（逐股加载一次）',
-      deferred: 'fwdRet/fwdDd 数值（5C-3）/effectiveN（5D-4）/eventN（5D-2、ENSO 切片）',
+      deferred: 'fwdRet/fwdDd 数值（5C-3）/effectiveN 调用点已由 5D-4 登记（实数属 7C-3）/eventN（ENSO 位置已由 5D-2 by_sector.json 登记，实数属 9C-4）',
       noVerdict: true,
     },
     eventCounts: {
@@ -296,7 +359,7 @@ function buildPayload(args, screening, written, samples, fields, counts, hits, f
       mutexInvariant: 'watch+warning+confirmed === rawN（硬不变式，运行时断言）',
       stockNCrossPoolPolicy: '全池 stockN=各池之和（跨池重复股票不去重，统一去重由 9D 处理）',
       dataSource: '5B-1 候选事件行同源内存数据（与 candidate_events_{dataset} 分册逐位同源）',
-      deferred: 'hitNByHorizon.{5,10,20} 已由 5C-2 落盘 events_hit_counts.json；effectiveN（5D-4）/eventN（5D-2、ENSO 切片）仍占位',
+      deferred: 'hitNByHorizon.{5,10,20} 已由 5C-2 落盘 events_hit_counts.json；effectiveN 调用点已由 5D-4 登记、实数属 7C-3；eventN 位置已由 5D-2 by_sector.json 登记（实数属 9C-4）',
       noVerdict: true,
     },
     fixedSamples: {
@@ -318,7 +381,7 @@ function buildPayload(args, screening, written, samples, fields, counts, hits, f
       filledBy: '5B-3：code/dataset/asOf/detectedAt/confirmedAt/state/score/windowEnd/dataQuality/sourceHash/五因子得分与原始值/costBandLow/High',
       rowSemantics: 'T 系事件行 + C/B1 日级对照边界行（detectedAt/asOf=null）+ B2~B4 登记行（除 code/dataset 外全 null），详见文件 meta.rowSemantics',
       deferred: 'sector（5D-2）/split（5D-1）/hit*（5C-2）/fwd*（5C-3）/inL3Path（10A-1）本阶段 null 占位',
-      daySnapshot: 'meta.daySnapshot 登记单日完整判定摘要（quality/highZone/position120/distHigh120/rawState），供 7C-2 源敏感性与人工复算对拍',
+      daySnapshot: 'meta.daySnapshot 登记单日完整判定摘要（quality/highZone/position120/distHigh120/rawState），供 5D-3 源敏感性 TR 基线互检与 7C-2 前复权对照、人工复算对拍',
       noVerdict: true,
     },
     screening: {
@@ -356,7 +419,7 @@ function buildPayload(args, screening, written, samples, fields, counts, hits, f
       csvAllowed: false,
     },
     datasets,
-    outputsPlanned: ['summary.json', 'candidates.json', 'candidate_events_{dataset}分册.json', SAMPLES_FILE, FIELDS_FILE, COUNTS_FILE, HITS_FILE, FWD_FILE, 'by_sector.json', 'events_schema.json', 'events_{scope}.json'],
+    outputsPlanned: ['summary.json', 'candidates.json', 'candidate_events_{dataset}分册.json', SAMPLES_FILE, FIELDS_FILE, COUNTS_FILE, HITS_FILE, FWD_FILE, SPLITS_FILE, 'by_sector.json', SOURCE_SENS_FILE, EFFECTIVE_N_FILE, 'events_schema.json', 'events_{scope}.json'],
     results: null,
     verdict: null,
   };
@@ -377,9 +440,13 @@ async function main() {
   const counts = writeEventCounts(args.outDir, screening.eventRows, { scriptVersion: SCRIPT_VERSION, algorithmVersion });
   const hits = writeHitCounts(args.outDir, screening.eventRows, { scriptVersion: SCRIPT_VERSION, algorithmVersion });
   const fwd = writeFwdStats(args.outDir, screening.eventRows, hits.counts, { scriptVersion: SCRIPT_VERSION, algorithmVersion });
+  const splits = writeSplitCounts(args.outDir, screening.eventRows, counts.counts, { scriptVersion: SCRIPT_VERSION, algorithmVersion });
+  const sectors = writeSectorCounts(args.outDir, screening.eventRows, counts.counts, { scriptVersion: SCRIPT_VERSION, algorithmVersion });
+  const sens = await writeSensitivity(args.outDir, samples.samples, { scriptVersion: SCRIPT_VERSION, algorithmVersion });
+  const effectiveN = writeEffectiveNPlan(args.outDir, { scriptVersion: SCRIPT_VERSION, algorithmVersion });
 
   const summaryFile = path.join(args.outDir, 'summary.json');
-  const summaryBytes = writePrettyJson(summaryFile, buildPayload(args, screening, written, samples, fields, counts, hits, fwd));
+  const summaryBytes = writePrettyJson(summaryFile, buildPayload(args, screening, written, samples, fields, counts, hits, fwd, splits, sectors, sens, effectiveN));
 
   const schemaFile = path.join(args.outDir, 'events_schema.json');
   writeCompactTable(schemaFile, {
@@ -407,12 +474,21 @@ async function main() {
   console.log(`窗口命中介数落盘（${HITS_FILE}）：hitNByHorizon 5=${h.hitNByHorizon[5]} 10=${h.hitNByHorizon[10]} 20=${h.hitNByHorizon[20]}（hitN=hit20=${h.hitN}，单调不变式持有；排除 5/10/20=${h.excludedByHorizon[5]}/${h.excludedByHorizon[10]}/${h.excludedByHorizon[20]}）`);
   const fh = fwd.stats.total.byHorizon;
   console.log(`收益回撤统计落盘（${FWD_FILE}）：全池三窗口 n=${fh[5].n}/${fh[10].n}/${fh[20].n}（与 5C-2 命中逐位互检通过），meanRet20=${fh[20].meanRet.toFixed(4)} / medianRet20=${fh[20].medianRet.toFixed(4)} / downRate20=${fh[20].downRate.toFixed(4)} / worstDd20=${fh[20].worstDd.toFixed(4)}`);
-  console.log('状态：fwd-stats-written（收益回撤统计骨架已输出：纯描述性画像非胜率结论；未调阈值、results/verdict 恒 null，配对对照待 7A-3、明细分册待 7A-2）');
+  const sp = splits.counts.total.splits;
+  console.log(`三段切分计数落盘（${SPLITS_FILE}）：development=${sp.development.rawN} / validation=${sp.validation.rawN} / recentEvaluation=${sp.recentEvaluation.rawN} / outOfRange=${splits.counts.total.outOfRange.rawN}（三段和+越界=rawN=${splits.counts.total.rawN}，与 5C-1 逐位互检通过）`);
+  const sec = sectors.counts;
+  const subN = Object.fromEntries(Object.entries(sec.sectors).map(([d, c]) => [d, c[SECTOR_SOURCES[d].subKey].length]));
+  const unmappedN = Object.fromEntries(Object.entries(sec.sectors).map(([d, c]) => [d, c.unmapped.rawN]).filter(([, n]) => n > 0));
+  console.log(`分组计数落盘（${SECTORS_FILE}）：全池 rawN=${sec.total.rawN}/stockN=${sec.total.stockN}（与 5C-1 逐位互检通过）；板块池 中证500=${sec.sectors.csi500Pit.rawN}/科技=${sec.sectors.techSector.rawN}/银行=${sec.sectors.bankSector.rawN}/零售=${sec.sectors.retailSector.rawN}（锚点池 mainAnchor49=${sec.anchorPool.rawN} 不进板块交付）；子行业组数 ${JSON.stringify(subN)}；unmapped=${JSON.stringify(unmappedN)}；ENSO eventN 位置已登记（实数属 9C-4）`);
+  console.log(`源敏感性骨架落盘（${SOURCE_SENS_FILE}）：参与样本 ${sens.sampleCount.participating}/${sens.sampleCount.total}（B2~B4 missing-file 排除登记），TR 基线与 5B-3 对拍字段逐位互检通过；qfq 侧与翻转判定 F1~F4 占位（fetchPlan ${sens.fetchPlanN} 股，7C-2 运行时填充）`);
+  console.log(`effectiveN 调用点骨架落盘（${EFFECTIVE_N_FILE}）：${effectiveN.callN} 个分组调用位置、${effectiveN.blockerN} 项阻塞；权威函数可调用但未运行（effectiveN=null，待 7A-2/7A-3→7C-3）`);
+  console.log('状态：effective-n-callpoint-written（5D-4 调用契约已输出；不提前运行簇区间、不写伪 effectiveN，results/verdict 恒 null）');
 }
 
-// 供验证脚本（verify_*/tmp_*）直接复用写出函数与字段定义（5A-3 契约保持，写出函数来自 chipScreen 模块）；
+// 供验证脚本（verify_*/tmp_*）直接复用写出函数与字段定义（5A-3 契约保持，写出函数来自 chipScreen 模块；
+// 切分口径来自 chipSplits 模块、分组口径来自 chipSectors 模块、源敏感性口径来自 chipSourceSens 模块）；
 // 直接执行时才运行 main。
-export { writeCompactTable, writePrettyJson, EVENT_FIELD_SPECS, EVENT_FILE_SCOPES, MAX_JSON_BYTES, DATASET_SPECS };
+export { writeCompactTable, writePrettyJson, EVENT_FIELD_SPECS, EVENT_FILE_SCOPES, MAX_JSON_BYTES, DATASET_SPECS, SPLIT, splitOf, SECTOR_SOURCES, buildSectorMaps, sectorOf, SOURCE_SENS_FILE, COMPARE_MODES, FLIP_RULES, EFFECTIVE_N_FILE, CLUSTER_CONFIG, EFFECTIVE_N_ENDPOINTS, estimateEndpoint, estimatePrimaryPair };
 
 const invokedDirectly = process.argv[1]
   && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;

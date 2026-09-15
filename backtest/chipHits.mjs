@@ -105,8 +105,8 @@ export function writeHitCounts(outDir, eventRows, metaParams) {
       openEventPolicy: 'open 事件（截至序列末端未结束）与其他事件同口径——窗口判定只看 detectedAt 之后日 K 数量，与事件是否结束无关；末端事件（数据右截断）不足窗口按同一排除口径处理',
     },
     deferredCounts: {
-      effectiveN: '股票×年份双向 Bayesian 簇重采样相关性修正后的估计值——属 5D-4，本阶段占位',
-      eventN: '仅 ENSO 切片必填——属 5D-2/9C-4，本阶段占位',
+      effectiveN: '调用点已由 5D-4 effective_n_plan.json 登记；须等 7A-2/7A-3 配对明细后由 7C-3 运行，当前不得用 rawN 或 0 冒充',
+      eventN: '仅 ENSO 切片必填——位置已由 5D-2 by_sector.json 登记（enso 块），实数属 9C-4 切片取样',
       fwdRet_fwdDd: '已由 5C-3 落盘 events_fwd_stats.json（描述统计骨架，窗口样本数与本文件逐位互检），事件级明细分册属 7A-2 诊断文件',
     },
     noVerdict: true,

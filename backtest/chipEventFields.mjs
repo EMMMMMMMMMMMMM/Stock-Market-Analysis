@@ -137,7 +137,7 @@ export async function buildFixedSampleFields(outDir, samples, fieldSpecs, metaPa
     },
     factorSource: '五因子得分与原始值取样本日 chipLooseningDay().factors[]（A~E 的 score 与 values）；costBandLow/High 取顶层 costBand（无成本带为 null）；D 因子 values.centerRecent 不在 41 列字段表内不输出；limited 日 factors 为空数组，五因子字段全 null（接口不提供 limited 日因子明细，score 仍按接口记 0）',
     sourceHashPolicy: '源文件级 sha256（整文件，TR 口径行情源）：同一股票多个样本共享同一源哈希；missing-file 无源文件为 null；无需为每个滚动窗口重复保存',
-    daySnapshotPolicy: 'meta.daySnapshot 按样本 ID 登记单日完整判定摘要（quality/reason/highZone/position120/distHigh120/rawState/sampleBars），供 7C-2 前复权对照与人工复算对拍；行内 41 列为冻结 schema，highZone 等不在列内；T 系快照 rawState=首检日单日原始状态，与行内 state（事件最高等级）口径不同',
+    daySnapshotPolicy: 'meta.daySnapshot 按样本 ID 登记单日完整判定摘要（quality/reason/highZone/position120/distHigh120/rawState/sampleBars），供 5D-3 源敏感性 TR 基线互检与 7C-2 前复权对照、人工复算对拍；行内 41 列为冻结 schema，highZone 等不在列内；T 系快照 rawState=首检日单日原始状态，与行内 state（事件最高等级）口径不同',
     deferredFields: { sector: '5D-2', split: '5D-1', hit5: '5C-2', hit10: '5C-2', hit20: '5C-2', fwdRet5: '5C-3', fwdRet10: '5C-3', fwdRet20: '5C-3', fwdDd5: '5C-3', fwdDd10: '5C-3', fwdDd20: '5C-3', inL3Path: '10A-1' },
     noVerdict: true,
     fieldNotes: Object.fromEntries(fieldSpecs.map((f) => [f.name, f.note])),

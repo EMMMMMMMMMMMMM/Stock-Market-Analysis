@@ -161,9 +161,10 @@ export function writeFwdStats(outDir, eventRows, hitTotals, metaParams) {
       matcherTask: '7A-2（全池未来表现诊断运行）/ 7A-3（全池对照日诊断运行）',
     },
     deferredCounts: {
-      effectiveN: '股票×年份双向 Bayesian 簇重采样相关性修正后的估计值——属 5D-4，本阶段占位',
-      eventN: '仅 ENSO 切片必填——属 5D-2/9C-4，本阶段占位',
+      effectiveN: '调用点已由 5D-4 effective_n_plan.json 登记；须等 7A-2/7A-3 配对明细后由 7C-3 运行，当前不得用 rawN 或 0 冒充',
+      eventN: '仅 ENSO 切片必填——位置已由 5D-2 by_sector.json 登记（enso 块），实数属 9C-4 切片取样',
       pairedDiff: '相对预注册对照日的配对差异与匹配成功率——属 7A-3，本阶段占位',
+      splitDirection: '三段方向分组统计（各段收益/回撤画像与方向一致性判定）——属 7C-1，切分口径已由 5D-1 落盘 events_split_counts.json',
     },
     noVerdict: true,
     total,
