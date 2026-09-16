@@ -1,0 +1,1051 @@
+{
+  "meta": {
+    "script": "diag_chip_pattern_overlap.mjs",
+    "scriptVersion": "diag-chip-pattern-overlap-v1",
+    "generatedAt": "2026-09-16T03:24:31.795Z",
+    "sourceTask": "7B-2",
+    "description": "筹码松动 7B-2 量价背离/顶部形态同日重叠率诊断索引：全池/分池/年份/状态分布 + 命中明细分册",
+    "dataSource": "candidate_events_* 分册 + app/src/core/divergence.ts::topDivergences + app/src/core/patterns.ts::detectTopPatterns",
+    "overlapWindow": "same-day",
+    "thresholdsChanged": false,
+    "noVerdict": true,
+    "maxFileSizeBytes": 2097152
+  },
+  "overlapPolicy": {
+    "volumeDivergence": "量价背离同日：topDivergences(事件日前缀) 中 kind=volume 且 date=detectedAt",
+    "patternAction": "顶部形态同日：detectTopPatterns(事件日前缀) 中 detectedAt=detectedAt 或 confirmedAt=detectedAt；pivotDate 同日不单独计入主口径，避免把早已可见的结构再次算作同日动作",
+    "anyDivergenceDetail": "明细额外保留 MACD/RSI/量价任一背离同日命中，主重叠率只使用量价背离",
+    "nonOverlap": "未同日命中不代表无形态/背离历史同源；本项只度量同日标签重叠，登顶评分整体相关性属 7B-3"
+  },
+  "files": [
+    {
+      "file": "events_pattern_overlap_hits_bankSector.json",
+      "rowCount": 134,
+      "bytes": 13063,
+      "dataset": "bankSector",
+      "yearRange": null
+    },
+    {
+      "file": "events_pattern_overlap_hits_csi500Pit.json",
+      "rowCount": 1899,
+      "bytes": 172708,
+      "dataset": "csi500Pit",
+      "yearRange": null
+    },
+    {
+      "file": "events_pattern_overlap_hits_mainAnchor49.json",
+      "rowCount": 187,
+      "bytes": 18221,
+      "dataset": "mainAnchor49",
+      "yearRange": null
+    },
+    {
+      "file": "events_pattern_overlap_hits_retailSector.json",
+      "rowCount": 171,
+      "bytes": 16743,
+      "dataset": "retailSector",
+      "yearRange": null
+    },
+    {
+      "file": "events_pattern_overlap_hits_techSector.json",
+      "rowCount": 64,
+      "bytes": 6655,
+      "dataset": "techSector",
+      "yearRange": null
+    }
+  ],
+  "total": {
+    "rawN": 67900,
+    "volumeDivergenceN": 0,
+    "patternActionN": 2455,
+    "eitherN": 2455,
+    "volumeDivergenceRate": 0,
+    "patternActionRate": 0.03615611192930781,
+    "eitherRate": 0.03615611192930781,
+    "byMaxState": {
+      "watch": {
+        "rawN": 47136,
+        "volumeDivergenceN": 0,
+        "patternActionN": 1975,
+        "eitherN": 1975,
+        "volumeDivergenceRate": 0,
+        "patternActionRate": 0.0419000339443313,
+        "eitherRate": 0.0419000339443313
+      },
+      "warning": {
+        "rawN": 12805,
+        "volumeDivergenceN": 0,
+        "patternActionN": 343,
+        "eitherN": 343,
+        "volumeDivergenceRate": 0,
+        "patternActionRate": 0.02678641155798516,
+        "eitherRate": 0.02678641155798516
+      },
+      "confirmed": {
+        "rawN": 7959,
+        "volumeDivergenceN": 0,
+        "patternActionN": 137,
+        "eitherN": 137,
+        "volumeDivergenceRate": 0,
+        "patternActionRate": 0.017213217740922226,
+        "eitherRate": 0.017213217740922226
+      }
+    }
+  },
+  "datasets": {
+    "bankSector": {
+      "rawN": 2537,
+      "volumeDivergenceN": 0,
+      "patternActionN": 134,
+      "eitherN": 134,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.05281828931809224,
+      "eitherRate": 0.05281828931809224,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1744,
+          "volumeDivergenceN": 0,
+          "patternActionN": 110,
+          "eitherN": 110,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.06307339449541284,
+          "eitherRate": 0.06307339449541284
+        },
+        "warning": {
+          "rawN": 609,
+          "volumeDivergenceN": 0,
+          "patternActionN": 18,
+          "eitherN": 18,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.029556650246305417,
+          "eitherRate": 0.029556650246305417
+        },
+        "confirmed": {
+          "rawN": 184,
+          "volumeDivergenceN": 0,
+          "patternActionN": 6,
+          "eitherN": 6,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.03260869565217391,
+          "eitherRate": 0.03260869565217391
+        }
+      }
+    },
+    "csi500Pit": {
+      "rawN": 54598,
+      "volumeDivergenceN": 0,
+      "patternActionN": 1899,
+      "eitherN": 1899,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.03478149382761273,
+      "eitherRate": 0.03478149382761273,
+      "byMaxState": {
+        "watch": {
+          "rawN": 37774,
+          "volumeDivergenceN": 0,
+          "patternActionN": 1512,
+          "eitherN": 1512,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.04002753216498121,
+          "eitherRate": 0.04002753216498121
+        },
+        "warning": {
+          "rawN": 10214,
+          "volumeDivergenceN": 0,
+          "patternActionN": 273,
+          "eitherN": 273,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.026728020364205993,
+          "eitherRate": 0.026728020364205993
+        },
+        "confirmed": {
+          "rawN": 6610,
+          "volumeDivergenceN": 0,
+          "patternActionN": 114,
+          "eitherN": 114,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.017246596066565808,
+          "eitherRate": 0.017246596066565808
+        }
+      }
+    },
+    "mainAnchor49": {
+      "rawN": 4201,
+      "volumeDivergenceN": 0,
+      "patternActionN": 187,
+      "eitherN": 187,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.04451321114020471,
+      "eitherRate": 0.04451321114020471,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3148,
+          "volumeDivergenceN": 0,
+          "patternActionN": 163,
+          "eitherN": 163,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.051778907242693774,
+          "eitherRate": 0.051778907242693774
+        },
+        "warning": {
+          "rawN": 717,
+          "volumeDivergenceN": 0,
+          "patternActionN": 18,
+          "eitherN": 18,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02510460251046025,
+          "eitherRate": 0.02510460251046025
+        },
+        "confirmed": {
+          "rawN": 336,
+          "volumeDivergenceN": 0,
+          "patternActionN": 6,
+          "eitherN": 6,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.017857142857142856,
+          "eitherRate": 0.017857142857142856
+        }
+      }
+    },
+    "retailSector": {
+      "rawN": 4328,
+      "volumeDivergenceN": 0,
+      "patternActionN": 171,
+      "eitherN": 171,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.039510166358595195,
+      "eitherRate": 0.039510166358595195,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2763,
+          "volumeDivergenceN": 0,
+          "patternActionN": 136,
+          "eitherN": 136,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.049221860296778865,
+          "eitherRate": 0.049221860296778865
+        },
+        "warning": {
+          "rawN": 960,
+          "volumeDivergenceN": 0,
+          "patternActionN": 25,
+          "eitherN": 25,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.026041666666666668,
+          "eitherRate": 0.026041666666666668
+        },
+        "confirmed": {
+          "rawN": 605,
+          "volumeDivergenceN": 0,
+          "patternActionN": 10,
+          "eitherN": 10,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.01652892561983471,
+          "eitherRate": 0.01652892561983471
+        }
+      }
+    },
+    "techSector": {
+      "rawN": 2236,
+      "volumeDivergenceN": 0,
+      "patternActionN": 64,
+      "eitherN": 64,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.028622540250447227,
+      "eitherRate": 0.028622540250447227,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1707,
+          "volumeDivergenceN": 0,
+          "patternActionN": 54,
+          "eitherN": 54,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.03163444639718805,
+          "eitherRate": 0.03163444639718805
+        },
+        "warning": {
+          "rawN": 305,
+          "volumeDivergenceN": 0,
+          "patternActionN": 9,
+          "eitherN": 9,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.029508196721311476,
+          "eitherRate": 0.029508196721311476
+        },
+        "confirmed": {
+          "rawN": 224,
+          "volumeDivergenceN": 0,
+          "patternActionN": 1,
+          "eitherN": 1,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.004464285714285714,
+          "eitherRate": 0.004464285714285714
+        }
+      }
+    }
+  },
+  "byYear": {
+    "2007": {
+      "rawN": 6,
+      "volumeDivergenceN": 0,
+      "patternActionN": 0,
+      "eitherN": 0,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0,
+      "eitherRate": 0,
+      "byMaxState": {
+        "watch": {
+          "rawN": 6,
+          "volumeDivergenceN": 0,
+          "patternActionN": 0,
+          "eitherN": 0,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0,
+          "eitherRate": 0
+        },
+        "warning": {
+          "rawN": 0,
+          "volumeDivergenceN": 0,
+          "patternActionN": 0,
+          "eitherN": 0,
+          "volumeDivergenceRate": null,
+          "patternActionRate": null,
+          "eitherRate": null
+        },
+        "confirmed": {
+          "rawN": 0,
+          "volumeDivergenceN": 0,
+          "patternActionN": 0,
+          "eitherN": 0,
+          "volumeDivergenceRate": null,
+          "patternActionRate": null,
+          "eitherRate": null
+        }
+      }
+    },
+    "2008": {
+      "rawN": 2,
+      "volumeDivergenceN": 0,
+      "patternActionN": 0,
+      "eitherN": 0,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0,
+      "eitherRate": 0,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2,
+          "volumeDivergenceN": 0,
+          "patternActionN": 0,
+          "eitherN": 0,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0,
+          "eitherRate": 0
+        },
+        "warning": {
+          "rawN": 0,
+          "volumeDivergenceN": 0,
+          "patternActionN": 0,
+          "eitherN": 0,
+          "volumeDivergenceRate": null,
+          "patternActionRate": null,
+          "eitherRate": null
+        },
+        "confirmed": {
+          "rawN": 0,
+          "volumeDivergenceN": 0,
+          "patternActionN": 0,
+          "eitherN": 0,
+          "volumeDivergenceRate": null,
+          "patternActionRate": null,
+          "eitherRate": null
+        }
+      }
+    },
+    "2009": {
+      "rawN": 90,
+      "volumeDivergenceN": 0,
+      "patternActionN": 2,
+      "eitherN": 2,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.022222222222222223,
+      "eitherRate": 0.022222222222222223,
+      "byMaxState": {
+        "watch": {
+          "rawN": 68,
+          "volumeDivergenceN": 0,
+          "patternActionN": 2,
+          "eitherN": 2,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.029411764705882353,
+          "eitherRate": 0.029411764705882353
+        },
+        "warning": {
+          "rawN": 9,
+          "volumeDivergenceN": 0,
+          "patternActionN": 0,
+          "eitherN": 0,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0,
+          "eitherRate": 0
+        },
+        "confirmed": {
+          "rawN": 13,
+          "volumeDivergenceN": 0,
+          "patternActionN": 0,
+          "eitherN": 0,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0,
+          "eitherRate": 0
+        }
+      }
+    },
+    "2010": {
+      "rawN": 2357,
+      "volumeDivergenceN": 0,
+      "patternActionN": 97,
+      "eitherN": 97,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.041154009333899025,
+      "eitherRate": 0.041154009333899025,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1713,
+          "volumeDivergenceN": 0,
+          "patternActionN": 78,
+          "eitherN": 78,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.04553415061295972,
+          "eitherRate": 0.04553415061295972
+        },
+        "warning": {
+          "rawN": 356,
+          "volumeDivergenceN": 0,
+          "patternActionN": 9,
+          "eitherN": 9,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.025280898876404494,
+          "eitherRate": 0.025280898876404494
+        },
+        "confirmed": {
+          "rawN": 288,
+          "volumeDivergenceN": 0,
+          "patternActionN": 10,
+          "eitherN": 10,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.034722222222222224,
+          "eitherRate": 0.034722222222222224
+        }
+      }
+    },
+    "2011": {
+      "rawN": 1601,
+      "volumeDivergenceN": 0,
+      "patternActionN": 66,
+      "eitherN": 66,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.04122423485321674,
+      "eitherRate": 0.04122423485321674,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1056,
+          "volumeDivergenceN": 0,
+          "patternActionN": 56,
+          "eitherN": 56,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.05303030303030303,
+          "eitherRate": 0.05303030303030303
+        },
+        "warning": {
+          "rawN": 355,
+          "volumeDivergenceN": 0,
+          "patternActionN": 9,
+          "eitherN": 9,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02535211267605634,
+          "eitherRate": 0.02535211267605634
+        },
+        "confirmed": {
+          "rawN": 190,
+          "volumeDivergenceN": 0,
+          "patternActionN": 1,
+          "eitherN": 1,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.005263157894736842,
+          "eitherRate": 0.005263157894736842
+        }
+      }
+    },
+    "2012": {
+      "rawN": 2132,
+      "volumeDivergenceN": 0,
+      "patternActionN": 84,
+      "eitherN": 84,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.039399624765478425,
+      "eitherRate": 0.039399624765478425,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1367,
+          "volumeDivergenceN": 0,
+          "patternActionN": 69,
+          "eitherN": 69,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.05047549378200439,
+          "eitherRate": 0.05047549378200439
+        },
+        "warning": {
+          "rawN": 500,
+          "volumeDivergenceN": 0,
+          "patternActionN": 7,
+          "eitherN": 7,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.014,
+          "eitherRate": 0.014
+        },
+        "confirmed": {
+          "rawN": 265,
+          "volumeDivergenceN": 0,
+          "patternActionN": 8,
+          "eitherN": 8,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.03018867924528302,
+          "eitherRate": 0.03018867924528302
+        }
+      }
+    },
+    "2013": {
+      "rawN": 4659,
+      "volumeDivergenceN": 0,
+      "patternActionN": 150,
+      "eitherN": 150,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.03219575016097875,
+      "eitherRate": 0.03219575016097875,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3213,
+          "volumeDivergenceN": 0,
+          "patternActionN": 115,
+          "eitherN": 115,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.03579209461562403,
+          "eitherRate": 0.03579209461562403
+        },
+        "warning": {
+          "rawN": 831,
+          "volumeDivergenceN": 0,
+          "patternActionN": 22,
+          "eitherN": 22,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.026474127557160047,
+          "eitherRate": 0.026474127557160047
+        },
+        "confirmed": {
+          "rawN": 615,
+          "volumeDivergenceN": 0,
+          "patternActionN": 13,
+          "eitherN": 13,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02113821138211382,
+          "eitherRate": 0.02113821138211382
+        }
+      }
+    },
+    "2014": {
+      "rawN": 5047,
+      "volumeDivergenceN": 0,
+      "patternActionN": 220,
+      "eitherN": 220,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.04359025163463444,
+      "eitherRate": 0.04359025163463444,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3355,
+          "volumeDivergenceN": 0,
+          "patternActionN": 186,
+          "eitherN": 186,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.055439642324888225,
+          "eitherRate": 0.055439642324888225
+        },
+        "warning": {
+          "rawN": 1027,
+          "volumeDivergenceN": 0,
+          "patternActionN": 26,
+          "eitherN": 26,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02531645569620253,
+          "eitherRate": 0.02531645569620253
+        },
+        "confirmed": {
+          "rawN": 665,
+          "volumeDivergenceN": 0,
+          "patternActionN": 8,
+          "eitherN": 8,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.012030075187969926,
+          "eitherRate": 0.012030075187969926
+        }
+      }
+    },
+    "2015": {
+      "rawN": 3942,
+      "volumeDivergenceN": 0,
+      "patternActionN": 81,
+      "eitherN": 81,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.02054794520547945,
+      "eitherRate": 0.02054794520547945,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3148,
+          "volumeDivergenceN": 0,
+          "patternActionN": 71,
+          "eitherN": 71,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02255400254129606,
+          "eitherRate": 0.02255400254129606
+        },
+        "warning": {
+          "rawN": 478,
+          "volumeDivergenceN": 0,
+          "patternActionN": 7,
+          "eitherN": 7,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.014644351464435146,
+          "eitherRate": 0.014644351464435146
+        },
+        "confirmed": {
+          "rawN": 316,
+          "volumeDivergenceN": 0,
+          "patternActionN": 3,
+          "eitherN": 3,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.00949367088607595,
+          "eitherRate": 0.00949367088607595
+        }
+      }
+    },
+    "2016": {
+      "rawN": 2922,
+      "volumeDivergenceN": 0,
+      "patternActionN": 149,
+      "eitherN": 149,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.05099247091033539,
+      "eitherRate": 0.05099247091033539,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1901,
+          "volumeDivergenceN": 0,
+          "patternActionN": 124,
+          "eitherN": 124,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.06522882693319305,
+          "eitherRate": 0.06522882693319305
+        },
+        "warning": {
+          "rawN": 638,
+          "volumeDivergenceN": 0,
+          "patternActionN": 16,
+          "eitherN": 16,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.025078369905956112,
+          "eitherRate": 0.025078369905956112
+        },
+        "confirmed": {
+          "rawN": 383,
+          "volumeDivergenceN": 0,
+          "patternActionN": 9,
+          "eitherN": 9,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02349869451697128,
+          "eitherRate": 0.02349869451697128
+        }
+      }
+    },
+    "2017": {
+      "rawN": 3989,
+      "volumeDivergenceN": 0,
+      "patternActionN": 200,
+      "eitherN": 200,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.05013787916771121,
+      "eitherRate": 0.05013787916771121,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2630,
+          "volumeDivergenceN": 0,
+          "patternActionN": 153,
+          "eitherN": 153,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.05817490494296578,
+          "eitherRate": 0.05817490494296578
+        },
+        "warning": {
+          "rawN": 901,
+          "volumeDivergenceN": 0,
+          "patternActionN": 31,
+          "eitherN": 31,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.03440621531631521,
+          "eitherRate": 0.03440621531631521
+        },
+        "confirmed": {
+          "rawN": 458,
+          "volumeDivergenceN": 0,
+          "patternActionN": 16,
+          "eitherN": 16,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.034934497816593885,
+          "eitherRate": 0.034934497816593885
+        }
+      }
+    },
+    "2018": {
+      "rawN": 2077,
+      "volumeDivergenceN": 0,
+      "patternActionN": 79,
+      "eitherN": 79,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.03803562831006259,
+      "eitherRate": 0.03803562831006259,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1498,
+          "volumeDivergenceN": 0,
+          "patternActionN": 66,
+          "eitherN": 66,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.044058744993324434,
+          "eitherRate": 0.044058744993324434
+        },
+        "warning": {
+          "rawN": 383,
+          "volumeDivergenceN": 0,
+          "patternActionN": 9,
+          "eitherN": 9,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02349869451697128,
+          "eitherRate": 0.02349869451697128
+        },
+        "confirmed": {
+          "rawN": 196,
+          "volumeDivergenceN": 0,
+          "patternActionN": 4,
+          "eitherN": 4,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02040816326530612,
+          "eitherRate": 0.02040816326530612
+        }
+      }
+    },
+    "2019": {
+      "rawN": 5383,
+      "volumeDivergenceN": 0,
+      "patternActionN": 198,
+      "eitherN": 198,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.0367824633104217,
+      "eitherRate": 0.0367824633104217,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3630,
+          "volumeDivergenceN": 0,
+          "patternActionN": 162,
+          "eitherN": 162,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.04462809917355372,
+          "eitherRate": 0.04462809917355372
+        },
+        "warning": {
+          "rawN": 1028,
+          "volumeDivergenceN": 0,
+          "patternActionN": 23,
+          "eitherN": 23,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02237354085603113,
+          "eitherRate": 0.02237354085603113
+        },
+        "confirmed": {
+          "rawN": 725,
+          "volumeDivergenceN": 0,
+          "patternActionN": 13,
+          "eitherN": 13,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.01793103448275862,
+          "eitherRate": 0.01793103448275862
+        }
+      }
+    },
+    "2020": {
+      "rawN": 5813,
+      "volumeDivergenceN": 0,
+      "patternActionN": 163,
+      "eitherN": 163,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.02804059865817994,
+      "eitherRate": 0.02804059865817994,
+      "byMaxState": {
+        "watch": {
+          "rawN": 4161,
+          "volumeDivergenceN": 0,
+          "patternActionN": 136,
+          "eitherN": 136,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.032684450853160296,
+          "eitherRate": 0.032684450853160296
+        },
+        "warning": {
+          "rawN": 949,
+          "volumeDivergenceN": 0,
+          "patternActionN": 21,
+          "eitherN": 21,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.022128556375131718,
+          "eitherRate": 0.022128556375131718
+        },
+        "confirmed": {
+          "rawN": 703,
+          "volumeDivergenceN": 0,
+          "patternActionN": 6,
+          "eitherN": 6,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.008534850640113799,
+          "eitherRate": 0.008534850640113799
+        }
+      }
+    },
+    "2021": {
+      "rawN": 4924,
+      "volumeDivergenceN": 0,
+      "patternActionN": 122,
+      "eitherN": 122,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.024776604386677496,
+      "eitherRate": 0.024776604386677496,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3532,
+          "volumeDivergenceN": 0,
+          "patternActionN": 90,
+          "eitherN": 90,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02548131370328426,
+          "eitherRate": 0.02548131370328426
+        },
+        "warning": {
+          "rawN": 862,
+          "volumeDivergenceN": 0,
+          "patternActionN": 25,
+          "eitherN": 25,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.029002320185614848,
+          "eitherRate": 0.029002320185614848
+        },
+        "confirmed": {
+          "rawN": 530,
+          "volumeDivergenceN": 0,
+          "patternActionN": 7,
+          "eitherN": 7,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.013207547169811321,
+          "eitherRate": 0.013207547169811321
+        }
+      }
+    },
+    "2022": {
+      "rawN": 3695,
+      "volumeDivergenceN": 0,
+      "patternActionN": 141,
+      "eitherN": 141,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.038159675236806495,
+      "eitherRate": 0.038159675236806495,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2579,
+          "volumeDivergenceN": 0,
+          "patternActionN": 119,
+          "eitherN": 119,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.046141915471112835,
+          "eitherRate": 0.046141915471112835
+        },
+        "warning": {
+          "rawN": 696,
+          "volumeDivergenceN": 0,
+          "patternActionN": 16,
+          "eitherN": 16,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.022988505747126436,
+          "eitherRate": 0.022988505747126436
+        },
+        "confirmed": {
+          "rawN": 420,
+          "volumeDivergenceN": 0,
+          "patternActionN": 6,
+          "eitherN": 6,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.014285714285714285,
+          "eitherRate": 0.014285714285714285
+        }
+      }
+    },
+    "2023": {
+      "rawN": 4651,
+      "volumeDivergenceN": 0,
+      "patternActionN": 196,
+      "eitherN": 196,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.042141474951623306,
+      "eitherRate": 0.042141474951623306,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2969,
+          "volumeDivergenceN": 0,
+          "patternActionN": 150,
+          "eitherN": 150,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.05052206130010104,
+          "eitherRate": 0.05052206130010104
+        },
+        "warning": {
+          "rawN": 1104,
+          "volumeDivergenceN": 0,
+          "patternActionN": 38,
+          "eitherN": 38,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.034420289855072464,
+          "eitherRate": 0.034420289855072464
+        },
+        "confirmed": {
+          "rawN": 578,
+          "volumeDivergenceN": 0,
+          "patternActionN": 8,
+          "eitherN": 8,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.01384083044982699,
+          "eitherRate": 0.01384083044982699
+        }
+      }
+    },
+    "2024": {
+      "rawN": 5368,
+      "volumeDivergenceN": 0,
+      "patternActionN": 199,
+      "eitherN": 199,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.0370715350223547,
+      "eitherRate": 0.0370715350223547,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3849,
+          "volumeDivergenceN": 0,
+          "patternActionN": 163,
+          "eitherN": 163,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.04234866199012731,
+          "eitherRate": 0.04234866199012731
+        },
+        "warning": {
+          "rawN": 900,
+          "volumeDivergenceN": 0,
+          "patternActionN": 24,
+          "eitherN": 24,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.02666666666666667,
+          "eitherRate": 0.02666666666666667
+        },
+        "confirmed": {
+          "rawN": 619,
+          "volumeDivergenceN": 0,
+          "patternActionN": 12,
+          "eitherN": 12,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.01938610662358643,
+          "eitherRate": 0.01938610662358643
+        }
+      }
+    },
+    "2025": {
+      "rawN": 6080,
+      "volumeDivergenceN": 0,
+      "patternActionN": 215,
+      "eitherN": 215,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.03536184210526316,
+      "eitherRate": 0.03536184210526316,
+      "byMaxState": {
+        "watch": {
+          "rawN": 4176,
+          "volumeDivergenceN": 0,
+          "patternActionN": 162,
+          "eitherN": 162,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.03879310344827586,
+          "eitherRate": 0.03879310344827586
+        },
+        "warning": {
+          "rawN": 1204,
+          "volumeDivergenceN": 0,
+          "patternActionN": 41,
+          "eitherN": 41,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.0340531561461794,
+          "eitherRate": 0.0340531561461794
+        },
+        "confirmed": {
+          "rawN": 700,
+          "volumeDivergenceN": 0,
+          "patternActionN": 12,
+          "eitherN": 12,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.017142857142857144,
+          "eitherRate": 0.017142857142857144
+        }
+      }
+    },
+    "2026": {
+      "rawN": 3162,
+      "volumeDivergenceN": 0,
+      "patternActionN": 93,
+      "eitherN": 93,
+      "volumeDivergenceRate": 0,
+      "patternActionRate": 0.029411764705882353,
+      "eitherRate": 0.029411764705882353,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2283,
+          "volumeDivergenceN": 0,
+          "patternActionN": 73,
+          "eitherN": 73,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.0319754708716601,
+          "eitherRate": 0.0319754708716601
+        },
+        "warning": {
+          "rawN": 584,
+          "volumeDivergenceN": 0,
+          "patternActionN": 19,
+          "eitherN": 19,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.032534246575342464,
+          "eitherRate": 0.032534246575342464
+        },
+        "confirmed": {
+          "rawN": 295,
+          "volumeDivergenceN": 0,
+          "patternActionN": 1,
+          "eitherN": 1,
+          "volumeDivergenceRate": 0,
+          "patternActionRate": 0.003389830508474576,
+          "eitherRate": 0.003389830508474576
+        }
+      }
+    }
+  },
+  "results": null,
+  "verdict": null
+}

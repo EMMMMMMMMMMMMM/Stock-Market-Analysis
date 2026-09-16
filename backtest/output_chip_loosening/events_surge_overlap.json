@@ -1,0 +1,634 @@
+{
+  "meta": {
+    "script": "diag_chip_surge_overlap.mjs",
+    "scriptVersion": "diag-chip-surge-overlap-v1",
+    "generatedAt": "2026-09-16T03:20:44.597Z",
+    "sourceTask": "7B-1",
+    "description": "筹码松动 7B-1 巨量滞涨同日重叠率诊断索引：全池/分池/年份/状态分布 + 命中明细分册",
+    "dataSource": "candidate_events_* 分册 + app/src/core/top_scoring.ts::topSignal 量能因子",
+    "overlapWindow": "same-day",
+    "thresholdsChanged": false,
+    "noVerdict": true,
+    "maxFileSizeBytes": 2097152
+  },
+  "overlapPolicy": {
+    "definition": "同日重叠：筹码事件 detectedAt 当日前缀调用 topSignal，量能因子 detail 包含“巨量滞涨”",
+    "sourceFormula": "top_scoring.ts 既有口径：末根量 > 最近20根均量 2 倍，且涨幅 < 1% 或收阴；本脚本复用 topSignal，不重写前端评分因子",
+    "nonOverlap": "未同日命中不代表无量价同源，只表示未命中既有“巨量滞涨”标签；背离/形态属 7B-2，登顶评分相关性属 7B-3"
+  },
+  "files": [
+    {
+      "file": "events_surge_overlap_hits_bankSector.json",
+      "rowCount": 216,
+      "bytes": 24401,
+      "dataset": "bankSector",
+      "yearRange": null
+    },
+    {
+      "file": "events_surge_overlap_hits_csi500Pit.json",
+      "rowCount": 4498,
+      "bytes": 495459,
+      "dataset": "csi500Pit",
+      "yearRange": null
+    },
+    {
+      "file": "events_surge_overlap_hits_mainAnchor49.json",
+      "rowCount": 235,
+      "bytes": 27133,
+      "dataset": "mainAnchor49",
+      "yearRange": null
+    },
+    {
+      "file": "events_surge_overlap_hits_retailSector.json",
+      "rowCount": 507,
+      "bytes": 58369,
+      "dataset": "retailSector",
+      "yearRange": null
+    },
+    {
+      "file": "events_surge_overlap_hits_techSector.json",
+      "rowCount": 109,
+      "bytes": 12677,
+      "dataset": "techSector",
+      "yearRange": null
+    }
+  ],
+  "total": {
+    "rawN": 67900,
+    "overlapN": 5565,
+    "overlapRate": 0.08195876288659794,
+    "byMaxState": {
+      "watch": {
+        "rawN": 47136,
+        "overlapN": 1634,
+        "overlapRate": 0.034665648336727764
+      },
+      "warning": {
+        "rawN": 12805,
+        "overlapN": 2167,
+        "overlapRate": 0.16923076923076924
+      },
+      "confirmed": {
+        "rawN": 7959,
+        "overlapN": 1764,
+        "overlapRate": 0.22163588390501318
+      }
+    }
+  },
+  "datasets": {
+    "bankSector": {
+      "rawN": 2537,
+      "overlapN": 216,
+      "overlapRate": 0.08513992905005913,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1744,
+          "overlapN": 63,
+          "overlapRate": 0.03612385321100917
+        },
+        "warning": {
+          "rawN": 609,
+          "overlapN": 104,
+          "overlapRate": 0.17077175697865354
+        },
+        "confirmed": {
+          "rawN": 184,
+          "overlapN": 49,
+          "overlapRate": 0.266304347826087
+        }
+      }
+    },
+    "csi500Pit": {
+      "rawN": 54598,
+      "overlapN": 4498,
+      "overlapRate": 0.0823839701087952,
+      "byMaxState": {
+        "watch": {
+          "rawN": 37774,
+          "overlapN": 1309,
+          "overlapRate": 0.034653465346534656
+        },
+        "warning": {
+          "rawN": 10214,
+          "overlapN": 1748,
+          "overlapRate": 0.17113765420011748
+        },
+        "confirmed": {
+          "rawN": 6610,
+          "overlapN": 1441,
+          "overlapRate": 0.21800302571860816
+        }
+      }
+    },
+    "mainAnchor49": {
+      "rawN": 4201,
+      "overlapN": 235,
+      "overlapRate": 0.055939062128064744,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3148,
+          "overlapN": 72,
+          "overlapRate": 0.022871664548919948
+        },
+        "warning": {
+          "rawN": 717,
+          "overlapN": 97,
+          "overlapRate": 0.13528591352859135
+        },
+        "confirmed": {
+          "rawN": 336,
+          "overlapN": 66,
+          "overlapRate": 0.19642857142857142
+        }
+      }
+    },
+    "retailSector": {
+      "rawN": 4328,
+      "overlapN": 507,
+      "overlapRate": 0.1171441774491682,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2763,
+          "overlapN": 152,
+          "overlapRate": 0.05501266739051755
+        },
+        "warning": {
+          "rawN": 960,
+          "overlapN": 189,
+          "overlapRate": 0.196875
+        },
+        "confirmed": {
+          "rawN": 605,
+          "overlapN": 166,
+          "overlapRate": 0.2743801652892562
+        }
+      }
+    },
+    "techSector": {
+      "rawN": 2236,
+      "overlapN": 109,
+      "overlapRate": 0.048747763864042934,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1707,
+          "overlapN": 38,
+          "overlapRate": 0.022261277094317515
+        },
+        "warning": {
+          "rawN": 305,
+          "overlapN": 29,
+          "overlapRate": 0.09508196721311475
+        },
+        "confirmed": {
+          "rawN": 224,
+          "overlapN": 42,
+          "overlapRate": 0.1875
+        }
+      }
+    }
+  },
+  "byYear": {
+    "2007": {
+      "rawN": 6,
+      "overlapN": 0,
+      "overlapRate": 0,
+      "byMaxState": {
+        "watch": {
+          "rawN": 6,
+          "overlapN": 0,
+          "overlapRate": 0
+        },
+        "warning": {
+          "rawN": 0,
+          "overlapN": 0,
+          "overlapRate": null
+        },
+        "confirmed": {
+          "rawN": 0,
+          "overlapN": 0,
+          "overlapRate": null
+        }
+      }
+    },
+    "2008": {
+      "rawN": 2,
+      "overlapN": 0,
+      "overlapRate": 0,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2,
+          "overlapN": 0,
+          "overlapRate": 0
+        },
+        "warning": {
+          "rawN": 0,
+          "overlapN": 0,
+          "overlapRate": null
+        },
+        "confirmed": {
+          "rawN": 0,
+          "overlapN": 0,
+          "overlapRate": null
+        }
+      }
+    },
+    "2009": {
+      "rawN": 90,
+      "overlapN": 9,
+      "overlapRate": 0.1,
+      "byMaxState": {
+        "watch": {
+          "rawN": 68,
+          "overlapN": 3,
+          "overlapRate": 0.04411764705882353
+        },
+        "warning": {
+          "rawN": 9,
+          "overlapN": 0,
+          "overlapRate": 0
+        },
+        "confirmed": {
+          "rawN": 13,
+          "overlapN": 6,
+          "overlapRate": 0.46153846153846156
+        }
+      }
+    },
+    "2010": {
+      "rawN": 2357,
+      "overlapN": 116,
+      "overlapRate": 0.04921510394569368,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1713,
+          "overlapN": 32,
+          "overlapRate": 0.018680677174547577
+        },
+        "warning": {
+          "rawN": 356,
+          "overlapN": 52,
+          "overlapRate": 0.14606741573033707
+        },
+        "confirmed": {
+          "rawN": 288,
+          "overlapN": 32,
+          "overlapRate": 0.1111111111111111
+        }
+      }
+    },
+    "2011": {
+      "rawN": 1601,
+      "overlapN": 145,
+      "overlapRate": 0.0905683947532792,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1056,
+          "overlapN": 39,
+          "overlapRate": 0.036931818181818184
+        },
+        "warning": {
+          "rawN": 355,
+          "overlapN": 65,
+          "overlapRate": 0.18309859154929578
+        },
+        "confirmed": {
+          "rawN": 190,
+          "overlapN": 41,
+          "overlapRate": 0.21578947368421053
+        }
+      }
+    },
+    "2012": {
+      "rawN": 2132,
+      "overlapN": 219,
+      "overlapRate": 0.10272045028142589,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1367,
+          "overlapN": 62,
+          "overlapRate": 0.04535479151426482
+        },
+        "warning": {
+          "rawN": 500,
+          "overlapN": 87,
+          "overlapRate": 0.174
+        },
+        "confirmed": {
+          "rawN": 265,
+          "overlapN": 70,
+          "overlapRate": 0.2641509433962264
+        }
+      }
+    },
+    "2013": {
+      "rawN": 4659,
+      "overlapN": 353,
+      "overlapRate": 0.07576733204550333,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3213,
+          "overlapN": 87,
+          "overlapRate": 0.02707749766573296
+        },
+        "warning": {
+          "rawN": 831,
+          "overlapN": 139,
+          "overlapRate": 0.16726835138387486
+        },
+        "confirmed": {
+          "rawN": 615,
+          "overlapN": 127,
+          "overlapRate": 0.20650406504065041
+        }
+      }
+    },
+    "2014": {
+      "rawN": 5047,
+      "overlapN": 406,
+      "overlapRate": 0.08044382801664356,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3355,
+          "overlapN": 84,
+          "overlapRate": 0.02503725782414307
+        },
+        "warning": {
+          "rawN": 1027,
+          "overlapN": 182,
+          "overlapRate": 0.17721518987341772
+        },
+        "confirmed": {
+          "rawN": 665,
+          "overlapN": 140,
+          "overlapRate": 0.21052631578947367
+        }
+      }
+    },
+    "2015": {
+      "rawN": 3942,
+      "overlapN": 156,
+      "overlapRate": 0.0395738203957382,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3148,
+          "overlapN": 47,
+          "overlapRate": 0.014930114358322744
+        },
+        "warning": {
+          "rawN": 478,
+          "overlapN": 58,
+          "overlapRate": 0.12133891213389121
+        },
+        "confirmed": {
+          "rawN": 316,
+          "overlapN": 51,
+          "overlapRate": 0.16139240506329114
+        }
+      }
+    },
+    "2016": {
+      "rawN": 2922,
+      "overlapN": 231,
+      "overlapRate": 0.07905544147843943,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1901,
+          "overlapN": 57,
+          "overlapRate": 0.02998421883219358
+        },
+        "warning": {
+          "rawN": 638,
+          "overlapN": 102,
+          "overlapRate": 0.15987460815047022
+        },
+        "confirmed": {
+          "rawN": 383,
+          "overlapN": 72,
+          "overlapRate": 0.18798955613577023
+        }
+      }
+    },
+    "2017": {
+      "rawN": 3989,
+      "overlapN": 326,
+      "overlapRate": 0.08172474304336927,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2630,
+          "overlapN": 82,
+          "overlapRate": 0.0311787072243346
+        },
+        "warning": {
+          "rawN": 901,
+          "overlapN": 145,
+          "overlapRate": 0.1609322974472808
+        },
+        "confirmed": {
+          "rawN": 458,
+          "overlapN": 99,
+          "overlapRate": 0.21615720524017468
+        }
+      }
+    },
+    "2018": {
+      "rawN": 2077,
+      "overlapN": 145,
+      "overlapRate": 0.06981222917669716,
+      "byMaxState": {
+        "watch": {
+          "rawN": 1498,
+          "overlapN": 43,
+          "overlapRate": 0.02870493991989319
+        },
+        "warning": {
+          "rawN": 383,
+          "overlapN": 64,
+          "overlapRate": 0.1671018276762402
+        },
+        "confirmed": {
+          "rawN": 196,
+          "overlapN": 38,
+          "overlapRate": 0.19387755102040816
+        }
+      }
+    },
+    "2019": {
+      "rawN": 5383,
+      "overlapN": 484,
+      "overlapRate": 0.08991268809214192,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3630,
+          "overlapN": 127,
+          "overlapRate": 0.0349862258953168
+        },
+        "warning": {
+          "rawN": 1028,
+          "overlapN": 190,
+          "overlapRate": 0.18482490272373542
+        },
+        "confirmed": {
+          "rawN": 725,
+          "overlapN": 167,
+          "overlapRate": 0.2303448275862069
+        }
+      }
+    },
+    "2020": {
+      "rawN": 5813,
+      "overlapN": 459,
+      "overlapRate": 0.0789609495957337,
+      "byMaxState": {
+        "watch": {
+          "rawN": 4161,
+          "overlapN": 154,
+          "overlapRate": 0.037010334054313865
+        },
+        "warning": {
+          "rawN": 949,
+          "overlapN": 141,
+          "overlapRate": 0.14857744994731295
+        },
+        "confirmed": {
+          "rawN": 703,
+          "overlapN": 164,
+          "overlapRate": 0.2332859174964438
+        }
+      }
+    },
+    "2021": {
+      "rawN": 4924,
+      "overlapN": 444,
+      "overlapRate": 0.0901705930138099,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3532,
+          "overlapN": 143,
+          "overlapRate": 0.040486976217440546
+        },
+        "warning": {
+          "rawN": 862,
+          "overlapN": 164,
+          "overlapRate": 0.1902552204176334
+        },
+        "confirmed": {
+          "rawN": 530,
+          "overlapN": 137,
+          "overlapRate": 0.25849056603773585
+        }
+      }
+    },
+    "2022": {
+      "rawN": 3695,
+      "overlapN": 332,
+      "overlapRate": 0.089851150202977,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2579,
+          "overlapN": 100,
+          "overlapRate": 0.038774718883288095
+        },
+        "warning": {
+          "rawN": 696,
+          "overlapN": 132,
+          "overlapRate": 0.1896551724137931
+        },
+        "confirmed": {
+          "rawN": 420,
+          "overlapN": 100,
+          "overlapRate": 0.23809523809523808
+        }
+      }
+    },
+    "2023": {
+      "rawN": 4651,
+      "overlapN": 424,
+      "overlapRate": 0.0911631907116749,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2969,
+          "overlapN": 100,
+          "overlapRate": 0.033681374200067365
+        },
+        "warning": {
+          "rawN": 1104,
+          "overlapN": 194,
+          "overlapRate": 0.17572463768115942
+        },
+        "confirmed": {
+          "rawN": 578,
+          "overlapN": 130,
+          "overlapRate": 0.22491349480968859
+        }
+      }
+    },
+    "2024": {
+      "rawN": 5368,
+      "overlapN": 551,
+      "overlapRate": 0.10264530551415797,
+      "byMaxState": {
+        "watch": {
+          "rawN": 3849,
+          "overlapN": 234,
+          "overlapRate": 0.060795011691348405
+        },
+        "warning": {
+          "rawN": 900,
+          "overlapN": 152,
+          "overlapRate": 0.1688888888888889
+        },
+        "confirmed": {
+          "rawN": 619,
+          "overlapN": 165,
+          "overlapRate": 0.2665589660743134
+        }
+      }
+    },
+    "2025": {
+      "rawN": 6080,
+      "overlapN": 495,
+      "overlapRate": 0.08141447368421052,
+      "byMaxState": {
+        "watch": {
+          "rawN": 4176,
+          "overlapN": 133,
+          "overlapRate": 0.031848659003831416
+        },
+        "warning": {
+          "rawN": 1204,
+          "overlapN": 204,
+          "overlapRate": 0.16943521594684385
+        },
+        "confirmed": {
+          "rawN": 700,
+          "overlapN": 158,
+          "overlapRate": 0.2257142857142857
+        }
+      }
+    },
+    "2026": {
+      "rawN": 3162,
+      "overlapN": 270,
+      "overlapRate": 0.08538899430740038,
+      "byMaxState": {
+        "watch": {
+          "rawN": 2283,
+          "overlapN": 107,
+          "overlapRate": 0.04686815593517302
+        },
+        "warning": {
+          "rawN": 584,
+          "overlapN": 96,
+          "overlapRate": 0.1643835616438356
+        },
+        "confirmed": {
+          "rawN": 295,
+          "overlapN": 67,
+          "overlapRate": 0.2271186440677966
+        }
+      }
+    }
+  },
+  "results": null,
+  "verdict": null
+}
