@@ -12,6 +12,8 @@ import { detectTopPatterns, type TopPattern } from '../core/patterns';
 import { topSignal, type TopSignal } from '../core/top_scoring';
 import TopWarningPanel from '../components/TopWarningPanel';
 import TopWarningBadge from '../components/TopWarningBadge';
+import ChipLooseningPanel from '../components/ChipLooseningPanel';
+import { buildChipLooseningEvents, supportsChipLooseningCode } from '../core/chipLoosening';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay, type TradeMark, type SurgeMarker } from '../core/types';
 import { buildSellProtocol, REFLOW_PCT, windowRuleText, type RotationState, type SellProtocolView } from '../core/sellProtocol';
 import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
@@ -583,6 +585,25 @@ export default function StockDetail() {
   const topSigStateText = dailySt !== 'ok'
     ? dailySt === 'loading' ? '日 K 加载中…' : dailySt === 'empty' ? '暂无日 K 数据' : '日 K 拉取失败，无法评分'
     : daily.length < 40 ? '数据不足（需 ≥40 根日K）' : undefined;
+  // 高位量价结构拆解：基于日 K 五因子评分（纯解释工具，非预警信号）
+  // 交易时段内若末根 K 恰为当日，可能尚未收盘，先剔除再计算
+  const chipDaily = useMemo(() => {
+    if (dailySt !== 'ok' || daily.length === 0) return daily;
+    const last = daily[daily.length - 1];
+    const today = dateStrLocal();
+    if (isMarketOpen() && last.date === today) return daily.slice(0, -1);
+    return daily;
+  }, [daily, dailySt]);
+  const chipSupported = supportsChipLooseningCode(rawCode);
+  const chipReplay = useMemo(() => {
+    if (!chipSupported || chipDaily.length < 120) return null;
+    return buildChipLooseningEvents(chipDaily);
+  }, [chipDaily, chipSupported]);
+  const chipStateText = !chipSupported
+    ? '不适用于指数 / ETF / 债券，只看个股'
+    : dailySt !== 'ok'
+      ? dailySt === 'loading' ? '日 K 加载中…' : dailySt === 'empty' ? '暂无日 K 数据' : '日 K 拉取失败'
+      : chipDaily.length < 120 ? `日K 不够（需 ≥120 根，当前 ${chipDaily.length} 根）` : undefined;
   const nearest = nearestRefLine(allLines, curPrice);
   // 行情不可达时头部价格回退 watchlist 存量：行情数字已不入库（仅旧 localStorage 残留可能带值），数字缺失时置 null 走不渲染分支
   const headQuote = liveQuote ?? (info?.price != null && info.changePct != null ? { price: info.price, changePct: info.changePct } : null);
@@ -1115,6 +1136,12 @@ export default function StockDetail() {
             </div>
           </div>
         )}
+        {/* 高位量价结构拆解（筹码松动代理·纯解释工具）：基于日 K 五因子评分，可折叠子区块 */}
+        <ChipLooseningPanel
+          signal={chipReplay?.signal ?? null}
+          stateText={chipStateText}
+          period={period}
+        />
         </section>
       </div>
 

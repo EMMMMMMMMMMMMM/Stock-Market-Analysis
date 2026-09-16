@@ -515,6 +515,33 @@ a:hover { opacity: .85; }
 .tw-panel { margin-bottom: 16px; }
 .v42-pair > .tw-panel { margin-bottom: 0; }
 
+/* ============ 高位量价结构拆解（筹码松动代理·纯解释工具） ============ */
+.cl-section { margin-top: 12px; border-top: 1px solid rgba(255,255,255,.06); padding-top: 10px; }
+.cl-header { display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none; }
+.cl-title { font-size: 12px; font-weight: 600; color: var(--text); }
+.cl-fold { font-size: 11px; color: var(--text-dim); border: 1px solid #2a3550; border-radius: 4px; padding: 1px 8px; background: transparent; }
+.cl-fold:hover { color: var(--text); border-color: #3a4664; }
+.cl-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.cl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cl-state { font-size: 12px; font-weight: 600; padding: 2px 8px; border: 1px solid; border-radius: 4px; }
+.cl-score { display: flex; align-items: baseline; gap: 2px; }
+.cl-score .num { font-size: 24px; font-weight: 700; line-height: 1; }
+.cl-score-unit { font-size: 11px; color: var(--text-dim); }
+.cl-asof { font-size: 11px; color: var(--text-dim); }
+.cl-summary { font-size: 12px; color: var(--text); opacity: 0.85; line-height: 1.5; }
+.cl-factors { display: flex; flex-direction: column; gap: 6px; }
+.cl-factor { display: flex; flex-direction: column; gap: 2px; }
+.cl-factor-head { display: flex; align-items: center; justify-content: space-between; }
+.cl-factor-name { font-size: 11px; color: var(--text-dim); }
+.cl-factor-score { font-size: 11px; color: var(--text-dim); }
+.cl-factor-bar { height: 4px; background: rgba(255,255,255,.06); border-radius: 2px; overflow: hidden; }
+.cl-factor-fill { height: 100%; border-radius: 2px; transition: width .3s; }
+.cl-factor-plain { font-size: 11px; color: var(--text-dim); opacity: 0.75; line-height: 1.4; }
+.cl-dates { font-size: 11px; color: var(--text-dim); display: flex; gap: 12px; }
+.cl-cost { font-size: 11px; color: var(--text-dim); }
+.cl-disclaimer { font-size: 10px; color: var(--text-dim); opacity: 0.6; line-height: 1.4; margin-top: 4px; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,.06); }
+.cl-collapsed { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12px; }
+
 /* 压力位面板：列表面板内部滚动（标题与滚动提示条固定不滚） */
 .res-panel { display: flex; flex-direction: column; }
 .res-panel > .res-scroll { flex: 1; min-height: 0; overflow-y: auto; }
