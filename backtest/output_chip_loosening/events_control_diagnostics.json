@@ -1,0 +1,564 @@
+{
+  "meta": {
+    "script": "diag_chip_controls.mjs",
+    "scriptVersion": "diag-chip-controls-v1",
+    "generatedAt": "2026-09-16T03:17:31.834Z",
+    "sourceTask": "7A-3",
+    "description": "筹码松动 7A-3 全池对照日诊断索引：预注册对照日匹配率与 5/10/20 日配对差异统计",
+    "dataSource": "candidate_events_* 分册 + 前端 buildChipLooseningEvents 重放 rawLevel/decile + 沪深300总回报指数周线 MA40 状态",
+    "ma40IndexFile": "idx_000300_沪深300_日K_总回报.csv",
+    "thresholdsChanged": false,
+    "noVerdict": true,
+    "maxFileSizeBytes": 2097152
+  },
+  "matchPolicy": {
+    "stock": "同一 dataset+code 内匹配；跨池重复股票不互相借用对照，正式跨池去重属 9D",
+    "year": "detectedAt 与 controlAt 同自然年",
+    "marketState": "同一沪深300总回报指数周线 MA40 状态：above / notAbove；周线聚合复用 backtest/portfolio/signals.mjs::toWeekly 口径",
+    "decile": "同一 buildChipLooseningEvents().decile，即 position120 十分位 0~9；255 不可计算日不参与",
+    "rawState": "controlAt 当日 rawLevel=none；事件日 rawState 非 none，不参与控制候选",
+    "exclusion": "排除该 dataset+code 任一事件 detectedIdx 前后 20 个交易日（含边界）",
+    "selection": "合格候选取日历距离 detectedAt 最近者；距离并列取更早日期",
+    "unmatched": "找不到对照的事件只进入无条件画像，不进入本文件配对差异统计"
+  },
+  "statPolicy": {
+    "pairedRet": "pairedRet[h] = eventFwdRet[h] - controlFwdRet[h]",
+    "pairedDd": "pairedDd[h] = eventFwdDd[h] - controlFwdDd[h]；更负代表事件窗口回撤更深",
+    "pairedN": "事件与对照双方均有完整 h 日窗口才进入该窗口配对差异统计",
+    "noVerdict": "本文件只输出匹配率与配对差异描述统计，不做有效性裁定；三段方向与簇区间属 7C/7E"
+  },
+  "files": [
+    {
+      "file": "events_control_bankSector.json",
+      "dataset": "bankSector",
+      "rowCount": 975,
+      "bytes": 439251,
+      "yearRange": null
+    },
+    {
+      "file": "events_control_csi500Pit_2009-2018.json",
+      "dataset": "csi500Pit",
+      "rowCount": 4375,
+      "bytes": 1968843,
+      "yearRange": [
+        "2009",
+        "2018"
+      ]
+    },
+    {
+      "file": "events_control_csi500Pit_2019-2022.json",
+      "dataset": "csi500Pit",
+      "rowCount": 4078,
+      "bytes": 1832077,
+      "yearRange": [
+        "2019",
+        "2022"
+      ]
+    },
+    {
+      "file": "events_control_csi500Pit_2023-2026.json",
+      "dataset": "csi500Pit",
+      "rowCount": 4389,
+      "bytes": 1968922,
+      "yearRange": [
+        "2023",
+        "2026"
+      ]
+    },
+    {
+      "file": "events_control_mainAnchor49.json",
+      "dataset": "mainAnchor49",
+      "rowCount": 1098,
+      "bytes": 498445,
+      "yearRange": null
+    },
+    {
+      "file": "events_control_retailSector.json",
+      "dataset": "retailSector",
+      "rowCount": 1054,
+      "bytes": 478092,
+      "yearRange": null
+    },
+    {
+      "file": "events_control_techSector.json",
+      "dataset": "techSector",
+      "rowCount": 444,
+      "bytes": 200380,
+      "yearRange": null
+    }
+  ],
+  "total": {
+    "rawN": 67900,
+    "matchedN": 16413,
+    "unmatchedN": 51487,
+    "matchRate": 0.24172312223858616,
+    "pairedNByHorizon": {
+      "5": 16393,
+      "10": 16378,
+      "20": 16332
+    },
+    "byHorizon": {
+      "5": {
+        "n": 16393,
+        "eventMeanRet": 0.0068777853385161986,
+        "controlMeanRet": -0.03247448400667736,
+        "meanRetDiff": 0.039352269345193584,
+        "medianRetDiff": 0.028113859932975327,
+        "eventLowerRetShare": 0.31580552674922224,
+        "eventMeanDd": -0.03948884797999116,
+        "controlMeanDd": -0.06076962000934628,
+        "meanDdDiff": 0.021280772029354588,
+        "medianDdDiff": 0.01561264592727074,
+        "eventDeeperDdShare": 0.3465503568596352
+      },
+      "10": {
+        "n": 16378,
+        "eventMeanRet": 0.012393400771845729,
+        "controlMeanRet": -0.04322894353806696,
+        "meanRetDiff": 0.055622344309913134,
+        "medianRetDiff": 0.03728282890428147,
+        "eventLowerRetShare": 0.3190255220417633,
+        "eventMeanDd": -0.05429218499777006,
+        "controlMeanDd": -0.08411538471104185,
+        "meanDdDiff": 0.029823199713273036,
+        "medianDdDiff": 0.02257749524047803,
+        "eventDeeperDdShare": 0.33398461350592257
+      },
+      "20": {
+        "n": 16332,
+        "eventMeanRet": 0.021491352319557767,
+        "controlMeanRet": -0.037752406857987315,
+        "meanRetDiff": 0.05924375917754531,
+        "medianRetDiff": 0.038275983593688834,
+        "eventLowerRetShare": 0.3749081557678178,
+        "eventMeanDd": -0.07485989509689084,
+        "controlMeanDd": -0.10933163312812706,
+        "meanDdDiff": 0.03447173803123688,
+        "medianDdDiff": 0.02670518418417034,
+        "eventDeeperDdShare": 0.3514572618172912
+      }
+    }
+  },
+  "datasets": {
+    "bankSector": {
+      "rawN": 2537,
+      "matchedN": 975,
+      "unmatchedN": 1562,
+      "matchRate": 0.3843121797398502,
+      "pairedNByHorizon": {
+        "5": 970,
+        "10": 968,
+        "20": 955
+      },
+      "byHorizon": {
+        "5": {
+          "n": 970,
+          "eventMeanRet": 0.0016990631938032443,
+          "controlMeanRet": -0.007461842689026248,
+          "meanRetDiff": 0.009160905882829503,
+          "medianRetDiff": 0.008672104201914943,
+          "eventLowerRetShare": 0.41030927835051545,
+          "eventMeanDd": -0.02293848325334208,
+          "controlMeanDd": -0.02509161343967469,
+          "meanDdDiff": 0.0021531301863326577,
+          "medianDdDiff": 0.0023506500291134436,
+          "eventDeeperDdShare": 0.45463917525773195
+        },
+        "10": {
+          "n": 968,
+          "eventMeanRet": 0.000442565787146931,
+          "controlMeanRet": -0.010663496910496402,
+          "meanRetDiff": 0.011106062697643332,
+          "medianRetDiff": 0.009443597288811556,
+          "eventLowerRetShare": 0.42768595041322316,
+          "eventMeanDd": -0.030925798871740844,
+          "controlMeanDd": -0.03577883956714486,
+          "meanDdDiff": 0.004853040695404059,
+          "medianDdDiff": 0.003635992325160764,
+          "eventDeeperDdShare": 0.44731404958677684
+        },
+        "20": {
+          "n": 955,
+          "eventMeanRet": 0.0032884388840420348,
+          "controlMeanRet": -0.003140382737662766,
+          "meanRetDiff": 0.006428821621704773,
+          "medianRetDiff": 0.0051831300266658165,
+          "eventLowerRetShare": 0.4732984293193717,
+          "eventMeanDd": -0.042231961094984456,
+          "controlMeanDd": -0.0478273225633194,
+          "meanDdDiff": 0.005595361468334977,
+          "medianDdDiff": 0.002719085900005247,
+          "eventDeeperDdShare": 0.47853403141361256
+        }
+      }
+    },
+    "csi500Pit": {
+      "rawN": 54598,
+      "matchedN": 12842,
+      "unmatchedN": 41756,
+      "matchRate": 0.23521008095534635,
+      "pairedNByHorizon": {
+        "5": 12829,
+        "10": 12820,
+        "20": 12798
+      },
+      "byHorizon": {
+        "5": {
+          "n": 12829,
+          "eventMeanRet": 0.00719374539429099,
+          "controlMeanRet": -0.03442029555676683,
+          "meanRetDiff": 0.04161404095105792,
+          "medianRetDiff": 0.030859251312663538,
+          "eventLowerRetShare": 0.31117000545638784,
+          "eventMeanDd": -0.04089993540996593,
+          "controlMeanDd": -0.0637197791951406,
+          "meanDdDiff": 0.022819843785174244,
+          "medianDdDiff": 0.017612300725692642,
+          "eventDeeperDdShare": 0.33876373840517576
+        },
+        "10": {
+          "n": 12820,
+          "eventMeanRet": 0.013699977764459866,
+          "controlMeanRet": -0.046076617437371944,
+          "meanRetDiff": 0.059776595201832115,
+          "medianRetDiff": 0.041405845502876404,
+          "eventLowerRetShare": 0.30920436817472696,
+          "eventMeanDd": -0.05618147615497707,
+          "controlMeanDd": -0.08831215917250654,
+          "meanDdDiff": 0.03213068301752975,
+          "medianDdDiff": 0.02565060563168292,
+          "eventDeeperDdShare": 0.32425897035881435
+        },
+        "20": {
+          "n": 12798,
+          "eventMeanRet": 0.023959330326338475,
+          "controlMeanRet": -0.04148030312247925,
+          "meanRetDiff": 0.06543963344881781,
+          "medianRetDiff": 0.0439091809236512,
+          "eventLowerRetShare": 0.3649007657446476,
+          "eventMeanDd": -0.07750153370254866,
+          "controlMeanDd": -0.11488210094790242,
+          "meanDdDiff": 0.03738056724535338,
+          "medianDdDiff": 0.030177189155267847,
+          "eventDeeperDdShare": 0.338881075167995
+        }
+      }
+    },
+    "mainAnchor49": {
+      "rawN": 4201,
+      "matchedN": 1098,
+      "unmatchedN": 3103,
+      "matchRate": 0.26136634134729825,
+      "pairedNByHorizon": {
+        "5": 1096,
+        "10": 1095,
+        "20": 1084
+      },
+      "byHorizon": {
+        "5": {
+          "n": 1096,
+          "eventMeanRet": 0.007726651514372946,
+          "controlMeanRet": -0.020901562198628064,
+          "meanRetDiff": 0.02862821371300107,
+          "medianRetDiff": 0.02087797655219259,
+          "eventLowerRetShare": 0.3193430656934307,
+          "eventMeanDd": -0.030859800036593443,
+          "controlMeanDd": -0.04589192074593335,
+          "meanDdDiff": 0.015032120709339906,
+          "medianDdDiff": 0.009962906758043621,
+          "eventDeeperDdShare": 0.375
+        },
+        "10": {
+          "n": 1095,
+          "eventMeanRet": 0.010529423890405782,
+          "controlMeanRet": -0.024932730909944606,
+          "meanRetDiff": 0.035462154800350434,
+          "medianRetDiff": 0.024897536273939203,
+          "eventLowerRetShare": 0.35707762557077627,
+          "eventMeanDd": -0.04191623265658722,
+          "controlMeanDd": -0.062328527199003794,
+          "meanDdDiff": 0.020412294542416567,
+          "medianDdDiff": 0.013920152452809198,
+          "eventDeeperDdShare": 0.3643835616438356
+        },
+        "20": {
+          "n": 1084,
+          "eventMeanRet": 0.02074779042575388,
+          "controlMeanRet": -0.00847529479101253,
+          "meanRetDiff": 0.02922308521676637,
+          "medianRetDiff": 0.018348318408973552,
+          "eventLowerRetShare": 0.42435424354243545,
+          "eventMeanDd": -0.05789892438595412,
+          "controlMeanDd": -0.08158351169977857,
+          "meanDdDiff": 0.023684587313824477,
+          "medianDdDiff": 0.012926506131040072,
+          "eventDeeperDdShare": 0.3929889298892989
+        }
+      }
+    },
+    "retailSector": {
+      "rawN": 4328,
+      "matchedN": 1054,
+      "unmatchedN": 3274,
+      "matchRate": 0.24353049907578558,
+      "pairedNByHorizon": {
+        "5": 1054,
+        "10": 1052,
+        "20": 1052
+      },
+      "byHorizon": {
+        "5": {
+          "n": 1054,
+          "eventMeanRet": 0.006307992749656984,
+          "controlMeanRet": -0.04032521605723407,
+          "meanRetDiff": 0.046633208806891153,
+          "medianRetDiff": 0.03629691732091039,
+          "eventLowerRetShare": 0.2827324478178368,
+          "eventMeanDd": -0.04153033453245472,
+          "controlMeanDd": -0.06606536033139117,
+          "meanDdDiff": 0.024535025798936468,
+          "medianDdDiff": 0.018981989418788592,
+          "eventDeeperDdShare": 0.32732447817836813
+        },
+        "10": {
+          "n": 1052,
+          "eventMeanRet": 0.008176662772506994,
+          "controlMeanRet": -0.05343624840527733,
+          "meanRetDiff": 0.06161291117778428,
+          "medianRetDiff": 0.04673508165192375,
+          "eventLowerRetShare": 0.3060836501901141,
+          "eventMeanDd": -0.05837239514256963,
+          "controlMeanDd": -0.09100917619313621,
+          "meanDdDiff": 0.03263678105056637,
+          "medianDdDiff": 0.028375740260935534,
+          "eventDeeperDdShare": 0.31844106463878324
+        },
+        "20": {
+          "n": 1052,
+          "eventMeanRet": 0.006176680465537481,
+          "controlMeanRet": -0.05197767803926336,
+          "meanRetDiff": 0.0581543585048008,
+          "medianRetDiff": 0.038545535882590576,
+          "eventLowerRetShare": 0.36216730038022815,
+          "eventMeanDd": -0.08153531484471051,
+          "controlMeanDd": -0.11533148382680204,
+          "meanDdDiff": 0.03379616898209152,
+          "medianDdDiff": 0.027974963699908595,
+          "eventDeeperDdShare": 0.35551330798479086
+        }
+      }
+    },
+    "techSector": {
+      "rawN": 2236,
+      "matchedN": 444,
+      "unmatchedN": 1792,
+      "matchRate": 0.19856887298747763,
+      "pairedNByHorizon": {
+        "5": 444,
+        "10": 443,
+        "20": 443
+      },
+      "byHorizon": {
+        "5": {
+          "n": 444,
+          "eventMeanRet": 0.00831948125012711,
+          "controlMeanRet": -0.04082740387685507,
+          "meanRetDiff": 0.04914688512698222,
+          "medianRetDiff": 0.033461981543660535,
+          "eventLowerRetShare": 0.3130630630630631,
+          "eventMeanDd": -0.051328313892987296,
+          "controlMeanDd": -0.07762620170143672,
+          "meanDdDiff": 0.026297887808449525,
+          "medianDdDiff": 0.022431982642524606,
+          "eventDeeperDdShare": 0.3108108108108108
+        },
+        "10": {
+          "n": 443,
+          "eventMeanRet": 0.015316999598834955,
+          "controlMeanRet": -0.05296357345655314,
+          "meanRetDiff": 0.0682805730553881,
+          "medianRetDiff": 0.05531309590377864,
+          "eventLowerRetShare": 0.30248306997742663,
+          "eventMeanDd": -0.07157714182817143,
+          "controlMeanDd": -0.1057665527468203,
+          "meanDdDiff": 0.03418941091864898,
+          "medianDdDiff": 0.03494481511596026,
+          "eventDeeperDdShare": 0.3295711060948081
+        },
+        "20": {
+          "n": 443,
+          "eventMeanRet": 0.02762150058920046,
+          "controlMeanRet": -0.04252954193663311,
+          "meanRetDiff": 0.07015104252583357,
+          "medianRetDiff": 0.0512977833000825,
+          "eventLowerRetShare": 0.3611738148984199,
+          "eventMeanDd": -0.0945328900688016,
+          "controlMeanDd": -0.13522068532957124,
+          "meanDdDiff": 0.040687795260769696,
+          "medianDdDiff": 0.0354045659171589,
+          "eventDeeperDdShare": 0.3295711060948081
+        }
+      }
+    }
+  },
+  "byMaxState": {
+    "watch": {
+      "rawN": 47136,
+      "matchedN": 10941,
+      "unmatchedN": 36195,
+      "matchRate": 0.23211558044806518,
+      "pairedNByHorizon": {
+        "5": 10925,
+        "10": 10915,
+        "20": 10890
+      },
+      "byHorizon": {
+        "5": {
+          "n": 10925,
+          "eventMeanRet": 0.004179221894059116,
+          "controlMeanRet": -0.03317310613049054,
+          "meanRetDiff": 0.037352328024549755,
+          "medianRetDiff": 0.026651605760729336,
+          "eventLowerRetShare": 0.33006864988558354,
+          "eventMeanDd": -0.04189725970132908,
+          "controlMeanDd": -0.06258632613211067,
+          "meanDdDiff": 0.020689066430781607,
+          "medianDdDiff": 0.014959574326697034,
+          "eventDeeperDdShare": 0.35478260869565215
+        },
+        "10": {
+          "n": 10915,
+          "eventMeanRet": 0.009158724038296163,
+          "controlMeanRet": -0.04341640858157817,
+          "meanRetDiff": 0.05257513261987418,
+          "medianRetDiff": 0.03398448471230853,
+          "eventLowerRetShare": 0.3343105817682089,
+          "eventMeanDd": -0.057747422195464214,
+          "controlMeanDd": -0.08635255346748902,
+          "meanDdDiff": 0.028605131272024752,
+          "medianDdDiff": 0.0214802166954553,
+          "eventDeeperDdShare": 0.3442968392120935
+        },
+        "20": {
+          "n": 10890,
+          "eventMeanRet": 0.017647168814022195,
+          "controlMeanRet": -0.03622548437599925,
+          "meanRetDiff": 0.05387265319002149,
+          "medianRetDiff": 0.034059579248553074,
+          "eventLowerRetShare": 0.388613406795225,
+          "eventMeanDd": -0.07951966818983643,
+          "controlMeanDd": -0.11238077664577444,
+          "meanDdDiff": 0.03286110845593862,
+          "medianDdDiff": 0.0248483719544505,
+          "eventDeeperDdShare": 0.365564738292011
+        }
+      }
+    },
+    "warning": {
+      "rawN": 12805,
+      "matchedN": 3896,
+      "unmatchedN": 8909,
+      "matchRate": 0.30425614994142913,
+      "pairedNByHorizon": {
+        "5": 3893,
+        "10": 3891,
+        "20": 3870
+      },
+      "byHorizon": {
+        "5": {
+          "n": 3893,
+          "eventMeanRet": 0.010367587979823865,
+          "controlMeanRet": -0.02820447253068152,
+          "meanRetDiff": 0.03857206051050527,
+          "medianRetDiff": 0.026519408355852092,
+          "eventLowerRetShare": 0.2984844592858978,
+          "eventMeanDd": -0.032857248992709566,
+          "controlMeanDd": -0.05249290006926536,
+          "meanDdDiff": 0.01963565107655608,
+          "medianDdDiff": 0.014694602529327971,
+          "eventDeeperDdShare": 0.3393269971744156
+        },
+        "10": {
+          "n": 3891,
+          "eventMeanRet": 0.015419062521929934,
+          "controlMeanRet": -0.03936424650668838,
+          "meanRetDiff": 0.05478330902861837,
+          "medianRetDiff": 0.03587545545861137,
+          "eventLowerRetShare": 0.29606784888203547,
+          "eventMeanDd": -0.04545513759188894,
+          "controlMeanDd": -0.07343325543950355,
+          "meanDdDiff": 0.027978117847614736,
+          "medianDdDiff": 0.02114230304642095,
+          "eventDeeperDdShare": 0.32819326651246467
+        },
+        "20": {
+          "n": 3870,
+          "eventMeanRet": 0.02203785842846045,
+          "controlMeanRet": -0.03826633347016512,
+          "meanRetDiff": 0.06030419189862564,
+          "medianRetDiff": 0.03940525007905715,
+          "eventLowerRetShare": 0.36020671834625323,
+          "eventMeanDd": -0.06372828368221546,
+          "controlMeanDd": -0.09625582245172135,
+          "meanDdDiff": 0.03252753876950576,
+          "medianDdDiff": 0.026224842292197403,
+          "eventDeeperDdShare": 0.33824289405684754
+        }
+      }
+    },
+    "confirmed": {
+      "rawN": 7959,
+      "matchedN": 1576,
+      "unmatchedN": 6383,
+      "matchRate": 0.19801482598316372,
+      "pairedNByHorizon": {
+        "5": 1575,
+        "10": 1572,
+        "20": 1572
+      },
+      "byHorizon": {
+        "5": {
+          "n": 1575,
+          "eventMeanRet": 0.016970486257933817,
+          "controlMeanRet": -0.03818287002152988,
+          "meanRetDiff": 0.055153356279463724,
+          "medianRetDiff": 0.04537210029353811,
+          "eventLowerRetShare": 0.2596825396825397,
+          "eventMeanDd": -0.03917450944149588,
+          "controlMeanDd": -0.06862597323825109,
+          "meanDdDiff": 0.029451463796755156,
+          "medianDdDiff": 0.022891489491411066,
+          "eventDeeperDdShare": 0.3073015873015873
+        },
+        "10": {
+          "n": 1572,
+          "eventMeanRet": 0.027363913925227728,
+          "controlMeanRet": -0.05149316440268226,
+          "meanRetDiff": 0.07885707832791021,
+          "medianRetDiff": 0.0648222625218915,
+          "eventLowerRetShare": 0.2697201017811705,
+          "eventMeanDd": -0.052174524338388276,
+          "controlMeanDd": -0.09502217098264128,
+          "meanDdDiff": 0.04284764664425312,
+          "medianDdDiff": 0.03668198866116973,
+          "eventDeeperDdShare": 0.2767175572519084
+        },
+        "20": {
+          "n": 1572,
+          "eventMeanRet": 0.04677645393140935,
+          "controlMeanRet": -0.047064932201321096,
+          "meanRetDiff": 0.09384138613273033,
+          "medianRetDiff": 0.06820925339620604,
+          "eventLowerRetShare": 0.31615776081424934,
+          "eventMeanDd": -0.06998356379448233,
+          "controlMeanDd": -0.12039919954702731,
+          "meanDdDiff": 0.05041563575254506,
+          "medianDdDiff": 0.0444505164860905,
+          "eventDeeperDdShare": 0.2862595419847328
+        }
+      }
+    }
+  },
+  "results": null,
+  "verdict": null
+}
