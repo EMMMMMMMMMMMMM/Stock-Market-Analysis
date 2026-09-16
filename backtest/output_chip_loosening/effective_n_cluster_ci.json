@@ -1,0 +1,5761 @@
+{
+  "meta": {
+    "description": "筹码松动簇区间运行（7C-3）：兑现 5D-4 callMatrix，股票×年份双向 Bayesian 簇重采样逐组估计两端点区间与 effectiveN；样本不足只写不足不补参数",
+    "scriptVersion": "diag-chip-cluster-ci-v1",
+    "generatedAt": "2026-09-16T07:54:27.949Z",
+    "planSource": {
+      "file": "effective_n_plan.json",
+      "state": "blocked-awaiting-paired-controls",
+      "scriptVersion": "research-chip-loosening-v13"
+    },
+    "implementation": "chipEffectiveN.mjs::estimatePrimaryPair → csi500Research.mjs::twoWayClusterMean（直接 import，零复制）",
+    "clusterConfig": {
+      "reps": 1000,
+      "seed": 500
+    },
+    "endpoints": [
+      {
+        "id": "pairedRet20",
+        "differenceField": "retDiff20",
+        "definition": "事件未来20日收益 - 配对对照日未来20日收益",
+        "adverseWhen": "retDiff20 < 0"
+      },
+      {
+        "id": "pairedDd20",
+        "differenceField": "ddDiff20",
+        "definition": "事件未来20日最大回撤 - 配对对照日未来20日最大回撤",
+        "adverseWhen": "ddDiff20 < 0"
+      }
+    ],
+    "method": "股票×年份双向Bayesian簇重采样，1000次，seed=500（固定种子可复现）",
+    "effectiveNBasis": "差值<0 的二元不利方向率及其 95% 区间半宽折算；连续差值只用于方向与区间，不套用二项方差；分组 effectiveN 取两端点较小值，不择优报告",
+    "sampleFilter": "maxRawState in {'warning','confirmed'} 且 pairedRet20/pairedDd20 均为有限数（事件与对照均有完整未来20日窗口）；同一事件只以 detectedAt/asOf 计一次",
+    "sampleSource": "7A-3 events_control_* 配对明细分册（fieldNames+rows 两段式，分册动态解析）",
+    "groupingPolicy": "5D-4 callMatrix 21 位置：total、四数据池（mainAnchor49 只进 total/splits）、by_sector 标签逐组展开（csi500Pit=一级行业/techSector=科技子行业/bankSector=银行四层/retailSector=零售四子行业，缺失单列 unmapped，组序按 n 降序）、三段全池、三段×四数据池；三段边界复用 chipSplits.mjs 冻结口径",
+    "gradeTable": [
+      {
+        "max": 30,
+        "key": "caseOnly",
+        "label": "仅案例，不评价板块有效性"
+      },
+      {
+        "max": 100,
+        "key": "exploratory",
+        "label": "探索画像"
+      },
+      {
+        "max": 300,
+        "key": "directionScreen",
+        "label": "方向初筛"
+      },
+      {
+        "max": 780,
+        "key": "largerEffectsOnly",
+        "label": "仅能筛查较大效应，不能声称验证约10pp差异"
+      },
+      {
+        "max": null,
+        "key": "basePower",
+        "label": "具备约10pp胜率差的基础功效，仍须稳健性检查"
+      }
+    ],
+    "gradePolicy": "effectiveN 分级表述按上篇 §8.2 表；n=0 组 grade=insufficient-sample 且 effectiveN=null，不调用簇重采样不补参数",
+    "gateFactPolicy": "validation/recentEvaluation 两端点 ciExcludesZero/direction 为事实字段（上篇 §8.0 条 3 机读输入）；整体闸门判定属 7E-2，本文件不写",
+    "ensoPolicy": "ENSO 事件簇须 9C-4 取样 eventId 后另做事件簇重采样，本运行只用股票×年份，不冒充独立事件功效",
+    "anchorPolicy": "配对明细总行数=7A-3 diagnostics total.matchedN、warningConfirmed h20 行数=byMaxState pairedNByHorizon[20] 之和、各池行数=datasets[].matchedN，逐位互检不一致抛错",
+    "noVerdict": true,
+    "maxFileSizeBytes": 2097152,
+    "csvAllowed": false
+  },
+  "state": "cluster-ci-computed",
+  "runTask": "7C-3",
+  "sampleCounts": {
+    "matchedRowN": 16413,
+    "pairedRowN": 5442,
+    "byDataset": {
+      "csi500Pit": 12842,
+      "techSector": 444,
+      "bankSector": 975,
+      "retailSector": 1054,
+      "mainAnchor49": 1098
+    },
+    "bySplit": {
+      "development": 1894,
+      "validation": 1978,
+      "recentEvaluation": 1570,
+      "outOfRange": 0
+    }
+  },
+  "callMatrixN": 21,
+  "sectorGroupN": 140,
+  "results": {
+    "total": {
+      "n": 5442,
+      "stockN": 1045,
+      "yearN": 18,
+      "byEndpoint": {
+        "pairedRet20": {
+          "meanDifference": 0.06999189298940328,
+          "differenceCi95": [
+            0.05548778526956087,
+            0.08672614766860705
+          ],
+          "adverseRate": 0.3474825431826534,
+          "adverseRateCi95": [
+            0.3145291385869974,
+            0.3815199491600394
+          ],
+          "effectiveN": 776.366513404804
+        },
+        "pairedDd20": {
+          "meanDifference": 0.03769477295865271,
+          "differenceCi95": [
+            0.0312844676134957,
+            0.0491091841337159
+          ],
+          "adverseRate": 0.3232267548695333,
+          "adverseRateCi95": [
+            0.2910070009929632,
+            0.3547379774949916
+          ],
+          "effectiveN": 827.6018859406521
+        }
+      },
+      "effectiveN": 776.366513404804,
+      "grade": "largerEffectsOnly"
+    },
+    "datasets": {
+      "csi500Pit": {
+        "n": 4317,
+        "stockN": 894,
+        "yearN": 18,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.07657704194757012,
+            "differenceCi95": [
+              0.06082120322442631,
+              0.09474231901538027
+            ],
+            "adverseRate": 0.3386611072504054,
+            "adverseRateCi95": [
+              0.3025990160859322,
+              0.3755571680982499
+            ],
+            "effectiveN": 646.5675015582112
+          },
+          "pairedDd20": {
+            "meanDifference": 0.040948603718695444,
+            "differenceCi95": [
+              0.03246403811477574,
+              0.052167352247456174
+            ],
+            "adverseRate": 0.31202223766504517,
+            "adverseRateCi95": [
+              0.2793231554401418,
+              0.3474583902850254
+            ],
+            "effectiveN": 710.5400585646985
+          }
+        },
+        "effectiveN": 646.5675015582112,
+        "grade": "largerEffectsOnly"
+      },
+      "techSector": {
+        "n": 114,
+        "stockN": 35,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1108636927335995,
+            "differenceCi95": [
+              0.04996918348522707,
+              0.18512876570437917
+            ],
+            "adverseRate": 0.2719298245614035,
+            "adverseRateCi95": [
+              0.15252787021238046,
+              0.4152996167893159
+            ],
+            "effectiveN": 44.06003949831374
+          },
+          "pairedDd20": {
+            "meanDifference": 0.053793555758767576,
+            "differenceCi95": [
+              0.025858021029097157,
+              0.08254368134398063
+            ],
+            "adverseRate": 0.2894736842105263,
+            "adverseRateCi95": [
+              0.16737312479814842,
+              0.42820411202139846
+            ],
+            "effectiveN": 46.45612909119209
+          }
+        },
+        "effectiveN": 44.06003949831374,
+        "grade": "exploratory"
+      },
+      "bankSector": {
+        "n": 310,
+        "stockN": 42,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.011667632597009491,
+            "differenceCi95": [
+              -0.008005327068082976,
+              0.02823108739304292
+            ],
+            "adverseRate": 0.44516129032258067,
+            "adverseRateCi95": [
+              0.34793866519171857,
+              0.5784960137059508
+            ],
+            "effectiveN": 71.40002136735262
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0076635010718742935,
+            "differenceCi95": [
+              -0.002787481415168574,
+              0.01747089234204385
+            ],
+            "adverseRate": 0.44193548387096776,
+            "adverseRateCi95": [
+              0.3444293189068957,
+              0.554481722405597
+            ],
+            "effectiveN": 85.89346169816784
+          }
+        },
+        "effectiveN": 71.40002136735262,
+        "grade": "exploratory"
+      },
+      "retailSector": {
+        "n": 408,
+        "stockN": 78,
+        "yearN": 17,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.05498724328532292,
+            "differenceCi95": [
+              0.03003664815189299,
+              0.0864490925154758
+            ],
+            "adverseRate": 0.35784313725490197,
+            "adverseRateCi95": [
+              0.2837227043576829,
+              0.44591144510238295
+            ],
+            "effectiveN": 134.23462416104786
+          },
+          "pairedDd20": {
+            "meanDifference": 0.029767164070409902,
+            "differenceCi95": [
+              0.01284600908090521,
+              0.049416615948563586
+            ],
+            "adverseRate": 0.3382352941176471,
+            "adverseRateCi95": [
+              0.2602637464148307,
+              0.4248198609247058
+            ],
+            "effectiveN": 127.01839183370699
+          }
+        },
+        "effectiveN": 127.01839183370699,
+        "grade": "directionScreen"
+      }
+    },
+    "sectors": {
+      "csi500Pit:电力": {
+        "n": 242,
+        "stockN": 32,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.046970245570551274,
+            "differenceCi95": [
+              0.011370464660450694,
+              0.09900832710017335
+            ],
+            "adverseRate": 0.3884297520661157,
+            "adverseRateCi95": [
+              0.2758892359031511,
+              0.5111717223641116
+            ],
+            "effectiveN": 65.94042907825434
+          },
+          "pairedDd20": {
+            "meanDifference": 0.021346167393549303,
+            "differenceCi95": [
+              0.0049567070297304805,
+              0.03972861428309476
+            ],
+            "adverseRate": 0.384297520661157,
+            "adverseRateCi95": [
+              0.2575290549516631,
+              0.5175754263713636
+            ],
+            "effectiveN": 53.76616031809654
+          }
+        },
+        "effectiveN": 53.76616031809654,
+        "grade": "exploratory"
+      },
+      "csi500Pit:房地产开发": {
+        "n": 168,
+        "stockN": 26,
+        "yearN": 17,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.05229910807655806,
+            "differenceCi95": [
+              0.011994635906346808,
+              0.10323369746431613
+            ],
+            "adverseRate": 0.4226190476190476,
+            "adverseRateCi95": [
+              0.30039855407309707,
+              0.5491483368407027
+            ],
+            "effectiveN": 60.5979919763619
+          },
+          "pairedDd20": {
+            "meanDifference": 0.024595251687629344,
+            "differenceCi95": [
+              0.0008349948165092737,
+              0.05434419545543722
+            ],
+            "adverseRate": 0.39285714285714285,
+            "adverseRateCi95": [
+              0.2709546505126381,
+              0.5188749880640836
+            ],
+            "effectiveN": 59.63117525409724
+          }
+        },
+        "effectiveN": 59.63117525409724,
+        "grade": "exploratory"
+      },
+      "csi500Pit:证券": {
+        "n": 134,
+        "stockN": 25,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.07758275497567589,
+            "differenceCi95": [
+              0.024797143468561364,
+              0.12950732651727684
+            ],
+            "adverseRate": 0.30597014925373134,
+            "adverseRateCi95": [
+              0.1834461430396757,
+              0.45097642186324755
+            ],
+            "effectiveN": 45.591455607584955
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03609124187834407,
+            "differenceCi95": [
+              0.0033529505355145597,
+              0.06255997249282623
+            ],
+            "adverseRate": 0.3208955223880597,
+            "adverseRateCi95": [
+              0.2146551311246044,
+              0.44338394252084234
+            ],
+            "effectiveN": 64.0074666972293
+          }
+        },
+        "effectiveN": 45.591455607584955,
+        "grade": "exploratory"
+      },
+      "csi500Pit:化学制药": {
+        "n": 127,
+        "stockN": 26,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.04542388432169884,
+            "differenceCi95": [
+              -0.00008370466238216902,
+              0.10847614276025835
+            ],
+            "adverseRate": 0.3779527559055118,
+            "adverseRateCi95": [
+              0.25163870463309157,
+              0.5226056322031688
+            ],
+            "effectiveN": 49.20400418868798
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0303600114574077,
+            "differenceCi95": [
+              0.010424756981429946,
+              0.056258108933580596
+            ],
+            "adverseRate": 0.33858267716535434,
+            "adverseRateCi95": [
+              0.21711425790323688,
+              0.4665079019858081
+            ],
+            "effectiveN": 55.32757959245735
+          }
+        },
+        "effectiveN": 49.20400418868798,
+        "grade": "exploratory"
+      },
+      "csi500Pit:IT服务": {
+        "n": 96,
+        "stockN": 24,
+        "yearN": 17,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.15870111722808625,
+            "differenceCi95": [
+              0.08099519540041189,
+              0.24621754809497892
+            ],
+            "adverseRate": 0.20833333333333334,
+            "adverseRateCi95": [
+              0.08471095183720774,
+              0.3675457000894512
+            ],
+            "effectiveN": 31.681645255474947
+          },
+          "pairedDd20": {
+            "meanDifference": 0.08400605737783713,
+            "differenceCi95": [
+              0.04908348406458905,
+              0.13026726496391275
+            ],
+            "adverseRate": 0.20833333333333334,
+            "adverseRateCi95": [
+              0.0915247835713134,
+              0.35755102466219
+            ],
+            "effectiveN": 35.81164741234473
+          }
+        },
+        "effectiveN": 31.681645255474947,
+        "grade": "exploratory"
+      },
+      "csi500Pit:汽车零部件": {
+        "n": 95,
+        "stockN": 21,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.11058803938230927,
+            "differenceCi95": [
+              0.046559828181924515,
+              0.19133407042006717
+            ],
+            "adverseRate": 0.23157894736842105,
+            "adverseRateCi95": [
+              0.12444560873537179,
+              0.39169713172311066
+            ],
+            "effectiveN": 38.285126534265
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04002094383599166,
+            "differenceCi95": [
+              0.0014591385160048623,
+              0.07637330201374044
+            ],
+            "adverseRate": 0.25263157894736843,
+            "adverseRateCi95": [
+              0.12730591268447328,
+              0.4220170661267776
+            ],
+            "effectiveN": 33.40422263428606
+          }
+        },
+        "effectiveN": 33.40422263428606,
+        "grade": "exploratory"
+      },
+      "csi500Pit:生物制品": {
+        "n": 95,
+        "stockN": 20,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08360851814955439,
+            "differenceCi95": [
+              0.021749373012320584,
+              0.1789799138371454
+            ],
+            "adverseRate": 0.35789473684210527,
+            "adverseRateCi95": [
+              0.18612982713819076,
+              0.531416058518428
+            ],
+            "effectiveN": 29.619324785872994
+          },
+          "pairedDd20": {
+            "meanDifference": 0.05340008374436032,
+            "differenceCi95": [
+              0.020172833154451217,
+              0.10191941287750525
+            ],
+            "adverseRate": 0.29473684210526313,
+            "adverseRateCi95": [
+              0.13663531813762447,
+              0.48605706795510606
+            ],
+            "effectiveN": 26.161213740278683
+          }
+        },
+        "effectiveN": 26.161213740278683,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:工业金属": {
+        "n": 92,
+        "stockN": 19,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08110068288685567,
+            "differenceCi95": [
+              0.02515432857677774,
+              0.14622916281837586
+            ],
+            "adverseRate": 0.34782608695652173,
+            "adverseRateCi95": [
+              0.19504194218164086,
+              0.5140990764373297
+            ],
+            "effectiveN": 34.242131274332095
+          },
+          "pairedDd20": {
+            "meanDifference": 0.043713991088751965,
+            "differenceCi95": [
+              0.012247750201531663,
+              0.0834118843030944
+            ],
+            "adverseRate": 0.2826086956521739,
+            "adverseRateCi95": [
+              0.15507507752137004,
+              0.44827808147409925
+            ],
+            "effectiveN": 36.23906065739105
+          }
+        },
+        "effectiveN": 34.242131274332095,
+        "grade": "exploratory"
+      },
+      "csi500Pit:中药": {
+        "n": 91,
+        "stockN": 15,
+        "yearN": 17,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.050510363522878715,
+            "differenceCi95": [
+              0.01382966898993256,
+              0.09579517363219459
+            ],
+            "adverseRate": 0.3626373626373626,
+            "adverseRateCi95": [
+              0.22612776541167826,
+              0.5058145433721488
+            ],
+            "effectiveN": 45.403299145230406
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03193032255904966,
+            "differenceCi95": [
+              0.006012258805210102,
+              0.07197931600640882
+            ],
+            "adverseRate": 0.34065934065934067,
+            "adverseRateCi95": [
+              0.18866617341714245,
+              0.4809685454179216
+            ],
+            "effectiveN": 40.395930317104984
+          }
+        },
+        "effectiveN": 40.395930317104984,
+        "grade": "exploratory"
+      },
+      "csi500Pit:一般零售": {
+        "n": 88,
+        "stockN": 13,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.037284583150009376,
+            "differenceCi95": [
+              -0.0029571325307131083,
+              0.0828020666682716
+            ],
+            "adverseRate": 0.3522727272727273,
+            "adverseRateCi95": [
+              0.198235589749841,
+              0.5376087809004124
+            ],
+            "effectiveN": 30.443057987870336
+          },
+          "pairedDd20": {
+            "meanDifference": 0.015670064397613252,
+            "differenceCi95": [
+              -0.010831215039692128,
+              0.03819753435846154
+            ],
+            "adverseRate": 0.32954545454545453,
+            "adverseRateCi95": [
+              0.18419290039801506,
+              0.5043578255961073
+            ],
+            "effectiveN": 33.12144646309655
+          }
+        },
+        "effectiveN": 30.443057987870336,
+        "grade": "exploratory"
+      },
+      "csi500Pit:航运港口": {
+        "n": 87,
+        "stockN": 12,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.042102652677806766,
+            "differenceCi95": [
+              -0.004260563875729289,
+              0.1185112922022854
+            ],
+            "adverseRate": 0.45977011494252873,
+            "adverseRateCi95": [
+              0.240857935338656,
+              0.6541268566637158
+            ],
+            "effectiveN": 22.347347624918253
+          },
+          "pairedDd20": {
+            "meanDifference": 0.022180607670058233,
+            "differenceCi95": [
+              -0.008878359858190452,
+              0.06975482941753065
+            ],
+            "adverseRate": 0.42528735632183906,
+            "adverseRateCi95": [
+              0.2304574634230788,
+              0.6220964505009305
+            ],
+            "effectiveN": 24.486883775337724
+          }
+        },
+        "effectiveN": 22.347347624918253,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:化学制品": {
+        "n": 83,
+        "stockN": 16,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.13547679879920502,
+            "differenceCi95": [
+              0.05050107262108788,
+              0.2377758229399765
+            ],
+            "adverseRate": 0.27710843373493976,
+            "adverseRateCi95": [
+              0.14692236680253282,
+              0.4614226656019128
+            ],
+            "effectiveN": 31.12095466364287
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0664317566216321,
+            "differenceCi95": [
+              0.027760326256899413,
+              0.11861266477023387
+            ],
+            "adverseRate": 0.24096385542168675,
+            "adverseRateCi95": [
+              0.1056573232498454,
+              0.40274917013562056
+            ],
+            "effectiveN": 31.842343809798468
+          }
+        },
+        "effectiveN": 31.12095466364287,
+        "grade": "exploratory"
+      },
+      "csi500Pit:煤炭开采": {
+        "n": 80,
+        "stockN": 13,
+        "yearN": 17,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.04135752645979207,
+            "differenceCi95": [
+              -0.02843297831430603,
+              0.10125507707958838
+            ],
+            "adverseRate": 0.325,
+            "adverseRateCi95": [
+              0.16544305341133905,
+              0.5023204662854565
+            ],
+            "effectiveN": 29.704037296837118
+          },
+          "pairedDd20": {
+            "meanDifference": 0.017531069694869138,
+            "differenceCi95": [
+              -0.009457001119514672,
+              0.0505391340120922
+            ],
+            "adverseRate": 0.375,
+            "adverseRateCi95": [
+              0.20366232052106464,
+              0.5730461848248432
+            ],
+            "effectiveN": 26.395359319187566
+          }
+        },
+        "effectiveN": 26.395359319187566,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:半导体": {
+        "n": 79,
+        "stockN": 35,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.13353996833263826,
+            "differenceCi95": [
+              0.042422460166071894,
+              0.20925878306985682
+            ],
+            "adverseRate": 0.27848101265822783,
+            "adverseRateCi95": [
+              0.1213693317449525,
+              0.4898203188746183
+            ],
+            "effectiveN": 22.743434017539737
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06344043166763516,
+            "differenceCi95": [
+              0.029991409451588853,
+              0.09637467662882555
+            ],
+            "adverseRate": 0.22784810126582278,
+            "adverseRateCi95": [
+              0.1078242200123075,
+              0.3944527778235461
+            ],
+            "effectiveN": 32.90647592261332
+          }
+        },
+        "effectiveN": 22.743434017539737,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:电网设备": {
+        "n": 79,
+        "stockN": 13,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.0981822037898927,
+            "differenceCi95": [
+              0.03702362383894624,
+              0.16951230485692903
+            ],
+            "adverseRate": 0.25316455696202533,
+            "adverseRateCi95": [
+              0.09918530263407968,
+              0.45328019967315014
+            ],
+            "effectiveN": 23.171845419597517
+          },
+          "pairedDd20": {
+            "meanDifference": 0.052748587535138516,
+            "differenceCi95": [
+              0.01904491721477154,
+              0.08838030951155003
+            ],
+            "adverseRate": 0.26582278481012656,
+            "adverseRateCi95": [
+              0.11783899003239016,
+              0.44072967849511924
+            ],
+            "effectiveN": 28.764325708153326
+          }
+        },
+        "effectiveN": 23.171845419597517,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:普钢": {
+        "n": 77,
+        "stockN": 15,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.05427162928897411,
+            "differenceCi95": [
+              0.017989152957347765,
+              0.10104733159025878
+            ],
+            "adverseRate": 0.37662337662337664,
+            "adverseRateCi95": [
+              0.21195221750134716,
+              0.5586707899011907
+            ],
+            "effectiveN": 30.010671110103296
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03157546784494827,
+            "differenceCi95": [
+              0.007871117738974236,
+              0.05953949775486334
+            ],
+            "adverseRate": 0.3246753246753247,
+            "adverseRateCi95": [
+              0.16169098813275207,
+              0.4914097299373427
+            ],
+            "effectiveN": 30.991797674763102
+          }
+        },
+        "effectiveN": 30.010671110103296,
+        "grade": "exploratory"
+      },
+      "csi500Pit:环境治理": {
+        "n": 77,
+        "stockN": 10,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.031704674989844604,
+            "differenceCi95": [
+              -0.0010996026089021556,
+              0.0700048509537575
+            ],
+            "adverseRate": 0.4675324675324675,
+            "adverseRateCi95": [
+              0.272130544066357,
+              0.6544481166621924
+            ],
+            "effectiveN": 26.17149435661284
+          },
+          "pairedDd20": {
+            "meanDifference": 0.013981870974081262,
+            "differenceCi95": [
+              -0.011158631464238119,
+              0.03855250970049002
+            ],
+            "adverseRate": 0.4025974025974026,
+            "adverseRateCi95": [
+              0.2376695465005661,
+              0.5678295122476251
+            ],
+            "effectiveN": 33.90481566933749
+          }
+        },
+        "effectiveN": 26.17149435661284,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:专用设备": {
+        "n": 72,
+        "stockN": 14,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.03517802436452014,
+            "differenceCi95": [
+              0.002236080901791314,
+              0.08071764263758033
+            ],
+            "adverseRate": 0.4166666666666667,
+            "adverseRateCi95": [
+              0.2510428739008517,
+              0.5717393325548534
+            ],
+            "effectiveN": 36.315276730409465
+          },
+          "pairedDd20": {
+            "meanDifference": 0.026273908905213923,
+            "differenceCi95": [
+              -0.0001869026331885143,
+              0.05264644520638532
+            ],
+            "adverseRate": 0.2916666666666667,
+            "adverseRateCi95": [
+              0.14735547142321548,
+              0.4503184788561048
+            ],
+            "effectiveN": 34.58735930248506
+          }
+        },
+        "effectiveN": 34.58735930248506,
+        "grade": "exploratory"
+      },
+      "csi500Pit:元件": {
+        "n": 72,
+        "stockN": 13,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08873261790908456,
+            "differenceCi95": [
+              -0.005301580974365053,
+              0.1714018846388514
+            ],
+            "adverseRate": 0.3194444444444444,
+            "adverseRateCi95": [
+              0.13412356454607435,
+              0.528829852180935
+            ],
+            "effectiveN": 21.442872722924424
+          },
+          "pairedDd20": {
+            "meanDifference": 0.05565960384592539,
+            "differenceCi95": [
+              0.016780746222570288,
+              0.10086041502736506
+            ],
+            "adverseRate": 0.2361111111111111,
+            "adverseRateCi95": [
+              0.0935181366859503,
+              0.44887590387362514
+            ],
+            "effectiveN": 21.947604585255412
+          }
+        },
+        "effectiveN": 21.442872722924424,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:化学原料": {
+        "n": 66,
+        "stockN": 12,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.04991378812626601,
+            "differenceCi95": [
+              -0.04416283734769732,
+              0.14299323631279148
+            ],
+            "adverseRate": 0.3939393939393939,
+            "adverseRateCi95": [
+              0.19990548706811784,
+              0.6243414215408895
+            ],
+            "effectiveN": 20.36541715619475
+          },
+          "pairedDd20": {
+            "meanDifference": 0.02988073603677192,
+            "differenceCi95": [
+              -0.011496528158984144,
+              0.0720347867861179
+            ],
+            "adverseRate": 0.36363636363636365,
+            "adverseRateCi95": [
+              0.1637596397866118,
+              0.6108269334666557
+            ],
+            "effectiveN": 17.790944169051826
+          }
+        },
+        "effectiveN": 17.790944169051826,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:医药商业": {
+        "n": 64,
+        "stockN": 11,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.06178501584671006,
+            "differenceCi95": [
+              0.003988023373785743,
+              0.13693441269610424
+            ],
+            "adverseRate": 0.390625,
+            "adverseRateCi95": [
+              0.19224187777643117,
+              0.6234226525697649
+            ],
+            "effectiveN": 19.674242705325515
+          },
+          "pairedDd20": {
+            "meanDifference": 0.034539036495486966,
+            "differenceCi95": [
+              0.00505899415166098,
+              0.060395176763555186
+            ],
+            "adverseRate": 0.234375,
+            "adverseRateCi95": [
+              0.0910343088941034,
+              0.4263453268758099
+            ],
+            "effectiveN": 24.52470978770651
+          }
+        },
+        "effectiveN": 19.674242705325515,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:unmapped": {
+        "n": 60,
+        "stockN": 23,
+        "yearN": 12,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.03473993609767883,
+            "differenceCi95": [
+              -0.013816435787192815,
+              0.09950639819955973
+            ],
+            "adverseRate": 0.43333333333333335,
+            "adverseRateCi95": [
+              0.285528679144373,
+              0.5797950393434108
+            ],
+            "effectiveN": 43.575327853129714
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0285459754078576,
+            "differenceCi95": [
+              -0.004084506329356879,
+              0.06467409905986991
+            ],
+            "adverseRate": 0.36666666666666664,
+            "adverseRateCi95": [
+              0.20326080333654148,
+              0.5387806603052104
+            ],
+            "effectiveN": 31.69855424713984
+          }
+        },
+        "effectiveN": 31.69855424713984,
+        "grade": "exploratory"
+      },
+      "csi500Pit:电池": {
+        "n": 60,
+        "stockN": 24,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1512301670502108,
+            "differenceCi95": [
+              0.043968395770218945,
+              0.26144283927653644
+            ],
+            "adverseRate": 0.23333333333333334,
+            "adverseRateCi95": [
+              0.08925022465253483,
+              0.4728376454262
+            ],
+            "effectiveN": 18.682147101843494
+          },
+          "pairedDd20": {
+            "meanDifference": 0.08964045893595372,
+            "differenceCi95": [
+              0.05203010350235232,
+              0.12553364491076818
+            ],
+            "adverseRate": 0.15,
+            "adverseRateCi95": [
+              0.047539642713183485,
+              0.3390234390182194
+            ],
+            "effectiveN": 23.059691054172887
+          }
+        },
+        "effectiveN": 18.682147101843494,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:通信设备": {
+        "n": 58,
+        "stockN": 19,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.12893742989103818,
+            "differenceCi95": [
+              0.029021541643815166,
+              0.2532587406349988
+            ],
+            "adverseRate": 0.3103448275862069,
+            "adverseRateCi95": [
+              0.12792660483444218,
+              0.5101314317240954
+            ],
+            "effectiveN": 22.51418904300687
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0649147237844296,
+            "differenceCi95": [
+              0.01872798258781251,
+              0.12925532829774278
+            ],
+            "adverseRate": 0.2413793103448276,
+            "adverseRateCi95": [
+              0.09499352926010841,
+              0.42445047457467444
+            ],
+            "effectiveN": 25.923851458021776
+          }
+        },
+        "effectiveN": 22.51418904300687,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:航空装备": {
+        "n": 56,
+        "stockN": 15,
+        "yearN": 17,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1814752900403564,
+            "differenceCi95": [
+              0.0990246234067782,
+              0.29333882992087984
+            ],
+            "adverseRate": 0.10714285714285714,
+            "adverseRateCi95": [
+              0.029438461038331205,
+              0.22983243740844952
+            ],
+            "effectiveN": 36.605640380978436
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06471199277212945,
+            "differenceCi95": [
+              0.021843470623407763,
+              0.10517008187539735
+            ],
+            "adverseRate": 0.14285714285714285,
+            "adverseRateCi95": [
+              0.037011415076840325,
+              0.3260099664388461
+            ],
+            "effectiveN": 22.528691748348365
+          }
+        },
+        "effectiveN": 22.528691748348365,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:多元金融": {
+        "n": 53,
+        "stockN": 12,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.06002816903181144,
+            "differenceCi95": [
+              -0.008795567613526458,
+              0.16616702790785207
+            ],
+            "adverseRate": 0.33962264150943394,
+            "adverseRateCi95": [
+              0.15382107619979998,
+              0.5090713889587564
+            ],
+            "effectiveN": 27.308132814374964
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04530917074650752,
+            "differenceCi95": [
+              0.007210505969975631,
+              0.11173198793357099
+            ],
+            "adverseRate": 0.3584905660377358,
+            "adverseRateCi95": [
+              0.1739595658403115,
+              0.5402554578196607
+            ],
+            "effectiveN": 26.338365292966927
+          }
+        },
+        "effectiveN": 26.338365292966927,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:医疗器械": {
+        "n": 51,
+        "stockN": 14,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08792044399274906,
+            "differenceCi95": [
+              0.01079420912222814,
+              0.16410241237062181
+            ],
+            "adverseRate": 0.2549019607843137,
+            "adverseRateCi95": [
+              0.06750196844724908,
+              0.48586379120036977
+            ],
+            "effectiveN": 16.674569789738673
+          },
+          "pairedDd20": {
+            "meanDifference": 0.05216623185719029,
+            "differenceCi95": [
+              -0.000725359053568516,
+              0.10290718272874472
+            ],
+            "adverseRate": 0.21568627450980393,
+            "adverseRateCi95": [
+              0.04825409918496388,
+              0.47460631156990163
+            ],
+            "effectiveN": 14.300374681505271
+          }
+        },
+        "effectiveN": 14.300374681505271,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:物流": {
+        "n": 51,
+        "stockN": 9,
+        "yearN": 12,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.006334934641635161,
+            "differenceCi95": [
+              -0.07195468080259691,
+              0.07016063522700727
+            ],
+            "adverseRate": 0.47058823529411764,
+            "adverseRateCi95": [
+              0.262737540484557,
+              0.6387039864835415
+            ],
+            "effectiveN": 27.083738607142095
+          },
+          "pairedDd20": {
+            "meanDifference": -0.00005051072261789941,
+            "differenceCi95": [
+              -0.03727559987424958,
+              0.03941669235158372
+            ],
+            "adverseRate": 0.43137254901960786,
+            "adverseRateCi95": [
+              0.23723608017728207,
+              0.5934640955698103
+            ],
+            "effectiveN": 29.702726604661333
+          }
+        },
+        "effectiveN": 27.083738607142095,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:铁路公路": {
+        "n": 51,
+        "stockN": 7,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.00443836606985881,
+            "differenceCi95": [
+              -0.029147892175768495,
+              0.04555393465562372
+            ],
+            "adverseRate": 0.47058823529411764,
+            "adverseRateCi95": [
+              0.19802740639230268,
+              0.7005470215093073
+            ],
+            "effectiveN": 15.160054087917459
+          },
+          "pairedDd20": {
+            "meanDifference": 0.004958444392458619,
+            "differenceCi95": [
+              -0.01682673156501675,
+              0.02683481324215683
+            ],
+            "adverseRate": 0.47058823529411764,
+            "adverseRateCi95": [
+              0.23844263362999477,
+              0.667243360106632
+            ],
+            "effectiveN": 20.820720912441725
+          }
+        },
+        "effectiveN": 15.160054087917459,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:航空机场": {
+        "n": 50,
+        "stockN": 6,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.04153600666138754,
+            "differenceCi95": [
+              -0.012826747590761406,
+              0.13600610252126974
+            ],
+            "adverseRate": 0.46,
+            "adverseRateCi95": [
+              0.26367858050871557,
+              0.6769881692912888
+            ],
+            "effectiveN": 22.344609204709855
+          },
+          "pairedDd20": {
+            "meanDifference": 0.022892767189024162,
+            "differenceCi95": [
+              -0.013029546461148503,
+              0.07814088821523951
+            ],
+            "adverseRate": 0.42,
+            "adverseRateCi95": [
+              0.2480963241855579,
+              0.6445010085358925
+            ],
+            "effectiveN": 23.821651242042513
+          }
+        },
+        "effectiveN": 22.344609204709855,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:农化制品": {
+        "n": 48,
+        "stockN": 10,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08526894384515604,
+            "differenceCi95": [
+              0.02526286725080203,
+              0.15484691272548626
+            ],
+            "adverseRate": 0.2916666666666667,
+            "adverseRateCi95": [
+              0.12986622377045665,
+              0.4519556754031139
+            ],
+            "effectiveN": 30.601562931647
+          },
+          "pairedDd20": {
+            "meanDifference": 0.02495856365839147,
+            "differenceCi95": [
+              -0.00896121286175719,
+              0.06604267090658467
+            ],
+            "adverseRate": 0.375,
+            "adverseRateCi95": [
+              0.15671681112731733,
+              0.6209344051925327
+            ],
+            "effectiveN": 16.712454054482624
+          }
+        },
+        "effectiveN": 16.712454054482624,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:农商行": {
+        "n": 48,
+        "stockN": 7,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.026025451043161424,
+            "differenceCi95": [
+              -0.02388548414815956,
+              0.06591276010418542
+            ],
+            "adverseRate": 0.3541666666666667,
+            "adverseRateCi95": [
+              0.1500632534974445,
+              0.6203197152897509
+            ],
+            "effectiveN": 15.893909312796305
+          },
+          "pairedDd20": {
+            "meanDifference": 0.024012620061032358,
+            "differenceCi95": [
+              -0.0019436323250244013,
+              0.04912341216553491
+            ],
+            "adverseRate": 0.3541666666666667,
+            "adverseRateCi95": [
+              0.15204979060749238,
+              0.5989707125856477
+            ],
+            "effectiveN": 17.59701087584031
+          }
+        },
+        "effectiveN": 15.893909312796305,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:军工电子": {
+        "n": 47,
+        "stockN": 10,
+        "yearN": 13,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.09765398971310983,
+            "differenceCi95": [
+              0.05252455765881159,
+              0.15102805801657898
+            ],
+            "adverseRate": 0.2127659574468085,
+            "adverseRateCi95": [
+              0.09083171803746391,
+              0.36809128409622965
+            ],
+            "effectiveN": 33.48151213020636
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06275909217227452,
+            "differenceCi95": [
+              0.027198355228864247,
+              0.0943059576459095
+            ],
+            "adverseRate": 0.1702127659574468,
+            "adverseRateCi95": [
+              0.0559471860292961,
+              0.32767394695794494
+            ],
+            "effectiveN": 29.39450752437625
+          }
+        },
+        "effectiveN": 29.39450752437625,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:消费电子": {
+        "n": 45,
+        "stockN": 12,
+        "yearN": 13,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08783110241049483,
+            "differenceCi95": [
+              0.0013195875834324927,
+              0.23251907279360073
+            ],
+            "adverseRate": 0.4444444444444444,
+            "adverseRateCi95": [
+              0.22555783124930953,
+              0.6474368014482417
+            ],
+            "effectiveN": 21.31774958606143
+          },
+          "pairedDd20": {
+            "meanDifference": 0.028498956024295405,
+            "differenceCi95": [
+              -0.012741548767471848,
+              0.07286778527657183
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.19218227136506574,
+              0.6076584272171447
+            ],
+            "effectiveN": 21.364422913728554
+          }
+        },
+        "effectiveN": 21.31774958606143,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:炼化及贸易": {
+        "n": 42,
+        "stockN": 7,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.06611979134683235,
+            "differenceCi95": [
+              -0.0008163076115958,
+              0.1745137938099148
+            ],
+            "adverseRate": 0.35714285714285715,
+            "adverseRateCi95": [
+              0.15342422977009115,
+              0.5903009827714478
+            ],
+            "effectiveN": 18.4846275786031
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03875946527704438,
+            "differenceCi95": [
+              0.002984410424744689,
+              0.08229522623700855
+            ],
+            "adverseRate": 0.40476190476190477,
+            "adverseRateCi95": [
+              0.19763089584467217,
+              0.6531042702078571
+            ],
+            "effectiveN": 17.845819430844177
+          }
+        },
+        "effectiveN": 17.845819430844177,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:光学光电子": {
+        "n": 40,
+        "stockN": 11,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.09837898274166874,
+            "differenceCi95": [
+              0.008296030816443973,
+              0.24811164550131315
+            ],
+            "adverseRate": 0.275,
+            "adverseRateCi95": [
+              0.08138891134832908,
+              0.5085604938740133
+            ],
+            "effectiveN": 16.789514083944525
+          },
+          "pairedDd20": {
+            "meanDifference": 0.049960757315421524,
+            "differenceCi95": [
+              0.0016265455701253001,
+              0.10770377226695017
+            ],
+            "adverseRate": 0.3,
+            "adverseRateCi95": [
+              0.08593894664520967,
+              0.602754390810748
+            ],
+            "effectiveN": 12.08148897968062
+          }
+        },
+        "effectiveN": 12.08148897968062,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:光伏设备": {
+        "n": 39,
+        "stockN": 13,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1516959042505995,
+            "differenceCi95": [
+              0.019226907804370218,
+              0.2883885281622123
+            ],
+            "adverseRate": 0.2564102564102564,
+            "adverseRateCi95": [
+              0.06858967687747662,
+              0.5643987544612469
+            ],
+            "effectiveN": 11.918235706676628
+          },
+          "pairedDd20": {
+            "meanDifference": 0.059323417857590335,
+            "differenceCi95": [
+              0.012492121316948716,
+              0.1034640238700697
+            ],
+            "adverseRate": 0.20512820512820512,
+            "adverseRateCi95": [
+              0.04689272502468023,
+              0.4694776545087372
+            ],
+            "effectiveN": 14.030288166637357
+          }
+        },
+        "effectiveN": 11.918235706676628,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:基础建设": {
+        "n": 39,
+        "stockN": 6,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.07221795730195356,
+            "differenceCi95": [
+              0.005122682763762633,
+              0.1589382936954089
+            ],
+            "adverseRate": 0.38461538461538464,
+            "adverseRateCi95": [
+              0.13596712751248774,
+              0.652103890050372
+            ],
+            "effectiveN": 13.652614703765225
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0326421577408876,
+            "differenceCi95": [
+              -0.00103891790179515,
+              0.07520698413730073
+            ],
+            "adverseRate": 0.38461538461538464,
+            "adverseRateCi95": [
+              0.16934941539350673,
+              0.617521049370802
+            ],
+            "effectiveN": 18.107424790050658
+          }
+        },
+        "effectiveN": 13.652614703765225,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:水泥": {
+        "n": 39,
+        "stockN": 6,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.13784010766811752,
+            "differenceCi95": [
+              0.010269417113504906,
+              0.3501691858206968
+            ],
+            "adverseRate": 0.2564102564102564,
+            "adverseRateCi95": [
+              0.07174311952263962,
+              0.5015693539243443
+            ],
+            "effectiveN": 15.858243414169609
+          },
+          "pairedDd20": {
+            "meanDifference": 0.05603415492025684,
+            "differenceCi95": [
+              0.0026492292837992245,
+              0.12609713130759764
+            ],
+            "adverseRate": 0.358974358974359,
+            "adverseRateCi95": [
+              0.15346566199575146,
+              0.5918975745485958
+            ],
+            "effectiveN": 18.395290400546763
+          }
+        },
+        "effectiveN": 15.858243414169609,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:计算机设备": {
+        "n": 39,
+        "stockN": 8,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.09148847775199964,
+            "differenceCi95": [
+              -0.005392618980356913,
+              0.2054464085406562
+            ],
+            "adverseRate": 0.3333333333333333,
+            "adverseRateCi95": [
+              0.1093095802988439,
+              0.619961167753972
+            ],
+            "effectiveN": 13.095143068952313
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06299920485354504,
+            "differenceCi95": [
+              0.02918946110692946,
+              0.11895745352485101
+            ],
+            "adverseRate": 0.1794871794871795,
+            "adverseRateCi95": [
+              0.05393237810730144,
+              0.3632933499361923
+            ],
+            "effectiveN": 23.646120129097888
+          }
+        },
+        "effectiveN": 13.095143068952313,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:城商行": {
+        "n": 38,
+        "stockN": 9,
+        "yearN": 9,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.014099778494794874,
+            "differenceCi95": [
+              -0.022676309661062,
+              0.03904512281018247
+            ],
+            "adverseRate": 0.39473684210526316,
+            "adverseRateCi95": [
+              0.19029953957229917,
+              0.6182946338944104
+            ],
+            "effectiveN": 20.042249007517604
+          },
+          "pairedDd20": {
+            "meanDifference": 0.003046076769510102,
+            "differenceCi95": [
+              -0.014509042067678732,
+              0.019360973544918062
+            ],
+            "adverseRate": 0.4473684210526316,
+            "adverseRateCi95": [
+              0.252461765789091,
+              0.6345262363247874
+            ],
+            "effectiveN": 26.0255460776455
+          }
+        },
+        "effectiveN": 20.042249007517604,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:服装家纺": {
+        "n": 38,
+        "stockN": 5,
+        "yearN": 12,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.04034837298934829,
+            "differenceCi95": [
+              -0.003153970789888918,
+              0.13493409608624904
+            ],
+            "adverseRate": 0.47368421052631576,
+            "adverseRateCi95": [
+              0.23303645860968333,
+              0.7032186974130463
+            ],
+            "effectiveN": 17.32905988107927
+          },
+          "pairedDd20": {
+            "meanDifference": 0.02686094083287279,
+            "differenceCi95": [
+              -0.0036647809082824526,
+              0.09628399866103995
+            ],
+            "adverseRate": 0.4473684210526316,
+            "adverseRateCi95": [
+              0.15598653748180139,
+              0.7332749642121775
+            ],
+            "effectiveN": 11.39954336204221
+          }
+        },
+        "effectiveN": 11.39954336204221,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:软件开发": {
+        "n": 38,
+        "stockN": 11,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1624991201291437,
+            "differenceCi95": [
+              0.06902531127908645,
+              0.29068020391148836
+            ],
+            "adverseRate": 0.15789473684210525,
+            "adverseRateCi95": [
+              0.029137831305318492,
+              0.3966742293513285
+            ],
+            "effectiveN": 15.12535093622594
+          },
+          "pairedDd20": {
+            "meanDifference": 0.07657458862173842,
+            "differenceCi95": [
+              0.034782426105948505,
+              0.11666486183053612
+            ],
+            "adverseRate": 0.15789473684210525,
+            "adverseRateCi95": [
+              0.018927527411382466,
+              0.39529305993876884
+            ],
+            "effectiveN": 14.424025501566929
+          }
+        },
+        "effectiveN": 14.424025501566929,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:通用设备": {
+        "n": 36,
+        "stockN": 10,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.11453246417504898,
+            "differenceCi95": [
+              0.03803592339063785,
+              0.2470834461585298
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.10749197933877741,
+              0.47871312470308836
+            ],
+            "effectiveN": 20.90778345284333
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06959747530249778,
+            "differenceCi95": [
+              0.018306932663971896,
+              0.16596188886780974
+            ],
+            "adverseRate": 0.19444444444444445,
+            "adverseRateCi95": [
+              0.043977535805501185,
+              0.43563030517049267
+            ],
+            "effectiveN": 15.691366522584426
+          }
+        },
+        "effectiveN": 15.691366522584426,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:出版": {
+        "n": 34,
+        "stockN": 7,
+        "yearN": 13,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.07402397186571257,
+            "differenceCi95": [
+              0.00422280705570917,
+              0.21059727337911094
+            ],
+            "adverseRate": 0.38235294117647056,
+            "adverseRateCi95": [
+              0.14419866596722314,
+              0.6251262169612807
+            ],
+            "effectiveN": 15.689808120668129
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06197545945046429,
+            "differenceCi95": [
+              0.006201659732252441,
+              0.20459282240860618
+            ],
+            "adverseRate": 0.38235294117647056,
+            "adverseRateCi95": [
+              0.14298746730535886,
+              0.5823508861087847
+            ],
+            "effectiveN": 18.798757999004177
+          }
+        },
+        "effectiveN": 15.689808120668129,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:工程机械": {
+        "n": 34,
+        "stockN": 7,
+        "yearN": 12,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.04653020176604419,
+            "differenceCi95": [
+              -0.03715825714150252,
+              0.14152692236093842
+            ],
+            "adverseRate": 0.38235294117647056,
+            "adverseRateCi95": [
+              0.15880645211814376,
+              0.6915228669491191
+            ],
+            "effectiveN": 12.78747473892165
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04145105338173409,
+            "differenceCi95": [
+              0.00008545953608381775,
+              0.07832100092515772
+            ],
+            "adverseRate": 0.2647058823529412,
+            "adverseRateCi95": [
+              0.06907954731023618,
+              0.602833554732464
+            ],
+            "effectiveN": 10.498192226225392
+          }
+        },
+        "effectiveN": 10.498192226225392,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:油服工程": {
+        "n": 33,
+        "stockN": 5,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08510740019132074,
+            "differenceCi95": [
+              0.01956297406379348,
+              0.19125312782699694
+            ],
+            "adverseRate": 0.30303030303030304,
+            "adverseRateCi95": [
+              0.07127939302164189,
+              0.6292980432855948
+            ],
+            "effectiveN": 10.422566186386064
+          },
+          "pairedDd20": {
+            "meanDifference": 0.05302107183406297,
+            "differenceCi95": [
+              0.015213413577784819,
+              0.1160938016092084
+            ],
+            "adverseRate": 0.24242424242424243,
+            "adverseRateCi95": [
+              0.07841251455812615,
+              0.4523088291751213
+            ],
+            "effectiveN": 20.187004555040332
+          }
+        },
+        "effectiveN": 10.422566186386064,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:燃气": {
+        "n": 33,
+        "stockN": 4,
+        "yearN": 12,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.058893369032825174,
+            "differenceCi95": [
+              -0.0077827950555617986,
+              0.14628191229954576
+            ],
+            "adverseRate": 0.3939393939393939,
+            "adverseRateCi95": [
+              0.11524389881279194,
+              0.7175381256467046
+            ],
+            "effectiveN": 10.113470256579236
+          },
+          "pairedDd20": {
+            "meanDifference": 0.024385517029474797,
+            "differenceCi95": [
+              -0.010899992704950817,
+              0.06736451132410934
+            ],
+            "adverseRate": 0.3939393939393939,
+            "adverseRateCi95": [
+              0.1037006793303794,
+              0.7205903582963693
+            ],
+            "effectiveN": 9.640567367720717
+          }
+        },
+        "effectiveN": 9.640567367720717,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:非白酒": {
+        "n": 33,
+        "stockN": 5,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.0650917177344266,
+            "differenceCi95": [
+              -0.016237857083728442,
+              0.18836493999505924
+            ],
+            "adverseRate": 0.3333333333333333,
+            "adverseRateCi95": [
+              0.08798530022107061,
+              0.643708292517783
+            ],
+            "effectiveN": 11.057142057042817
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03799906487955373,
+            "differenceCi95": [
+              -0.010786315739224756,
+              0.10508952691191728
+            ],
+            "adverseRate": 0.2727272727272727,
+            "adverseRateCi95": [
+              0.06999173239889649,
+              0.5261137376637343
+            ],
+            "effectiveN": 14.649943694163559
+          }
+        },
+        "effectiveN": 11.057142057042817,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:小金属": {
+        "n": 31,
+        "stockN": 7,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.11273121640257087,
+            "differenceCi95": [
+              0.018235560975771982,
+              0.1982595547406849
+            ],
+            "adverseRate": 0.1935483870967742,
+            "adverseRateCi95": [
+              0.06103713007873167,
+              0.38591282963951545
+            ],
+            "effectiveN": 22.725086765736496
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04393681315421261,
+            "differenceCi95": [
+              0.006820027523342114,
+              0.08388903811400535
+            ],
+            "adverseRate": 0.1935483870967742,
+            "adverseRateCi95": [
+              0.06060780864721105,
+              0.38151273072125375
+            ],
+            "effectiveN": 23.290952443477597
+          }
+        },
+        "effectiveN": 22.725086765736496,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:种植业": {
+        "n": 31,
+        "stockN": 4,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08407930604250238,
+            "differenceCi95": [
+              0.03040451625971414,
+              0.14434537192548919
+            ],
+            "adverseRate": 0.22580645161290322,
+            "adverseRateCi95": [
+              0.044666455653902086,
+              0.5350830446296364
+            ],
+            "effectiveN": 11.169345456559203
+          },
+          "pairedDd20": {
+            "meanDifference": 0.049656233707961336,
+            "differenceCi95": [
+              0.018762322475829513,
+              0.0904372680695603
+            ],
+            "adverseRate": 0.22580645161290322,
+            "adverseRateCi95": [
+              0.06665532947977396,
+              0.45352945380683607
+            ],
+            "effectiveN": 17.948107471498535
+          }
+        },
+        "effectiveN": 11.169345456559203,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:专业工程": {
+        "n": 30,
+        "stockN": 5,
+        "yearN": 13,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08129432612763411,
+            "differenceCi95": [
+              0.007318612408847169,
+              0.1812121645642247
+            ],
+            "adverseRate": 0.3,
+            "adverseRateCi95": [
+              0.06945722369890606,
+              0.5372884895671463
+            ],
+            "effectiveN": 14.743919220163257
+          },
+          "pairedDd20": {
+            "meanDifference": 0.07490167625876186,
+            "differenceCi95": [
+              0.03683560559723348,
+              0.12137343011319185
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.02276369679868775,
+              0.4263611997421953
+            ],
+            "effectiveN": 15.093681292869624
+          }
+        },
+        "effectiveN": 14.743919220163257,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:特钢": {
+        "n": 29,
+        "stockN": 5,
+        "yearN": 14,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.039401680556515696,
+            "differenceCi95": [
+              -0.042501553094588966,
+              0.11508820160562215
+            ],
+            "adverseRate": 0.3448275862068966,
+            "adverseRateCi95": [
+              0.12517120778021137,
+              0.6544577325027946
+            ],
+            "effectiveN": 12.39219003172438
+          },
+          "pairedDd20": {
+            "meanDifference": 0.022734019298883638,
+            "differenceCi95": [
+              -0.010808908433571044,
+              0.05949807584436103
+            ],
+            "adverseRate": 0.3793103448275862,
+            "adverseRateCi95": [
+              0.11569816631077906,
+              0.6743076179185743
+            ],
+            "effectiveN": 11.593772369049756
+          }
+        },
+        "effectiveN": 11.593772369049756,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:商用车": {
+        "n": 27,
+        "stockN": 6,
+        "yearN": 13,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.0576264855668326,
+            "differenceCi95": [
+              -0.014962731658279079,
+              0.14088999949991782
+            ],
+            "adverseRate": 0.3333333333333333,
+            "adverseRateCi95": [
+              0.1289760107820993,
+              0.6452886700032223
+            ],
+            "effectiveN": 12.809555903907409
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04551217344836538,
+            "differenceCi95": [
+              -0.0006601916687915771,
+              0.08574558739820218
+            ],
+            "adverseRate": 0.25925925925925924,
+            "adverseRateCi95": [
+              0.07687000574324891,
+              0.5599974196948352
+            ],
+            "effectiveN": 12.642974993548197
+          }
+        },
+        "effectiveN": 12.642974993548197,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:电视广播": {
+        "n": 26,
+        "stockN": 4,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.025185999870892668,
+            "differenceCi95": [
+              -0.016915684678140797,
+              0.10598203905138959
+            ],
+            "adverseRate": 0.46153846153846156,
+            "adverseRateCi95": [
+              0.25322044123140725,
+              0.6650793991995183
+            ],
+            "effectiveN": 22.513223721103497
+          },
+          "pairedDd20": {
+            "meanDifference": 0.010316868371707866,
+            "differenceCi95": [
+              -0.01595986227149416,
+              0.04734772742251338
+            ],
+            "adverseRate": 0.46153846153846156,
+            "adverseRateCi95": [
+              0.25322044123140725,
+              0.6650793991995183
+            ],
+            "effectiveN": 22.513223721103497
+          }
+        },
+        "effectiveN": 22.513223721103497,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:小家电": {
+        "n": 25,
+        "stockN": 6,
+        "yearN": 12,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.06039807028437101,
+            "differenceCi95": [
+              -0.02998271257056149,
+              0.23525028392289615
+            ],
+            "adverseRate": 0.48,
+            "adverseRateCi95": [
+              0.23363280606082598,
+              0.7395017963602647
+            ],
+            "effectiveN": 14.98789351852816
+          },
+          "pairedDd20": {
+            "meanDifference": 0.05254386656544083,
+            "differenceCi95": [
+              -0.013042814263198314,
+              0.17248340073845855
+            ],
+            "adverseRate": 0.44,
+            "adverseRateCi95": [
+              0.18225802864033158,
+              0.6819641001996645
+            ],
+            "effectiveN": 15.162945884212835
+          }
+        },
+        "effectiveN": 14.98789351852816,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:化学纤维": {
+        "n": 23,
+        "stockN": 3,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.0931822418834346,
+            "differenceCi95": [
+              0.010762188776250079,
+              0.24175620293235311
+            ],
+            "adverseRate": 0.2608695652173913,
+            "adverseRateCi95": [
+              0.06332621744065527,
+              0.5232161814458942
+            ],
+            "effectiveN": 14.00905270774536
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04179204414138651,
+            "differenceCi95": [
+              -0.014504912693323916,
+              0.15923170399988426
+            ],
+            "adverseRate": 0.4782608695652174,
+            "adverseRateCi95": [
+              0.2006114775429218,
+              0.7261503068853005
+            ],
+            "effectiveN": 13.88291851409569
+          }
+        },
+        "effectiveN": 13.88291851409569,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:造纸": {
+        "n": 23,
+        "stockN": 3,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.148069235346308,
+            "differenceCi95": [
+              0.04004106955389579,
+              0.31949680269855674
+            ],
+            "adverseRate": 0.17391304347826086,
+            "adverseRateCi95": [
+              0.020345454423782463,
+              0.3993858899233553
+            ],
+            "effectiveN": 15.365934215586057
+          },
+          "pairedDd20": {
+            "meanDifference": 0.08998517669402394,
+            "differenceCi95": [
+              0.014475216422561108,
+              0.23907741230488996
+            ],
+            "adverseRate": 0.21739130434782608,
+            "adverseRateCi95": [
+              0.022740725230396268,
+              0.49552960552282316
+            ],
+            "effectiveN": 11.69565271679891
+          }
+        },
+        "effectiveN": 11.69565271679891,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:游戏": {
+        "n": 22,
+        "stockN": 8,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.14320575909017447,
+            "differenceCi95": [
+              0.0317204633645012,
+              0.3070837802801056
+            ],
+            "adverseRate": 0.22727272727272727,
+            "adverseRateCi95": [
+              0.04162916733346157,
+              0.5569198109936582
+            ],
+            "effectiveN": 10.163450688174285
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06462277910462165,
+            "differenceCi95": [
+              -0.00882489931236675,
+              0.12893109795975993
+            ],
+            "adverseRate": 0.18181818181818182,
+            "adverseRateCi95": [
+              0.01887833651078429,
+              0.5352210098078665
+            ],
+            "effectiveN": 8.573995099817148
+          }
+        },
+        "effectiveN": 8.573995099817148,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:医疗服务": {
+        "n": 21,
+        "stockN": 9,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.012283436059506023,
+            "differenceCi95": [
+              -0.42345117294996926,
+              0.231112074289533
+            ],
+            "adverseRate": 0.23809523809523808,
+            "adverseRateCi95": [
+              0.04270111848292392,
+              0.5430032763995962
+            ],
+            "effectiveN": 11.13675791682214
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06981410701814614,
+            "differenceCi95": [
+              0.018534088486142734,
+              0.1301903128624186
+            ],
+            "adverseRate": 0.23809523809523808,
+            "adverseRateCi95": [
+              0.029940915617137655,
+              0.565397037086605
+            ],
+            "effectiveN": 9.722450837517995
+          }
+        },
+        "effectiveN": 9.722450837517995,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:工程咨询服务": {
+        "n": 21,
+        "stockN": 3,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.11921979507168269,
+            "differenceCi95": [
+              0.018170345333324033,
+              0.3291827188695626
+            ],
+            "adverseRate": 0.3333333333333333,
+            "adverseRateCi95": [
+              0.11002650672748819,
+              0.5805928712237542
+            ],
+            "effectiveN": 15.421188935496112
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04955967149458538,
+            "differenceCi95": [
+              -0.002702099523377453,
+              0.1024880961693664
+            ],
+            "adverseRate": 0.23809523809523808,
+            "adverseRateCi95": [
+              0.07575880519707347,
+              0.4883586309846069
+            ],
+            "effectiveN": 16.374402101737523
+          }
+        },
+        "effectiveN": 15.421188935496112,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:调味发酵品": {
+        "n": 21,
+        "stockN": 4,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.016668540332087606,
+            "differenceCi95": [
+              -0.11785390171762102,
+              0.1617514403926679
+            ],
+            "adverseRate": 0.42857142857142855,
+            "adverseRateCi95": [
+              0.07999423400014638,
+              0.7865496031219997
+            ],
+            "effectiveN": 7.538152135446282
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04869327061417024,
+            "differenceCi95": [
+              -0.028969918126707184,
+              0.13133530647026398
+            ],
+            "adverseRate": 0.2857142857142857,
+            "adverseRateCi95": [
+              0.03983329045529739,
+              0.6016130767346184
+            ],
+            "effectiveN": 9.936737951999312
+          }
+        },
+        "effectiveN": 7.538152135446282,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:养殖业": {
+        "n": 20,
+        "stockN": 4,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.0038412776675548045,
+            "differenceCi95": [
+              -0.0831394292153216,
+              0.05912491389073187
+            ],
+            "adverseRate": 0.35,
+            "adverseRateCi95": [
+              0.08363514194992937,
+              0.625223357320954
+            ],
+            "effectiveN": 11.918322240411952
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0029486690839584605,
+            "differenceCi95": [
+              -0.04787211500347192,
+              0.043824113930331206
+            ],
+            "adverseRate": 0.45,
+            "adverseRateCi95": [
+              0.15625003467388823,
+              0.779986415991932
+            ],
+            "effectiveN": 9.775639659645801
+          }
+        },
+        "effectiveN": 9.775639659645801,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:冶钢原料": {
+        "n": 20,
+        "stockN": 3,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.0995202673325897,
+            "differenceCi95": [
+              0.006540596656071401,
+              0.2809091479212204
+            ],
+            "adverseRate": 0.3,
+            "adverseRateCi95": [
+              0.1351913151910381,
+              0.6366544091966423
+            ],
+            "effectiveN": 12.832565123745985
+          },
+          "pairedDd20": {
+            "meanDifference": 0.024078778856659194,
+            "differenceCi95": [
+              -0.018569522838068016,
+              0.0719146694552091
+            ],
+            "adverseRate": 0.45,
+            "adverseRateCi95": [
+              0.1793195002844437,
+              0.7649372098530779
+            ],
+            "effectiveN": 11.089677943915087
+          }
+        },
+        "effectiveN": 11.089677943915087,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:环保设备": {
+        "n": 20,
+        "stockN": 3,
+        "yearN": 9,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.047740496084907005,
+            "differenceCi95": [
+              -0.05659273929001527,
+              0.16346536365100703
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.08163165237191777,
+              0.7352277915210221
+            ],
+            "effectiveN": 8.6330532461602
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04900935080642781,
+            "differenceCi95": [
+              -0.005839206341237495,
+              0.11221888729815684
+            ],
+            "adverseRate": 0.3,
+            "adverseRateCi95": [
+              0.03898097853420745,
+              0.5815349193683775
+            ],
+            "effectiveN": 10.962398470666566
+          }
+        },
+        "effectiveN": 8.6330532461602,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:自动化设备": {
+        "n": 20,
+        "stockN": 6,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.19289976209642465,
+            "differenceCi95": [
+              0.05167273237940605,
+              0.38899468985014785
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.016713224505358313,
+              0.5237296144533704
+            ],
+            "effectiveN": 9.564188330977954
+          },
+          "pairedDd20": {
+            "meanDifference": 0.09632892595725821,
+            "differenceCi95": [
+              0.009702539501798464,
+              0.17502726166985974
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.016713224505358313,
+              0.5237296144533704
+            ],
+            "effectiveN": 9.564188330977954
+          }
+        },
+        "effectiveN": 9.564188330977954,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:装修建材": {
+        "n": 20,
+        "stockN": 4,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.12731161930069884,
+            "differenceCi95": [
+              0.05862388710599388,
+              0.26346183520773775
+            ],
+            "adverseRate": 0.15,
+            "adverseRateCi95": [
+              0.005237189990286472,
+              0.37122553616533177
+            ],
+            "effectiveN": 14.626748879897615
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06923015299980287,
+            "differenceCi95": [
+              0.02929656224001598,
+              0.1250877847789829
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.02343873668264122,
+              0.3946928845748908
+            ],
+            "effectiveN": 17.83813669169478
+          }
+        },
+        "effectiveN": 14.626748879897615,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:地面兵装": {
+        "n": 19,
+        "stockN": 3,
+        "yearN": 13,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1434925308243301,
+            "differenceCi95": [
+              0.04030876403536372,
+              0.18909218817779452
+            ],
+            "adverseRate": 0.10526315789473684,
+            "adverseRateCi95": [
+              0.001484138240487467,
+              0.5329729232577802
+            ],
+            "effectiveN": 5.123369038495939
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06425378668789639,
+            "differenceCi95": [
+              0.009877203087980983,
+              0.09635529313729285
+            ],
+            "adverseRate": 0.10526315789473684,
+            "adverseRateCi95": [
+              0.00630545425991173,
+              0.3999763456166952
+            ],
+            "effectiveN": 9.338502557362485
+          }
+        },
+        "effectiveN": 5.123369038495939,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:航天装备": {
+        "n": 19,
+        "stockN": 2,
+        "yearN": 9,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08178775954732279,
+            "differenceCi95": [
+              -0.016502059183852388,
+              0.20489412418608463
+            ],
+            "adverseRate": 0.47368421052631576,
+            "adverseRateCi95": [
+              0.15769854111042117,
+              0.7337253218358916
+            ],
+            "effectiveN": 11.545748450816742
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0027990629772239872,
+            "differenceCi95": [
+              -0.03585633867728293,
+              0.057720063495061896
+            ],
+            "adverseRate": 0.42105263157894735,
+            "adverseRateCi95": [
+              0.20935093121741422,
+              0.6152819629776056
+            ],
+            "effectiveN": 19
+          }
+        },
+        "effectiveN": 11.545748450816742,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:贵金属": {
+        "n": 19,
+        "stockN": 5,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.24558440517229485,
+            "differenceCi95": [
+              0.10863771725863844,
+              0.5039578500851916
+            ],
+            "adverseRate": 0.21052631578947367,
+            "adverseRateCi95": [
+              0.03716621795668012,
+              0.46901386869091133
+            ],
+            "effectiveN": 13.694779996089464
+          },
+          "pairedDd20": {
+            "meanDifference": 0.09337912204007565,
+            "differenceCi95": [
+              0.03235191650522854,
+              0.19474536383814436
+            ],
+            "adverseRate": 0.10526315789473684,
+            "adverseRateCi95": [
+              0.007273377555707803,
+              0.37093318105905543
+            ],
+            "effectiveN": 10.943424593300804
+          }
+        },
+        "effectiveN": 10.943424593300804,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:酒店餐饮": {
+        "n": 19,
+        "stockN": 3,
+        "yearN": 9,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.023636087549525227,
+            "differenceCi95": [
+              -0.035030805259275134,
+              0.07473329629093221
+            ],
+            "adverseRate": 0.3684210526315789,
+            "adverseRateCi95": [
+              0.16414641907315286,
+              0.6183797842668659
+            ],
+            "effectiveN": 17.32950488714635
+          },
+          "pairedDd20": {
+            "meanDifference": 0.023328803494295825,
+            "differenceCi95": [
+              -0.010351904997797463,
+              0.05620159575663925
+            ],
+            "adverseRate": 0.3157894736842105,
+            "adverseRateCi95": [
+              0.1345743889686921,
+              0.5868580705278026
+            ],
+            "effectiveN": 16.230716705549156
+          }
+        },
+        "effectiveN": 16.230716705549156,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:风电设备": {
+        "n": 19,
+        "stockN": 6,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.13867530767133718,
+            "differenceCi95": [
+              0.03482272013916359,
+              0.27026384656840774
+            ],
+            "adverseRate": 0.21052631578947367,
+            "adverseRateCi95": [
+              0.019352890798111182,
+              0.4809992089484516
+            ],
+            "effectiveN": 11.983879407253944
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0704435972026828,
+            "differenceCi95": [
+              -0.0032250637927261935,
+              0.15138370962365447
+            ],
+            "adverseRate": 0.2631578947368421,
+            "adverseRateCi95": [
+              0.049969738897633585,
+              0.6243121185416086
+            ],
+            "effectiveN": 9.032776108071893
+          }
+        },
+        "effectiveN": 9.032776108071893,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:饮料乳品": {
+        "n": 19,
+        "stockN": 3,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.10738571148067962,
+            "differenceCi95": [
+              0.04938831805845413,
+              0.21469616105416478
+            ],
+            "adverseRate": 0.10526315789473684,
+            "adverseRateCi95": [
+              0.0033903746556317154,
+              0.2617630144020029
+            ],
+            "effectiveN": 19
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06429953911582129,
+            "differenceCi95": [
+              0.038904813142760335,
+              0.08114998886062973
+            ],
+            "adverseRate": 0.10526315789473684,
+            "adverseRateCi95": [
+              0.00793632303620245,
+              0.3999964193439507
+            ],
+            "effectiveN": 9.41539543687131
+          }
+        },
+        "effectiveN": 9.41539543687131,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:广告营销": {
+        "n": 17,
+        "stockN": 4,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.3001574107091031,
+            "differenceCi95": [
+              0.043618631767772253,
+              0.6071077643376988
+            ],
+            "adverseRate": 0.23529411764705882,
+            "adverseRateCi95": [
+              0.038586934393367626,
+              0.6234764964462179
+            ],
+            "effectiveN": 8.082205577924231
+          },
+          "pairedDd20": {
+            "meanDifference": 0.1459841755727934,
+            "differenceCi95": [
+              0.01654572964955703,
+              0.37421834278115995
+            ],
+            "adverseRate": 0.29411764705882354,
+            "adverseRateCi95": [
+              0.05098015571901988,
+              0.6971625882014374
+            ],
+            "effectiveN": 7.640385082699674
+          }
+        },
+        "effectiveN": 7.640385082699674,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:教育": {
+        "n": 17,
+        "stockN": 4,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.11605869796528456,
+            "differenceCi95": [
+              0.01093124767190539,
+              0.24622866439428123
+            ],
+            "adverseRate": 0.4117647058823529,
+            "adverseRateCi95": [
+              0.06094651052119286,
+              0.7528248386718966
+            ],
+            "effectiveN": 7.775223409029298
+          },
+          "pairedDd20": {
+            "meanDifference": 0.075629076129136,
+            "differenceCi95": [
+              0.013026931024858267,
+              0.17426281824386577
+            ],
+            "adverseRate": 0.11764705882352941,
+            "adverseRateCi95": [
+              0.002675799151936898,
+              0.41318961610629695
+            ],
+            "effectiveN": 9.465422149575707
+          }
+        },
+        "effectiveN": 7.775223409029298,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:通信服务": {
+        "n": 17,
+        "stockN": 3,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1020141764288034,
+            "differenceCi95": [
+              0.004544465917785417,
+              0.23782519882153624
+            ],
+            "adverseRate": 0.29411764705882354,
+            "adverseRateCi95": [
+              0.10140741281728345,
+              0.6027442861958792
+            ],
+            "effectiveN": 12.693057437454781
+          },
+          "pairedDd20": {
+            "meanDifference": 0.05103407466038336,
+            "differenceCi95": [
+              0.006878226545296857,
+              0.10857607901383114
+            ],
+            "adverseRate": 0.17647058823529413,
+            "adverseRateCi95": [
+              0.0367752565491744,
+              0.4233268708764705
+            ],
+            "effectiveN": 14.94543634058376
+          }
+        },
+        "effectiveN": 12.693057437454781,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:黑色家电": {
+        "n": 17,
+        "stockN": 3,
+        "yearN": 9,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08883886106646877,
+            "differenceCi95": [
+              -0.001394365605329799,
+              0.17128746164718456
+            ],
+            "adverseRate": 0.29411764705882354,
+            "adverseRateCi95": [
+              0.06140226541575379,
+              0.6758247341553824
+            ],
+            "effectiveN": 8.450674299313258
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06082730533301056,
+            "differenceCi95": [
+              -0.0005703935773706247,
+              0.1193133363286571
+            ],
+            "adverseRate": 0.23529411764705882,
+            "adverseRateCi95": [
+              0.05426146509597662,
+              0.5904820931163169
+            ],
+            "effectiveN": 9.615914673819685
+          }
+        },
+        "effectiveN": 8.450674299313258,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:农产品加工": {
+        "n": 16,
+        "stockN": 2,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.06508843801649497,
+            "differenceCi95": [
+              -0.007597072121408706,
+              0.19264347813877594
+            ],
+            "adverseRate": 0.4375,
+            "adverseRateCi95": [
+              0.18502273823997228,
+              0.6867323746426991
+            ],
+            "effectiveN": 15.023386243129764
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03683499381848683,
+            "differenceCi95": [
+              -0.005786113432669772,
+              0.10141775566565968
+            ],
+            "adverseRate": 0.375,
+            "adverseRateCi95": [
+              0.10741943801054832,
+              0.7312839180553523
+            ],
+            "effectiveN": 9.253433321754125
+          }
+        },
+        "effectiveN": 9.253433321754125,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:电子化学品": {
+        "n": 16,
+        "stockN": 4,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.06084018954171655,
+            "differenceCi95": [
+              -0.023720593300943855,
+              0.13147710323088319
+            ],
+            "adverseRate": 0.375,
+            "adverseRateCi95": [
+              0.10805917875114293,
+              0.7115531088753552
+            ],
+            "effectiveN": 9.88866367715161
+          },
+          "pairedDd20": {
+            "meanDifference": 0.07732178281269816,
+            "differenceCi95": [
+              0.01853540455175995,
+              0.15831538994931724
+            ],
+            "adverseRate": 0.1875,
+            "adverseRateCi95": [
+              0.016149249290047057,
+              0.5339365328869639
+            ],
+            "effectiveN": 8.73160367700675
+          }
+        },
+        "effectiveN": 8.73160367700675,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:能源金属": {
+        "n": 16,
+        "stockN": 4,
+        "yearN": 9,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.09177312512067323,
+            "differenceCi95": [
+              -0.6974002003770531,
+              0.11208861917242444
+            ],
+            "adverseRate": 0.4375,
+            "adverseRateCi95": [
+              0.1396137233710189,
+              0.7710869929696187
+            ],
+            "effectiveN": 9.483371746986329
+          },
+          "pairedDd20": {
+            "meanDifference": 0.019880033499248113,
+            "differenceCi95": [
+              -0.05506236840320616,
+              0.07544161439780216
+            ],
+            "adverseRate": 0.4375,
+            "adverseRateCi95": [
+              0.1396137233710189,
+              0.7710869929696187
+            ],
+            "effectiveN": 9.483371746986329
+          }
+        },
+        "effectiveN": 9.483371746986329,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:其他电源设备": {
+        "n": 15,
+        "stockN": 5,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.02670634535856602,
+            "differenceCi95": [
+              -0.07739753049134077,
+              0.10074265170188405
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.1201781961803547,
+              0.7849558862399604
+            ],
+            "effectiveN": 8.34507998395129
+          },
+          "pairedDd20": {
+            "meanDifference": 0.02021083722723112,
+            "differenceCi95": [
+              -0.05040835283032554,
+              0.05779517228975433
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.1535922512525662,
+              0.7338723504312936
+            ],
+            "effectiveN": 10.952367870395477
+          }
+        },
+        "effectiveN": 8.34507998395129,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:玻璃玻纤": {
+        "n": 15,
+        "stockN": 5,
+        "yearN": 9,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.16630265160041974,
+            "differenceCi95": [
+              0.006794638642626997,
+              0.4684534676859306
+            ],
+            "adverseRate": 0.26666666666666666,
+            "adverseRateCi95": [
+              0.050595541630519596,
+              0.6533640839691918
+            ],
+            "effectiveN": 8.270678409876668
+          },
+          "pairedDd20": {
+            "meanDifference": 0.039436453244682576,
+            "differenceCi95": [
+              -0.02663626812721948,
+              0.12542517925864005
+            ],
+            "adverseRate": 0.3333333333333333,
+            "adverseRateCi95": [
+              0.08489158592639053,
+              0.7090603435969108
+            ],
+            "effectiveN": 8.765073598597386
+          }
+        },
+        "effectiveN": 8.270678409876668,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:贸易": {
+        "n": 15,
+        "stockN": 3,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.0938835466333922,
+            "differenceCi95": [
+              -0.04450960693422732,
+              0.216465662256802
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.0180628578999869,
+              0.6894504983823092
+            ],
+            "effectiveN": 5.454380515922433
+          },
+          "pairedDd20": {
+            "meanDifference": 0.10915353394830074,
+            "differenceCi95": [
+              0.030751736763214618,
+              0.21251327314596016
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.037186680984239405,
+              0.42996640517512547
+            ],
+            "effectiveN": 15
+          }
+        },
+        "effectiveN": 5.454380515922433,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:休闲食品": {
+        "n": 14,
+        "stockN": 4,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.052288588897611565,
+            "differenceCi95": [
+              -0.1202221129013366,
+              0.04555568977919252
+            ],
+            "adverseRate": 0.6428571428571429,
+            "adverseRateCi95": [
+              0.23340142469694733,
+              0.8469313824996098
+            ],
+            "effectiveN": 9.37253410298088
+          },
+          "pairedDd20": {
+            "meanDifference": -0.0028243493799080454,
+            "differenceCi95": [
+              -0.0463880741156782,
+              0.03850089712458303
+            ],
+            "adverseRate": 0.42857142857142855,
+            "adverseRateCi95": [
+              0.11562580605275713,
+              0.688801351827307
+            ],
+            "effectiveN": 11.4546544827052
+          }
+        },
+        "effectiveN": 9.37253410298088,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:动物保健": {
+        "n": 14,
+        "stockN": 2,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.052538008432585215,
+            "differenceCi95": [
+              0.0018074574726751425,
+              0.09611890115900389
+            ],
+            "adverseRate": 0.2857142857142857,
+            "adverseRateCi95": [
+              0.015664986624899423,
+              0.5980222152334298
+            ],
+            "effectiveN": 9.246920265904539
+          },
+          "pairedDd20": {
+            "meanDifference": 0.024332389122732827,
+            "differenceCi95": [
+              -0.007523749846881699,
+              0.06423314014118514
+            ],
+            "adverseRate": 0.42857142857142855,
+            "adverseRateCi95": [
+              0.0938103714186204,
+              0.8196691976537934
+            ],
+            "effectiveN": 7.142544846001261
+          }
+        },
+        "effectiveN": 7.142544846001261,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:专业服务": {
+        "n": 13,
+        "stockN": 2,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.048195951608900105,
+            "differenceCi95": [
+              -0.2904595726493531,
+              0.1579893395440264
+            ],
+            "adverseRate": 0.6153846153846154,
+            "adverseRateCi95": [
+              0.2890936866778689,
+              0.9815187991504504
+            ],
+            "effectiveN": 7.585772262087822
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03702097017150952,
+            "differenceCi95": [
+              0.008881167312967043,
+              0.10384141806664089
+            ],
+            "adverseRate": 0.3076923076923077,
+            "adverseRateCi95": [
+              0.09574320191154084,
+              0.5217418760540271
+            ],
+            "effectiveN": 13
+          }
+        },
+        "effectiveN": 7.585772262087822,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:包装印刷": {
+        "n": 13,
+        "stockN": 2,
+        "yearN": 11,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.02593366233767088,
+            "differenceCi95": [
+              -0.06638167683159457,
+              0.10141905678932178
+            ],
+            "adverseRate": 0.3076923076923077,
+            "adverseRateCi95": [
+              0.09812009405206534,
+              0.5857118288126524
+            ],
+            "effectiveN": 13
+          },
+          "pairedDd20": {
+            "meanDifference": 0.015845310438431678,
+            "differenceCi95": [
+              -0.03845871063519857,
+              0.06324901260888183
+            ],
+            "adverseRate": 0.38461538461538464,
+            "adverseRateCi95": [
+              0.11073384314229844,
+              0.8051283464810989
+            ],
+            "effectiveN": 7.542804854978266
+          }
+        },
+        "effectiveN": 7.542804854978266,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:电机": {
+        "n": 13,
+        "stockN": 5,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1709603315807411,
+            "differenceCi95": [
+              0.0536279711625275,
+              0.2971800666997169
+            ],
+            "adverseRate": 0.15384615384615385,
+            "adverseRateCi95": [
+              0.008164711339561663,
+              0.612020523915141
+            ],
+            "effectiveN": 5.485820689831295
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06979883719812639,
+            "differenceCi95": [
+              0.00005071836513214307,
+              0.15304489000551605
+            ],
+            "adverseRate": 0.15384615384615385,
+            "adverseRateCi95": [
+              0.01264366814337062,
+              0.3941832030417375
+            ],
+            "effectiveN": 13
+          }
+        },
+        "effectiveN": 5.485820689831295,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:塑料": {
+        "n": 12,
+        "stockN": 4,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1251148634525998,
+            "differenceCi95": [
+              0.03424708744031339,
+              0.19049344939688218
+            ],
+            "adverseRate": 0.16666666666666666,
+            "adverseRateCi95": [
+              0.004313219338319125,
+              0.6163513158022125
+            ],
+            "effectiveN": 5.697478907959148
+          },
+          "pairedDd20": {
+            "meanDifference": 0.047896268918232766,
+            "differenceCi95": [
+              -0.04267262169809847,
+              0.10978458660387277
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.028981786841804812,
+              0.6903659511109107
+            ],
+            "effectiveN": 6.586668730346393
+          }
+        },
+        "effectiveN": 5.697478907959148,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:家居用品": {
+        "n": 12,
+        "stockN": 3,
+        "yearN": 6,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.10099591539066294,
+            "differenceCi95": [
+              -0.02219960415767704,
+              0.1749901856464467
+            ],
+            "adverseRate": 0.16666666666666666,
+            "adverseRateCi95": [
+              0.016269644847962728,
+              0.5501219912826427
+            ],
+            "effectiveN": 7.488542963544185
+          },
+          "pairedDd20": {
+            "meanDifference": 0.10468357675107436,
+            "differenceCi95": [
+              0.008252749607722574,
+              0.16664363620022624
+            ],
+            "adverseRate": 0.16666666666666666,
+            "adverseRateCi95": [
+              0.016269644847962728,
+              0.5501219912826427
+            ],
+            "effectiveN": 7.488542963544185
+          }
+        },
+        "effectiveN": 7.488542963544185,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:摩托车及其他": {
+        "n": 12,
+        "stockN": 4,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.10202693796398275,
+            "differenceCi95": [
+              -0.08702562455972453,
+              0.19370820932742208
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.04271471617262589,
+              0.7696235428041946
+            ],
+            "effectiveN": 5.452724071747707
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04790085551470461,
+            "differenceCi95": [
+              -0.07453313205771259,
+              0.10689091178492213
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.04271471617262589,
+              0.7696235428041946
+            ],
+            "effectiveN": 5.452724071747707
+          }
+        },
+        "effectiveN": 5.452724071747707,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:综合": {
+        "n": 12,
+        "stockN": 3,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.018213871024460693,
+            "differenceCi95": [
+              -0.14129938948315082,
+              0.17105822653774966
+            ],
+            "adverseRate": 0.4166666666666667,
+            "adverseRateCi95": [
+              0.09742462940002526,
+              0.7775618397500705
+            ],
+            "effectiveN": 8.07392321313688
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0060842039764102684,
+            "differenceCi95": [
+              -0.035157431598681434,
+              0.031750563961565385
+            ],
+            "adverseRate": 0.4166666666666667,
+            "adverseRateCi95": [
+              0.1529730024904911,
+              0.7409716163753695
+            ],
+            "effectiveN": 10.802520066138408
+          }
+        },
+        "effectiveN": 8.07392321313688,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:装修装饰": {
+        "n": 12,
+        "stockN": 2,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.013005932920760502,
+            "differenceCi95": [
+              -0.05447035531335521,
+              0.0682952098226994
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.16491295747891993,
+              0.7805751329425998
+            ],
+            "effectiveN": 10.135080383627395
+          },
+          "pairedDd20": {
+            "meanDifference": 0.004506352467877571,
+            "differenceCi95": [
+              -0.05034581333413108,
+              0.058766460494147514
+            ],
+            "adverseRate": 0.4166666666666667,
+            "adverseRateCi95": [
+              0.15617154566915667,
+              0.7302542566190398
+            ],
+            "effectiveN": 11.332578877976335
+          }
+        },
+        "effectiveN": 10.135080383627395,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:轨交设备": {
+        "n": 12,
+        "stockN": 3,
+        "yearN": 6,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.038390029615935135,
+            "differenceCi95": [
+              -0.03913403416259534,
+              0.2098149948028258
+            ],
+            "adverseRate": 0.75,
+            "adverseRateCi95": [
+              0.19665083080524198,
+              0.9923659224748146
+            ],
+            "effectiveN": 4.55049054175311
+          },
+          "pairedDd20": {
+            "meanDifference": 0.003164397282579242,
+            "differenceCi95": [
+              -0.03913312066054615,
+              0.11156090412285191
+            ],
+            "adverseRate": 0.75,
+            "adverseRateCi95": [
+              0.22485089202283062,
+              0.9819892456870246
+            ],
+            "effectiveN": 5.026004965302937
+          }
+        },
+        "effectiveN": 4.55049054175311,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:饰品": {
+        "n": 12,
+        "stockN": 2,
+        "yearN": 9,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.13377529749864261,
+            "differenceCi95": [
+              0.039913572736408116,
+              0.281904362485734
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.052904500742042296,
+              0.5355372453789783
+            ],
+            "effectiveN": 12
+          },
+          "pairedDd20": {
+            "meanDifference": 0.054472616014165816,
+            "differenceCi95": [
+              0.014891215771186671,
+              0.12489874141319626
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.04534568014686464,
+              0.5753783992323661
+            ],
+            "effectiveN": 10.255764671502913
+          }
+        },
+        "effectiveN": 10.255764671502913,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:食品加工": {
+        "n": 11,
+        "stockN": 3,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.14176402923655795,
+            "differenceCi95": [
+              -0.0017888947707814834,
+              0.2600544519542222
+            ],
+            "adverseRate": 0.2727272727272727,
+            "adverseRateCi95": [
+              0.019489723090214694,
+              0.8090949801965492
+            ],
+            "effectiveN": 4.888526154963814
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04391815231030765,
+            "differenceCi95": [
+              -0.05849465579921047,
+              0.09722928161199478
+            ],
+            "adverseRate": 0.18181818181818182,
+            "adverseRateCi95": [
+              0.0012593384931404825,
+              0.758584318581366
+            ],
+            "effectiveN": 3.985609126016603
+          }
+        },
+        "effectiveN": 3.985609126016603,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:个护用品": {
+        "n": 10,
+        "stockN": 2,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.05449594922609352,
+            "differenceCi95": [
+              -0.042277040620683964,
+              0.146214725067054
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.07133324110670498,
+              0.8475838219453399
+            ],
+            "effectiveN": 6.120395673147224
+          },
+          "pairedDd20": {
+            "meanDifference": 0.054837041096728247,
+            "differenceCi95": [
+              -0.0013012827293776125,
+              0.10983711410609973
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.003594295656187139,
+              0.6156996707704453
+            ],
+            "effectiveN": 6.562052947559392
+          }
+        },
+        "effectiveN": 6.120395673147224,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:其他电子": {
+        "n": 10,
+        "stockN": 3,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.0006843888265751885,
+            "differenceCi95": [
+              -0.41135155645032995,
+              0.1883094904655833
+            ],
+            "adverseRate": 0.3,
+            "adverseRateCi95": [
+              0.03212435465988869,
+              0.7832179585568407
+            ],
+            "effectiveN": 5.720095787331642
+          },
+          "pairedDd20": {
+            "meanDifference": 0.01808038981183181,
+            "differenceCi95": [
+              -0.05294154856821116,
+              0.12211147951397165
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.09962317395962624,
+              0.8856325133232702
+            ],
+            "effectiveN": 6.218086081414222
+          }
+        },
+        "effectiveN": 5.720095787331642,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:影视院线": {
+        "n": 10,
+        "stockN": 3,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.08436816017228208,
+            "differenceCi95": [
+              -0.01989183718916229,
+              0.1702580508425367
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.1481980686416284,
+              0.7071472111251826
+            ],
+            "effectiveN": 10
+          },
+          "pairedDd20": {
+            "meanDifference": 0.051822261659658676,
+            "differenceCi95": [
+              -0.035847372435165836,
+              0.11077423589569514
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.018406559907485655,
+              0.6230042267379907
+            ],
+            "effectiveN": 6.72603592962566
+          }
+        },
+        "effectiveN": 6.72603592962566,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:房屋建设": {
+        "n": 10,
+        "stockN": 2,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.21474800458241988,
+            "differenceCi95": [
+              0.03925377568502969,
+              0.7990021196899136
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.010342110456749602,
+              0.46323765687502905
+            ],
+            "effectiveN": 10
+          },
+          "pairedDd20": {
+            "meanDifference": 0.02928918523333408,
+            "differenceCi95": [
+              -0.019812847588841657,
+              0.06668640437728024
+            ],
+            "adverseRate": 0.3,
+            "adverseRateCi95": [
+              0.012447715282773351,
+              0.8243465175080359
+            ],
+            "effectiveN": 4.89539373113346
+          }
+        },
+        "effectiveN": 4.89539373113346,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:数字媒体": {
+        "n": 10,
+        "stockN": 3,
+        "yearN": 6,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.04487955486131108,
+            "differenceCi95": [
+              -0.09514585467243378,
+              0.23630717102511498
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.21104572564008917,
+              0.832183435149592
+            ],
+            "effectiveN": 9.957179819634058
+          },
+          "pairedDd20": {
+            "meanDifference": 0.01514257853155201,
+            "differenceCi95": [
+              -0.03871362357636888,
+              0.07156490548128511
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.09060762616419858,
+              0.6570240963998241
+            ],
+            "effectiveN": 10
+          }
+        },
+        "effectiveN": 9.957179819634058,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:白酒": {
+        "n": 10,
+        "stockN": 4,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.014308133559626911,
+            "differenceCi95": [
+              -0.1615962145344267,
+              0.08238469779141067
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.07230563348996896,
+              0.8287817104078274
+            ],
+            "effectiveN": 6.444555663685297
+          },
+          "pairedDd20": {
+            "meanDifference": 0.02017406919676118,
+            "differenceCi95": [
+              -0.04107103825839792,
+              0.058123932122055896
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.04796856755949491,
+              0.8588807677340624
+            ],
+            "effectiveN": 5.608357723677734
+          }
+        },
+        "effectiveN": 5.608357723677734,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:电商": {
+        "n": 9,
+        "stockN": 3,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.060116517000492205,
+            "differenceCi95": [
+              -0.1872693297588105,
+              0.22719528150381293
+            ],
+            "adverseRate": 0.3333333333333333,
+            "adverseRateCi95": [
+              0.031570006903396994,
+              0.778363493420925
+            ],
+            "effectiveN": 6.122919891790179
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04152231843338541,
+            "differenceCi95": [
+              -0.045751320620668195,
+              0.1084903312908326
+            ],
+            "adverseRate": 0.3333333333333333,
+            "adverseRateCi95": [
+              0.031570006903396994,
+              0.778363493420925
+            ],
+            "effectiveN": 6.122919891790179
+          }
+        },
+        "effectiveN": 6.122919891790179,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:化妆品": {
+        "n": 8,
+        "stockN": 3,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.013957946721495224,
+            "differenceCi95": [
+              -0.18614096091580506,
+              0.37319555053617515
+            ],
+            "adverseRate": 0.625,
+            "adverseRateCi95": [
+              0.09647273745103717,
+              0.9622346040431471
+            ],
+            "effectiveN": 4.804923894562302
+          },
+          "pairedDd20": {
+            "meanDifference": -0.013230853938802814,
+            "differenceCi95": [
+              -0.09208914442906148,
+              0.09803808603482324
+            ],
+            "adverseRate": 0.625,
+            "adverseRateCi95": [
+              0.09647273745103717,
+              0.9622346040431471
+            ],
+            "effectiveN": 4.804923894562302
+          }
+        },
+        "effectiveN": 4.804923894562302,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:白色家电": {
+        "n": 8,
+        "stockN": 1,
+        "yearN": 4,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.17684189048351306,
+            "differenceCi95": [
+              0.03460264964924252,
+              0.27836477742281
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.03719747632366306,
+              0.6494391790550536
+            ],
+            "effectiveN": 7.686481562651748
+          },
+          "pairedDd20": {
+            "meanDifference": 0.08344966543246586,
+            "differenceCi95": [
+              0.02869787551765017,
+              0.11728850028307578
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 8
+          }
+        },
+        "effectiveN": 7.686481562651748,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:家电零部件": {
+        "n": 7,
+        "stockN": 1,
+        "yearN": 5,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.13627767638436042,
+            "differenceCi95": [
+              0.028820431939672524,
+              0.2787971494784282
+            ],
+            "adverseRate": 0.14285714285714285,
+            "adverseRateCi95": [
+              0.00404828012693547,
+              0.48750453609110184
+            ],
+            "effectiveN": 7
+          },
+          "pairedDd20": {
+            "meanDifference": 0.07849437743970335,
+            "differenceCi95": [
+              0.04257189581806455,
+              0.10917190884827187
+            ],
+            "adverseRate": 0.14285714285714285,
+            "adverseRateCi95": [
+              0.00404828012693547,
+              0.48750453609110184
+            ],
+            "effectiveN": 7
+          }
+        },
+        "effectiveN": 7,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:饲料": {
+        "n": 7,
+        "stockN": 1,
+        "yearN": 4,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.03511144628674,
+            "differenceCi95": [
+              -0.003091282409662301,
+              0.11896942626978717
+            ],
+            "adverseRate": 0.42857142857142855,
+            "adverseRateCi95": [
+              0.11164108838054075,
+              0.6100307381388745
+            ],
+            "effectiveN": 7
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0326186602667709,
+            "differenceCi95": [
+              -0.0031809954828662225,
+              0.06835638675250567
+            ],
+            "adverseRate": 0.42857142857142855,
+            "adverseRateCi95": [
+              0.11164108838054075,
+              0.6100307381388745
+            ],
+            "effectiveN": 7
+          }
+        },
+        "effectiveN": 7,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:乘用车": {
+        "n": 6,
+        "stockN": 1,
+        "yearN": 5,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.011912212005038595,
+            "differenceCi95": [
+              -0.05640500341723737,
+              0.1250032058260336
+            ],
+            "adverseRate": 0.6666666666666666,
+            "adverseRateCi95": [
+              0.36539309179481966,
+              0.9339356811355801
+            ],
+            "effectiveN": 6
+          },
+          "pairedDd20": {
+            "meanDifference": -0.007025197702516435,
+            "differenceCi95": [
+              -0.06288741623510379,
+              0.06825672094714343
+            ],
+            "adverseRate": 0.6666666666666666,
+            "adverseRateCi95": [
+              0.36539309179481966,
+              0.9339356811355801
+            ],
+            "effectiveN": 6
+          }
+        },
+        "effectiveN": 6,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:非金属材料": {
+        "n": 6,
+        "stockN": 2,
+        "yearN": 5,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.0046756935847692875,
+            "differenceCi95": [
+              -0.05613453104048633,
+              0.030448528032885492
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.11890126242310707,
+              0.9009159367707505
+            ],
+            "effectiveN": 6
+          },
+          "pairedDd20": {
+            "meanDifference": -0.00786728291864778,
+            "differenceCi95": [
+              -0.039762104948764115,
+              0.01664968004277673
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.1295816130907223,
+              0.8963320921308882
+            ],
+            "effectiveN": 6
+          }
+        },
+        "effectiveN": 6,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:体育": {
+        "n": 5,
+        "stockN": 1,
+        "yearN": 3,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.13750416018753414,
+            "differenceCi95": [
+              0.026344111061099615,
+              0.18501985420304856
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.006166823288944074,
+              0.7646688667165351
+            ],
+            "effectiveN": 4.273449797573567
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0647569050863546,
+            "differenceCi95": [
+              -0.012810243250274448,
+              0.11811088291584707
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.006166823288944074,
+              0.7646688667165351
+            ],
+            "effectiveN": 4.273449797573567
+          }
+        },
+        "effectiveN": 4.273449797573567,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:厨卫电器": {
+        "n": 5,
+        "stockN": 1,
+        "yearN": 3,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.06512298216935739,
+            "differenceCi95": [
+              -0.14833121131626192,
+              0.07231967417371869
+            ],
+            "adverseRate": 0.6,
+            "adverseRateCi95": [
+              0.034876205589259385,
+              0.9438713800752981
+            ],
+            "effectiveN": 4.46334256244303
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04020272120850179,
+            "differenceCi95": [
+              0.0055163575927591425,
+              0.08472519731604858
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.0070665132236390656,
+              0.7664131260612457
+            ],
+            "effectiveN": 4.263948951014212
+          }
+        },
+        "effectiveN": 4.263948951014212,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:旅游及景区": {
+        "n": 5,
+        "stockN": 1,
+        "yearN": 4,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.13181801893466788,
+            "differenceCi95": [
+              0.06581661896299013,
+              0.23219393910185562
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 5
+          },
+          "pairedDd20": {
+            "meanDifference": 0.06203302379127149,
+            "differenceCi95": [
+              0.05523984192994373,
+              0.07162388247648524
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 5
+          }
+        },
+        "effectiveN": 5,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:橡胶": {
+        "n": 5,
+        "stockN": 1,
+        "yearN": 5,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.15559567791289525,
+            "differenceCi95": [
+              -0.012609302967212018,
+              0.3242811528346014
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.07067313443049089,
+              0.8121030880671404
+            ],
+            "effectiveN": 5
+          },
+          "pairedDd20": {
+            "meanDifference": 0.044983092662270206,
+            "differenceCi95": [
+              -0.0490977331774634,
+              0.11946058583091913
+            ],
+            "adverseRate": 0.4,
+            "adverseRateCi95": [
+              0.07067313443049089,
+              0.8121030880671404
+            ],
+            "effectiveN": 5
+          }
+        },
+        "effectiveN": 5,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:航海装备": {
+        "n": 5,
+        "stockN": 2,
+        "yearN": 5,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.16106449893000932,
+            "differenceCi95": [
+              0.11067939259456518,
+              0.22524605914938964
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 5
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03549476288141786,
+            "differenceCi95": [
+              -0.008661507398905574,
+              0.06292248425432204
+            ],
+            "adverseRate": 0.2,
+            "adverseRateCi95": [
+              0.004165897233367434,
+              0.5990843866673732
+            ],
+            "effectiveN": 5
+          }
+        },
+        "effectiveN": 5,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:房地产服务": {
+        "n": 4,
+        "stockN": 1,
+        "yearN": 4,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.07000185405048773,
+            "differenceCi95": [
+              -0.11619563667603673,
+              -0.015992520908486175
+            ],
+            "adverseRate": 0.75,
+            "adverseRateCi95": [
+              0.27769198180301535,
+              0.9928616447596692
+            ],
+            "effectiveN": 4
+          },
+          "pairedDd20": {
+            "meanDifference": -0.0342414058615545,
+            "differenceCi95": [
+              -0.09228625913520135,
+              0.02899015087717005
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.08002449546450172,
+              0.9130496885551372
+            ],
+            "effectiveN": 4
+          }
+        },
+        "effectiveN": 4,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:油气开采": {
+        "n": 4,
+        "stockN": 1,
+        "yearN": 4,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.04928338935357415,
+            "differenceCi95": [
+              -0.01757688333581959,
+              0.13435884220436095
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.008851704790765177,
+              0.7100173143832034
+            ],
+            "effectiveN": 4
+          },
+          "pairedDd20": {
+            "meanDifference": -0.03698400754238379,
+            "differenceCi95": [
+              -0.10164617488451556,
+              0.02427510986707364
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.09419925130921947,
+              0.9075660379916926
+            ],
+            "effectiveN": 4
+          }
+        },
+        "effectiveN": 4,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:金属新材料": {
+        "n": 3,
+        "stockN": 1,
+        "yearN": 3,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.4691678359252179,
+            "differenceCi95": [
+              0.3681735262929302,
+              0.5983328456589986
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 3
+          },
+          "pairedDd20": {
+            "meanDifference": 0.11521484791063918,
+            "differenceCi95": [
+              0.07581745875793425,
+              0.14536395814481218
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 3
+          }
+        },
+        "effectiveN": 3,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:文娱用品": {
+        "n": 2,
+        "stockN": 1,
+        "yearN": 2,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.03265960695601261,
+            "differenceCi95": [
+              -0.05314091414400337,
+              -0.011905810077221763
+            ],
+            "adverseRate": 1,
+            "adverseRateCi95": [
+              1,
+              1
+            ],
+            "effectiveN": 2
+          },
+          "pairedDd20": {
+            "meanDifference": -0.060424090438898626,
+            "differenceCi95": [
+              -0.07673454951356237,
+              -0.04425635550915138
+            ],
+            "adverseRate": 1,
+            "adverseRateCi95": [
+              1,
+              1
+            ],
+            "effectiveN": 2
+          }
+        },
+        "effectiveN": 2,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:焦炭": {
+        "n": 2,
+        "stockN": 1,
+        "yearN": 2,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.21344367793706337,
+            "differenceCi95": [
+              0.14742170645434777,
+              0.2803440262943706
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 2
+          },
+          "pairedDd20": {
+            "meanDifference": 0.16131052361928322,
+            "differenceCi95": [
+              0.132314749190811,
+              0.19005257146087332
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 2
+          }
+        },
+        "effectiveN": 2,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:专业连锁": {
+        "n": 1,
+        "stockN": 1,
+        "yearN": 1,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.4439265142156281,
+            "differenceCi95": [
+              0.44392651421562807,
+              0.4439265142156282
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 1
+          },
+          "pairedDd20": {
+            "meanDifference": 0.18990607616890554,
+            "differenceCi95": [
+              0.1899060761689055,
+              0.18990607616890556
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 1
+          }
+        },
+        "effectiveN": 1,
+        "grade": "caseOnly"
+      },
+      "csi500Pit:照明设备": {
+        "n": 1,
+        "stockN": 1,
+        "yearN": 1,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.07208084339586196,
+            "differenceCi95": [
+              -0.07208084339586196,
+              -0.07208084339586196
+            ],
+            "adverseRate": 1,
+            "adverseRateCi95": [
+              1,
+              1
+            ],
+            "effectiveN": 1
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0331286709027272,
+            "differenceCi95": [
+              0.0331286709027272,
+              0.0331286709027272
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 1
+          }
+        },
+        "effectiveN": 1,
+        "grade": "caseOnly"
+      },
+      "techSector:半导体": {
+        "n": 30,
+        "stockN": 10,
+        "yearN": 13,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.17392212620195335,
+            "differenceCi95": [
+              0.0753987574077901,
+              0.30938323053663225
+            ],
+            "adverseRate": 0.13333333333333333,
+            "adverseRateCi95": [
+              0.01752755937466202,
+              0.4181257511958839
+            ],
+            "effectiveN": 11.064836336503436
+          },
+          "pairedDd20": {
+            "meanDifference": 0.09256142884815578,
+            "differenceCi95": [
+              0.048634265920513446,
+              0.13915727396826877
+            ],
+            "adverseRate": 0.13333333333333333,
+            "adverseRateCi95": [
+              0.021177576317508794,
+              0.33004259617148285
+            ],
+            "effectiveN": 18.61339152955183
+          }
+        },
+        "effectiveN": 11.064836336503436,
+        "grade": "caseOnly"
+      },
+      "techSector:通信设备": {
+        "n": 23,
+        "stockN": 8,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1539472952223055,
+            "differenceCi95": [
+              0.030115480561882107,
+              0.3665692427791042
+            ],
+            "adverseRate": 0.30434782608695654,
+            "adverseRateCi95": [
+              0.08838111614115993,
+              0.5640407774079009
+            ],
+            "effectiveN": 14.379435601722388
+          },
+          "pairedDd20": {
+            "meanDifference": 0.05033071414074785,
+            "differenceCi95": [
+              -0.003002819998488458,
+              0.10797073547891145
+            ],
+            "adverseRate": 0.30434782608695654,
+            "adverseRateCi95": [
+              0.06312294191373138,
+              0.5686946662048511
+            ],
+            "effectiveN": 12.728256873322264
+          }
+        },
+        "effectiveN": 12.728256873322264,
+        "grade": "caseOnly"
+      },
+      "techSector:通信服务": {
+        "n": 21,
+        "stockN": 2,
+        "yearN": 9,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.06105938404943501,
+            "differenceCi95": [
+              -0.001171667269889644,
+              0.19123002383908588
+            ],
+            "adverseRate": 0.3333333333333333,
+            "adverseRateCi95": [
+              0.15404714599609934,
+              0.5561503411543093
+            ],
+            "effectiveN": 21
+          },
+          "pairedDd20": {
+            "meanDifference": 0.023866722862626637,
+            "differenceCi95": [
+              -0.006352129688697131,
+              0.06741365914213288
+            ],
+            "adverseRate": 0.38095238095238093,
+            "adverseRateCi95": [
+              0.17285780045710886,
+              0.625670346477657
+            ],
+            "effectiveN": 17.673801837967304
+          }
+        },
+        "effectiveN": 17.673801837967304,
+        "grade": "caseOnly"
+      },
+      "techSector:消费电子": {
+        "n": 17,
+        "stockN": 6,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.045575654874936686,
+            "differenceCi95": [
+              -0.13291825664694032,
+              0.21418620296508173
+            ],
+            "adverseRate": 0.29411764705882354,
+            "adverseRateCi95": [
+              0.053281667709254105,
+              0.6713026190402226
+            ],
+            "effectiveN": 8.352551175955556
+          },
+          "pairedDd20": {
+            "meanDifference": 0.047584334962902236,
+            "differenceCi95": [
+              -0.011513909912022825,
+              0.1251490165670185
+            ],
+            "adverseRate": 0.4117647058823529,
+            "adverseRateCi95": [
+              0.12319211906222471,
+              0.7473529536186757
+            ],
+            "effectiveN": 9.553869482250407
+          }
+        },
+        "effectiveN": 8.352551175955556,
+        "grade": "caseOnly"
+      },
+      "techSector:光学光电子": {
+        "n": 8,
+        "stockN": 2,
+        "yearN": 7,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.07672243000387811,
+            "differenceCi95": [
+              -0.08699866039983553,
+              0.1965994335106681
+            ],
+            "adverseRate": 0.375,
+            "adverseRateCi95": [
+              0.0744273975498863,
+              0.7788053078958758
+            ],
+            "effectiveN": 7.25891922092734
+          },
+          "pairedDd20": {
+            "meanDifference": 0.051287644557696174,
+            "differenceCi95": [
+              0.002651940796379876,
+              0.09558794016740875
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.028671131800357526,
+              0.6877838593678925
+            ],
+            "effectiveN": 6.632144959651136
+          }
+        },
+        "effectiveN": 6.632144959651136,
+        "grade": "caseOnly"
+      },
+      "techSector:电池": {
+        "n": 4,
+        "stockN": 1,
+        "yearN": 2,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1108669705962966,
+            "differenceCi95": [
+              -0.2384820013566273,
+              0.23644483985672565
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.006630823564541426,
+              0.9317470158276842
+            ],
+            "effectiveN": 3.3665172272048043
+          },
+          "pairedDd20": {
+            "meanDifference": 0.08429899701672819,
+            "differenceCi95": [
+              -0.1323267930014395,
+              0.16216785400882597
+            ],
+            "adverseRate": 0.25,
+            "adverseRateCi95": [
+              0.006630823564541426,
+              0.9317470158276842
+            ],
+            "effectiveN": 3.3665172272048043
+          }
+        },
+        "effectiveN": 3.3665172272048043,
+        "grade": "caseOnly"
+      },
+      "techSector:光伏设备": {
+        "n": 3,
+        "stockN": 1,
+        "yearN": 2,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.11526052237108379,
+            "differenceCi95": [
+              0.0953717024195223,
+              0.15339411095259634
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 3
+          },
+          "pairedDd20": {
+            "meanDifference": 0.043982526675214705,
+            "differenceCi95": [
+              0.037249533489278515,
+              0.05689194979332485
+            ],
+            "adverseRate": 0.3333333333333333,
+            "adverseRateCi95": [
+              0.02473153941880153,
+              0.4951932494641613
+            ],
+            "effectiveN": 3
+          }
+        },
+        "effectiveN": 3,
+        "grade": "caseOnly"
+      },
+      "techSector:计算机设备": {
+        "n": 3,
+        "stockN": 2,
+        "yearN": 3,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.10973895512247012,
+            "differenceCi95": [
+              -0.06907046449954699,
+              0.40238327374209465
+            ],
+            "adverseRate": 0.6666666666666666,
+            "adverseRateCi95": [
+              0.1343514029863512,
+              0.9963043437836242
+            ],
+            "effectiveN": 3
+          },
+          "pairedDd20": {
+            "meanDifference": -0.03718333271150979,
+            "differenceCi95": [
+              -0.11467644517820055,
+              0.09167087333829352
+            ],
+            "adverseRate": 0.6666666666666666,
+            "adverseRateCi95": [
+              0.1343514029863512,
+              0.9963043437836242
+            ],
+            "effectiveN": 3
+          }
+        },
+        "effectiveN": 3,
+        "grade": "caseOnly"
+      },
+      "techSector:IT服务": {
+        "n": 2,
+        "stockN": 1,
+        "yearN": 2,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.06314876876985331,
+            "differenceCi95": [
+              -0.14896015728783568,
+              0.02380428119140362
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.019632116492306263,
+              0.9761644398703848
+            ],
+            "effectiveN": 2
+          },
+          "pairedDd20": {
+            "meanDifference": -0.012730032332615715,
+            "differenceCi95": [
+              -0.027025993709238506,
+              0.0017561269673842608
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.019632116492306263,
+              0.9761644398703848
+            ],
+            "effectiveN": 2
+          }
+        },
+        "effectiveN": 2,
+        "grade": "caseOnly"
+      },
+      "techSector:软件开发": {
+        "n": 2,
+        "stockN": 1,
+        "yearN": 2,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.00777667382242242,
+            "differenceCi95": [
+              -0.008970413060411119,
+              0.024746569165898617
+            ],
+            "adverseRate": 0.5,
+            "adverseRateCi95": [
+              0.019632116492306263,
+              0.9761644398703848
+            ],
+            "effectiveN": 2
+          },
+          "pairedDd20": {
+            "meanDifference": 0.046673742570419896,
+            "differenceCi95": [
+              0.0025592002786224183,
+              0.09137519847464187
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 2
+          }
+        },
+        "effectiveN": 2,
+        "grade": "caseOnly"
+      },
+      "techSector:游戏": {
+        "n": 1,
+        "stockN": 1,
+        "yearN": 1,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.20147463254465148,
+            "differenceCi95": [
+              0.20147463254465145,
+              0.2014746325446515
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 1
+          },
+          "pairedDd20": {
+            "meanDifference": 0.052099044437925346,
+            "differenceCi95": [
+              0.05209904443792534,
+              0.05209904443792535
+            ],
+            "adverseRate": 0,
+            "adverseRateCi95": [
+              0,
+              0
+            ],
+            "effectiveN": 1
+          }
+        },
+        "effectiveN": 1,
+        "grade": "caseOnly"
+      },
+      "bankSector:城商行": {
+        "n": 93,
+        "stockN": 17,
+        "yearN": 13,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.014390349090010099,
+            "differenceCi95": [
+              -0.015364291297774755,
+              0.037534337088418045
+            ],
+            "adverseRate": 0.40860215053763443,
+            "adverseRateCi95": [
+              0.26456562182354937,
+              0.5639971962240711
+            ],
+            "effectiveN": 41.41496850314754
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0063276189531627095,
+            "differenceCi95": [
+              -0.00680616934599711,
+              0.022143673491576896
+            ],
+            "adverseRate": 0.44086021505376344,
+            "adverseRateCi95": [
+              0.26804022387403204,
+              0.6016954836750878
+            ],
+            "effectiveN": 34.02494925876185
+          }
+        },
+        "effectiveN": 34.02494925876185,
+        "grade": "exploratory"
+      },
+      "bankSector:股份行": {
+        "n": 81,
+        "stockN": 9,
+        "yearN": 15,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.013425953429677225,
+            "differenceCi95": [
+              -0.019099914044256053,
+              0.04175216734700787
+            ],
+            "adverseRate": 0.4074074074074074,
+            "adverseRateCi95": [
+              0.24140718468287617,
+              0.6208211119825373
+            ],
+            "effectiveN": 25.77096826874045
+          },
+          "pairedDd20": {
+            "meanDifference": 0.012608634667404148,
+            "differenceCi95": [
+              0.0011582685103342396,
+              0.023842045926676016
+            ],
+            "adverseRate": 0.38271604938271603,
+            "adverseRateCi95": [
+              0.23366638941804183,
+              0.5656180578844204
+            ],
+            "effectiveN": 32.94458815549388
+          }
+        },
+        "effectiveN": 25.77096826874045,
+        "grade": "caseOnly"
+      },
+      "bankSector:国有大行": {
+        "n": 75,
+        "stockN": 6,
+        "yearN": 16,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": -0.0008286517317842401,
+            "differenceCi95": [
+              -0.0318260753656221,
+              0.029696420382522397
+            ],
+            "adverseRate": 0.5866666666666667,
+            "adverseRateCi95": [
+              0.3976707754549409,
+              0.762083003697663
+            ],
+            "effectiveN": 28.059381513492998
+          },
+          "pairedDd20": {
+            "meanDifference": -0.0050331709660540085,
+            "differenceCi95": [
+              -0.019476909493817265,
+              0.008176109848838152
+            ],
+            "adverseRate": 0.5466666666666666,
+            "adverseRateCi95": [
+              0.3771186691953091,
+              0.7357367611313071
+            ],
+            "effectiveN": 29.61065334445146
+          }
+        },
+        "effectiveN": 28.059381513492998,
+        "grade": "caseOnly"
+      },
+      "bankSector:农商行": {
+        "n": 61,
+        "stockN": 10,
+        "yearN": 8,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.02054607035708144,
+            "differenceCi95": [
+              -0.024043218935755686,
+              0.059182962408776296
+            ],
+            "adverseRate": 0.3770491803278688,
+            "adverseRateCi95": [
+              0.14338030466021492,
+              0.6388524396113231
+            ],
+            "effectiveN": 14.702304951990412
+          },
+          "pairedDd20": {
+            "meanDifference": 0.0187443472792002,
+            "differenceCi95": [
+              -0.005826885253385988,
+              0.044493264133221674
+            ],
+            "adverseRate": 0.39344262295081966,
+            "adverseRateCi95": [
+              0.19165106173658042,
+              0.6334557524283819
+            ],
+            "effectiveN": 18.787317927800984
+          }
+        },
+        "effectiveN": 14.702304951990412,
+        "grade": "caseOnly"
+      },
+      "retailSector:一般零售": {
+        "n": 337,
+        "stockN": 56,
+        "yearN": 17,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.04889362332314275,
+            "differenceCi95": [
+              0.021364287759935326,
+              0.08007539679362109
+            ],
+            "adverseRate": 0.3620178041543027,
+            "adverseRateCi95": [
+              0.28053765912879286,
+              0.4573552420083836
+            ],
+            "effectiveN": 113.51669128115259
+          },
+          "pairedDd20": {
+            "meanDifference": 0.02599073525158085,
+            "differenceCi95": [
+              0.00856226315284066,
+              0.04518768919622819
+            ],
+            "adverseRate": 0.34124629080118696,
+            "adverseRateCi95": [
+              0.25756029722288554,
+              0.44281494599283805
+            ],
+            "effectiveN": 100.65258131729979
+          }
+        },
+        "effectiveN": 100.65258131729979,
+        "grade": "directionScreen"
+      },
+      "retailSector:电商": {
+        "n": 46,
+        "stockN": 14,
+        "yearN": 12,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.07655884429452006,
+            "differenceCi95": [
+              -0.010537987015502803,
+              0.15983057145622662
+            ],
+            "adverseRate": 0.30434782608695654,
+            "adverseRateCi95": [
+              0.12881641841300467,
+              0.5229308718946414
+            ],
+            "effectiveN": 20.945453134045426
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04398235422019976,
+            "differenceCi95": [
+              -0.007731038880806978,
+              0.0920646938815086
+            ],
+            "adverseRate": 0.32608695652173914,
+            "adverseRateCi95": [
+              0.14411145676053466,
+              0.5253816735460408
+            ],
+            "effectiveN": 23.22970319442141
+          }
+        },
+        "effectiveN": 20.945453134045426,
+        "grade": "caseOnly"
+      },
+      "retailSector:专业连锁": {
+        "n": 18,
+        "stockN": 6,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.1258477544858564,
+            "differenceCi95": [
+              -0.0318795610669992,
+              0.2904864821068211
+            ],
+            "adverseRate": 0.3888888888888889,
+            "adverseRateCi95": [
+              0.17444891221292394,
+              0.6870439564491653
+            ],
+            "effectiveN": 13.898535566480263
+          },
+          "pairedDd20": {
+            "meanDifference": 0.07163094689129637,
+            "differenceCi95": [
+              -0.03293503255080749,
+              0.17881085715435258
+            ],
+            "adverseRate": 0.2777777777777778,
+            "adverseRateCi95": [
+              0.08658031378017637,
+              0.6140563499606531
+            ],
+            "effectiveN": 11.079878871887257
+          }
+        },
+        "effectiveN": 11.079878871887257,
+        "grade": "caseOnly"
+      },
+      "retailSector:旅游零售": {
+        "n": 7,
+        "stockN": 2,
+        "yearN": 4,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.024382540317047514,
+            "differenceCi95": [
+              -0.04040440588184593,
+              0.2128728621568433
+            ],
+            "adverseRate": 0.42857142857142855,
+            "adverseRateCi95": [
+              0.09474725152006053,
+              0.6016702028446079
+            ],
+            "effectiveN": 7
+          },
+          "pairedDd20": {
+            "meanDifference": 0.010511403253137422,
+            "differenceCi95": [
+              -0.03382573657474328,
+              0.12108151096356343
+            ],
+            "adverseRate": 0.42857142857142855,
+            "adverseRateCi95": [
+              0.21418377662282412,
+              0.7357852306612241
+            ],
+            "effectiveN": 7
+          }
+        },
+        "effectiveN": 7,
+        "grade": "caseOnly"
+      }
+    },
+    "splits": {
+      "development": {
+        "n": 1894,
+        "stockN": 681,
+        "yearN": 10,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.06474904146487703,
+            "differenceCi95": [
+              0.04243916303539129,
+              0.10340292222344427
+            ],
+            "adverseRate": 0.368532206969377,
+            "adverseRateCi95": [
+              0.3078505521255502,
+              0.42699091560853064
+            ],
+            "effectiveN": 251.93061421435212
+          },
+          "pairedDd20": {
+            "meanDifference": 0.04173610971360941,
+            "differenceCi95": [
+              0.02747618918823889,
+              0.06737265223547201
+            ],
+            "adverseRate": 0.31784582893347413,
+            "adverseRateCi95": [
+              0.26349264778501036,
+              0.3758283544891223
+            ],
+            "effectiveN": 264.01922143099733
+          }
+        },
+        "effectiveN": 251.93061421435212,
+        "grade": "directionScreen"
+      },
+      "validation": {
+        "n": 1978,
+        "stockN": 796,
+        "yearN": 5,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.07484253653982388,
+            "differenceCi95": [
+              0.05389290982031512,
+              0.09328889821169414
+            ],
+            "adverseRate": 0.327098078867543,
+            "adverseRateCi95": [
+              0.2700491293170687,
+              0.3777037886013029
+            ],
+            "effectiveN": 291.8342326842045
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03749412821558822,
+            "differenceCi95": [
+              0.028951040706685544,
+              0.04655079439642683
+            ],
+            "adverseRate": 0.31648129423660265,
+            "adverseRateCi95": [
+              0.2671191897772426,
+              0.3635932791415363
+            ],
+            "effectiveN": 357.148810948579
+          }
+        },
+        "effectiveN": 291.8342326842045,
+        "grade": "directionScreen"
+      },
+      "recentEvaluation": {
+        "n": 1570,
+        "stockN": 748,
+        "yearN": 4,
+        "byEndpoint": {
+          "pairedRet20": {
+            "meanDifference": 0.0702055158204358,
+            "differenceCi95": [
+              0.039331328942589366,
+              0.09057337493068746
+            ],
+            "adverseRate": 0.34777070063694265,
+            "adverseRateCi95": [
+              0.2943298272368536,
+              0.43374720942876827
+            ],
+            "effectiveN": 179.32117706247186
+          },
+          "pairedDd20": {
+            "meanDifference": 0.03307221467068695,
+            "differenceCi95": [
+              0.018910210591480837,
+              0.04197212287962277
+            ],
+            "adverseRate": 0.3382165605095541,
+            "adverseRateCi95": [
+              0.29126414144000096,
+              0.4162520732267169
+            ],
+            "effectiveN": 220.1642166790223
+          }
+        },
+        "effectiveN": 179.32117706247186,
+        "grade": "directionScreen"
+      }
+    },
+    "splitsByDataset": {
+      "development": {
+        "csi500Pit": {
+          "n": 1514,
+          "stockN": 578,
+          "yearN": 10,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.07097742796931193,
+              "differenceCi95": [
+                0.046935486785145766,
+                0.11714697416734536
+              ],
+              "adverseRate": 0.3560105680317041,
+              "adverseRateCi95": [
+                0.2935486690444937,
+                0.4143196751782598
+              ],
+              "effectiveN": 241.5396295134214
+            },
+            "pairedDd20": {
+              "meanDifference": 0.04581351012038019,
+              "differenceCi95": [
+                0.030372331383572804,
+                0.0784101185943005
+              ],
+              "adverseRate": 0.3058124174372523,
+              "adverseRateCi95": [
+                0.24543359203019632,
+                0.3634030601244171
+              ],
+              "effectiveN": 234.4039081350702
+            }
+          },
+          "effectiveN": 234.4039081350702,
+          "grade": "directionScreen"
+        },
+        "techSector": {
+          "n": 40,
+          "stockN": 15,
+          "yearN": 7,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.09875075582704236,
+              "differenceCi95": [
+                0.010476376029751048,
+                0.20435046824761943
+              ],
+              "adverseRate": 0.225,
+              "adverseRateCi95": [
+                0.05996016343118881,
+                0.521303531505095
+              ],
+              "effectiveN": 12.58947996001452
+            },
+            "pairedDd20": {
+              "meanDifference": 0.05502715667117493,
+              "differenceCi95": [
+                0.018827108574128285,
+                0.09693289780381784
+              ],
+              "adverseRate": 0.3,
+              "adverseRateCi95": [
+                0.11882502185359888,
+                0.4908675935564328
+              ],
+              "effectiveN": 23.313428889373572
+            }
+          },
+          "effectiveN": 12.58947996001452,
+          "grade": "caseOnly"
+        },
+        "bankSector": {
+          "n": 67,
+          "stockN": 18,
+          "yearN": 8,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": -0.0054509424944084875,
+              "differenceCi95": [
+                -0.04139258900246295,
+                0.03741123653051455
+              ],
+              "adverseRate": 0.6119402985074627,
+              "adverseRateCi95": [
+                0.39784808664481425,
+                0.7916592985881943
+              ],
+              "effectiveN": 23.5290059926458
+            },
+            "pairedDd20": {
+              "meanDifference": -0.0005967576992971815,
+              "differenceCi95": [
+                -0.013329254068577934,
+                0.014680255866084724
+              ],
+              "adverseRate": 0.5074626865671642,
+              "adverseRateCi95": [
+                0.32964259777851085,
+                0.6992222860740498
+              ],
+              "effectiveN": 28.118956239647655
+            }
+          },
+          "effectiveN": 23.5290059926458,
+          "grade": "caseOnly"
+        },
+        "retailSector": {
+          "n": 137,
+          "stockN": 52,
+          "yearN": 9,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.046582152084175495,
+              "differenceCi95": [
+                0.007708161711604487,
+                0.11585259831894701
+              ],
+              "adverseRate": 0.39416058394160586,
+              "adverseRateCi95": [
+                0.2657955619469326,
+                0.5102536480907283
+              ],
+              "effectiveN": 61.403628743501244
+            },
+            "pairedDd20": {
+              "meanDifference": 0.028181233613842845,
+              "differenceCi95": [
+                -0.0016762238865491838,
+                0.08155010386315989
+              ],
+              "adverseRate": 0.3357664233576642,
+              "adverseRateCi95": [
+                0.1974189884741793,
+                0.47016942074353707
+              ],
+              "effectiveN": 46.06799686631902
+            }
+          },
+          "effectiveN": 46.06799686631902,
+          "grade": "exploratory"
+        }
+      },
+      "validation": {
+        "csi500Pit": {
+          "n": 1545,
+          "stockN": 671,
+          "yearN": 5,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.0827456054527248,
+              "differenceCi95": [
+                0.06018068839601719,
+                0.10389583682599725
+              ],
+              "adverseRate": 0.32297734627831715,
+              "adverseRateCi95": [
+                0.26797772547858734,
+                0.37935358693782234
+              ],
+              "effectiveN": 270.87270471708445
+            },
+            "pairedDd20": {
+              "meanDifference": 0.04003589177521565,
+              "differenceCi95": [
+                0.031052115271478446,
+                0.04986371132498221
+              ],
+              "adverseRate": 0.3061488673139159,
+              "adverseRateCi95": [
+                0.2558565219461225,
+                0.35299606483003315
+              ],
+              "effectiveN": 345.9226360084875
+            }
+          },
+          "effectiveN": 270.87270471708445,
+          "grade": "directionScreen"
+        },
+        "techSector": {
+          "n": 41,
+          "stockN": 24,
+          "yearN": 5,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.0890923063689354,
+              "differenceCi95": [
+                -0.02670079597608046,
+                0.1862079584507759
+              ],
+              "adverseRate": 0.3170731707317073,
+              "adverseRateCi95": [
+                0.10923928505784468,
+                0.5685909777659228
+              ],
+              "effectiveN": 15.769399732467003
+            },
+            "pairedDd20": {
+              "meanDifference": 0.055465807779735435,
+              "differenceCi95": [
+                0.003358792960231344,
+                0.10253540753019846
+              ],
+              "adverseRate": 0.2682926829268293,
+              "adverseRateCi95": [
+                0.07684807210995513,
+                0.5232502392643144
+              ],
+              "effectiveN": 15.137904875383352
+            }
+          },
+          "effectiveN": 15.137904875383352,
+          "grade": "caseOnly"
+        },
+        "bankSector": {
+          "n": 145,
+          "stockN": 37,
+          "yearN": 5,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.019572323029629742,
+              "differenceCi95": [
+                0.00003736198306249059,
+                0.03911030809967512
+              ],
+              "adverseRate": 0.3793103448275862,
+              "adverseRateCi95": [
+                0.27391812927144105,
+                0.5125159091482429
+              ],
+              "effectiveN": 63.54897234104555
+            },
+            "pairedDd20": {
+              "meanDifference": 0.013157598185713501,
+              "differenceCi95": [
+                -0.0012784166284679674,
+                0.027685203154441163
+              ],
+              "adverseRate": 0.4068965517241379,
+              "adverseRateCi95": [
+                0.291402989655912,
+                0.568017653350379
+              ],
+              "effectiveN": 48.465890268161125
+            }
+          },
+          "effectiveN": 48.465890268161125,
+          "grade": "exploratory"
+        },
+        "retailSector": {
+          "n": 157,
+          "stockN": 66,
+          "yearN": 5,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.05922530249729638,
+              "differenceCi95": [
+                0.026133511795497572,
+                0.09926674823459611
+              ],
+              "adverseRate": 0.31210191082802546,
+              "adverseRateCi95": [
+                0.22386894083095457,
+                0.4075692644875103
+              ],
+              "effectiveN": 97.7626177050625
+            },
+            "pairedDd20": {
+              "meanDifference": 0.03384053593905761,
+              "differenceCi95": [
+                0.014861265738971455,
+                0.057337612798271265
+              ],
+              "adverseRate": 0.3248407643312102,
+              "adverseRateCi95": [
+                0.21048619622999049,
+                0.44104124124247673
+              ],
+              "effectiveN": 63.4015113738871
+            }
+          },
+          "effectiveN": 63.4015113738871,
+          "grade": "exploratory"
+        }
+      },
+      "recentEvaluation": {
+        "csi500Pit": {
+          "n": 1258,
+          "stockN": 635,
+          "yearN": 4,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.07574030502198924,
+              "differenceCi95": [
+                0.04569323109545563,
+                0.0968848331740094
+              ],
+              "adverseRate": 0.3370429252782194,
+              "adverseRateCi95": [
+                0.276563025369682,
+                0.4228583334577338
+              ],
+              "effectiveN": 160.4286626967486
+            },
+            "pairedDd20": {
+              "meanDifference": 0.03621463842499572,
+              "differenceCi95": [
+                0.023363250848490075,
+                0.04594507878474267
+              ],
+              "adverseRate": 0.3267090620031797,
+              "adverseRateCi95": [
+                0.2752200073467368,
+                0.39521257083189343
+              ],
+              "effectiveN": 234.76179467590933
+            }
+          },
+          "effectiveN": 160.4286626967486,
+          "grade": "directionScreen"
+        },
+        "techSector": {
+          "n": 33,
+          "stockN": 22,
+          "yearN": 4,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.15259533870976666,
+              "differenceCi95": [
+                0.0418383951819059,
+                0.29501911489669586
+              ],
+              "adverseRate": 0.2727272727272727,
+              "adverseRateCi95": [
+                0.12050556880516221,
+                0.47316002134730745
+              ],
+              "effectiveN": 24.507514168097064
+            },
+            "pairedDd20": {
+              "meanDifference": 0.05022063547525307,
+              "differenceCi95": [
+                0.002431555588644548,
+                0.1014675823988997
+              ],
+              "adverseRate": 0.30303030303030304,
+              "adverseRateCi95": [
+                0.1017797907029776,
+                0.5201933990124178
+              ],
+              "effectiveN": 18.537898011280628
+            }
+          },
+          "effectiveN": 18.537898011280628,
+          "grade": "caseOnly"
+        },
+        "bankSector": {
+          "n": 98,
+          "stockN": 37,
+          "yearN": 4,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.011675432784714281,
+              "differenceCi95": [
+                -0.017012373822337293,
+                0.034600115416031425
+              ],
+              "adverseRate": 0.42857142857142855,
+              "adverseRateCi95": [
+                0.25957000241349376,
+                0.6134906166294083
+              ],
+              "effectiveN": 30.04315801989568
+            },
+            "pairedDd20": {
+              "meanDifference": 0.005181799604137593,
+              "differenceCi95": [
+                -0.0096752740877878,
+                0.01979526513254101
+              ],
+              "adverseRate": 0.4489795918367347,
+              "adverseRateCi95": [
+                0.30130845406552553,
+                0.6048644123132956
+              ],
+              "effectiveN": 41.2561688233959
+            }
+          },
+          "effectiveN": 30.04315801989568,
+          "grade": "exploratory"
+        },
+        "retailSector": {
+          "n": 114,
+          "stockN": 57,
+          "yearN": 4,
+          "byEndpoint": {
+            "pairedRet20": {
+              "meanDifference": 0.05925147309477367,
+              "differenceCi95": [
+                0.004277322565190111,
+                0.12764129296163493
+              ],
+              "adverseRate": 0.37719298245614036,
+              "adverseRateCi95": [
+                0.23085835916954384,
+                0.5578335462054299
+              ],
+              "effectiveN": 33.76444705876331
+            },
+            "pairedDd20": {
+              "meanDifference": 0.026063243799988853,
+              "differenceCi95": [
+                -0.0028307383531324054,
+                0.052258413974037965
+              ],
+              "adverseRate": 0.35964912280701755,
+              "adverseRateCi95": [
+                0.23227538933656552,
+                0.5294482585863358
+              ],
+              "effectiveN": 40.07290559464866
+            }
+          },
+          "effectiveN": 33.76444705876331,
+          "grade": "exploratory"
+        }
+      }
+    }
+  },
+  "gateFacts": {
+    "validation": {
+      "n": 1978,
+      "byEndpoint": {
+        "pairedRet20": {
+          "meanDifference": 0.07484253653982388,
+          "differenceCi95": [
+            0.05389290982031512,
+            0.09328889821169414
+          ],
+          "ciExcludesZero": true,
+          "direction": 1
+        },
+        "pairedDd20": {
+          "meanDifference": 0.03749412821558822,
+          "differenceCi95": [
+            0.028951040706685544,
+            0.04655079439642683
+          ],
+          "ciExcludesZero": true,
+          "direction": 1
+        }
+      },
+      "note": "只登记两端点区间排除零与方向事实；「至少一个端点排除零且另一端点不反向」整体判定属 7E-2"
+    },
+    "recentEvaluation": {
+      "n": 1570,
+      "byEndpoint": {
+        "pairedRet20": {
+          "meanDifference": 0.0702055158204358,
+          "differenceCi95": [
+            0.039331328942589366,
+            0.09057337493068746
+          ],
+          "ciExcludesZero": true,
+          "direction": 1
+        },
+        "pairedDd20": {
+          "meanDifference": 0.03307221467068695,
+          "differenceCi95": [
+            0.018910210591480837,
+            0.04197212287962277
+          ],
+          "ciExcludesZero": true,
+          "direction": 1
+        }
+      },
+      "note": "只登记两端点区间排除零与方向事实；「至少一个端点排除零且另一端点不反向」整体判定属 7E-2"
+    }
+  },
+  "enso": {
+    "state": "blocked-awaiting-9c-4",
+    "note": "ENSO eventId 切片未取样，事件簇重采样待 9C-4，不计算伪值"
+  }
+}
