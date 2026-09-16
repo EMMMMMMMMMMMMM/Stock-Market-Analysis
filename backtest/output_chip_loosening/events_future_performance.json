@@ -1,0 +1,305 @@
+{
+  "meta": {
+    "script": "diag_chip_fwd.mjs",
+    "scriptVersion": "diag-chip-fwd-v1",
+    "generatedAt": "2026-09-16T03:12:02.179Z",
+    "sourceTask": "7A-2",
+    "description": "筹码松动 7A-2 全池未来表现诊断索引：事件级分册清单 + 全池/分池 5/10/20 日收益与最大回撤描述统计",
+    "dataSource": "candidate_events_* 分册 + chipFwd.computeFwd（复用 5C-3 冻结口径）",
+    "thresholdsChanged": false,
+    "noVerdict": true,
+    "maxFileSizeBytes": 2097152
+  },
+  "statPolicy": {
+    "fwdRet": "fwdRet[h] = close[t+h]/close[t]-1，t=detectedAt 序列 index；窗口不足为 null",
+    "fwdDd": "fwdDd[h] = min(low[t+1..t+h])/close[t]-1；窗口不足为 null",
+    "downRate": "fwdRet[h] < 0 的事件占比，描述性统计，非交易胜率",
+    "pairedControl": "配对对照日与配对差异属 7A-3，本文件只输出无条件未来表现画像"
+  },
+  "files": [
+    {
+      "file": "events_future_bankSector.json",
+      "dataset": "bankSector",
+      "rowCount": 2537,
+      "bytes": 469690,
+      "yearRange": null
+    },
+    {
+      "file": "events_future_csi500Pit_2007-2013.json",
+      "dataset": "csi500Pit",
+      "rowCount": 8768,
+      "bytes": 1622613,
+      "yearRange": [
+        "2007",
+        "2013"
+      ]
+    },
+    {
+      "file": "events_future_csi500Pit_2014-2016.json",
+      "dataset": "csi500Pit",
+      "rowCount": 9603,
+      "bytes": 1772939,
+      "yearRange": [
+        "2014",
+        "2016"
+      ]
+    },
+    {
+      "file": "events_future_csi500Pit_2017-2019.json",
+      "dataset": "csi500Pit",
+      "rowCount": 8975,
+      "bytes": 1662426,
+      "yearRange": [
+        "2017",
+        "2019"
+      ]
+    },
+    {
+      "file": "events_future_csi500Pit_2020-2021.json",
+      "dataset": "csi500Pit",
+      "rowCount": 8888,
+      "bytes": 1640700,
+      "yearRange": [
+        "2020",
+        "2021"
+      ]
+    },
+    {
+      "file": "events_future_csi500Pit_2022-2024.json",
+      "dataset": "csi500Pit",
+      "rowCount": 10792,
+      "bytes": 1999070,
+      "yearRange": [
+        "2022",
+        "2024"
+      ]
+    },
+    {
+      "file": "events_future_csi500Pit_2025-2026.json",
+      "dataset": "csi500Pit",
+      "rowCount": 7572,
+      "bytes": 1393081,
+      "yearRange": [
+        "2025",
+        "2026"
+      ]
+    },
+    {
+      "file": "events_future_mainAnchor49.json",
+      "dataset": "mainAnchor49",
+      "rowCount": 4201,
+      "bytes": 790990,
+      "yearRange": null
+    },
+    {
+      "file": "events_future_retailSector.json",
+      "dataset": "retailSector",
+      "rowCount": 4328,
+      "bytes": 813053,
+      "yearRange": null
+    },
+    {
+      "file": "events_future_techSector.json",
+      "dataset": "techSector",
+      "rowCount": 2236,
+      "bytes": 415376,
+      "yearRange": null
+    }
+  ],
+  "total": {
+    "rawN": 67900,
+    "byHorizon": {
+      "5": {
+        "n": 67826,
+        "meanRet": 0.005813260061040603,
+        "medianRet": -0.0009547541095330514,
+        "downRate": 0.5037153893787043,
+        "meanDd": -0.04626924756732821,
+        "medianDd": -0.03533059896083307,
+        "worstDd": -0.4095736583738153
+      },
+      "10": {
+        "n": 67781,
+        "meanRet": 0.010120402351929316,
+        "medianRet": -0.0014078235407887218,
+        "downRate": 0.504580929759077,
+        "meanDd": -0.06363810157869162,
+        "medianDd": -0.04941599281221931,
+        "worstDd": -0.6514932125594746
+      },
+      "20": {
+        "n": 67690,
+        "meanRet": 0.01647647786317522,
+        "medianRet": -0.002946916173829306,
+        "downRate": 0.5092923622396218,
+        "meanDd": -0.08820570042334572,
+        "medianDd": -0.06899468728158203,
+        "worstDd": -0.7512960498033853
+      }
+    }
+  },
+  "datasets": {
+    "bankSector": {
+      "rawN": 2537,
+      "byHorizon": {
+        "5": {
+          "n": 2521,
+          "meanRet": 0.0008256074950351356,
+          "medianRet": 0,
+          "downRate": 0.49702499008330026,
+          "meanDd": -0.026296121702467277,
+          "medianDd": -0.019607179139857767,
+          "worstDd": -0.2986850294004034
+        },
+        "10": {
+          "n": 2516,
+          "meanRet": -0.0006887125869264021,
+          "medianRet": -0.0031510428077865527,
+          "downRate": 0.5222575516693164,
+          "meanDd": -0.03647297901990439,
+          "medianDd": -0.028025817283805377,
+          "worstDd": -0.3714912657195587
+        },
+        "20": {
+          "n": 2504,
+          "meanRet": 0.003325915620020302,
+          "medianRet": -0.003327674124801061,
+          "downRate": 0.521964856230032,
+          "meanDd": -0.04993215947037233,
+          "medianDd": -0.038287299950056586,
+          "worstDd": -0.38978547050219414
+        }
+      }
+    },
+    "csi500Pit": {
+      "rawN": 54598,
+      "byHorizon": {
+        "5": {
+          "n": 54553,
+          "meanRet": 0.0059022059330396575,
+          "medianRet": -0.0012608895002294007,
+          "downRate": 0.5057650358367093,
+          "meanDd": -0.047424254819466424,
+          "medianDd": -0.03661639105942216,
+          "worstDd": -0.4095736583738153
+        },
+        "10": {
+          "n": 54518,
+          "meanRet": 0.010430273725507836,
+          "medianRet": -0.0017980155027368383,
+          "downRate": 0.5066583513701897,
+          "meanDd": -0.06525901419991323,
+          "medianDd": -0.051383483023002274,
+          "worstDd": -0.6514932125594746
+        },
+        "20": {
+          "n": 54449,
+          "meanRet": 0.01672354287719722,
+          "medianRet": -0.0037449795563917476,
+          "downRate": 0.5112306929420192,
+          "meanDd": -0.09075985285241646,
+          "medianDd": -0.07172663179189798,
+          "worstDd": -0.7512960498033853
+        }
+      }
+    },
+    "mainAnchor49": {
+      "rawN": 4201,
+      "byHorizon": {
+        "5": {
+          "n": 4198,
+          "meanRet": 0.007630993669708253,
+          "medianRet": 0.00266560174657704,
+          "downRate": 0.4733206288708909,
+          "meanDd": -0.03533087552423332,
+          "medianDd": -0.02665829444044543,
+          "worstDd": -0.3393225852071843
+        },
+        "10": {
+          "n": 4195,
+          "meanRet": 0.012382710270810974,
+          "medianRet": 0.004746802209573353,
+          "downRate": 0.4691299165673421,
+          "meanDd": -0.047884155591256694,
+          "medianDd": -0.03614458568690693,
+          "worstDd": -0.41678923301748927
+        },
+        "20": {
+          "n": 4189,
+          "meanRet": 0.020946060769301396,
+          "medianRet": 0.008397320046729329,
+          "downRate": 0.45905944139412747,
+          "meanDd": -0.06560298282228118,
+          "medianDd": -0.04943644744463005,
+          "worstDd": -0.5609306507328111
+        }
+      }
+    },
+    "retailSector": {
+      "rawN": 4328,
+      "byHorizon": {
+        "5": {
+          "n": 4319,
+          "meanRet": 0.0035067157789198766,
+          "medianRet": -0.0017831794973198756,
+          "downRate": 0.5091456355637879,
+          "meanDd": -0.04932449373388579,
+          "medianDd": -0.0371977985979165,
+          "worstDd": -0.38364839714284393
+        },
+        "10": {
+          "n": 4317,
+          "meanRet": 0.006652656363787564,
+          "medianRet": -0.0027132585881960436,
+          "downRate": 0.5084549455640491,
+          "meanDd": -0.06816259391114406,
+          "medianDd": -0.05098083847771895,
+          "worstDd": -0.5232928240740741
+        },
+        "20": {
+          "n": 4315,
+          "meanRet": 0.008439308660295951,
+          "medianRet": -0.008360536438299149,
+          "downRate": 0.5302433371958285,
+          "meanDd": -0.09355280337338287,
+          "medianDd": -0.07284623773173382,
+          "worstDd": -0.6816614018198794
+        }
+      }
+    },
+    "techSector": {
+      "rawN": 2236,
+      "byHorizon": {
+        "5": {
+          "n": 2235,
+          "meanRet": 0.010311124503561449,
+          "medianRet": -0.0017483234973036943,
+          "downRate": 0.5078299776286354,
+          "meanDd": -0.05524768932257766,
+          "medianDd": -0.04500112448074867,
+          "worstDd": -0.3027364578719828
+        },
+        "10": {
+          "n": 2235,
+          "meanRet": 0.01718171928818266,
+          "medianRet": 0.0013093864240545372,
+          "downRate": 0.4930648769574944,
+          "meanDd": -0.07551018394655014,
+          "medianDd": -0.062065687986611384,
+          "worstDd": -0.4704323124413764
+        },
+        "20": {
+          "n": 2233,
+          "meanRet": 0.032344756960814965,
+          "medianRet": -0.0010024284552866414,
+          "downRate": 0.5015673981191222,
+          "meanDd": -0.10091323993843151,
+          "medianDd": -0.0812774555793313,
+          "worstDd": -0.631050358067839
+        }
+      }
+    }
+  },
+  "results": null,
+  "verdict": null
+}
