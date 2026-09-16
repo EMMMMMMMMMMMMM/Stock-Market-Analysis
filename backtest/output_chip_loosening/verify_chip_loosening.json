@@ -1,0 +1,495 @@
+{
+  "meta": {
+    "script": "verify_chip_loosening.mjs",
+    "scriptVersion": "verify-chip-loosening-v3",
+    "generatedAt": "2026-09-16T03:06:04.907Z",
+    "outDir": "backtest/output_chip_loosening",
+    "description": "筹码松动同构验证（6B-2）：验证脚本 CLI、研究输出读取、前端纯函数 import、完整历史复放与页面 320 根截断复放",
+    "sourceTask": "6B-2",
+    "maxFileSizeBytes": 2097152
+  },
+  "status": {
+    "stage": "6B-2",
+    "state": "page-320-replay-ready",
+    "pass": true,
+    "coreImportReady": true,
+    "fullReplayReady": true,
+    "truncatedReplayReady": true,
+    "noVerdict": true
+  },
+  "summary": {
+    "exists": true,
+    "ok": true,
+    "scriptVersion": "research-chip-loosening-v13",
+    "algorithmVersion": "chip-loosening-v1",
+    "stage": "5D-4",
+    "state": "effective-n-callpoint-written",
+    "eventsGenerated": false,
+    "resultsNull": true,
+    "verdictNull": true,
+    "outputPolicy": {
+      "directory": "backtest\\output_chip_loosening",
+      "format": "json",
+      "maxFileSizeBytes": 2097152,
+      "csvAllowed": false
+    }
+  },
+  "coreImport": {
+    "ok": true,
+    "source": "app/src/core/chipLoosening.ts",
+    "algorithmVersion": "chip-loosening-v1",
+    "requiredExports": [
+      "CHIP_LOOSENING_VERSION",
+      "chipLooseningDay",
+      "buildChipLooseningEvents",
+      "supportsChipLooseningCode"
+    ],
+    "missing": [],
+    "wrongType": [],
+    "importMode": "dynamic import(pathToFileURL(CORE_FILE).href)，依赖 Node 原生 TS 剥离与 scripts/register-ts.mjs 补相对导入后缀",
+    "copiedAlgorithm": false,
+    "error": null
+  },
+  "fullReplay": {
+    "ok": true,
+    "state": "full-history-replay-ready",
+    "copiedAlgorithm": false,
+    "coreFunction": "screenAllPools() -> buildChipLooseningEvents 直接 import 前端源码逐股完整历史重放",
+    "stockCompare": {
+      "label": "candidates.json stockRows",
+      "ok": true,
+      "actualN": 1218,
+      "expectedN": 1218,
+      "mismatch": []
+    },
+    "eventCompare": {
+      "label": "candidate_events rows",
+      "ok": true,
+      "actualN": 67900,
+      "expectedN": 67900,
+      "mismatch": []
+    },
+    "pools": [
+      {
+        "id": "mainAnchor49",
+        "stocksDefined": 49,
+        "events": 4201,
+        "openEvents": 6,
+        "byClass": {
+          "ok-with-limited": 27,
+          "ok": 22
+        }
+      },
+      {
+        "id": "csi500Pit",
+        "stocksDefined": 1000,
+        "events": 54598,
+        "openEvents": 73,
+        "byClass": {
+          "ok-with-limited": 516,
+          "ok": 484
+        }
+      },
+      {
+        "id": "techSector",
+        "stocksDefined": 40,
+        "events": 2236,
+        "openEvents": 1,
+        "byClass": {
+          "ok-with-limited": 18,
+          "ok": 22
+        }
+      },
+      {
+        "id": "bankSector",
+        "stocksDefined": 42,
+        "events": 2537,
+        "openEvents": 16,
+        "byClass": {
+          "ok-with-limited": 4,
+          "ok": 38
+        }
+      },
+      {
+        "id": "retailSector",
+        "stocksDefined": 87,
+        "events": 4328,
+        "openEvents": 10,
+        "byClass": {
+          "ok-with-limited": 44,
+          "ok": 40,
+          "missing-file": 3
+        }
+      }
+    ],
+    "byClassTotal": {
+      "ok-with-limited": 609,
+      "ok": 606,
+      "missing-file": 3
+    },
+    "eventTotal": 67900,
+    "eventFiles": [
+      {
+        "file": "candidate_events_bankSector.json",
+        "rowCount": 2537,
+        "bytes": 179615,
+        "yearRange": null
+      },
+      {
+        "file": "candidate_events_csi500Pit_2007-2019.json",
+        "rowCount": 27346,
+        "bytes": 1911886,
+        "yearRange": [
+          "2007",
+          "2019"
+        ]
+      },
+      {
+        "file": "candidate_events_csi500Pit_2020-2026.json",
+        "rowCount": 27252,
+        "bytes": 1902487,
+        "yearRange": [
+          "2020",
+          "2026"
+        ]
+      },
+      {
+        "file": "candidate_events_mainAnchor49.json",
+        "rowCount": 4201,
+        "bytes": 304963,
+        "yearRange": null
+      },
+      {
+        "file": "candidate_events_retailSector.json",
+        "rowCount": 4328,
+        "bytes": 317658,
+        "yearRange": null
+      },
+      {
+        "file": "candidate_events_techSector.json",
+        "rowCount": 2236,
+        "bytes": 158853,
+        "yearRange": null
+      }
+    ],
+    "error": null
+  },
+  "pageTruncation": {
+    "ok": true,
+    "state": "page-320-replay-ready",
+    "copiedAlgorithm": false,
+    "pageBarLimit": 320,
+    "checked": 1215,
+    "sameAsFull": 1215,
+    "diffExplainedByTruncation": 0,
+    "activeOpenN": 106,
+    "historyTruncatedN": 0,
+    "insufficientPageBarsN": 6,
+    "examples": {
+      "historyTruncatedTrue": [],
+      "historyTruncatedFalse": [
+        {
+          "code": "000063",
+          "dataset": "mainAnchor49",
+          "bars": 3956,
+          "pageStart": "2025-05-08",
+          "firstComputable": "2025-10-31",
+          "detectedAt": null
+        },
+        {
+          "code": "000333",
+          "dataset": "mainAnchor49",
+          "bars": 3082,
+          "pageStart": "2025-05-08",
+          "firstComputable": "2025-10-31",
+          "detectedAt": "2026-08-04"
+        },
+        {
+          "code": "000338",
+          "dataset": "mainAnchor49",
+          "bars": 4035,
+          "pageStart": "2025-05-08",
+          "firstComputable": "2025-10-31",
+          "detectedAt": null
+        },
+        {
+          "code": "000538",
+          "dataset": "mainAnchor49",
+          "bars": 3876,
+          "pageStart": "2025-05-08",
+          "firstComputable": "2025-10-31",
+          "detectedAt": null
+        },
+        {
+          "code": "000568",
+          "dataset": "mainAnchor49",
+          "bars": 4005,
+          "pageStart": "2025-05-08",
+          "firstComputable": "2025-10-31",
+          "detectedAt": null
+        },
+        {
+          "code": "000651",
+          "dataset": "mainAnchor49",
+          "bars": 3875,
+          "pageStart": "2025-05-08",
+          "firstComputable": "2025-10-31",
+          "detectedAt": "2026-08-26"
+        },
+        {
+          "code": "000725",
+          "dataset": "mainAnchor49",
+          "bars": 4027,
+          "pageStart": "2025-05-08",
+          "firstComputable": "2025-10-31",
+          "detectedAt": null
+        },
+        {
+          "code": "000858",
+          "dataset": "mainAnchor49",
+          "bars": 3979,
+          "pageStart": "2025-05-08",
+          "firstComputable": "2025-10-31",
+          "detectedAt": null
+        }
+      ],
+      "insufficientPageBars": [
+        {
+          "code": "001221",
+          "dataset": "csi500Pit",
+          "bars": 273
+        },
+        {
+          "code": "001386",
+          "dataset": "csi500Pit",
+          "bars": 219
+        },
+        {
+          "code": "601112",
+          "dataset": "csi500Pit",
+          "bars": 150
+        },
+        {
+          "code": "603049",
+          "dataset": "csi500Pit",
+          "bars": 312
+        },
+        {
+          "code": "603092",
+          "dataset": "csi500Pit",
+          "bars": 207
+        },
+        {
+          "code": "603175",
+          "dataset": "csi500Pit",
+          "bars": 217
+        }
+      ]
+    },
+    "mismatch": [],
+    "error": null
+  },
+  "inputInventory": {
+    "required": [
+      {
+        "file": "candidates.json",
+        "kind": "table",
+        "sourceTask": "5B-1",
+        "exists": true,
+        "bytes": 104323,
+        "ok": true,
+        "metaDescription": "筹码松动真实股候选筛选（5B-1，股票级）：仅既有样本池，三类候选口径见 summary.screening.candidateClassesFor5B2",
+        "hasFieldNames": true,
+        "hasRows": true,
+        "rowCount": 1218,
+        "fieldCount": 11
+      },
+      {
+        "file": "events_schema.json",
+        "kind": "table",
+        "sourceTask": "5A-3",
+        "exists": true,
+        "bytes": 6234,
+        "ok": true,
+        "metaDescription": "筹码松动代理预警事件明细紧凑 JSON schema 载体（骨架，零数据行）",
+        "hasFieldNames": true,
+        "hasRows": true,
+        "rowCount": 0,
+        "fieldCount": 41
+      },
+      {
+        "file": "events_counts.json",
+        "kind": "json",
+        "sourceTask": "5C-1",
+        "exists": true,
+        "bytes": 3551,
+        "ok": true,
+        "metaDescription": "筹码松动事件计数（5C-1，正式计数口径骨架）：rawN/stockN/watch-warning-confirmed 互斥计数，纯描述性计数，不含胜率/期望/收益等结论性判断"
+      },
+      {
+        "file": "events_hit_counts.json",
+        "kind": "json",
+        "sourceTask": "5C-2",
+        "exists": true,
+        "bytes": 3733,
+        "ok": true,
+        "metaDescription": "筹码松动未来窗口命中计数（5C-2，正式口径骨架）：hitNByHorizon.{5,10,20} 三窗口分计与不足窗口排除，纯描述性计数，不含胜率/期望/收益等结论性判断"
+      },
+      {
+        "file": "events_fwd_stats.json",
+        "kind": "json",
+        "sourceTask": "5C-3",
+        "exists": true,
+        "bytes": 29259,
+        "ok": true,
+        "metaDescription": "筹码松动未来收益与回撤统计骨架（5C-3）：逐事件 fwdRet/fwdDd 六列计算的描述统计（均值/中位/下跌占比/回撤均值中位最差），纯描述性画像，非交易胜率、非规则有效性结论"
+      },
+      {
+        "file": "events_split_counts.json",
+        "kind": "json",
+        "sourceTask": "5D-1",
+        "exists": true,
+        "bytes": 9234,
+        "ok": true,
+        "metaDescription": "筹码松动三段时间切分计数（5D-1，正式口径骨架）：development/validation/recentEvaluation 分段计数与越界登记，纯描述性计数，不含胜率/期望/收益等结论性判断，不含三段方向一致性结论（属 7C-1）"
+      },
+      {
+        "file": "by_sector.json",
+        "kind": "json",
+        "sourceTask": "5D-2",
+        "exists": true,
+        "bytes": 37845,
+        "ok": true,
+        "metaDescription": "筹码松动分组输出骨架（5D-2）：全池/科技-银行-零售板块/子行业/ENSO 分组计数与字段位置登记，纯描述性计数，不含胜率/期望/收益等结论性判断"
+      },
+      {
+        "file": "source_sensitivity.json",
+        "kind": "json",
+        "sourceTask": "5D-3",
+        "exists": true,
+        "bytes": 12327,
+        "ok": true,
+        "metaDescription": "筹码松动源敏感性骨架（5D-3）：前复权(qfq)/TR 总回报对照字段与翻转判定（F1~F4）冻结登记，固定样本 TR 基线落盘并与 5B-3 对拍字段逐位互检；qfq 对照侧与翻转判定占位，7C-2 运行时填充"
+      },
+      {
+        "file": "effective_n_plan.json",
+        "kind": "json",
+        "sourceTask": "5D-4",
+        "exists": true,
+        "bytes": 6493,
+        "ok": true,
+        "metaDescription": "筹码松动 effectiveN 调用点骨架（5D-4）：复用中证500权威股票×年份双向 Bayesian 簇重采样；冻结主端点、分组矩阵、输入契约与阻塞提示，不提前运行 7C-3"
+      }
+    ],
+    "candidateEventFiles": [
+      {
+        "file": "candidate_events_bankSector.json",
+        "exists": true,
+        "ok": true,
+        "bytes": 179615,
+        "fieldCount": 7,
+        "rowCount": 2537,
+        "yearRange": null
+      },
+      {
+        "file": "candidate_events_csi500Pit_2007-2019.json",
+        "exists": true,
+        "ok": true,
+        "bytes": 1911886,
+        "fieldCount": 7,
+        "rowCount": 27346,
+        "yearRange": [
+          "2007",
+          "2019"
+        ]
+      },
+      {
+        "file": "candidate_events_csi500Pit_2020-2026.json",
+        "exists": true,
+        "ok": true,
+        "bytes": 1902487,
+        "fieldCount": 7,
+        "rowCount": 27252,
+        "yearRange": [
+          "2020",
+          "2026"
+        ]
+      },
+      {
+        "file": "candidate_events_mainAnchor49.json",
+        "exists": true,
+        "ok": true,
+        "bytes": 304963,
+        "fieldCount": 7,
+        "rowCount": 4201,
+        "yearRange": null
+      },
+      {
+        "file": "candidate_events_retailSector.json",
+        "exists": true,
+        "ok": true,
+        "bytes": 317658,
+        "fieldCount": 7,
+        "rowCount": 4328,
+        "yearRange": null
+      },
+      {
+        "file": "candidate_events_techSector.json",
+        "exists": true,
+        "ok": true,
+        "bytes": 158853,
+        "fieldCount": 7,
+        "rowCount": 2236,
+        "yearRange": null
+      }
+    ],
+    "datasetSpecs": [
+      {
+        "id": "mainAnchor49",
+        "kind": "csv-tr-daily",
+        "path": "backtest/data15tr",
+        "role": "权威锚点池：复现既有 L3 基线，确认关闭档零漂移"
+      },
+      {
+        "id": "csi500Pit",
+        "kind": "json-pit-daily",
+        "path": "backtest/data500pit",
+        "role": "中证500 PIT 全池：扩大事件和交易样本，按当时成员关系取样"
+      },
+      {
+        "id": "techSector",
+        "kind": "json-sector-daily",
+        "path": "backtest/data15tech",
+        "role": "科技专项池：科技及子行业画像、跨池方向复核"
+      },
+      {
+        "id": "bankSector",
+        "kind": "json-sector-daily",
+        "path": "backtest/data15bank",
+        "role": "银行专项池：银行四层画像"
+      },
+      {
+        "id": "retailSector",
+        "kind": "json-sector-daily",
+        "path": "backtest/data15retail",
+        "role": "零售专项池：一般零售/专业连锁/电商/旅游零售画像"
+      },
+      {
+        "id": "ensoEvents",
+        "kind": "json-event-calendar",
+        "path": "backtest/data15enso",
+        "role": "ENSO 事件池：厄尔尼诺阶段独立切片"
+      }
+    ],
+    "eventFieldCount": 41
+  },
+  "plannedChecks": {
+    "6C": "运行同构验证并记录通过/失败项"
+  },
+  "blockers": {
+    "missing": [],
+    "oversized": []
+  },
+  "results": null,
+  "verdict": null
+}
