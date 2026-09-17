@@ -87,15 +87,15 @@ export default function ChipLooseningPanel({ signal, stateText, period }: Props)
             </div>
             <span className="cl-asof">
               截至 {signal.asOf}
-              {period !== 'day' && period !== 'intraday' ? '（来自日K）' : ''}
+              {period !== 'day' ? '（来自日K）' : ''}
             </span>
           </div>
 
           {/* 一句话总结 */}
           <div className="cl-summary">{scoreSummary(signal.score)}</div>
 
-          {/* 因子明细 */}
-          {signal.state !== 'none' && signal.factors.length > 0 && (
+          {/* 因子明细：只要有因子得分大于 0，即展示得分条（纯解释工具定位：即便是结构正常，只要有细项得分也允许展开查看） */}
+          {signal.factors.some((f: ChipLooseningFactor) => f.score > 0) && (
             <div className="cl-factors">
               {signal.factors.map((f: ChipLooseningFactor) => (
                 f.score > 0 ? (
