@@ -138,8 +138,11 @@ const sizerCache = new Map<string, { price: number | null; atr: number | null; s
  * 仓位计算器卡片：选择股票后自动拉取现价与周K（ATR/分级/引擎止损），内嵌 PositionSizer
  * options 为可选股票（自选 + 持仓），由调用方传入
  */
-export function PositionSizerCard({ options }: { options: { value: string; label: string }[] }) {
-  const [code, setCode] = useState<string | undefined>(undefined);
+export function PositionSizerCard({ options, initialCode }: { options: { value: string; label: string }[]; initialCode?: string }) {
+  const [code, setCode] = useState<string | undefined>(initialCode);
+  useEffect(() => {
+    if (initialCode) setCode(initialCode);
+  }, [initialCode]);
   // fetched 仅作“当前代码拉取完成”的重渲染触发（数据本体进会话缓存，跨选择复用）
   const [fetched, setFetched] = useState<{ code: string; out: { price: number | null; atr: number | null; stop: number | null; tier: Tier41 | null } } | null>(null);
   const name = options.find((o) => o.value === code)?.label;

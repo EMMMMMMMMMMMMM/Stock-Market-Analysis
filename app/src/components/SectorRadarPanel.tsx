@@ -1,0 +1,239 @@
+import { Fragment, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Segmented } from 'antd';
+import { PlusOutlined, SyncOutlined } from '@ant-design/icons';
+import {
+  fetchSectorRadarList,
+  fetchSectorStocksWithRoles,
+  type SectorRadarCardData,
+  type SectorMemberWithRole,
+} from '../api/marketPanels';
+import { MAINLINE_DESC } from '../core/sectorRadar';
+import { LIFECYCLE_META } from '../core/lifecycle';
+import { useWatchlist } from '../stores/watchlist';
+import { antd } from '../antd-static';
+
+/** 涨跌幅着色 */
+function pctClass(v: number) { return v >= 0 ? 'up' : 'down'; }
+function pctText(v: number) { return `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`; }
+
+const TABS = [
+  { label: '综合强度TOP', value: 'all' },
+  { label: '主线候选', value: 'mainline' },
+  { label: '持续增强', value: 'persistent' },
+  { label: '新启动', value: 'new_starter' },
+  { label: '资金活跃', value: 'active' },
+  { label: '分化/退潮', value: 'divergent' },
+];
+
+/**
+ * 强势板块多维雷达面板（设计方案 v1.1 第五节、第十五节）
+ * 升级原单维涨幅榜，提供综合强度、主线识别、生命周期、身位展开
+ */
+export default function SectorRadarPanel() {
+  const navigate = useNavigate();
+  const addStock = useWatchlist((s) => s.addStock);
+  const [kind, setKind] = useState<'industry' | 'concept'>('industry');
+  const [tab, setTab] = useState('all');
+  const [boards, setBoards] = useState<SectorRadarCardData[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ok' | 'fail'>('loading');
+  const [open, setOpen] = useState<string | null>(null);
+  const [membersMap, setMembersMap] = useState<Record<string, SectorMemberWithRole[]>>({});
+
+  const load = () => {
+    setStatus('loading');
+    fetchSectorRadarList(kind, tab)
+      .then((res) => {
+        setBoards(res);
+        setStatus('ok');
+      })
+      .catch(() => {
+        setBoards([]);
+        setStatus('fail');
+      });
+  };
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => clearInterval(timer);
+  }, [kind, tab]);
+
+  const toggleBoard = (b: SectorRadarCardData) => {
+    if (open === b.boardCode) {
+      setOpen(null);
+      return;
+    }
+    setOpen(b.boardCode);
+    if (!membersMap[b.boardCode]) {
+      fetchSectorStocksWithRoles(b.boardCode, 12)
+        .then((stocks) => setMembersMap((m) => ({ ...m, [b.boardCode]: stocks })))
+        .catch(() => setMembersMap((m) => ({ ...m, [b.boardCode]: [] })));
+    }
+  };
+
+  const goStock = (e: React.MouseEvent, code: string) => {
+    e.stopPropagation();
+    if (code) navigate(`/stock/${code}`);
+  };
+
+  const handleAddWatch = (e: React.MouseEvent, code: string, name: string) => {
+    e.stopPropagation();
+    addStock({ code, name, group: '默认', signal: null });
+    antd.message.success(`已将 ${name}(${code}) 加入自选`);
+  };
+
+  return (
+    <section className="panel sec">
+      <div className="sec-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span>强势板块多维雷达</span>
+          <Segmented
+            size="small"
+            options={[{ label: '行业', value: 'industry' }, { label: '概念', value: 'concept' }]}
+            value={kind}
+            onChange={(v) => { setKind(v as 'industry' | 'concept'); setOpen(null); }}
+          />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Segmented
+            size="small"
+            options={TABS}
+            value={tab}
+            onChange={(v) => { setTab(v as string); setOpen(null); }}
+          />
+          <button className="ghost-btn" style={{ padding: '2px 8px', fontSize: 12 }} onClick={load}>
+            <SyncOutlined />
+          </button>
+        </div>
+      </div>
+
+      {status === 'loading' && boards.length === 0 ? (
+        <div style={{ padding: '30px 0', textAlign: 'center', color: 'var(--text-faint)', fontSize: 13 }}>
+          <SyncOutlined spin style={{ marginRight: 8 }} />
+          <span>板块雷达多维强度测算中…</span>
+        </div>
+      ) : status === 'fail' && boards.length === 0 ? (
+        <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-faint)' }}>
+          <span>板块雷达拉取失败</span>
+          <button className="ghost-btn" style={{ marginLeft: 12 }} onClick={load}>重新拉取</button>
+        </div>
+      ) : (
+        <div className="sr-scroll" style={{ marginTop: 8 }}>
+          <table className="sr-table">
+            <thead>
+              <tr>
+                <th className="num">#</th>
+                <th>板块名称</th>
+                <th className="num">综合评分</th>
+                <th>主线识别</th>
+                <th className="num">今日涨跌</th>
+                <th className="num">成交额</th>
+                <th className="num">上涨家数</th>
+                <th>生命周期</th>
+                <th>领涨龙头</th>
+                <th className="num">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {boards.slice(0, 25).map((b, i) => {
+                const mainlineMeta = MAINLINE_DESC[b.mainlineType];
+                const lifecycleMeta = LIFECYCLE_META[b.lifecycle.currentStage];
+                const isOpen = open === b.boardCode;
+                const members = membersMap[b.boardCode];
+
+                return (
+                  <Fragment key={b.boardCode}>
+                    <tr
+                      className={isOpen ? 'sr-open' : ''}
+                      onClick={() => toggleBoard(b)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <td className="num">{i + 1}</td>
+                      <td style={{ fontWeight: 600 }}>{b.boardName}</td>
+                      <td className="num">
+                        <span style={{ fontWeight: 'bold', color: b.totalScore >= 75 ? 'var(--up-color)' : 'var(--text)' }}>
+                          {b.totalScore}分
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`tag ${mainlineMeta.tagCls}`} title={b.reasons.join('；')}>
+                          {mainlineMeta.label}
+                        </span>
+                      </td>
+                      <td className={`num ${pctClass(b.changePct)}`}>{pctText(b.changePct)}</td>
+                      <td className="num">{b.amount}亿</td>
+                      <td className="num">
+                        <span className="up">{b.upCount}</span> / <span className="down">{b.downCount}</span>
+                      </td>
+                      <td>
+                        <span className={`tag ${lifecycleMeta.tagCls}`}>
+                          {b.lifecycle.transitionText || lifecycleMeta.label}
+                        </span>
+                      </td>
+                      <td>
+                        {b.leaderCode ? (
+                          <span className="num sr-leader" onClick={(e) => goStock(e, b.leaderCode)}>
+                            {b.leader} <span className={pctClass(b.leaderPct)}>{pctText(b.leaderPct)}</span>
+                          </span>
+                        ) : '—'}
+                      </td>
+                      <td className="num">
+                        {b.leaderCode && (
+                          <button
+                            className="ghost-btn"
+                            style={{ padding: '1px 6px', fontSize: 11 }}
+                            onClick={(e) => handleAddWatch(e, b.leaderCode, b.leader)}
+                            title="加自选"
+                          >
+                            <PlusOutlined /> 自选
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+
+                    {/* 展开查看板块内部身位成员 */}
+                    {isOpen && (
+                      <tr className="sr-stocks-row">
+                        <td colSpan={10} style={{ padding: '10px 14px', background: 'rgba(255, 255, 255, 0.015)' }}>
+                          <div style={{ marginBottom: 6, fontSize: 12, color: 'var(--text-faint)' }}>
+                            <span>💡 事实证据: {b.reasons.join('；')}。</span>
+                          </div>
+                          {!members ? (
+                            <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>成分股加载中…</div>
+                          ) : members.length === 0 ? (
+                            <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>成分股拉取失败</div>
+                          ) : (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                              {members.map((s) => (
+                                <button
+                                  key={s.code}
+                                  className="sr-stock"
+                                  onClick={(e) => goStock(e, s.code)}
+                                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px' }}
+                                >
+                                  <span className={`tag ${s.role.role === 'emotion_core' || s.role.role === 'limit_core' ? 'tag-up' : s.role.role === 'capacity_core' ? 'tag-accent' : 'tag'}`} style={{ fontSize: 10, padding: '0 4px' }}>
+                                    {s.role.label}
+                                  </span>
+                                  <span style={{ fontWeight: 500 }}>{s.name}</span>
+                                  <span className={`num ${pctClass(s.changePct)}`}>{pctText(s.changePct)}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="sr-foot num" style={{ marginTop: 8 }}>
+        6 观察维度切换 · 点击板块展开内部身位成员 · 点击成分股直达详情 · 60s 轮询
+      </p>
+    </section>
+  );
+}
