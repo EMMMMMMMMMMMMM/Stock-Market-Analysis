@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal, Form, Input, Popconfirm, Button, Dropdown } from 'antd';
-import { CheckOutlined, DownOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownOutlined, ImportOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons';
 import { useWatchlist, validateGroupName, MAX_GROUPS } from '../stores/watchlist';
 import { antd } from '../antd-static';
 import { lookupName } from '../core/dict';
@@ -11,6 +11,8 @@ import { startFreshPoll } from '../utils/poll';
 import Sparkline from '../components/Sparkline';
 import IndexBar from '../components/IndexBar';
 import GroupSelect from '../components/GroupSelect';
+import ImportFromRadarModal from '../components/ImportFromRadarModal';
+import StockResonanceBadge from '../components/StockResonanceBadge';
 
 /** 代码查询结果：ok 已识别 / notfound 接口未收录 / offline 接口不可达 */
 type QueryResult = { status: 'ok'; quote: LiveQuote } | { status: 'notfound' } | { status: 'offline' };
@@ -29,6 +31,7 @@ export default function StockCenter() {
   const { stocks, groups, addStock, removeStock, addGroup, removeGroup, moveStock } = useWatchlist();
   const [group, setGroup] = useState('全部');
   const [open, setOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [code, setCode] = useState('');
   const [form] = Form.useForm();
   // 分组管理弹窗 + 行内「新增分组」弹窗（newGroupTarget 记录待分入的个股代码）
@@ -218,9 +221,14 @@ export default function StockCenter() {
             </span>
           </div>
         </div>
-        <button className="ghost-btn" onClick={() => setOpen(true)}>
-          <PlusOutlined /> 添加自选
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="ghost-btn" onClick={() => setImportOpen(true)}>
+            <ImportOutlined /> 从雷达导入候选
+          </button>
+          <button className="ghost-btn" onClick={() => setOpen(true)}>
+            <PlusOutlined /> 添加自选
+          </button>
+        </div>
       </div>
 
       {/* A 股指数栏：收起只显示简称+点位，展开显示完整涨跌 */}
@@ -252,7 +260,7 @@ export default function StockCenter() {
           <thead>
             <tr>
               <th>代码</th><th>名称</th><th>分时</th><th className="num">现价</th>
-              <th className="num">涨跌幅</th><th className="num">量比</th>
+              <th className="num">涨跌幅</th><th>板块/身位</th><th>共振</th><th className="num">量比</th>
               <th className="num">换手率</th><th>信号</th><th>分组</th><th>操作</th>
             </tr>
           </thead>
@@ -277,6 +285,8 @@ export default function StockCenter() {
                   <td className={`num ${pctCls}`}>
                     {typeof s.changePct === 'number' ? `${s.changePct >= 0 ? '+' : ''}${s.changePct.toFixed(2)}%` : '—'}
                   </td>
+                  {/* 板块/身位角色与共振状态增强展示 */}
+                  <StockResonanceBadge stockCode={s.code} changePct={s.changePct} volumeRatio={s.volumeRatio} />
                   <td className="num">{fmtNum(s.volumeRatio)}</td>
                   <td className="num">{fmtNum(s.turnover, '%')}</td>
                   <td>
@@ -317,7 +327,7 @@ export default function StockCenter() {
               );
             })}
             {list.length === 0 && (
-              <tr><td colSpan={10} className="empty-cell">该分组暂无股票，点击右上角添加</td></tr>
+              <tr><td colSpan={12} className="empty-cell">该分组暂无股票，点击右上角添加</td></tr>
             )}
           </tbody>
         </table>
@@ -434,6 +444,9 @@ export default function StockCenter() {
         />
         {newGroupErr && <div className="gs-add-err" style={{ marginTop: 6 }}>{newGroupErr}</div>}
       </Modal>
+
+      {/* 从强势板块雷达导入候选弹窗 */}
+      <ImportFromRadarModal open={importOpen} onCancel={() => setImportOpen(false)} />
     </div>
   );
 }

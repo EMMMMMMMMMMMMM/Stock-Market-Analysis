@@ -13,6 +13,9 @@ import { topSignal, type TopSignal } from '../core/top_scoring';
 import TopWarningPanel from '../components/TopWarningPanel';
 import TopWarningBadge from '../components/TopWarningBadge';
 import ChipLooseningPanel from '../components/ChipLooseningPanel';
+import ResonanceCard from '../components/ResonanceCard';
+import SectorMatrixPanel from '../components/SectorMatrixPanel';
+import TraderProfilerModal from '../components/TraderProfilerModal';
 import { buildChipLooseningEvents, supportsChipLooseningCode } from '../core/chipLoosening';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay, type TradeMark, type SurgeMarker } from '../core/types';
 import { buildSellProtocol, REFLOW_PCT, windowRuleText, type RotationState, type SellProtocolView } from '../core/sellProtocol';
@@ -120,6 +123,10 @@ export default function StockDetail() {
   const [period, setPeriod] = useState<TabKey>('intraday');
   const [alertOpen, setAlertOpen] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
+  const [profilerOpen, setProfilerOpen] = useState(false);
+  const [profilerTarget, setProfilerTarget] = useState(code);
+  const [sectorCode, setSectorCode] = useState<string | null>(null);
+  const [sectorName, setSectorName] = useState<string>('');
   const [form] = Form.useForm();
   const [watchForm] = Form.useForm();
 
@@ -857,6 +864,21 @@ export default function StockDetail() {
         </div>
       )}
 
+      {/* 所属板块与个股共振分析卡 */}
+      <ResonanceCard
+        stockCode={code}
+        stockName={name}
+        stockChangePct={headQuote?.changePct ?? 0}
+        onSectorResolved={(sc, sn) => {
+          setSectorCode(sc);
+          setSectorName(sn);
+        }}
+        onOpenProfiler={(c) => {
+          setProfilerTarget(c);
+          setProfilerOpen(true);
+        }}
+      />
+
       {/* K 线区 + 周期切换 + 参考线勾选 */}
       <section className="panel sec" style={{ marginBottom: 16 }}>
         <div className="kline-head">
@@ -1144,6 +1166,9 @@ export default function StockDetail() {
         />
         </section>
       </div>
+
+      {/* 同板块身位矩阵联动（真实动态行业板块） */}
+      <SectorMatrixPanel boardCode={sectorCode} boardName={sectorName} currentCode={code} />
 
       {/* V4.1 信号分级：周K 决策层 → 日K 观察层 → 分时 执行层（BS信号计算逻辑.md 3D/3E 节） */}
       <section className="panel sec" style={{ marginBottom: 16 }}>
@@ -1602,6 +1627,13 @@ export default function StockDetail() {
           </Form.Item>
         </Form>
       </Modal>
+
+      {/* 交易者操作反推 10 问速查弹窗 */}
+      <TraderProfilerModal
+        open={profilerOpen}
+        initialCode={profilerTarget}
+        onClose={() => setProfilerOpen(false)}
+      />
     </div>
   );
 }

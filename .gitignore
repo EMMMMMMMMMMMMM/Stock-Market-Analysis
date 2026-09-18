@@ -65,6 +65,7 @@ output/
 export/
 *.mp4
 *.zip
+scripts/screenshots/
 
 # ===== Jupyter =====
 .ipynb_checkpoints/

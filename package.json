@@ -6,6 +6,7 @@
     "install:all": "npm --prefix server install && npm --prefix app install"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0"
+    "concurrently": "^9.1.0",
+    "puppeteer-core": "^24.43.1"
   }
 }

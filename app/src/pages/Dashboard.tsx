@@ -1,11 +1,16 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { HistoryOutlined } from '@ant-design/icons';
 import {
-  fetchGlobalQuotes, fetchMarketOverview, fetchLimitTiers, fetchFlashNews,
+  fetchGlobalQuotes, fetchLimitTiers, fetchFlashNews,
   fetchJin10Flash, fetchMacroCalendar,
-  type GlobalQuotes, type MarketOverview, type Jin10FlashItem, type CalendarEvent,
-  type OverseasItem, type NewsItem, type AShareStat, type LimitTier,
+  type GlobalQuotes, type Jin10FlashItem, type CalendarEvent,
+  type OverseasItem, type NewsItem, type LimitTier,
 } from '../api/dashboard';
 import IndexBar from '../components/IndexBar';
+import MarketEnvironmentPanel from '../components/MarketEnvironmentPanel';
+import SectorRadarPanel from '../components/SectorRadarPanel';
+import TraderProfilerModal from '../components/TraderProfilerModal';
 import SectorRank from '../components/SectorRank';
 import SectorWatch from '../components/SectorWatch';
 import { useRealData } from '../hooks/useRealData';
@@ -63,27 +68,18 @@ function SentimentTag({ s }: { s: NewsItem['sentiment'] }) {
   return <span className="tag tag-accent">中性</span>;
 }
 
-/** 数字千分位（亿元量纲由调用方换算） */
-const fmtNum = (v: number) => Math.round(v).toLocaleString('zh-CN');
-const fmtSignedYi = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} 亿`;
-
-/** A 股六格标签（概览拉取失败时占位显示 —） */
-const STAT_LABELS = ['两市成交额', '上涨家数', '下跌家数', '涨停 / 跌停', '融资净买入', '两融余额'];
-
 /** 今日看板 · 隔夜数据汇总 */
 export default function Dashboard() {
   const navigate = useNavigate();
 
   // 六路独立拉取 + 定时轮询，任一失败仅对应区块显示空态（mock 回退已移除，2026-08-26）
   const quotesQ = useRealData(fetchGlobalQuotes, REFRESH.quotes);   // 外盘 + 汇率商品（一次请求）
-  const overviewQ = useRealData(fetchMarketOverview, REFRESH.overview); // A 股六格概览
   const newsQ = useRealData(fetchFlashNews, REFRESH.news);          // 东财 7×24 快讯
   const jin10Q = useRealData(loadJin10, REFRESH.jin10);             // 金十 7×24 快讯流
   const calQ = useRealData(loadCalendar, REFRESH.calendar);         // 今日财经日历（当日静态）
   const tiersQ = useRealData(fetchLimitTiers, REFRESH.tiers);       // 涨停梯队
 
   const quotes = quotesQ.data as GlobalQuotes | null;
-  const overview = overviewQ.data as MarketOverview | null;
   const overseas: OverseasItem[] = quotes?.overseas ?? [];
   const fxCommodity: OverseasItem[] = quotes?.fxCommodity ?? [];
   const news: NewsItem[] = newsQ.data ?? [];
@@ -94,25 +90,15 @@ export default function Dashboard() {
     calQ.data ? calQ.data.map((e) => ({ ...e, impact: 'neutral' as const })) : [];
 
   // 全页最后更新时间 = 各区块最近一次成功拉取时间
-  const lastUpdate = [quotesQ, overviewQ, newsQ, jin10Q, calQ, tiersQ]
+  const lastUpdate = [quotesQ, newsQ, jin10Q, calQ, tiersQ]
     .reduce((mx, q) => Math.max(mx, q.updatedAt?.getTime() ?? 0), 0);
   const updatedStr = lastUpdate ? new Date(lastUpdate).toTimeString().slice(0, 8) : '—';
   const refreshAll = () => {
-    quotesQ.refresh(); overviewQ.refresh(); newsQ.refresh();
+    quotesQ.refresh(); newsQ.refresh();
     jin10Q.refresh(); calQ.refresh(); tiersQ.refresh();
   };
 
-  // A 股六格：成交额/涨跌家数/涨停跌停实时，两融为 T-1 快照（拉取失败显示 —）
-  const stats: AShareStat[] = overview
-    ? [
-        { label: '两市成交额', value: `${fmtNum(overview.turnover)} 亿`, trend: 'flat' },
-        { label: '上涨家数', value: fmtNum(overview.up), trend: 'up' },
-        { label: '下跌家数', value: fmtNum(overview.down), trend: 'down' },
-        { label: '涨停 / 跌停', value: `${overview.limitUp} / ${overview.limitDown}`, trend: overview.limitUp >= overview.limitDown ? 'up' : 'down' },
-        { label: '融资净买入', value: overview.margin ? fmtSignedYi(overview.margin.netBuy) : '—', trend: overview.margin ? (overview.margin.netBuy >= 0 ? 'up' : 'down') : 'flat' },
-        { label: '两融余额', value: overview.margin ? `${fmtNum(overview.margin.balance)} 亿` : '—', trend: 'flat' },
-      ]
-    : STAT_LABELS.map((label) => ({ label, value: '—', trend: 'flat' as const }));
+  const [profilerOpen, setProfilerOpen] = useState(false);
 
   const now = new Date();
   const week = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
@@ -128,6 +114,9 @@ export default function Dashboard() {
         </div>
         <div className="dash-actions">
           <span className="refresh-info">行情/快讯每 30s 自动刷新 · 更新于 {updatedStr}</span>
+          <button className="ghost-btn" onClick={() => setProfilerOpen(true)}>
+            <HistoryOutlined /> 交易反推 10 问
+          </button>
           <button className="ghost-btn" onClick={refreshAll}>手动刷新</button>
           <button className="ghost-btn" onClick={() => navigate('/alerts')}>查看今日预警 →</button>
         </div>
@@ -136,15 +125,11 @@ export default function Dashboard() {
       {/* A 股指数栏：收起只显示简称+点位，展开显示完整涨跌 */}
       <IndexBar />
 
-      {/* 昨日 A 股回顾：六格指标 */}
-      <div className="stat-grid">
-        {stats.map((s) => (
-          <div className="panel stat-card" key={s.label}>
-            <div className="stat-label">{s.label}</div>
-            <div className={`num stat-value ${s.trend}`}>{s.value}</div>
-          </div>
-        ))}
-      </div>
+      {/* 市场水温与宏观环境全景卡（升级替换原有静态六格） */}
+      <MarketEnvironmentPanel onRefreshTrigger={refreshAll} />
+
+      {/* 强势板块多维雷达（综合强度/主线候选/持续增强/新启动/资金活跃/分化退潮） */}
+      <SectorRadarPanel />
 
       {/* 外盘 + 汇率商品 两栏 */}
       <div className="dash-grid-2">
@@ -260,6 +245,9 @@ export default function Dashboard() {
         ) : <Empty text={jin10Q.status === 'loading' ? '加载中…' : '快讯拉取失败，等待下轮重试'} />}
         </section>
       </div>
+
+      {/* 交易者操作反推 10 问速查弹窗 */}
+      <TraderProfilerModal open={profilerOpen} onClose={() => setProfilerOpen(false)} />
     </div>
   );
 }

@@ -7,7 +7,7 @@
  * 计划/日记/笔记经本地服务 data/workbench.json 持久化
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Tabs, Modal, Form, Input, InputNumber, Select, Popconfirm, Checkbox } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useAccount, computePositions, type PositionRow } from '../stores/account';
@@ -69,6 +69,9 @@ function daysLabel(date: string): string {
 
 /** 交易工作台主页面 */
 export default function Workbench() {
+  const [searchParams] = useSearchParams();
+  const urlCode = searchParams.get('code') || undefined;
+
   // tab 受控：引擎计划「转日记」需从盘前清单跳到交易日记
   const [tab, setTab] = useState('checklist');
   // 日记 tab 的打开接口（event 回调打开预填弹窗，避免 effect 内 setState）；
@@ -102,6 +105,7 @@ export default function Workbench() {
               label: '盘前清单',
               children: (
                 <PreChecklist
+                  initialCode={urlCode}
                   onToDiary={(text) => { setTab('diary'); diaryApiRef.current?.openWithDraft(text); }}
                 />
               ),
@@ -226,7 +230,7 @@ const SIGNAL_META: Record<string, { label: string; cls: string }> = {
 };
 
 /** 盘前清单四步流程 + 仓位计算器（onToDiary：引擎计划一键转日记素材） */
-function PreChecklist({ onToDiary }: { onToDiary: (text: string) => void }) {
+function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) => void; initialCode?: string }) {
   const navigate = useNavigate();
   const quotesQ = useRealData(fetchGlobalQuotes, 60_000);
   const { rules, events } = useAlerts();
@@ -240,8 +244,12 @@ function PreChecklist({ onToDiary }: { onToDiary: (text: string) => void }) {
   // 计划关联股票选项：自选 + 交易记录涉及股票（自选为空时持仓仍可选）
   const planStockOptions = useMemo(() => {
     const m = stockNameMap(stocks, trades);
-    return [...m.entries()].map(([code, name]) => ({ value: code, label: `${name} (${code})` }));
-  }, [stocks, trades]);
+    const opts = [...m.entries()].map(([code, name]) => ({ value: code, label: `${name} (${code})` }));
+    if (initialCode && !opts.some((o) => o.value === initialCode)) {
+      opts.unshift({ value: initialCode, label: `${initialCode}` });
+    }
+    return opts;
+  }, [stocks, trades, initialCode]);
 
   // 持仓 + 实时行情 + 待办事件（持仓风险步骤）
   const positions = useMemo(() => computePositions(trades, stocks, {}, fee), [trades, stocks, fee]);
@@ -487,7 +495,7 @@ function PreChecklist({ onToDiary }: { onToDiary: (text: string) => void }) {
           </div>
           <span className="tag tag-accent">P3-2</span>
         </div>
-        <PositionSizerCard options={planStockOptions} />
+        <PositionSizerCard options={planStockOptions} initialCode={initialCode} />
       </section>
     </div>
   );
