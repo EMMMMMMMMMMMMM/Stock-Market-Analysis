@@ -69,6 +69,8 @@ function save(db) {
 const app = express();
 app.use(cors());
 app.use(express.json());
+const marketPanelsRouter = require('./marketPanelsRouter');
+app.use(marketPanelsRouter);
 
 // 全量读取
 app.get('/api/account', (_req, res) => {
