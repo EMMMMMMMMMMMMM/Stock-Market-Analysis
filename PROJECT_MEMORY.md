@@ -4,7 +4,7 @@
 > **写入颗粒度与 TRAE 记忆一致**：只记关键增量（硬约束、已证结论、生产状态、用户偏好变更），不做逐对话流水记录；普通对话、临时调试、无结论的探索**不写入**；同主题新增信息**合并入既有条目**而非另起一条，过时内容随手删（2026-09-07 起收敛式维护，防止堆积）。
 > 与 AGENTS.md 的分工：AGENTS.md 管「怎么干活」（规范），本文件管「干过什么、什么被证明、现在什么状态」（事实）。
 > 冲突仲裁：算法结论以 `docs/BS信号计算逻辑.md` 为准；本文件记录实现硬约束与生产状态。
-> 最后更新：2026-09-16
+> 最后更新：2026-09-18
 
 ## 一、实现硬约束（改动相关代码前必读）
 
@@ -64,6 +64,7 @@
 - **实盘执行偏差台账 P2（已上线 2026-09-10，当晚修正轮+边界修复收口）**：`docs/已实现/设计方案_实盘执行偏差台账.md` 全量实施并验收（记录 §六，修正轮 §6.4）——`core/executionLedger.ts` 纯函数（34 单测）+ Account 第三 Tab「执行偏差」（`ExecLedgerPanel`，含失败态重试）+ 录入弹窗「关联计划」下拉（`TradePlanSelect`，code+方向过滤自动选中）+ engine `addEnginePlan` 结构化字段（`signalDate` 区分信号日与计划创建日）/ `lockExecOpens` 开盘快照 / 月报摘要（TS 剥离同构复用 core 单一口径）。**execOpen 覆盖边界已修复（2026-09-10 晚）**：`lockExecOpens` 原依赖调用方 quotes（仅自选+持仓+规则），不在其中的待执行计划锁不到；现 `pendingExecOpenCodes(today)` 在 `scanIntraday`/`genReport` 拉 `fetchQuotes` 前并入 codes，server 口径自洽不依赖前端补锁（幂等/失败容忍不变，未动信号公式与协议规则）。口径红线：基准价三级回退 planPrice→execOpen→sigClose、提交时锁定到 `TradeRecord.basePrice`（liveOpen 仅执行日当天可用，禁止事后回算历史开盘价）；台账纯观察层不回流交易规则；数据前向积累不回溯（旧计划无结构化字段不入账）；missRate 分母=有 planQty 且非 pending（分子同源集合）；疑未成交窗按最早 pending execDate 动态拉足（execWindowBars，固定 40 根会截断久远计划）；`missReason` 撤销清字段必须传 null（HTTP JSON 丢 undefined）；T 计划第二期。首条生产实证：2026-09-10 引擎生成中芯国际协议 S 计划（sigClose=119.18 与当日收盘逐位一致、execDate=次交易日、signalScope=daily-protocol）。
 - **回测绩效基线（研究逐笔口径）**：V4.1 分层+T 组合全期胜率 55%、单笔 +7.36%；IS 期（2021-08 后）48%、+4.27%。该口径用于研究传承，不再作为「当前实盘胜率」的优先回答。
 - **V4.1 无遗留待验项**：第 15 条三个待验假设全部收口，信号层与协议层均定型。
+- **市场全景与强势板块分析体系（审查版 v1.1-audit，2026-09-18）**：`docs/设计方案_市场全景与强势板块分析体系融合_v1.1.md`（降级为部分落地审查版，阶段四/六/八未落地能力撤回为未勾选 `[ ]`，严守真实数据零 Mock 回退）。**核心 B/S 零侵入硬约束守住**（`indicators.ts`、`sellProtocol.ts`、`server/engine.mjs` 严格 0 行 diff）。落地七大纯算法模型（`core/` 下 `marketBreadth` 主板10%/双创20%/北交所30%/ST5% 涨停口径与真实量比/情绪5态/宏观7态、`sectorRadar` 真实换手评分与防单股虚胖、`lifecycle` 题材7大生命周期、`capitalFlow` 四层资金证据链、`stockRole` 自适应板度六大身位、`resonance` 五维共振评分与风险提示、`traderProfiler` 真实快照 10 问反推引擎）；26 个套件全量 421 测试 100% 绿旗通过；彻底清除一切硬编码与估算值（移除 9500 均量、18% 假炸板、固定换手、BK0448 兜底、造假快照，数据不足一律展示空态/受控抛错）；针对 `vr == null` 量能基准缺失场景，在 `marketBreadth.ts` 实现状态与量能动词解耦脱敏（降级为广度普涨/结构活跃/多空震荡，消除虚报量能口径偏差）；实现免鉴权真实数据接口 `api/marketPanels.ts`（动态关联真实所属板块，无板块返回 null）与本地快照路由 `server/marketPanelsRouter.js`；上线各面板组件并支持真实桌面 Chrome 端到端自动化验证（Console Error = 0）。
 
 ## 四、剩余提升路径（仅此三条，其余已穷尽）
 
