@@ -10,6 +10,7 @@ import {
 } from '../api/marketPanels';
 import { MAINLINE_DESC } from '../core/sectorRadar';
 import { LIFECYCLE_META } from '../core/lifecycle';
+import { computeThemeOverlap } from '../core/themeRadar';
 import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 
@@ -204,22 +205,48 @@ export default function SectorRadarPanel() {
                           ) : members.length === 0 ? (
                             <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>成分股拉取失败</div>
                           ) : (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                              {members.map((s) => (
-                                <button
-                                  key={s.code}
-                                  className="sr-stock"
-                                  onClick={(e) => goStock(e, s.code)}
-                                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px' }}
-                                >
-                                  <span className={`tag ${s.role.role === 'emotion_core' || s.role.role === 'limit_core' ? 'tag-up' : s.role.role === 'capacity_core' ? 'tag-accent' : 'tag'}`} style={{ fontSize: 10, padding: '0 4px' }}>
-                                    {s.role.label}
-                                  </span>
-                                  <span style={{ fontWeight: 500 }}>{s.name}</span>
-                                  <span className={`num ${pctClass(s.changePct)}`}>{pctText(s.changePct)}</span>
-                                </button>
-                              ))}
-                            </div>
+                            <>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                {members.map((s) => (
+                                  <button
+                                    key={s.code}
+                                    className="sr-stock"
+                                    onClick={(e) => goStock(e, s.code)}
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px' }}
+                                  >
+                                    <span className={`tag ${s.role.role === 'emotion_core' || s.role.role === 'limit_core' ? 'tag-up' : s.role.role === 'capacity_core' ? 'tag-accent' : 'tag'}`} style={{ fontSize: 10, padding: '0 4px' }}>
+                                      {s.role.label}
+                                    </span>
+                                    <span style={{ fontWeight: 500 }}>{s.name}</span>
+                                    <span className={`num ${pctClass(s.changePct)}`}>{pctText(s.changePct)}</span>
+                                  </button>
+                                ))}
+                              </div>
+
+                              {/* 轻量按需呈现关联重叠题材（§7.4） */}
+                              {(() => {
+                                const currentCodes = members.map((m) => m.code);
+                                const candidateList = Object.entries(membersMap)
+                                  .filter(([code]) => code !== b.boardCode)
+                                  .map(([code, list]) => ({
+                                    themeCode: code,
+                                    themeName: boards.find((x) => x.boardCode === code)?.boardName || code,
+                                    codes: list.map((x) => x.code),
+                                  }));
+                                const overlaps = computeThemeOverlap(currentCodes, candidateList, 3);
+                                if (overlaps.length === 0) return null;
+                                return (
+                                  <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed var(--border)', fontSize: 11, color: 'var(--text-faint)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    <span>🔗 关联重叠方向:</span>
+                                    {overlaps.map((o) => (
+                                      <span key={o.targetThemeCode} className="tag tag-accent" style={{ fontSize: 11 }} title={o.relationDesc}>
+                                        {o.targetThemeName} (重叠 {(o.overlapRatio * 100).toFixed(0)}%)
+                                      </span>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
+                            </>
                           )}
                         </td>
                       </tr>

@@ -107,13 +107,82 @@ export async function fetchMarketBreadthData(): Promise<MarketBreadthFullData> {
   const limitUpCount = fenbuMap['11'] ?? 0;
   const limitDownCount = fenbuMap['-11'] ?? 0;
 
+let cachedBaseline: { points: Record<string, number>; expiredAt: number } | null = null;
+
+async function getHistoricalBaseline(): Promise<Record<string, number> | null> {
+  const now = Date.now();
+  if (cachedBaseline && cachedBaseline.expiredAt > now) {
+    return cachedBaseline.points;
+  }
+  try {
+    const resp = await fetch('/api/market/turnover-baseline').catch(() =>
+      fetch('http://localhost:3210/api/market/turnover-baseline')
+    );
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    if (json?.points) {
+      cachedBaseline = { points: json.points, expiredAt: now + 5 * 60_000 };
+      return json.points;
+    }
+  } catch {
+    // 本地服务不可达时返回 null
+  }
+  return null;
+}
+
+function matchHistoricalBaselineTurnover(
+  points: Record<string, number> | null,
+  timeStr: string
+): number | null {
+  if (!points || Object.keys(points).length === 0) return null;
+  if (timeStr >= '15:00') return points['15:00'] ?? null;
+  if (timeStr <= '09:30') return null;
+
+  const toMins = (t: string) => {
+    const [h, m] = t.split(':').map(Number);
+    if (h < 11 || (h === 11 && m <= 30)) {
+      return (h - 9) * 60 + m - 30;
+    }
+    if (h >= 13) {
+      return 120 + (h - 13) * 60 + m;
+    }
+    return 120;
+  };
+
+  const currentM = toMins(timeStr);
+  const sorted = Object.entries(points)
+    .map(([t, v]) => ({ time: t, mins: toMins(t), val: v }))
+    .sort((a, b) => a.mins - b.mins);
+
+  if (sorted.length === 0) return null;
+  if (currentM <= sorted[0].mins) {
+    return +(sorted[0].val * (currentM / Math.max(1, sorted[0].mins))).toFixed(1);
+  }
+  if (currentM >= sorted[sorted.length - 1].mins) {
+    return sorted[sorted.length - 1].val;
+  }
+
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const p1 = sorted[i];
+    const p2 = sorted[i + 1];
+    if (currentM >= p1.mins && currentM <= p2.mins) {
+      const span = p2.mins - p1.mins;
+      const ratio = span > 0 ? (currentM - p1.mins) / span : 0;
+      return +(p1.val + ratio * (p2.val - p1.val)).toFixed(1);
+    }
+  }
+  return points['15:00'] ?? null;
+}
+
   const now = new Date();
   const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const updatedAt = `${timeStr}:${String(now.getSeconds()).padStart(2, '0')}`;
 
   const breadth = computeMarketBreadth({ upCount, downCount, flatCount, strongCount, weakCount });
-  // 过去20日同时间点量能基准：若未建立历史基准文件，传 null，绝不硬编码 9500 假均量
-  const vrInfo = computeVolumeRatio(turnoverYi, timeStr, null);
+  // 过去20日同时间点量能基准：从本地量能基准表中按时间匹配均量，若不可用则安全降级为 null
+  const baselinePoints = await getHistoricalBaseline();
+  const historicalAvg = matchHistoricalBaselineTurnover(baselinePoints, timeStr);
+  const vrInfo = computeVolumeRatio(turnoverYi, timeStr, historicalAvg);
 
   // 梯队最高板
   let maxLadder = 1;
@@ -436,24 +505,81 @@ export async function fetchStockResonanceData(
   };
 }
 
+/** 复盘量化验证对拍返回数据 */
+export interface DailyValidationPayload {
+  meta: {
+    baseDate: string;
+    validationDate: string;
+    totalEvaluated: number;
+    updatedAt: string;
+  };
+  records: {
+    date: string;
+    targetCode: string;
+    targetName: string;
+    prevLifecycle: string;
+    prevStrengthScore: number;
+    validationDate: string;
+    t1ChangePct: number;
+    t1RankPct: number;
+    outcome: 'continuation' | 'divergence' | 'retreat' | 'repair';
+    reasons: string[];
+  }[];
+}
+
+/**
+ * 拉取指定日期的次日复盘量化验证数据
+ */
+export async function fetchDailyValidation(date: string): Promise<DailyValidationPayload | null> {
+  try {
+    const resp = await fetch(`/api/research/validation/${date}`).catch(() =>
+      fetch(`http://localhost:3210/api/research/validation/${date}`)
+    );
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 触发 TraderProfiler 10 问反推分析
- * 严格基于已持久化的真实全景快照数据，快照不存在时抛出明确提示，坚决拒绝捏造假题材/假快照
+ * 严格基于已持久化的真实全景快照数据，并自动挂接真实次日复盘验证库（阶段七 7.6 联动）
  */
 export async function runTraderProfilerForCodes(
   codes: string[],
   baseDate: string
 ): Promise<TraderProfilerReport> {
-  const resp = await fetch(`http://localhost:3210/api/market/snapshots/${baseDate}`).catch(() => null);
+  const resp = await fetch(`/api/market/snapshots/${baseDate}`).catch(() =>
+    fetch(`http://localhost:3210/api/market/snapshots/${baseDate}`).catch(() => null)
+  );
   if (!resp || !resp.ok) {
     throw new Error(`未找到交易日 ${baseDate} 的盘中全景快照数据。请先录入或沉淀真实快照文件，拒绝生成伪造数据。`);
   }
   const snapshotData = await resp.json();
-  const snapshots: StockProfilerSnapshot[] =
+  let snapshots: StockProfilerSnapshot[] =
     snapshotData.stocks?.filter((s: any) => codes.includes(s.code)) ?? [];
   if (snapshots.length === 0) {
     throw new Error(`在 ${baseDate} 的快照数据中未找到指定股票 (${codes.join(', ')}) 的事实记录`);
   }
 
+  // 联动真实次日复盘验证库（阶段七 7.6）
+  const validationData = await fetchDailyValidation(baseDate);
+  if (validationData?.records && validationData.records.length > 0) {
+    const recordMap = new Map(validationData.records.map((r) => [r.targetCode, r]));
+    snapshots = snapshots.map((s) => {
+      const v = recordMap.get(s.sectorCode);
+      if (v && s.nextDaySectorChangePct == null) {
+        return {
+          ...s,
+          nextDaySectorChangePct: v.t1ChangePct,
+          capitalDirection: `${v.outcome === 'continuation' ? '主线延续' : v.outcome === 'repair' ? '弱转强修复' : '分歧兑现'} (${v.reasons[0] || ''})`,
+        };
+      }
+      return s;
+    });
+  }
+
   return runTraderProfilerAnalysis(snapshots, baseDate);
 }
+

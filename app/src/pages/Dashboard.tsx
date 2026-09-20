@@ -10,6 +10,7 @@ import {
 import IndexBar from '../components/IndexBar';
 import MarketEnvironmentPanel from '../components/MarketEnvironmentPanel';
 import SectorRadarPanel from '../components/SectorRadarPanel';
+import DailyValidationCard from '../components/DailyValidationCard';
 import TraderProfilerModal from '../components/TraderProfilerModal';
 import SectorRank from '../components/SectorRank';
 import SectorWatch from '../components/SectorWatch';
@@ -130,6 +131,9 @@ export default function Dashboard() {
 
       {/* 强势板块多维雷达（综合强度/主线候选/持续增强/新启动/资金活跃/分化退潮） */}
       <SectorRadarPanel />
+
+      {/* 前日强势方向今日量化验证追踪（次日15:00量化对拍） */}
+      <DailyValidationCard />
 
       {/* 外盘 + 汇率商品 两栏 */}
       <div className="dash-grid-2">

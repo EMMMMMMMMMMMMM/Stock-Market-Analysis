@@ -198,6 +198,14 @@ async function runBrowserVerification() {
     await stepPause(1800);
     console.log('         ✓ 雷达视角 Tab 切换交互正常');
 
+    // 验证次日复盘量化验证追踪卡片
+    const hasValidationCard = await page.evaluate(() => 
+      document.body.innerText.includes('前日强势方向今日量化验证追踪') ||
+      document.body.innerText.includes('前日主线今日量化验证追踪')
+    );
+    if (!hasValidationCard) throw new Error('Dashboard 次日复盘量化验证卡片未找到');
+    console.log('         ✓ 次日复盘量化验证卡片渲染成功');
+
     // 保存 Dashboard 页面截图
     await takeScreenshot('01_dashboard_main.png');
 

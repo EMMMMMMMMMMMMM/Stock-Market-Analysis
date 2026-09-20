@@ -738,4 +738,10 @@ app.post('/api/push', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`[StockRadar] 本地数据服务已启动：http://localhost:${PORT}`);
   console.log(`[StockRadar] 数据文件：${DATA_FILE}（写操作自动同步落盘）`);
+  try {
+    const { startSnapshotScheduler } = require('./snapshotScheduler');
+    startSnapshotScheduler();
+  } catch (err) {
+    console.error('[StockRadar] 快照调度器启动失败:', err.message);
+  }
 });

@@ -46,6 +46,61 @@ router.post('/api/market/snapshots/:date', (req, res) => {
   }
 });
 
+// 历史盘中快照已有日期列表
+router.get('/api/market/snapshots/dates', (_req, res) => {
+  try {
+    const files = fs.readdirSync(SNAPSHOTS_DIR).filter((f) => f.endsWith('.json'));
+    const dates = files.map((f) => f.replace('.json', '')).sort().reverse();
+    res.json({ ok: true, dates });
+  } catch (err) {
+    res.status(500).json({ error: `读取快照列表失败: ${err.message}` });
+  }
+});
+
+// 手动触发即时快照抓取与落盘（便于测试与盘中补点）
+router.post('/api/market/snapshots/trigger', async (req, res) => {
+  try {
+    const { captureAndSaveSnapshot } = require('./snapshotScheduler');
+    const pointTime = req.body?.time || null;
+    const force = req.body?.force === true;
+    const result = await captureAndSaveSnapshot(pointTime, force);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: `触发快照失败: ${err.message}` });
+  }
+});
+
+// 读取历史同时间点成交量能基准表
+router.get('/api/market/turnover-baseline', (_req, res) => {
+  const BASELINE_FILE = path.join(DATA_DIR, 'market_turnover_baseline.json');
+  if (!fs.existsSync(BASELINE_FILE)) {
+    try {
+      const { generateTurnoverBaseline } = require('./generateTurnoverBaseline');
+      const data = generateTurnoverBaseline();
+      return res.json(data);
+    } catch (err) {
+      return res.status(404).json({ error: `基准文件未生成: ${err.message}` });
+    }
+  }
+  try {
+    const data = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf-8'));
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: `基准文件解析失败: ${err.message}` });
+  }
+});
+
+// 次日验证已有日期列表
+router.get('/api/research/validation/dates', (_req, res) => {
+  try {
+    const files = fs.readdirSync(VALIDATION_DIR).filter((f) => f.endsWith('.json'));
+    const dates = files.map((f) => f.replace('.json', '')).sort().reverse();
+    res.json({ ok: true, dates });
+  } catch (err) {
+    res.status(500).json({ error: `读取验证列表失败: ${err.message}` });
+  }
+});
+
 // 次日验证读取
 router.get('/api/research/validation/:date', (req, res) => {
   const { date } = req.params;
@@ -58,6 +113,18 @@ router.get('/api/research/validation/:date', (req, res) => {
     res.json(data);
   } catch (err) {
     res.status(500).json({ error: `验证文件解析失败: ${err.message}` });
+  }
+});
+
+// 次日验证手动保存/结算
+router.post('/api/research/validation/:date', (req, res) => {
+  const { date } = req.params;
+  const filePath = path.join(VALIDATION_DIR, `${date}.json`);
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(req.body || {}, null, 2), 'utf-8');
+    res.json({ ok: true, date });
+  } catch (err) {
+    res.status(500).json({ error: `验证记录写入失败: ${err.message}` });
   }
 });
 
