@@ -1,7 +1,7 @@
 /**
  * 分时数据积累进度诊断（路径 1：分时级盘中确认 · 数据地基监控）
  * 用途：随时跑一条命令，看 data/minutes 积累到哪了、缺哪些天、预计何时够 3O ④ 验证；
- *   跑完自动同步 60 日任务清单勾选（docs/进度_分时数据地基60日.md AUTO 区，无需手工维护）
+ *   跑完自动同步 60 日任务清单勾选（docs/待实现的计划/进度_分时数据地基60日.md AUTO 区，无需手工维护）
  * 判定口径：
  *   - 有效交易日：周一~五 且不在 data/holidays.json 节假日表（与引擎 isTradingDay 同口径）
  *   - 覆盖基数：自选池 + 账户持仓（与引擎 saveMinutes 同口径）
@@ -145,7 +145,7 @@ for (const r of [...rows].sort((a, b) => b.complete - a.complete)) {
   console.log(`  ${r.code} ${r.name}  ${r.complete}天完整${r.gran5 ? `（其中5分钟回补${r.gran5}天）` : ''}${flag}`);
 }
 
-/* ==================== 60 日任务清单自动同步（docs/进度_分时数据地基60日.md） ==================== */
+/* ==================== 60 日任务清单自动同步（docs/待实现的计划/进度_分时数据地基60日.md） ==================== */
 const TASK_FILE = path.join(ROOT, 'docs', '进度_分时数据地基60日.md');
 const MARK_A = '<!-- AUTO-SYNC-START 诊断脚本自动维护，勿手工编辑 -->';
 const MARK_B = '<!-- AUTO-SYNC-END -->';
@@ -196,4 +196,4 @@ let txt = fs.existsSync(TASK_FILE) ? fs.readFileSync(TASK_FILE, 'utf8') : HEADER
 if (!txt.includes(MARK_A)) txt = txt.trimEnd() + `\n\n## 任务清单\n\n${block}\n`;
 else txt = txt.replace(new RegExp(`${MARK_A}[\\s\\S]*?${MARK_B}`), block);
 fs.writeFileSync(TASK_FILE, txt, 'utf8');
-console.log(`\n任务清单已同步：docs/进度_分时数据地基60日.md（勾选 ${elapsedDays.length}/${TARGET_DAYS}，第 60 天预计 ${futureDays[futureDays.length - 1] ?? '已达'}）`);
+console.log(`\n任务清单已同步：docs/待实现的计划/进度_分时数据地基60日.md（勾选 ${elapsedDays.length}/${TARGET_DAYS}，第 60 天预计 ${futureDays[futureDays.length - 1] ?? '已达'}）`);

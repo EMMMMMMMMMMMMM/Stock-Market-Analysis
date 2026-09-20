@@ -276,7 +276,7 @@ for (const n of N_LEVELS) {
         hypothesis: '多个 B 信号集中同一行业时,限制组合行业暴露(纯资金配置约束,不做 B 信号过滤器)可降低账户风险;有效则表现为 OOS 回撤/期望改善且不牺牲全周期稳定性',
         changedVar: `行业暴露上限 industryCap = ${capLabel(cap)}(N=${n} 固定;其余全部锁定批次 0 资金语义与 f127 正式行业映射)`,
         paramSpace: 'cap ∈ ∞/40%/30%/25%/20%(§7.2 第一轮)× N ∈ 10/8/6(P1 有效区间)',
-        conclusion: '见 docs/已实现/研究报告_V4.2批次2_P2行业暴露.md',
+        conclusion: '见 docs/已实现的计划/研究报告_V4.2批次2_P2行业暴露.md',
         nextStage: '按 §6 优先级由用户确认后进入批次 3(P3 竞争排序)',
         optimalParam: '见对比表',
         plateau: '见【参数平原评估】',

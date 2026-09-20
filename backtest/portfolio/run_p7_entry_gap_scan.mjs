@@ -1,5 +1,5 @@
 /**
- * P7 B 信号入场开盘缺口过滤扫描（docs/已实现/设计方案_B信号入场开盘缺口过滤.md）
+ * P7 B 信号入场开盘缺口过滤扫描（docs/已实现的计划/设计方案_B信号入场开盘缺口过滤.md）
  *
  * 核心变量：entryGapPct = 次周执行开盘价 / B 信号周收盘价 - 1
  *   （B 信号周K收盘确认，次周开盘价在实际下单时已知——高开超阈值当场放弃，无未来函数）
@@ -580,4 +580,4 @@ fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(payload, null, 1), 'utf8');
 const sizeKB = Math.round(fs.statSync(OUT).size / 1024);
 console.log(`【落盘】${path.relative(process.cwd(), OUT)}（${sizeKB} KB）`);
-console.log('\n===== P7 扫描完成，初筛结论与最终裁定见 docs/已实现/设计方案_B信号入场开盘缺口过滤.md §六 =====');
+console.log('\n===== P7 扫描完成，初筛结论与最终裁定见 docs/已实现的计划/设计方案_B信号入场开盘缺口过滤.md §六 =====');

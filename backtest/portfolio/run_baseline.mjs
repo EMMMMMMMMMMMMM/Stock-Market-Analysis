@@ -147,7 +147,7 @@ function runBaseline(stocks, tiers) {
     hypothesis: '批次 0 为基建验收，不验证研究假设：产出 V4.1 研究口径在账户级资金模拟（K=10 资金标尺）下的全景基线，作为 P1~P6 一切实验的唯一对照锚点',
     changedVar: '无（V4.1 规则零改动；仅视角从逐笔统计切换为账户级资金池模拟）',
     paramSpace: 'K=10 / maxPositions=∞ / tWeight=1（评审要点 D1~D3 定案）',
-    conclusion: '见 docs/已实现/设计方案_V4.2组合层研究与账户级回测引擎.md §八 实施与验收记录',
+    conclusion: '见 docs/已实现的计划/设计方案_V4.2组合层研究与账户级回测引擎.md §八 实施与验收记录',
     nextStage: '批次 1（P1 最大持仓）启动的前提：本报告经用户确认',
   }, m, result);
 

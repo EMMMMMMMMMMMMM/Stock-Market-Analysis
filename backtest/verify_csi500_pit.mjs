@@ -1,6 +1,6 @@
 /**
  * 任务 E：backtest/data500pit 数据基建验收（阶段 1 收口）
- * 规格见 docs/已实现/设计方案_中证500历史成分与假启动分类.md §十一 任务 E。
+ * 规格见 docs/已实现的计划/设计方案_中证500历史成分与假启动分类.md §十一 任务 E。
  * 验收项：
  *   1) membership.json 区间连续性/无重叠/无倒置/唯一代码数=1000
  *   2) 个股 JSON：meta.count===rows.length、日期严格递增、无 NaN/负 OHLC、rawRange 与首末一致

@@ -232,7 +232,7 @@ function scanDiamond(items: KLineItem[], P: number): { pattern: TopPattern; iBot
     if (iTop < third || iTop >= third * 2 || iBot < third || iBot >= third * 2) continue;
     // 确认：收盘跌破收敛下沿 = 钻石底之后、候选 bar 之前的最低 low 水平包络；
     // 候选区限末段，候选 bar 自身不参与下沿计算（确认 bar 不得参与生成自己要跌破的下沿，
-    // 冻结定义见 docs/设计方案_BS算法与样本研究路线图.md §3.19.4）
+    // 冻结定义见 docs/待实现的计划/设计方案_BS算法与样本研究路线图.md §3.19.4）
     let env = Infinity;
     let confirmed = false;
     let confirmIdx = -1;

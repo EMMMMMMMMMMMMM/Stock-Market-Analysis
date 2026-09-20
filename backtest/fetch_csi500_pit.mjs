@@ -1,7 +1,7 @@
 /**
  * 中证500 point-in-time 历史成分数据抓取 / 整理脚本
  *
- * 数据目标（对齐 docs/已实现/设计方案_中证500历史成分与假启动分类.md §3.3）：
+ * 数据目标（对齐 docs/已实现的计划/设计方案_中证500历史成分与假启动分类.md §3.3）：
  *   backtest/data500pit/
  *     membership.json   # 历史成员区间、来源与哈希（point-in-time）
  *     status.json       # 退市 / 代码·名称变更审计轨迹及来源

@@ -2,7 +2,7 @@
 
 > 状态：已完成（2026-09-12，全部验收项通过，零漂移）  
 > 创建日期：2026-09-12  
-> 关联审计：`docs/已实现/研究报告_BS胜率计算审计.md`
+> 关联审计：`docs/已实现的计划/研究报告_BS胜率计算审计.md`
 > 权威算法文档：`docs/BS信号计算逻辑.md`
 
 ## 一、背景与目标
@@ -160,7 +160,7 @@ const fmtDollar = (seg) => seg?.n
 涉及文件：
 
 - `docs/BS信号计算逻辑.md`
-- `docs/已实现/研究报告_BS胜率计算审计.md`
+- `docs/已实现的计划/研究报告_BS胜率计算审计.md`
 - `PROJECT_MEMORY.md` 中相关权威摘要
 
 `docs/BS信号计算逻辑.md` 当前将 `normalizedActual` 和 `dollarPnl` 错写为 `mainPlusTActual` 的 +8.38%/PF3.46。
@@ -287,7 +287,7 @@ L3 账户筛选后已成交交易的主仓胜率
 - [x] 修正 `mainOnly` 的名称和分母解释；
 - [x] 区分 446、371、166 三种样本数量；
 - [x] 将“结论全部维持”改为分层结论；
-- [x] 同步 `docs/已实现/研究报告_BS胜率计算审计.md`（§九）；
+- [x] 同步 `docs/已实现的计划/研究报告_BS胜率计算审计.md`（§九）；
 - [x] 若形成新的生产状态或硬约束，再同步 `PROJECT_MEMORY.md`（ISO 周键纯 UTC + 五口径唯一入口两条硬约束已追加）；
 - [x] 在本文件末尾追加实施与验收记录，不另开实施台账。
 
@@ -378,7 +378,7 @@ UTC 修复前后权威交易、收益及 PF 零漂移，仅消除跨时区运行
 
 1. 停止继续引用旧权威数字；
 2. 定位是时区修复、统计口径还是数据变化造成；
-3. 按 `docs/已实现/研究报告_BS胜率计算审计.md` 第五节重跑所有受影响研究；
+3. 按 `docs/已实现的计划/研究报告_BS胜率计算审计.md` 第五节重跑所有受影响研究；
 4. 重新区分原始计算、初筛和最终采纳结论；
 5. 同步权威文档、研究报告、JSON 和项目记忆。
 
@@ -427,9 +427,9 @@ UTC 修复前后权威交易、收益及 PF 零漂移，仅消除跨时区运行
 | `backtest/output_portfolio/baseline_v41.json` | `run_baseline.mjs` 重跑落盘（权威锚点零漂移，P0 基线 10374.44/7937.40 不变） |
 | `backtest/output_portfolio/final_production_audit.json` | 重跑落盘（新增五口径 `calibers` 块，既有数字零漂移） |
 | `docs/BS信号计算逻辑.md` | 五口径表修正 `normalizedActual`/`dollarPnl` 数字；新增三重分母区分表；「B 信号本身胜率」改为「L3 账户筛选后已成交交易的主仓胜率」 |
-| `docs/已实现/研究报告_BS胜率计算审计.md` | 新增 §九 二次修复实施与验收记录；「结论全部维持」改分层结论 |
+| `docs/已实现的计划/研究报告_BS胜率计算审计.md` | 新增 §九 二次修复实施与验收记录；「结论全部维持」改分层结论 |
 | `PROJECT_MEMORY.md` | 硬约束节追加「ISO 周键纯 UTC」与「五口径统计唯一入口」两条 |
-| `docs/已实现/设计方案_BS胜率计算审计二次修复.md` | 本文件：checklist 全勾选 + 本节实施记录 |
+| `docs/已实现的计划/设计方案_BS胜率计算审计二次修复.md` | 本文件：checklist 全勾选 + 本节实施记录 |
 
 ### 10.2 测试命令与结果
 
@@ -488,9 +488,9 @@ git status --short：10 个已跟踪文件改动 + 2 个新增未跟踪（合计
  M backtest/verify_week_iso.mjs             (193 行变更)
  M backtest/weekKey.mjs                     (6 行变更)
  M docs/BS信号计算逻辑.md                    (28 行变更)
- M docs/已实现/研究报告_BS胜率计算审计.md            (41 行变更)
+ M docs/已实现的计划/研究报告_BS胜率计算审计.md            (41 行变更)
 ?? app/src/core/__tests__/types.test.ts     (新增，11 例)
-?? docs/已实现/设计方案_BS胜率计算审计二次修复.md    (新增，即本文件)
+?? docs/已实现的计划/设计方案_BS胜率计算审计二次修复.md    (新增，即本文件)
 git diff --stat 汇总：10 files changed, 671 insertions(+), 261 deletions(-)
 git diff --check：无空白错误
 ```
