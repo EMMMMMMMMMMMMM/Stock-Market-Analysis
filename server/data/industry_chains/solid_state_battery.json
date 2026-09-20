@@ -1,0 +1,32 @@
+{
+  "chainId": "chain_solid_state_battery",
+  "chainName": "固态电池",
+  "version": "v2.2",
+  "description": "下一代全固态与半固态锂电池产业链拓扑",
+  "nodes": [
+    {
+      "nodeId": "node_solid_electrolyte",
+      "nodeName": "氧化物/硫化物固态电解质",
+      "tier": "upstream",
+      "stockCodes": ["300073", "002407", "300037"]
+    },
+    {
+      "nodeId": "node_anode_cathode",
+      "nodeName": "硅碳负极与超高镍正极材料",
+      "tier": "upstream",
+      "stockCodes": ["600884", "300769", "688779"]
+    },
+    {
+      "nodeId": "node_dry_equipment",
+      "nodeName": "干法电极与固态电池专用设备",
+      "tier": "midstream",
+      "stockCodes": ["300450", "688556", "301155"]
+    },
+    {
+      "nodeId": "node_battery_cell",
+      "nodeName": "固态电芯制造与应用集成",
+      "tier": "downstream",
+      "stockCodes": ["300750", "002466", "300014"]
+    }
+  ]
+}

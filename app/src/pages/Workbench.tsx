@@ -26,6 +26,7 @@ import {
 } from '../api/workbench';
 import { useRealData } from '../hooks/useRealData';
 import { antd } from '../antd-static';
+import { QuantSnapshotReview } from '../components/QuantSnapshotReview';
 
 /** 数据源状态标签：实时（accent）/ 拉取失败（warn）/ 加载中 */
 function SrcTag({ status }: { status: 'loading' | 'ok' | 'fail' }) {
@@ -120,6 +121,7 @@ export default function Workbench() {
               ),
             },
             { key: 'notes', label: '个股笔记', children: <StockNotes /> },
+            { key: 'quantReview', label: '量化复盘', children: <QuantSnapshotReview /> },
           ]}
         />
       </div>

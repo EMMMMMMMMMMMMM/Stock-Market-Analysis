@@ -71,6 +71,8 @@ app.use(cors());
 app.use(express.json());
 const marketPanelsRouter = require('./marketPanelsRouter');
 app.use(marketPanelsRouter);
+const quantRouter = require('./quant/router');
+app.use(quantRouter);
 
 // 全量读取
 app.get('/api/account', (_req, res) => {

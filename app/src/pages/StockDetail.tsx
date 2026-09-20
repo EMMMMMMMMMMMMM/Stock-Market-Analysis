@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm, Segmented } from 'antd';
-import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled } from '@ant-design/icons';
+import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled, ExperimentOutlined } from '@ant-design/icons';
+import { AIAnalysisDrawer } from '../components/aiAnalysis';
 import KLineChartSVG, { type PolyLine } from '../components/KLineChartSVG';
 import IntradayChartSVG from '../components/IntradayChartSVG';
 import DataStateView from '../components/DataStateView';
@@ -123,6 +124,7 @@ export default function StockDetail() {
   const [period, setPeriod] = useState<TabKey>('intraday');
   const [alertOpen, setAlertOpen] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
+  const [aiAnalysisOpen, setAiAnalysisOpen] = useState(false);
   const [profilerOpen, setProfilerOpen] = useState(false);
   const [profilerTarget, setProfilerTarget] = useState(code);
   const [sectorCode, setSectorCode] = useState<string | null>(null);
@@ -817,6 +819,14 @@ export default function StockDetail() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+          <Button
+            type="primary"
+            icon={<ExperimentOutlined />}
+            onClick={() => setAiAnalysisOpen(true)}
+            style={{ background: '#2b6cb0', borderColor: '#2b6cb0' }}
+          >
+            AI量化分析
+          </Button>
           <Button icon={<BellOutlined />} onClick={() => setAlertOpen(true)}>设预警</Button>
           {inWatchlist ? (
             <Popconfirm
@@ -1633,6 +1643,23 @@ export default function StockDetail() {
         open={profilerOpen}
         initialCode={profilerTarget}
         onClose={() => setProfilerOpen(false)}
+      />
+
+      {/* 轻量量化 + AI 分析多维诊断抽屉 */}
+      <AIAnalysisDrawer
+        open={aiAnalysisOpen}
+        onClose={() => setAiAnalysisOpen(false)}
+        request={{
+          trigger: 'stock',
+          sourcePage: 'stock_detail',
+          targetType: 'stock',
+          targetId: rawCode,
+          parentContext: sectorCode ? { sectorCode } : undefined,
+          analysisMode: 'realtime',
+        }}
+        targetName={name}
+        currentPrice={headQuote?.price}
+        dailyBars={daily}
       />
     </div>
   );

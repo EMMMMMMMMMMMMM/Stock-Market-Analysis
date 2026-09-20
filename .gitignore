@@ -43,6 +43,9 @@ data/*
 *.h5
 *.db
 *.sqlite
+*.db-wal
+*.db-shm
+server/data/quant/
 
 # ===== 日志与临时文件 =====
 logs/

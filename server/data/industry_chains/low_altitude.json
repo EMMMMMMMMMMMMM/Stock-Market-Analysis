@@ -1,0 +1,32 @@
+{
+  "chainId": "chain_low_altitude",
+  "chainName": "低空经济与eVTOL",
+  "version": "v2.2",
+  "description": "通用航空与低空空域装备产业链拓扑",
+  "nodes": [
+    {
+      "nodeId": "node_airspace_control",
+      "nodeName": "低空空域管控与空管雷达",
+      "tier": "upstream",
+      "stockCodes": ["000099", "688011", "300065", "600990"]
+    },
+    {
+      "nodeId": "node_composite_material",
+      "nodeName": "碳纤维与轻量化复合材料",
+      "tier": "upstream",
+      "stockCodes": ["600862", "300699", "688295"]
+    },
+    {
+      "nodeId": "node_evtol_manufacturing",
+      "nodeName": "eVTOL与无人机整机研发制造",
+      "tier": "midstream",
+      "stockCodes": ["300034", "002097", "002389", "600316"]
+    },
+    {
+      "nodeId": "node_operation_service",
+      "nodeName": "低空物流与文旅运营",
+      "tier": "downstream",
+      "stockCodes": ["000088", "600004", "000089"]
+    }
+  ]
+}

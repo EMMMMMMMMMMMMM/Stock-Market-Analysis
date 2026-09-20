@@ -1,0 +1,32 @@
+{
+  "chainId": "chain_optical_module",
+  "chainName": "光模块/CPO",
+  "version": "v2.2",
+  "description": "算力基础设施与高速光模块产业链拓扑",
+  "nodes": [
+    {
+      "nodeId": "node_optical_chip",
+      "nodeName": "激光器与探测器光芯片",
+      "tier": "upstream",
+      "stockCodes": ["688521", "688498", "300308"]
+    },
+    {
+      "nodeId": "node_dsp",
+      "nodeName": "电芯片与DSP芯片",
+      "tier": "upstream",
+      "stockCodes": ["688041", "300782"]
+    },
+    {
+      "nodeId": "node_passive",
+      "nodeName": "光无源器件与光纤连接器",
+      "tier": "midstream",
+      "stockCodes": ["300394", "300548", "300570"]
+    },
+    {
+      "nodeId": "node_module_assembly",
+      "nodeName": "光模块总装与封装",
+      "tier": "downstream",
+      "stockCodes": ["300502", "300308", "002281", "301205"]
+    }
+  ]
+}

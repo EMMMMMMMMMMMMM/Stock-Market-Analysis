@@ -1,0 +1,38 @@
+{
+  "chainId": "chain_humanoid_robot",
+  "chainName": "人形机器人",
+  "version": "v2.2",
+  "description": "具身智能与人形机器人全产业链拓扑",
+  "nodes": [
+    {
+      "nodeId": "node_reducer",
+      "nodeName": "精密减速器",
+      "tier": "upstream",
+      "stockCodes": ["002472", "603728", "300095", "002559"]
+    },
+    {
+      "nodeId": "node_motor",
+      "nodeName": "伺服驱动与空心杯电机",
+      "tier": "upstream",
+      "stockCodes": ["300124", "002896", "603507", "688006"]
+    },
+    {
+      "nodeId": "node_sensor",
+      "nodeName": "力矩与触觉传感器",
+      "tier": "upstream",
+      "stockCodes": ["300007", "688698", "300307", "600522"]
+    },
+    {
+      "nodeId": "node_controller",
+      "nodeName": "运控算法与控制器",
+      "tier": "midstream",
+      "stockCodes": ["688169", "300161", "002747", "300508"]
+    },
+    {
+      "nodeId": "node_assembly",
+      "nodeName": "本体集成与总装",
+      "tier": "downstream",
+      "stockCodes": ["002008", "600582", "300276"]
+    }
+  ]
+}

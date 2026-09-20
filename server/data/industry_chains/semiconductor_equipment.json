@@ -1,0 +1,32 @@
+{
+  "chainId": "chain_semiconductor_equipment",
+  "chainName": "半导体设备与核心零部件",
+  "version": "v2.2",
+  "description": "晶圆制造设备与零部件产业链拓扑",
+  "nodes": [
+    {
+      "nodeId": "node_precision_parts",
+      "nodeName": "精密结构件与真空射频部件",
+      "tier": "upstream",
+      "stockCodes": ["688120", "688037", "002600"]
+    },
+    {
+      "nodeId": "node_etching_deposition",
+      "nodeName": "刻蚀机与薄膜沉积设备(CVD/PVD)",
+      "tier": "midstream",
+      "stockCodes": ["688012", "002371", "688072"]
+    },
+    {
+      "nodeId": "node_cleaning_cmp",
+      "nodeName": "清洗设备与化学机械抛光(CMP)",
+      "tier": "midstream",
+      "stockCodes": ["688082", "688200"]
+    },
+    {
+      "nodeId": "node_testing_equipment",
+      "nodeName": "量测设备与测试机",
+      "tier": "downstream",
+      "stockCodes": ["688361", "688268", "300604"]
+    }
+  ]
+}
