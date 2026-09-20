@@ -65,9 +65,11 @@ V1 使用独立的轻量历史 Feature Pool。
 
 # 6. Checklist
 
-- [ ] Snapshot immutable
-- [ ] pending/partial/complete/invalid
-- [ ] trading-day horizon
-- [ ] live as-of
-- [ ] research mode
-- [ ] historical feature pool
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] Snapshot immutable
+- [x] pending/partial/complete/invalid
+- [x] trading-day horizon
+- [x] live as-of
+- [x] research mode
+- [x] historical feature pool

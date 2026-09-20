@@ -246,10 +246,12 @@ divergent:
 
 # 9. Checklist
 
-- [ ] close / intraday 量比字段分离
-- [ ] 盘中优先分钟进度基线
-- [ ] 线性 fallback 有 warning
-- [ ] 前30分钟 fallback 不单独升级 Stage
-- [ ] RS/Rank/Breadth 可复算
-- [ ] Stage 输出 reasons
-- [ ] Role/Resonance 阈值配置化
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] close / intraday 量比字段分离
+- [x] 盘中优先分钟进度基线
+- [x] 线性 fallback 有 warning
+- [x] 前30分钟 fallback 不单独升级 Stage
+- [x] RS/Rank/Breadth 可复算
+- [x] Stage 输出 reasons
+- [x] Role/Resonance 阈值配置化

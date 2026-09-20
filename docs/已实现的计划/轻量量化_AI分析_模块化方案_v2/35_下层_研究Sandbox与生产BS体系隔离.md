@@ -69,9 +69,11 @@ productionCompatible = false
 
 # 7. Checklist
 
-- [ ] physical namespace separated
-- [ ] read-only reuse only
-- [ ] no B/S modification
-- [ ] no sellProtocol modification
-- [ ] no production state write
-- [ ] result clearly labeled research
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] physical namespace separated
+- [x] read-only reuse only
+- [x] no B/S modification
+- [x] no sellProtocol modification
+- [x] no production state write
+- [x] result clearly labeled research

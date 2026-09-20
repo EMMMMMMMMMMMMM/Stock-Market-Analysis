@@ -97,11 +97,13 @@ error
 
 # 8. Checklist
 
-- [ ] Dictionary 存在性检查
-- [ ] primarySector 优先级
-- [ ] fallback 固定
-- [ ] confidence
-- [ ] multi-chain
-- [ ] relationPath
-- [ ] unsupported 不空白
-- [ ] LLM 禁止补造
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] Dictionary 存在性检查
+- [x] primarySector 优先级
+- [x] fallback 固定
+- [x] confidence
+- [x] multi-chain
+- [x] relationPath
+- [x] unsupported 不空白
+- [x] LLM 禁止补造

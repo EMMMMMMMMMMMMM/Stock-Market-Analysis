@@ -133,10 +133,12 @@ LLM Explain API
 
 # 9. Checklist
 
-- [ ] Context 可在无 LLM 情况下完整返回
-- [ ] Snapshot 服务端保存
-- [ ] Freeze
-- [ ] keyword 可追溯
-- [ ] question requires
-- [ ] Workbench 同一快照
-- [ ] LLM 与 Builder 解耦
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] Context 可在无 LLM 情况下完整返回
+- [x] Snapshot 服务端保存
+- [x] Freeze
+- [x] keyword 可追溯
+- [x] question requires
+- [x] Workbench 同一快照
+- [x] LLM 与 Builder 解耦

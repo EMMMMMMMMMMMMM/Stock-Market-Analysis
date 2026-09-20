@@ -165,12 +165,14 @@ answer
 
 # 10. Checklist
 
-- [ ] backend proxy
-- [ ] no frontend API key
-- [ ] promptVersion
-- [ ] token budget
-- [ ] SSE
-- [ ] timeout fallback
-- [ ] ungrounded fact guard
-- [ ] Context-only facts
-- [ ] LLM failure 不阻塞 Quant
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] backend proxy
+- [x] no frontend API key
+- [x] promptVersion
+- [x] token budget
+- [x] SSE
+- [x] timeout fallback
+- [x] ungrounded fact guard
+- [x] Context-only facts
+- [x] LLM failure 不阻塞 Quant

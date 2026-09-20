@@ -168,14 +168,16 @@ Strict → R1 → R2 → R3 → R4
 
 # 8. Checklist
 
-- [ ] top20 sector
-- [ ] each top10 stock
-- [ ] watchlist merge
-- [ ] dedupe
-- [ ] <=300/day 目标
-- [ ] 3y rolling
-- [ ] compact row
-- [ ] pit/static mode
-- [ ] static warning
-- [ ] backfill resumable
-- [ ] no unlimited relaxation
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] top20 sector
+- [x] each top10 stock
+- [x] watchlist merge
+- [x] dedupe
+- [x] <=300/day 目标
+- [x] 3y rolling
+- [x] compact row
+- [x] pit/static mode
+- [x] static warning
+- [x] backfill resumable
+- [x] no unlimited relaxation

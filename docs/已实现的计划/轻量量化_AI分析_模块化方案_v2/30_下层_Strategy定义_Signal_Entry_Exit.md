@@ -92,9 +92,11 @@ stockCode asc
 
 # 8. Checklist
 
-- [ ] sandboxOnly=true
-- [ ] no production B/S modification
-- [ ] signal time
-- [ ] next_open
-- [ ] repeated signal
-- [ ] deterministic ranking
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] sandboxOnly=true
+- [x] no production B/S modification
+- [x] signal time
+- [x] next_open
+- [x] repeated signal
+- [x] deterministic ranking

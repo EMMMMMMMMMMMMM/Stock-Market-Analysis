@@ -156,11 +156,13 @@ warnings 写明失败模块
 
 # 7. Checklist
 
-- [ ] 所有页面统一走 AIAnalysisRequest
-- [ ] 父板块优先
-- [ ] 每个 Trigger 有 Registry
-- [ ] 每个 metricKey 有 Registry
-- [ ] historical_explain 禁未来数据
-- [ ] 子模块失败可降级
-- [ ] 页面不自行拼 Prompt
-- [ ] targetId 必须 Canonical ID
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] 所有页面统一走 AIAnalysisRequest
+- [x] 父板块优先
+- [x] 每个 Trigger 有 Registry
+- [x] 每个 metricKey 有 Registry
+- [x] historical_explain 禁未来数据
+- [x] 子模块失败可降级
+- [x] 页面不自行拼 Prompt
+- [x] targetId 必须 Canonical ID

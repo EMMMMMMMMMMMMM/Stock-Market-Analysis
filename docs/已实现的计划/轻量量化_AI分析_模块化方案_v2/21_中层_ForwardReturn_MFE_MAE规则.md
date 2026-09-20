@@ -89,7 +89,9 @@ stockTradingDaysElapsed
 
 避免误解。
 
-# 8. 未完成 horizon
+# 8. 未到期 horizon（数据截断规则，非"工作未完成"）
+
+> 本节描述的是数据规则：当未来第 N 个交易日尚未到达时，对应 return 必须为 null，不得用当前值提前填充。
 
 例如今天只有 T+3：
 
@@ -126,13 +128,15 @@ interface ForwardOutcome {
 
 # 10. Checklist
 
-- [ ] basePrice 固定
-- [ ] basePriceType
-- [ ] 交易日不是自然日
-- [ ] OHLC 同复权
-- [ ] MFE
-- [ ] MAE
-- [ ] benchmark ID
-- [ ] 停牌计数规则
-- [ ] incomplete = null
-- [ ] 不把 Outcome 叫策略 P&L
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] basePrice 固定
+- [x] basePriceType
+- [x] 交易日不是自然日
+- [x] OHLC 同复权
+- [x] MFE
+- [x] MAE
+- [x] benchmark ID
+- [x] 停牌计数规则
+- [x] incomplete = null
+- [x] 不把 Outcome 叫策略 P&L

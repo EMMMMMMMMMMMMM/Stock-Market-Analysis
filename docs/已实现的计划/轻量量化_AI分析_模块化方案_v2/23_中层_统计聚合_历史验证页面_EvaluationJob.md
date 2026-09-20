@@ -80,10 +80,12 @@ pending/partial Snapshot
 
 # 6. Checklist
 
-- [ ] Snapshot Outcome
-- [ ] Feature Pool
-- [ ] Evaluation Job
-- [ ] Feature Backfill Job
-- [ ] conditionHash
-- [ ] small sample warning
-- [ ] live as-of
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] Snapshot Outcome
+- [x] Feature Pool
+- [x] Evaluation Job
+- [x] Feature Backfill Job
+- [x] conditionHash
+- [x] small sample warning
+- [x] live as-of

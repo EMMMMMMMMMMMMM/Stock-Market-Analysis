@@ -89,10 +89,12 @@ EXECUTION_MODEL_CONSERVATIVE
 
 # 7. Checklist
 
-- [ ] P&L
-- [ ] fillRate
-- [ ] benchmark
-- [ ] membershipMode
-- [ ] warnings
-- [ ] versions
-- [ ] experiment ranges
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] P&L
+- [x] fillRate
+- [x] benchmark
+- [x] membershipMode
+- [x] warnings
+- [x] versions
+- [x] experiment ranges

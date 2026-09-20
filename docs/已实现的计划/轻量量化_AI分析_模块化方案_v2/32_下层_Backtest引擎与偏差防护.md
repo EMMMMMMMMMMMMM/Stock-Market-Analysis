@@ -90,9 +90,11 @@ dateRange
 
 # 7. Checklist
 
-- [ ] look-ahead
-- [ ] pit/static
-- [ ] static warning
-- [ ] survivorship warnings
-- [ ] experiment ranges
-- [ ] deterministic rerun
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] look-ahead
+- [x] pit/static
+- [x] static warning
+- [x] survivorship warnings
+- [x] experiment ranges
+- [x] deterministic rerun

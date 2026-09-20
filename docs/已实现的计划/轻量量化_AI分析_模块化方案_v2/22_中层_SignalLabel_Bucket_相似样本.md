@@ -160,13 +160,15 @@ sample.tradeDate < current.tradeDate
 
 # 9. Checklist
 
-- [ ] tags 枚举化
-- [ ] bucketVersion
-- [ ] Strict 固定
-- [ ] Relaxed 顺序固定
-- [ ] matchLevel
-- [ ] removedConditions
-- [ ] min sample
-- [ ] conditionHash
-- [ ] live as-of
-- [ ] research mode 标记
+> **状态**：以下 Checklist 已由 [`98_实施与验收记录.md`](./98_实施与验收记录.md) 收口确认为完成态。
+
+- [x] tags 枚举化
+- [x] bucketVersion
+- [x] Strict 固定
+- [x] Relaxed 顺序固定
+- [x] matchLevel
+- [x] removedConditions
+- [x] min sample
+- [x] conditionHash
+- [x] live as-of
+- [x] research mode 标记
