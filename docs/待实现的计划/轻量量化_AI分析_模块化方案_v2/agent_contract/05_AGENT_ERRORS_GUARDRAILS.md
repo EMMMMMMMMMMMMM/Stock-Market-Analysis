@@ -1,0 +1,60 @@
+# Agent Errors & Guardrails
+
+# Fatal
+
+```text
+INVALID_REQUEST
+INVALID_TARGET
+RULE_CONFLICT
+RULE_VERSION_MISMATCH
+FUTURE_DATA_VIOLATION
+SNAPSHOT_NOT_FOUND
+```
+
+# Partial / Degradable
+
+```text
+PARTIAL_DATA
+INTRADAY_BASELINE_FALLBACK
+INDUSTRY_CHAIN_DATA_SOURCE_MISSING
+INDUSTRY_CHAIN_UNAVAILABLE
+NEWS_SOURCE_UNAVAILABLE
+NEWS_MATCH_EMPTY
+LLM_TIMEOUT
+LLM_PROVIDER_ERROR
+LLM_STREAM_INTERRUPTED
+INSUFFICIENT_HISTORY
+INSUFFICIENT_SAMPLE
+STATIC_SURVIVORSHIP_WARNING
+HISTORICAL_ST_STATUS_INCOMPLETE
+DELISTED_UNIVERSE_INCOMPLETE
+EXECUTION_AMBIGUITY
+DEPENDENCY_UNVERIFIED
+ADAPTER_CONTRACT_REQUIRED
+STORAGE_ADAPTER_DECISION_REQUIRED
+```
+
+# Rule
+
+Fatal：
+
+```text
+stop current operation
+```
+
+Partial：
+
+```text
+continue unaffected modules
+status=partial
+```
+
+# Never
+
+```text
+never turn missing data into 0
+never fabricate a chain
+never fabricate news
+never fabricate fill
+never silently ignore bias warning
+```
