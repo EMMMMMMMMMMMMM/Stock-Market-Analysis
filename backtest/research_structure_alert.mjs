@@ -5,7 +5,7 @@
  *   - 候选 = 周K MACD 零轴上金叉且非弱级（冷却前、生产门控前，与 3I 池温口径逐字一致）；
  *     已平仓 = V4.1 主仓 20周/2.5ATR 逐笔（在持仓阻塞同股后续信号，pool_weekly15 2026-08-31 去重口径）；
  *     MTM = 在持仓按数据末端收盘计浮动盈亏并入信号年（对照口径，防删失偏差误报，不改变主判定）
- * 锚点自检（AGENTS.md §3.3 第 5 条，任一不一致即 anchorOk=false，禁止解读）：
+ * 锚点自检（《规范_算法研究与回测验收.md》一.5，任一不一致即 anchorOk=false，禁止解读）：
  *   ① 全期已平仓笔数 = diag 落盘 tradeByYear 求和，并与 pool 落盘 main.n 互检（动态，不写死快照数字）；
  *   ② candByYear / tradeByYear 与 research_2026_diag.json 逐位一致；
  *   ③ 末端年（跟随数据末端动态变化，非固定年份）MTM 对齐 pool_weekly15_tr.json 对应年份行。
@@ -262,7 +262,7 @@ const yearRows = yearKeys.map((y) => {
   return { year: y, candN, closedN, winRate, meanRet, mtmOpenN, mtmOpenMeanRet, mtmCombinedN, mtmCombinedWinRate, mtmCombinedMeanRet, alert, mtmAlert, borderline, note };
 });
 
-// ---------- 锚点自检（AGENTS.md §3.3：不一致禁止解读） ----------
+// ---------- 锚点自检（《规范_算法研究与回测验收.md》一.5：不一致禁止解读） ----------
 // 锚点目的：校验本脚本管线与 diag/pool 权威管线同构（而非校验数据未变）——全部期望值从权威落盘动态读取，
 // 不写死快照数字；主池 data15tr 更新后先重跑 diag/pool_weekly15 重建权威落盘，本脚本锚点即自动跟随新口径。
 const anchorDiffs = [];

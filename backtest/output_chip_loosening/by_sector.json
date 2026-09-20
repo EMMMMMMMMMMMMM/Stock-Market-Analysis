@@ -1536,7 +1536,7 @@
     "eventN": null,
     "eventNPolicy": "eventN 仅 ENSO 切片必填（上篇 §8.2）：字段位置由本块登记，切片取样与实数统计属 9C-4，本骨架不生成",
     "notAnIndustrySector": true,
-    "sameEventRule": "ENSO 是跨行业事件切片而非行业板块：不得伪装成一个行业板块、不与其他板块求和互检（上篇 §8.1/§8.2 交付顺序 5）；同一 ENSO 事件内多只股票不构成多次独立厄尔尼诺验证（AGENTS §3.4）",
+    "sameEventRule": "ENSO 是跨行业事件切片而非行业板块：不得伪装成一个行业板块、不与其他板块求和互检（上篇 §8.1/§8.2 交付顺序 5）；同一 ENSO 事件内多只股票不构成多次独立厄尔尼诺验证（《规范_算法研究与回测验收.md》二.1）",
     "sourceInventory": {
       "file": "backtest/data15enso/roni.json",
       "dataVersion": "ERSSTv6，1991-2020 基期，热带均值（20N-20S）已扣除，方差对齐原 Niño3.4",
