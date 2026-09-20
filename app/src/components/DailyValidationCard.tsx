@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SyncOutlined } from '@ant-design/icons';
 import { fetchDailyValidation, type DailyValidationPayload } from '../api/marketPanels';
 import { VALIDATION_OUTCOME_META, type ValidationOutcome } from '../core/validation';
@@ -20,13 +20,23 @@ export default function DailyValidationCard({ date }: Props) {
   const [loading, setLoading] = useState(false);
   const [openTarget, setOpenTarget] = useState<string | null>(null);
 
+  const abortRef = useRef<AbortController | null>(null);
+
   const loadData = () => {
+    // 取消前一个进行中的请求
+    if (abortRef.current) abortRef.current.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
     setLoading(true);
-    // 优先拉取指定日期或通过列表接口探查最新日期
-    fetch('/api/research/validation/dates')
-      .catch(() => fetch('http://localhost:3210/api/research/validation/dates'))
-      .then((r) => r.json())
+    fetch('/api/research/validation/dates', { signal: ctrl.signal })
+      .catch((err) => {
+        if (err?.name === 'AbortError') throw err;
+        return fetch('http://localhost:3210/api/research/validation/dates', { signal: ctrl.signal }).catch(() => null);
+      })
+      .then((r) => (r && typeof r.json === 'function' ? r.json() : null))
       .then((res) => {
+        if (ctrl.signal.aborted) return;
         const targetDate = date || res?.dates?.[0];
         if (!targetDate) {
           setData(null);
@@ -36,10 +46,12 @@ export default function DailyValidationCard({ date }: Props) {
         return fetchDailyValidation(targetDate);
       })
       .then((payload) => {
+        if (ctrl.signal.aborted) return;
         if (payload) setData(payload);
         setLoading(false);
       })
-      .catch(() => {
+      .catch((e) => {
+        if (e?.name === 'AbortError') return;
         setData(null);
         setLoading(false);
       });
@@ -47,6 +59,9 @@ export default function DailyValidationCard({ date }: Props) {
 
   useEffect(() => {
     loadData();
+    return () => {
+      if (abortRef.current) abortRef.current.abort();
+    };
   }, [date]);
 
   if (loading) {

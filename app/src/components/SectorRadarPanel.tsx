@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Segmented } from 'antd';
 import { PlusOutlined, SyncOutlined } from '@ant-design/icons';
@@ -41,12 +41,22 @@ export default function SectorRadarPanel() {
   const [open, setOpen] = useState<string | null>(null);
   const [membersMap, setMembersMap] = useState<Record<string, SectorMemberWithRole[]>>({});
 
+  const openRef = useRef<string | null>(null);
+  openRef.current = open;
+
   const load = () => {
     setStatus('loading');
     fetchSectorRadarList(kind, tab)
       .then((res) => {
         setBoards(res);
         setStatus('ok');
+        // 轮询时同步刷新已展开板块的成分股数据（解决闭包陈旧问题）
+        const currentOpen = openRef.current;
+        if (currentOpen) {
+          fetchSectorStocksWithRoles(currentOpen, 12)
+            .then((stocks) => setMembersMap((m) => ({ ...m, [currentOpen]: stocks })))
+            .catch(() => { /* 保留旧数据，静默失败 */ });
+        }
       })
       .catch(() => {
         setBoards([]);
@@ -70,6 +80,15 @@ export default function SectorRadarPanel() {
       fetchSectorStocksWithRoles(b.boardCode, 12)
         .then((stocks) => setMembersMap((m) => ({ ...m, [b.boardCode]: stocks })))
         .catch(() => setMembersMap((m) => ({ ...m, [b.boardCode]: [] })));
+    }
+    // 预热拉取前排板块成员供题材重叠度分析（P2-11）
+    const candidateBoards = boards
+      .slice(0, 5)
+      .filter((other) => other.boardCode !== b.boardCode && !membersMap[other.boardCode]);
+    for (const c of candidateBoards) {
+      fetchSectorStocksWithRoles(c.boardCode, 12)
+        .then((stocks) => setMembersMap((m) => ({ ...m, [c.boardCode]: stocks })))
+        .catch(() => {});
     }
   };
 

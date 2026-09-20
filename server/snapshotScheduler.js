@@ -23,14 +23,16 @@ function ensureDir() {
   }
 }
 
-/** 格式化日期 YYYY-MM-DD */
+/** 格式化日期 YYYY-MM-DD（固定 UTC+8） */
 function getLocalDateStr(d = new Date()) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const utc8 = new Date(d.getTime() + 8 * 3600_000);
+  return `${utc8.getUTCFullYear()}-${String(utc8.getUTCMonth() + 1).padStart(2, '0')}-${String(utc8.getUTCDate()).padStart(2, '0')}`;
 }
 
-/** 格式化时间 HH:mm */
+/** 格式化时间 HH:mm（固定 UTC+8） */
 function getLocalTimeStr(d = new Date()) {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const utc8 = new Date(d.getTime() + 8 * 3600_000);
+  return `${String(utc8.getUTCHours()).padStart(2, '0')}:${String(utc8.getUTCMinutes()).padStart(2, '0')}`;
 }
 
 /** 判断是否为节假日 */
@@ -40,13 +42,14 @@ function isHoliday(d) {
     const holidays = JSON.parse(fs.readFileSync(HOLIDAYS_FILE, 'utf8'));
     return Array.isArray(holidays) && holidays.includes(getLocalDateStr(d));
   } catch {
-    return false;
+    return true;  // 解析失败保守降级为假日，避免非交易日错误拉取
   }
 }
 
-/** 判断是否为 A 股交易日 */
+/** 判断是否为 A 股交易日（固定 UTC+8） */
 function isTradingDay(d = new Date()) {
-  const day = d.getDay();
+  const utc8 = new Date(d.getTime() + 8 * 3600_000);
+  const day = utc8.getUTCDay();
   if (day === 0 || day === 6) return false;
   return !isHoliday(d);
 }
@@ -248,7 +251,7 @@ async function captureAndSaveSnapshot(pointTime = null, force = false) {
   const pointData = {
     turnover,
     breadth: [breadth.upCount, breadth.downCount, breadth.flatCount, breadth.strongCount, breadth.weakCount],
-    sentiment: [breadth.limitUpCount, breadth.limitDownCount, null, maxLadder],
+    sentiment: [breadth.limitUpCount, breadth.limitDownCount, null, maxLadder, null], // [涨停数, 跌停数, 3+板数, 最高连板高度, 炸板率]
     topSectors,
   };
 
@@ -271,12 +274,10 @@ async function captureAndSaveSnapshot(pointTime = null, force = false) {
     } catch (e) {
       console.error('[snapshotScheduler] 触发基准表更新失败:', e.message);
     }
-    try {
-      const { runDailyValidationJob } = require('./validationScheduler');
-      runDailyValidationJob();
-    } catch (e) {
+    const { runDailyValidationJob } = require('./validationScheduler');
+    runDailyValidationJob().catch((e) => {
       console.error('[snapshotScheduler] 触发收盘复盘验证失败:', e.message);
-    }
+    });
   }
 
   return { ok: true, date, time, turnover, sectorsCount: topSectors.length };

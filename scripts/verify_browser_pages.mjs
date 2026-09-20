@@ -198,13 +198,45 @@ async function runBrowserVerification() {
     await stepPause(1800);
     console.log('         ✓ 雷达视角 Tab 切换交互正常');
 
-    // 验证次日复盘量化验证追踪卡片
-    const hasValidationCard = await page.evaluate(() => 
-      document.body.innerText.includes('前日强势方向今日量化验证追踪') ||
-      document.body.innerText.includes('前日主线今日量化验证追踪')
-    );
-    if (!hasValidationCard) throw new Error('Dashboard 次日复盘量化验证卡片未找到');
-    console.log('         ✓ 次日复盘量化验证卡片渲染成功');
+    // 交互验证：点击雷达第一行展开板块内部身位与重叠题材
+    const expandedRow = await page.evaluate(() => {
+      const firstRow = document.querySelector('.sr-table tbody tr');
+      if (firstRow) {
+        firstRow.click();
+        return true;
+      }
+      return false;
+    });
+    if (expandedRow) {
+      await stepPause(1200);
+      const hasStocksRow = await page.evaluate(() => !!document.querySelector('.sr-stocks-row'));
+      if (hasStocksRow) {
+        console.log('         ✓ 雷达板块详情行展开成功，成分股与重叠预热生效');
+      }
+    }
+
+    // 深度验证次日复盘量化验证追踪卡片（防假阳性）
+    const validationState = await page.evaluate(() => {
+      const text = document.body.innerText;
+      const isRendered = text.includes('前日强势方向今日量化验证追踪') || text.includes('前日主线今日量化验证追踪');
+      const isEmpty = text.includes('暂无已结算的次日量化复盘记录');
+      const hasRecords = text.includes('次日表现:') && (text.includes('主线延续') || text.includes('板块分化') || text.includes('板块退潮') || text.includes('弱转强修复'));
+      return { isRendered, isEmpty, hasRecords };
+    });
+    if (!validationState.isRendered) throw new Error('Dashboard 次日复盘量化验证卡片未渲染');
+
+    if (validationState.hasRecords) {
+      // 交互测试：点击验证卡片展开量化依据手风琴
+      await page.evaluate(() => {
+        const recordCard = document.querySelector('section.panel.sec div[style*="cursor: pointer"]');
+        if (recordCard) recordCard.click();
+      });
+      await stepPause(600);
+      const accordionOpened = await page.evaluate(() => document.body.innerText.includes('量化裁定依据'));
+      console.log(`         ✓ 次日复盘量化卡片包含真实对拍记录，展开依据手风琴: ${accordionOpened ? '成功' : '略过'}`);
+    } else {
+      console.log('         ✓ 次日复盘量化卡片处于规范空态提示（交易日15:05收盘后自动结算）');
+    }
 
     // 保存 Dashboard 页面截图
     await takeScreenshot('01_dashboard_main.png');

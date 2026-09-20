@@ -11,7 +11,7 @@ const SNAPSHOTS_DIR = path.join(DATA_DIR, 'market_snapshots');
 const BASELINE_FILE = path.join(DATA_DIR, 'market_turnover_baseline.json');
 
 // 标准盘中时点
-const STANDARD_POINTS = ['09:35', '10:00', '10:30', '11:00', '11:30', '13:30', '14:00', '14:30', '15:00'];
+const STANDARD_POINTS = ['09:35', '10:00', '10:30', '11:00', '13:30', '14:00', '14:30', '15:00'];
 
 // 标准 A 股盘中累积成交额分布比例（典型成交节奏经验基准）
 const TYPICAL_CUMULATIVE_RATIO = {
@@ -19,7 +19,6 @@ const TYPICAL_CUMULATIVE_RATIO = {
   '10:00': 0.22,
   '10:30': 0.35,
   '11:00': 0.46,
-  '11:30': 0.53,
   '13:30': 0.64,
   '14:00': 0.74,
   '14:30': 0.85,
@@ -66,20 +65,26 @@ function generateTurnoverBaseline() {
     }
   }
 
-  // 组装最终基准时点
+  // 组装最终基准时点（样本 ≥10 天采用纯经验均值，3~9 天加权混合，<3 天纯冷启动）
   const finalPoints = {};
   STANDARD_POINTS.forEach((p) => {
-    if (pointsCount[p] >= 3) {
-      // 至少 3 个真实快照样本采用真实均值
+    const coldValue = +(DEFAULT_FULL_DAY_TURNOVER * TYPICAL_CUMULATIVE_RATIO[p]).toFixed(1);
+    if (pointsCount[p] >= 10) {
+      // 充足样本，直接使用真实均值
       finalPoints[p] = +(pointsSum[p] / pointsCount[p]).toFixed(1);
+    } else if (pointsCount[p] >= 3) {
+      // 过渡阶段：加权混合（真实样本权重随数量线性增加）
+      const realAvg = pointsSum[p] / pointsCount[p];
+      const weight = pointsCount[p] / 10; // 3天=0.3, 9天=0.9
+      finalPoints[p] = +(realAvg * weight + coldValue * (1 - weight)).toFixed(1);
     } else {
-      // 样本不足时采用冷启动典型成交分布基准
-      finalPoints[p] = +(DEFAULT_FULL_DAY_TURNOVER * TYPICAL_CUMULATIVE_RATIO[p]).toFixed(1);
+      // 样本不足，纯冷启动基准
+      finalPoints[p] = coldValue;
     }
   });
 
-  const now = new Date();
-  const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const utc8 = new Date(Date.now() + 8 * 3600_000);
+  const dateStr = `${utc8.getUTCFullYear()}-${String(utc8.getUTCMonth() + 1).padStart(2, '0')}-${String(utc8.getUTCDate()).padStart(2, '0')}`;
 
   const baselineData = {
     meta: {

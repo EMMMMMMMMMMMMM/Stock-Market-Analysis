@@ -75,7 +75,12 @@ export function evaluateDailyValidation(
   const prevScore = prev.prevScore ?? 70;
   const isPrevMainline = prev.isMainlineCandidate || (prev.prevRank != null && prev.prevRank <= 5);
   const isPrevWeak = prevLc === 'diverging' || prevLc === 'retreating';
-  const isPrevActive = prevLc === 'accelerating' || prevLc === 'surging' || isPrevMainline;
+  const isPrevActive =
+    prevLc === 'starting' ||
+    prevLc === 'spreading' ||
+    prevLc === 'accelerating' ||
+    prevLc === 'surging' ||
+    isPrevMainline;
 
   const totalMembers = next.upCount + next.downCount;
   const upRatio = totalMembers > 0 ? next.upCount / totalMembers : 0.5;
@@ -87,16 +92,16 @@ export function evaluateDailyValidation(
   const anyCoreDeepDrop = coreList.some((s) => s.changePct <= -5.0);
   const anyCoreLimitUpOrAnti = coreList.some((s) => s.isLimitUp || s.changePct >= 7.0);
 
-  // 领涨股冲高回落检查（收盘涨幅不及高点一半）
+  // 领涨股冲高回落检查（收盘涨幅不及高点一半；设定 highPct >= 4.0% 过滤开盘微波噪点）
   const leaderPullback = coreList.some((s) => {
     if (s.highPct && s.highPct >= 4.0 && s.changePct < s.highPct * 0.5) return true;
     return false;
   });
 
-  // 1. 退潮判据（retreat）：次日跌幅位列后 30% 且有跌停，或核心跌幅 <= -5%
+  // 1. 退潮判据（retreat，§21.2 冻结）：前日任一活跃状态，次日跌幅位列后 30% 且有跌停，或核心跌幅 <= -5%
   const retreatByRank = next.rankPct >= 0.70 && (next.limitDownCount ?? 0) >= 1;
   const retreatByCore = anyCoreDeepDrop && next.changePct < 0;
-  if (retreatByRank || retreatByCore) {
+  if (isPrevActive && (retreatByRank || retreatByCore)) {
     if (retreatByRank) reasons.push(`次日跌幅分位数 (${(next.rankPct * 100).toFixed(0)}%) 位列后30%且出现跌停`);
     if (retreatByCore) reasons.push('板块核心股跌幅超 -5.0%，承接力显著断裂');
     return {
@@ -173,6 +178,21 @@ export function evaluateDailyValidation(
   }
 
   // 5. 兜底判定
+  if (anyCoreLimitDown || anyCoreDeepDrop) {
+    reasons.push('核心成分股出现跌停或重挫 (≤-5%)，前排承接严重受损，归为承压分化');
+    return {
+      targetCode: prev.boardCode,
+      targetName: prev.boardName,
+      outcome: 'divergence',
+      outcomeDesc: '前排核心受挫，内部出现剧烈分化',
+      prevLifecycle: prevLc,
+      prevScore,
+      t1ChangePct: next.changePct,
+      t1RankPct: next.rankPct,
+      reasons,
+    };
+  }
+
   if (next.changePct >= 0) {
     reasons.push(`次日小幅收红 (+${next.changePct.toFixed(2)}%)，但强度未达强延续标准，归为良性震荡`);
     return {

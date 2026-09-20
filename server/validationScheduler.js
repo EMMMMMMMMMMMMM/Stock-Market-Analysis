@@ -7,6 +7,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { evaluateValidationOutcome } = require('./shared/validationLogic');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const SNAPSHOTS_DIR = path.join(DATA_DIR, 'market_snapshots');
@@ -20,9 +21,10 @@ function ensureDir() {
   }
 }
 
-/** 格式化日期 YYYY-MM-DD */
+/** 格式化日期 YYYY-MM-DD（固定 UTC+8） */
 function getLocalDateStr(d = new Date()) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const utc8 = new Date(d.getTime() + 8 * 3600_000);
+  return `${utc8.getUTCFullYear()}-${String(utc8.getUTCMonth() + 1).padStart(2, '0')}-${String(utc8.getUTCDate()).padStart(2, '0')}`;
 }
 
 /** 判定是否节假日 */
@@ -32,13 +34,14 @@ function isHoliday(d) {
     const holidays = JSON.parse(fs.readFileSync(HOLIDAYS_FILE, 'utf8'));
     return Array.isArray(holidays) && holidays.includes(getLocalDateStr(d));
   } catch {
-    return false;
+    return true; // 解析失败保守降级为假日，避免非交易日错误计算
   }
 }
 
-/** 判定交易日 */
+/** 判定交易日（固定 UTC+8） */
 function isTradingDay(d = new Date()) {
-  const day = d.getDay();
+  const utc8 = new Date(d.getTime() + 8 * 3600_000);
+  const day = utc8.getUTCDay();
   if (day === 0 || day === 6) return false;
   return !isHoliday(d);
 }
@@ -66,57 +69,7 @@ async function fetchTodaySectors() {
   return [];
 }
 
-/** 单板块四大判据评估（与 app/src/core/validation.ts 纯逻辑同构） */
-function evaluateValidationOutcome(prevItem, todayQuote, totalBoardsCount, rankIndex) {
-  const rankPct = totalBoardsCount > 0 ? +(rankIndex / totalBoardsCount).toFixed(2) : 0.5;
-  const changePct = todayQuote.f3 ?? 0;
-  const upCount = todayQuote.f104 ?? 0;
-  const downCount = todayQuote.f105 ?? 0;
-  const totalMembers = upCount + downCount;
-  const upRatio = totalMembers > 0 ? upCount / totalMembers : 0.5;
 
-  const prevScore = prevItem.score ?? 80;
-  const prevLc = prevItem.lifecycle || 'spreading';
-  const isPrevMainline = prevItem.isMainline || (prevItem.rank <= 5);
-  const isPrevWeak = prevLc === 'diverging' || prevLc === 'retreating';
-  const isPrevActive = prevLc === 'accelerating' || prevLc === 'surging' || isPrevMainline;
-
-  const reasons = [];
-
-  // 1. 退潮判据
-  if (rankPct >= 0.70 && changePct < -2.0) {
-    reasons.push(`次日跌幅排名位列后 30% (跌幅 ${changePct.toFixed(2)}%)`);
-    return { outcome: 'retreat', rankPct, changePct, reasons };
-  }
-
-  // 2. 弱转强修复判据
-  if (isPrevWeak && rankPct <= 0.20 && changePct > 0) {
-    reasons.push(`前日分歧后次日涨幅分位数 (${(rankPct * 100).toFixed(0)}%) 进入前 20%`);
-    return { outcome: 'repair', rankPct, changePct, reasons };
-  }
-
-  // 3. 分化判据
-  if (isPrevActive && (upRatio < 0.40 || (todayQuote.leaderPct && todayQuote.leaderPct > 5.0 && changePct < todayQuote.leaderPct * 0.5))) {
-    if (upRatio < 0.40) reasons.push(`次日上涨家数占比仅 ${(upRatio * 100).toFixed(0)}% (<40%)，内部扩散停滞`);
-    else reasons.push('领涨股明显冲高回落，收盘涨幅不及高点一半');
-    return { outcome: 'divergence', rankPct, changePct, reasons };
-  }
-
-  // 4. 主线延续判据
-  if (isPrevMainline && changePct > 0 && rankPct <= 0.30) {
-    reasons.push(`次日涨幅 +${changePct.toFixed(2)}% (排名前 ${(rankPct * 100).toFixed(0)}%)，持续正向承接`);
-    return { outcome: 'continuation', rankPct, changePct, reasons };
-  }
-
-  // 兜底
-  if (changePct >= 0) {
-    reasons.push(`次日温和收红 (+${changePct.toFixed(2)}%)，处于良性整理区间`);
-    return { outcome: 'continuation', rankPct, changePct, reasons };
-  } else {
-    reasons.push(`次日小幅回踩 (${changePct.toFixed(2)}%)，前排开始承压分化`);
-    return { outcome: 'divergence', rankPct, changePct, reasons };
-  }
-}
 
 /**
  * 运行次日复盘验证结算并落盘
@@ -153,16 +106,23 @@ async function runDailyValidationJob(forceToday = null) {
   if (pointTimes.length > 0) {
     const lastPointData = snapshots['15:00'] || snapshots[pointTimes[0]];
     const prevTopSectorsRaw = lastPointData?.topSectors || [];
-    prevTargets = prevTopSectorsRaw.slice(0, 5).map((r, idx) => ({
-      boardCode: r[0],
-      boardName: r[1],
-      changePct: r[2],
-      amount: r[3],
-      rank: idx + 1,
-      score: 90 - idx * 3,
-      lifecycle: idx === 0 ? 'accelerating' : 'spreading',
-      isMainline: idx <= 2,
-    }));
+    prevTargets = prevTopSectorsRaw.slice(0, 5).map((r, idx) => {
+      // 尝试从快照的 stocks 数组中查找匹配板块的真实 lifecycle
+      const matchedStock = (prevData.stocks || []).find((s) => s.sectorCode === r[0]);
+      const realLifecycle = matchedStock?.lifecycle || null;
+      // 若无真实 lifecycle，根据涨跌幅与排名动态推断
+      const inferredLifecycle = r[2] >= 5 ? 'surging' : r[2] >= 2 ? 'accelerating' : r[2] >= 0 ? 'spreading' : r[2] >= -2 ? 'diverging' : 'retreating';
+      return {
+        boardCode: r[0],
+        boardName: r[1],
+        changePct: r[2],
+        amount: r[3],
+        rank: idx + 1,
+        score: 90 - idx * 3,
+        lifecycle: realLifecycle || inferredLifecycle,
+        isMainline: idx <= 2,
+      };
+    });
   } else if (Array.isArray(prevData.stocks) && prevData.stocks.length > 0) {
     // 兼容早期单体快照格式
     const seen = new Set();
@@ -201,11 +161,26 @@ async function runDailyValidationJob(forceToday = null) {
     const todayQuote = todayMap.get(prev.boardCode);
     if (!todayQuote) continue;
 
+    const leaderStocks = todayQuote.f140 ? [{
+      code: todayQuote.f140,
+      name: todayQuote.f128 || '',
+      changePct: todayQuote.f136 ?? 0,
+      highPct: todayQuote.f136 ?? 0,
+      isLimitDown: (todayQuote.f136 ?? 0) <= -9.5,
+      isLimitUp: (todayQuote.f136 ?? 0) >= 9.5,
+    }] : [];
+
     const evalRes = evaluateValidationOutcome(
       prev,
-      todayQuote,
-      todaySectors.length,
-      todayQuote.rankIndex
+      {
+        changePct: todayQuote.f3 ?? 0,
+        rankPct: todaySectors.length > 0 ? +(todayQuote.rankIndex / todaySectors.length).toFixed(2) : 0.5,
+        upCount: todayQuote.f104 ?? 0,
+        downCount: todayQuote.f105 ?? 0,
+        limitDownCount: 0,  // 东财板块接口暂无跌停家数，安全降级
+        brokenBoardRate: null,
+        coreStocks: leaderStocks,
+      }
     );
 
     validationRecords.push({
@@ -244,6 +219,5 @@ async function runDailyValidationJob(forceToday = null) {
 
 module.exports = {
   runDailyValidationJob,
-  evaluateValidationOutcome,
   isTradingDay,
 };

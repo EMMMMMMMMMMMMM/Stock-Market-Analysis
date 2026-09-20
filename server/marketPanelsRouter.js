@@ -10,6 +10,16 @@ const fs = require('fs');
 const path = require('path');
 
 const router = express.Router();
+
+/** 日期参数校验中间件：严格 YYYY-MM-DD，防路径穿越 */
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function validateDateParam(req, res, next) {
+  const { date } = req.params;
+  if (date && !DATE_RE.test(date)) {
+    return res.status(400).json({ error: `日期格式非法: ${date}，需 YYYY-MM-DD` });
+  }
+  next();
+}
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const SNAPSHOTS_DIR = path.join(DATA_DIR, 'market_snapshots');
 const VALIDATION_DIR = path.join(DATA_DIR, 'validation');
@@ -20,7 +30,7 @@ const VALIDATION_DIR = path.join(DATA_DIR, 'validation');
 });
 
 // 历史盘中快照读取
-router.get('/api/market/snapshots/:date', (req, res) => {
+router.get('/api/market/snapshots/:date', validateDateParam, (req, res) => {
   const { date } = req.params;
   const filePath = path.join(SNAPSHOTS_DIR, `${date}.json`);
   if (!fs.existsSync(filePath)) {
@@ -35,7 +45,7 @@ router.get('/api/market/snapshots/:date', (req, res) => {
 });
 
 // 历史快照保存（收盘或定时触发）
-router.post('/api/market/snapshots/:date', (req, res) => {
+router.post('/api/market/snapshots/:date', validateDateParam, (req, res) => {
   const { date } = req.params;
   const filePath = path.join(SNAPSHOTS_DIR, `${date}.json`);
   try {
@@ -102,7 +112,7 @@ router.get('/api/research/validation/dates', (_req, res) => {
 });
 
 // 次日验证读取
-router.get('/api/research/validation/:date', (req, res) => {
+router.get('/api/research/validation/:date', validateDateParam, (req, res) => {
   const { date } = req.params;
   const filePath = path.join(VALIDATION_DIR, `${date}.json`);
   if (!fs.existsSync(filePath)) {
@@ -117,7 +127,7 @@ router.get('/api/research/validation/:date', (req, res) => {
 });
 
 // 次日验证手动保存/结算
-router.post('/api/research/validation/:date', (req, res) => {
+router.post('/api/research/validation/:date', validateDateParam, (req, res) => {
   const { date } = req.params;
   const filePath = path.join(VALIDATION_DIR, `${date}.json`);
   try {
