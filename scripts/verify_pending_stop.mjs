@@ -11,8 +11,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import {
 import { toWeekly } from '../backtest/weekKey.mjs';
+import {
   realSignals, pendingDailySignal, engineWeeklySignals, stopWatchStep, STOP_EXIT_REASONS,
 } from '../app/src/core/indicators.ts';
 

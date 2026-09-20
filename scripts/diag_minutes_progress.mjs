@@ -146,7 +146,7 @@ for (const r of [...rows].sort((a, b) => b.complete - a.complete)) {
 }
 
 /* ==================== 60 日任务清单自动同步（docs/待实现的计划/进度_分时数据地基60日.md） ==================== */
-const TASK_FILE = path.join(ROOT, 'docs', '进度_分时数据地基60日.md');
+const TASK_FILE = path.join(ROOT, 'docs', '待实现的计划', '进度_分时数据地基60日.md');
 const MARK_A = '<!-- AUTO-SYNC-START 诊断脚本自动维护，勿手工编辑 -->';
 const MARK_B = '<!-- AUTO-SYNC-END -->';
 
