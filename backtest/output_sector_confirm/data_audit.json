@@ -1,0 +1,172 @@
+{
+  "meta": {
+    "generatedAt": "2026-09-20T15:33:23.361Z",
+    "script": "backtest/diag_sector_confirm_data.mjs",
+    "scriptVersion": "diag-sector-confirm-data-v2",
+    "scope": "阶段 0 本地数据准入审计；不抓取数据、不运行收益扫描、不修改生产配置"
+  },
+  "frozenScope": {
+    "sectorDefinition": "行业板块与概念板块必须分开；第一轮优先行业板块",
+    "baseline": "L3：沪深300 MA40 + N=8 + 正 T 半仓 w=0.5",
+    "priceHypotheses": [
+      "A",
+      "B",
+      "F"
+    ],
+    "forwardOnlyHypotheses": [
+      "C",
+      "D",
+      "E"
+    ],
+    "missingPolicy": "缺失统一标记 unknown 或排除，禁止 mock 回退",
+    "productionMutationAllowed": false
+  },
+  "assets": {
+    "baseline": {
+      "exists": true,
+      "generatedAt": "2026-09-11T16:21:55.622Z",
+      "l3Found": true,
+      "config": {
+        "K": 10,
+        "maxPositions": 8,
+        "initialCash": 1000000,
+        "tWeight": 0.5,
+        "ma40": true
+      },
+      "account": {
+        "totalReturn": 2.568307991507043,
+        "annualReturn": 0.079442592356324,
+        "oosAnnualReturn": -0.0046686996203924025,
+        "maxDrawdown": 0.13899437074826404,
+        "calmar": 0.5715525882713937,
+        "worstYear": {
+          "period": "2023",
+          "ret": -0.04954146589226793
+        }
+      },
+      "mainPlusTActual": {
+        "full": {
+          "n": 166,
+          "wr": 0.5843373493975904,
+          "mean": 0.08377774592873491,
+          "pf": 3.4625208501186333
+        },
+        "oos": {
+          "n": 112,
+          "wr": 0.6517857142857143,
+          "mean": 0.1281541230060377,
+          "pf": 6.229990716134176
+        },
+        "is": {
+          "n": 54,
+          "wr": 0.4444444444444444,
+          "mean": -0.00826214726863387,
+          "pf": 0.8463170548909374
+        }
+      }
+    },
+    "mainPool": {
+      "exists": true,
+      "stockCount": 49,
+      "indexCount": 2,
+      "mappedCount": 49,
+      "unknownCodes": [],
+      "firstDate": "2010-01-04",
+      "lastDate": "2026-08-26",
+      "mappingSource": "东财 f127 当前行业快照（非 point-in-time）",
+      "pointInTimeReady": false
+    },
+    "sectorPrice": {
+      "indexCount": 11,
+      "files": [
+        "index_399367.json",
+        "index_399381.json",
+        "index_399382.json",
+        "index_399383.json",
+        "index_399384.json",
+        "index_399385.json",
+        "index_399386.json",
+        "index_399387.json",
+        "index_399388.json",
+        "index_399389.json",
+        "index_399390.json"
+      ],
+      "snapshotDates": [
+        "2026-09-20"
+      ],
+      "assignedCount": 49,
+      "requiredStockCount": 49,
+      "historicalBackfillAllowed": false,
+      "historySourceAudit": {
+        "exists": true,
+        "fetchedAt": "2026-09-20T15:33:09.787Z",
+        "pitCapable": false,
+        "conclusion": "公开接口未提供可用历史区间；保持历史扫描关闭，只允许 knownAt 前向积累"
+      },
+      "priceHistoryReady": true,
+      "membershipHistoryReady": false,
+      "replayableHistoryReady": false
+    },
+    "fundFlow": {
+      "exists": true,
+      "updated": "2026-09-10",
+      "stockCount": 22,
+      "tradingDayCount": 34,
+      "firstDate": "2026-07-27",
+      "lastDate": "2026-09-10",
+      "minDaysPerStock": 34,
+      "maxDaysPerStock": 34,
+      "fifteenYearComparable": false,
+      "allowedUse": "短窗证据或前向观察，不并入 15 年 B 侧总账"
+    },
+    "radar": {
+      "exists": false,
+      "fileCount": 0,
+      "firstDate": null,
+      "lastDate": null,
+      "replayableHistory": false
+    }
+  },
+  "hypotheses": {
+    "A": {
+      "condition": "sectorUp2",
+      "ready": false,
+      "reason": "行业指数价格已齐备，但缺少覆盖历史回测期的 point-in-time 个股归属"
+    },
+    "B": {
+      "condition": "sectorRankTop20",
+      "ready": false,
+      "reason": "行业指数价格已齐备，但缺少覆盖历史回测期的 point-in-time 个股归属"
+    },
+    "C": {
+      "condition": "sectorMoneyInflow",
+      "ready": false,
+      "reason": "资金流仅覆盖 34 个交易日，只能作为短窗证据"
+    },
+    "D": {
+      "condition": "sectorRadarHigh",
+      "ready": false,
+      "reason": "不存在可回放的历史雷达快照，只能前向积累"
+    },
+    "E": {
+      "condition": "sectorUp2 && sectorMoneyInflow",
+      "ready": false,
+      "reason": "资金流仅覆盖 34 个交易日，只能作为短窗证据"
+    },
+    "F": {
+      "condition": "sectorUp2 && sectorRankTop20",
+      "ready": false,
+      "reason": "行业指数价格已齐备，但缺少覆盖历史回测期的 point-in-time 个股归属"
+    }
+  },
+  "verdict": {
+    "phase0Complete": true,
+    "stage1ScanReady": false,
+    "blockingReasons": [
+      "缺少覆盖历史回测期的 point-in-time 板块归属",
+      "资金流只能进入短窗/前向观察",
+      "雷达分只能前向积累"
+    ],
+    "nextAction": "官方公开接口已核验但未提供历史 PIT 区间；等待获得可授权的历史成分源，或按 knownAt 前向积累。历史归属未齐前不得启动 A/B/F，C/D/E 保持前向观察。"
+  }
+}

@@ -1,6 +1,6 @@
 # 设计方案_板块强势确认与B信号增强研究
 
-> 状态：方案草案，待确认后动工  
+> 状态：阶段 0 完成；阶段 1 价格地基与官方来源审计完成，等待可授权历史 PIT 归属
 > 创建日期：2026-09-20  
 > 研究类型：B 信号账户级增强研究  
 > 基准口径：L3 实盘参考层（MA40 + N=8 + T w=0.5）  
@@ -143,17 +143,20 @@ backtest/output_sector_confirm/
 
 ### 阶段 0：准备与口径冻结
 
-- [ ] 确认本方案边界：只研究，不直接改生产；
-- [ ] 冻结 L3 基准：MA40 + N=8 + T w=0.5；
-- [ ] 冻结第一轮 6 个假设，不临时扩网格；
-- [ ] 明确资金流短窗单列，不并入 15 年账户总账；
-- [ ] 明确板块数据缺失时必须空态或排除，禁止 mock 回退；
-- [ ] 确认输出目录与 JSON 文件结构。
+- [x] 确认本方案边界：只研究，不直接改生产；
+- [x] 冻结 L3 基准：MA40 + N=8 + T w=0.5；
+- [x] 冻结第一轮为价格类 A/B/F；资金流与雷达类 C/D/E 转入前向观察，不混入 15 年扫描；
+- [x] 明确资金流短窗单列，不并入 15 年账户总账；
+- [x] 明确板块数据缺失时必须空态或排除，禁止 mock 回退；
+- [x] 确认输出目录与 JSON 文件结构。
 
 验收点：方案经确认后才进入脚本实现。
 
 ### 阶段 1：数据与板块状态构建
 
+- [x] 接入 11 个国证行业指数历史收盘序列，统一覆盖 2010-01-04~2026-09-18；
+- [x] 建立官方成分前向 `knownAt` 快照账本，主池当前归属 49/49；
+- [ ] 补齐覆盖历史回测期的 point-in-time 个股行业归属，禁止用当前快照回填过去；
 - [ ] 读取 L3 B 信号事件；
 - [ ] 给每个 B 信号绑定所属板块；
 - [ ] 构建信号周板块收益：1 周、2 周、4 周；
@@ -331,5 +334,72 @@ backtest/output_sector_confirm/
 
 ## 七、实施与验收记录
 
-> 待动工后追加。所有执行记录、脚本路径、验证命令、落盘 JSON、最终裁定都写入本节。
+### 7.1 阶段 0 数据审计（2026-09-20）
+
+- [x] 新增 `backtest/diag_sector_confirm_data.mjs`，只读审计本地资产，不触网、不运行收益扫描、不修改生产配置；
+- [x] 新增 `backtest/verify_sector_confirm_data.mjs`，覆盖资金流日期去重、A/B/F 准入及全关闭边界；
+- [x] 审计结果落盘至 `backtest/output_sector_confirm/data_audit.json`；
+- [x] L3 权威审计存在，主池 49 只股票行业映射完整；
+- [x] 当前行业映射来自东财 f127 当前快照，不是 point-in-time，不能直接回填 15 年历史；
+- [x] `backtest/data15tr/` 没有独立行业/板块历史序列，A/B/F 暂不具备扫描条件；
+- [x] 资金流仅覆盖短窗，C/E 保持短窗或前向观察；
+- [x] 本地没有可回放的市场雷达历史快照，D 保持前向观察；
+- [x] 阶段 0 验收通过，但阶段 1 收益扫描未获准启动。
+
+验证命令：
+
+```text
+node --test backtest/verify_sector_confirm_data.mjs
+node backtest/diag_sector_confirm_data.mjs
+```
+
+下一准入条件：先补齐可回放的行业板块价格序列，并冻结无未来函数的个股归属口径；完成后仅启动 A/B/F。C/D/E 不因价格数据补齐而自动开放。
+
+### 7.2 行业价格与前向 PIT 地基（2026-09-20）
+
+- [x] 核验国证官网历史行情接口，确认 11 个行业指数均可回放至 2010-01-04；
+- [x] 核验样本详情接口：传入 2012 等历史月份仍返回当前成分，判定不得用于历史回填；
+- [x] 新增 `backtest/fetch_sector_pit.mjs`，抓取官方行业指数价格并积累前向成分快照；
+- [x] 价格缓存写入 `backtest/data_sector_pit/index_*.json`，采用 `fieldNames + rows` 紧凑结构；
+- [x] 11 个价格文件各约 100KB，全部低于 2MB 红线；
+- [x] 成分账本使用实际抓取日作为 `knownAt`，接口数据日期单列为 `sourceDate`；
+- [x] 发现旧 `CN5110` 于 2022-12-08 停止更新后，改用持续更新的 `399389 国证通信`，避免断档；
+- [x] 主池当前行业归属覆盖 49/49，且无重复跨行业命中；
+- [x] 新增 `backtest/verify_sector_pit.mjs`，与阶段 0 测试合计 7/7 通过；
+- [x] 重跑准入审计：`priceHistoryReady=true`、`membershipHistoryReady=false`、`stage1ScanReady=false`；
+- [x] 核验国证历史调样、历史月份查询与申万一级行业分类公开接口，确认均不能提供覆盖历史期的 PIT 区间；
+- [ ] 获取可授权且覆盖 2010 年以来的历史成分/行业区间；在补齐前，不启动 A/B/F 收益扫描。
+
+验证命令：
+
+```text
+node backtest/fetch_sector_pit.mjs
+node backtest/diag_sector_confirm_data.mjs
+node --test backtest/verify_sector_pit.mjs backtest/verify_sector_confirm_data.mjs
+```
+
+本阶段只完成价格地基与前向归属台账，不构成任何 B 信号增强结论，也不修改生产规则。
+
+### 7.3 历史 PIT 官方来源审计（2026-09-20）
+
+- [x] 从国证指数详情页实现脚本确认“历史调样”官方接口为 `/sample-detail/download-adjustment`；
+- [x] 核验国证1000（399311）及 11 个行业指数，12/12 均返回“样本历史调样文件不存在”；
+- [x] 用 2010-06、2018-12、2024-12 三个历史月份探测国证1000样本接口，3/3 均返回 2026-09-18 当前样本；
+- [x] 核验申万一级行业分类总表：4,701 行、4,701 个唯一代码、终止记录 0、重复代码 0；主池虽覆盖 49/49，但仍是当前分类而非历史区间；
+- [x] 实测申万“月末成分股票权重”导出只含 2026-08-31 单期，不能重建历史；
+- [x] 新增 `backtest/fetch_sector_pit_history.mjs`，把上述来源能力核验固化为可重复审计；
+- [x] 新增 `backtest/verify_sector_pit_history.mjs`，覆盖缺失文本、XLSX 文件头及申万区间判定；
+- [x] 审计落盘 `backtest/data_sector_pit/history_source_audit.json`，采用 `fieldNames + rows` 紧凑结构，未保存 XLS/XLSX 原始文件；
+- [x] 重跑准入审计，继续保持 `membershipHistoryReady=false`、`stage1ScanReady=false`；
+- [ ] 外部历史成分源只有在授权、日期语义和交叉校验通过后才能接入；否则继续 `knownAt` 前向积累。
+
+验证命令：
+
+```text
+node backtest/fetch_sector_pit_history.mjs
+node backtest/diag_sector_confirm_data.mjs
+node --test backtest/verify_sector_pit_history.mjs backtest/verify_sector_pit.mjs backtest/verify_sector_confirm_data.mjs
+```
+
+本轮结论是数据准入裁定，不是算法裁定：官方公开接口无法支持 2010 年以来的历史 PIT 归属，禁止用当前 49/49 覆盖结果回填过去。
 
