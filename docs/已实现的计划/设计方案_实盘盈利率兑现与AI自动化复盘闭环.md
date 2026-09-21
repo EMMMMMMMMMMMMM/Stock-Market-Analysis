@@ -101,32 +101,32 @@ flowchart TD
 ## 三、 Checklist 实施节点（分阶段可勾选）
 
 ### 阶段 1：数据结构与隔离边界准备
-- [ ] 1.1 在 `app/src/api/workbench.ts` 扩展 `PlanItem` 接口，增加 AI 引用字段（`aiSnapshotId?: string`, `aiReviewStatus?: 'green'|'yellow'|'red'|'unknown'`, `aiReviewedAt?: string`, `aiDataQuality?: 'complete'|'partial'|'unavailable'`）；
-- [ ] 1.2 在 `app/src/api/engine.ts` 扩展 `engineScan` 类型支持 `'backfill'`，并更新 `EngineStatus.persisted` 类型；
-- [ ] 1.3 审查 `server/engine.mjs` 状态返回，确认持久化字段暴露方式；
-- [ ] 1.4 确立 `data/workbench.json` 异步回写安全规则：批处理回写时必须执行“读磁盘最新文件 → 按 `plan.id` 精准合并 4 个 AI 引用字段 → 原子写回临时文件重命名”，严禁覆盖用户实时编辑的 `done` / `execStatus` / `planPrice` / `planQty` / `missReason` 等业务字段。
+- [x] 1.1 在 `app/src/api/workbench.ts` 扩展 `PlanItem` 接口，增加 AI 引用字段（`aiSnapshotId?: string`, `aiReviewStatus?: 'green'|'yellow'|'red'|'unknown'`, `aiReviewedAt?: string`, `aiDataQuality?: 'complete'|'partial'|'unavailable'`）；
+- [x] 1.2 在 `app/src/api/engine.ts` 扩展 `engineScan` 类型支持 `'backfill'`，并更新 `EngineStatus.persisted` 类型；
+- [x] 1.3 审查 `server/engine.mjs` 状态返回，确认持久化字段暴露方式；
+- [x] 1.4 确立 `data/workbench.json` 异步回写安全规则：批处理回写时必须执行“读磁盘最新文件 → 按 `plan.id` 精准合并 4 个 AI 引用字段 → 原子写回临时文件重命名”，严禁覆盖用户实时编辑的 `done` / `execStatus` / `planPrice` / `planQty` / `missReason` 等业务字段。
 
 ### 阶段 2：服务端收盘批处理与心跳状态暴露
-- [ ] 2.1 修改 `server/engine.mjs` 的 `getStatus()`，暴露持久化日期字段 `persisted: { closeScanDate, lastMinutesDate, lastSellProtoDate, lastMinutesAuditDate }`；
-- [ ] 2.2 新建 `server/quant/batchAnalyzer.js`：实现候选 B 信号与持仓股票的批量快照与 LLM 排雷诊断，支持异常安全兜底（返回 `unknown` 与 `unavailable`）；
-- [ ] 2.3 在 `server/engine.mjs` 收盘流程末端挂接异步批处理，按 1.4 规则安全合并回写至 `data/workbench.json`；
-- [ ] 2.4 编写批处理定向单测（`server/__tests__/batchAnalyzer.test.mjs`），断言异常降级为 `unknown` 且不可变快照正确写入 SQLite。
+- [x] 2.1 修改 `server/engine.mjs` 的 `getStatus()`，暴露持久化日期字段 `persisted: { closeScanDate, lastMinutesDate, lastSellProtoDate, lastMinutesAuditDate }`；
+- [x] 2.2 新建 `server/quant/batchAnalyzer.js`：实现候选 B 信号与持仓股票的批量快照与 LLM 排雷诊断，支持异常安全兜底（返回 `unknown` 与 `unavailable`）；
+- [x] 2.3 在 `server/engine.mjs` 收盘流程末端挂接异步批处理，按 1.4 规则安全合并回写至 `data/workbench.json`；
+- [x] 2.4 编写批处理定向单测（`server/__tests__/batchAnalyzer.test.mjs`），断言异常降级为 `unknown` 且不可变快照正确写入 SQLite。
 
 ### 阶段 3：开盘滑点预算与实盘对拍助手
-- [ ] 3.1 新建 `app/src/core/executionAdvisor.ts`：实现滑点预算超限提示与挂单限价建议纯逻辑（明确排除入场过滤语义）；
-- [ ] 3.2 编写单测 `app/src/core/__tests__/executionAdvisor.test.ts`，验证正常平开、小幅高开、超预算高开的提示文案与区间计算；
-- [ ] 3.3 在 `ExecLedgerPanel.tsx` 增加快捷成交对拍录入交互，显示滑点预算建议；
-- [ ] 3.4 在 `TradePlanSelect.tsx` 或计划卡片展示 AI 审计状态徽章（未见明确异常 / 需人工复核 / 重大排雷风险 / 状态未知）；点击徽章时按 `aiSnapshotId` 调用 API 拉取快照并作为 `preloadedSnapshot` 传给 `AIAnalysisDrawer` 呈现，严格只读不可变快照，严禁重新触发实时分析。
+- [x] 3.1 新建 `app/src/core/executionAdvisor.ts`：实现滑点预算超限提示与挂单限价建议纯逻辑（明确排除入场过滤语义）；
+- [x] 3.2 编写单测 `app/src/core/__tests__/executionAdvisor.test.ts`，验证正常平开、小幅高开、超预算高开的提示文案与区间计算；
+- [x] 3.3 在 `ExecLedgerPanel.tsx` 增加快捷成交对拍录入交互，显示滑点预算建议；
+- [x] 3.4 在 `TradePlanSelect.tsx` 或计划卡片展示 AI 审计状态徽章（未见明确异常 / 需人工复核 / 重大排雷风险 / 状态未知）；点击徽章时按 `aiSnapshotId` 调用 API 拉取快照并作为 `preloadedSnapshot` 传给 `AIAnalysisDrawer` 呈现，严格只读不可变快照，严禁重新触发实时分析。
 
 ### 阶段 4：引擎心跳守护与漏扫自愈
-- [ ] 4.1 新建 `app/src/components/EngineHeartbeatBanner.tsx`：基于 `persisted` 日期与当前交易日历判断漏扫状态；
-- [ ] 4.2 接入一键补跑收盘扫描与 Backfill 接口；
-- [ ] 4.3 在 `app/src/pages/Workbench.tsx` 挂载心跳横幅，验证三态渲染（正常静默/异常高亮/补扫中）。
+- [x] 4.1 新建 `app/src/components/EngineHeartbeatBanner.tsx`：基于 `persisted` 日期与当前交易日历判断漏扫状态；
+- [x] 4.2 接入一键补跑收盘扫描与 Backfill 接口；
+- [x] 4.3 在 `app/src/pages/Workbench.tsx` 挂载心跳横幅，验证三态渲染（正常静默/异常高亮/补扫中）。
 
 ### 阶段 5：端到端验证、冒烟与总台账收口
-- [ ] 5.1 全量自动化单测回归（前端 vitest + 服务端 node --test），保证 0 失败；
-- [ ] 5.2 浏览器自动化端到端验证：工作台卡片展示、执行偏差录入、心跳横幅状态正常，控制台 0 报错；
-- [ ] 5.3 编写 Walkthrough 记录，按规范更新两栏台账与领域记忆。
+- [x] 5.1 全量自动化单测回归（前端 vitest + 服务端 node --test），保证 0 失败；
+- [x] 5.2 浏览器自动化端到端验证：工作台卡片展示、执行偏差录入、心跳横幅状态正常，控制台 0 报错；
+- [x] 5.3 编写 Walkthrough 记录，按规范更新两栏台账与领域记忆。
 
 ---
 
