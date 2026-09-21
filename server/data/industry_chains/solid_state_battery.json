@@ -1,6 +1,7 @@
 {
   "chainId": "chain_solid_state_battery",
   "chainName": "固态电池",
+  "parentChainId": "chain_electric_vehicle",
   "version": "v2.2",
   "description": "下一代全固态与半固态锂电池产业链拓扑",
   "nodes": [

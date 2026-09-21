@@ -16,7 +16,7 @@ function loadAllChains() {
     return [];
   }
 
-  const files = fs.readdirSync(CHAINS_DIR).filter((f) => f.endsWith('.json'));
+  const files = fs.readdirSync(CHAINS_DIR).filter((f) => f.endsWith('.json')).sort();
   const list = [];
   for (const f of files) {
     try {
@@ -37,9 +37,10 @@ function loadAllChains() {
  */
 function resolveStockChain(stockCode) {
   const chains = loadAllChains();
+  const normalized = String(stockCode).replace(/^(sh|sz|bj)/i, '');
   for (const chain of chains) {
     for (const node of chain.nodes) {
-      if (Array.isArray(node.stockCodes) && node.stockCodes.includes(stockCode)) {
+      if (Array.isArray(node.stockCodes) && node.stockCodes.includes(normalized)) {
         return {
           status: 'available',
           chainId: chain.chainId,
@@ -47,7 +48,8 @@ function resolveStockChain(stockCode) {
           nodeId: node.nodeId,
           nodeName: node.nodeName,
           tier: node.tier,
-          peerStockCodes: node.stockCodes.filter((c) => c !== stockCode),
+          roleLevel: node.roleLevel ?? null,
+          peerStockCodes: node.stockCodes.filter((c) => c !== normalized),
         };
       }
     }

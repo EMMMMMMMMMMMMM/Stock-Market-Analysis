@@ -1,6 +1,7 @@
 {
   "chainId": "chain_humanoid_robot",
   "chainName": "人形机器人",
+  "parentChainId": "chain_robotics_automation",
   "version": "v2.2",
   "description": "具身智能与人形机器人全产业链拓扑",
   "nodes": [

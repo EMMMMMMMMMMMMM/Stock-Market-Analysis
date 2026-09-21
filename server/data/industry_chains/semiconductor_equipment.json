@@ -1,6 +1,7 @@
 {
   "chainId": "chain_semiconductor_equipment",
   "chainName": "半导体设备与核心零部件",
+  "parentChainId": "chain_ai_chips_compute",
   "version": "v2.2",
   "description": "晶圆制造设备与零部件产业链拓扑",
   "nodes": [
