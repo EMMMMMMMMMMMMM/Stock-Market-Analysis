@@ -10,6 +10,26 @@ import { llmChat, llmJson } from './llm';
 /** 资金流类型再导出（types.ts 定义，供调用方从 market 统一引入） */
 export type { FundFlowDay } from '../core/types';
 
+export interface MinutesStreamResponse {
+  ok: boolean;
+  code: string;
+  date: string;
+  source: string | null;
+  granularity: string | null;
+  cacheHit: boolean;
+  prevClose: number | null;
+  items: IntradayItem[];
+  reason?: string;
+  retryable: boolean;
+}
+
+export async function fetchMinutesStream(code: string, date: string): Promise<MinutesStreamResponse> {
+  const query = new URLSearchParams({ code, date });
+  const response = await fetch(`/api/market/minutes-stream?${query}`);
+  if (!response.ok) throw new Error(`分时接口 HTTP ${response.status}`);
+  return response.json() as Promise<MinutesStreamResponse>;
+}
+
 /**
  * 6 位代码转市场前缀：92 北交所 / 5 沪市基金(ETF/LOF) / 6、9 沪股 /
  * 0、2、3 深股 / 15~18 深市基金(ETF/LOF) / 其余(4、8 开头老北交所)按北交所处理

@@ -71,6 +71,13 @@ app.use(cors());
 app.use(express.json());
 const marketPanelsRouter = require('./marketPanelsRouter');
 app.use(marketPanelsRouter);
+const { createMinutesStreamRouter } = require('./minutesStreamRouter');
+let minuteFetchers;
+app.use(createMinutesStreamRouter({
+  fetchMinute: (...args) => (minuteFetchers ||= import('./remoteMinutes.mjs')).then((m) => m.fetchMinute(...args)),
+  fetchMinuteKLine: (...args) => (minuteFetchers ||= import('./remoteMinutes.mjs')).then((m) => m.fetchMinuteKLine(...args)),
+  klt5ToDayItems: (...args) => (minuteFetchers ||= import('./remoteMinutes.mjs')).then((m) => m.klt5ToDayItems(...args)),
+}));
 const quantRouter = require('./quant/router');
 app.use(quantRouter);
 

@@ -24,6 +24,7 @@ import * as ind from '../app/src/core/indicators.ts';
 import * as ex from '../app/src/core/executionLedger.ts';
 import { createSellProtocol } from './sellProtocol.mjs';
 import { fetchTencentMinuteK, mkline5ToDayItems } from './tencentMinute.mjs';
+import { fetchMinute, fetchMinuteKLine, klt5ToDayItems } from './remoteMinutes.mjs';
 import { createRequire } from 'node:module';
 
 const engineRequire = createRequire(import.meta.url);
@@ -220,82 +221,7 @@ export async function fetchKLine(code, period = 'week', count = 320, adjust = 'q
  *   北交所行缺累计额列走分钟价×量 VWAP 兜底（引擎口径仅个股无指数，指数 VWAP 分支不涉及）
  * - volume 为该分钟增量（累计量差分）
  */
-export async function fetchMinute(code) {
-  const sym = txSymOf(code);
-  const j = await fetchText(`https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${sym}`);
-  const node = j?.data?.[sym];
-  const rows = node?.data?.data;
-  const qt = node?.qt?.[sym];
-  if (!Array.isArray(rows) || rows.length === 0 || !qt) throw new Error('分时数据为空');
-  const prevClose = +qt[4];
-  const liveRows = rows.filter((row) => row.slice(0, 4) <= '1500');
-  const isSTAR = /^68[89]/.test(bareCode(code));
-  let prevCumVol = 0;
-  let cumPV = 0;
-  const items = liveRows.map((row) => {
-    const [t, p, cumVol, cumAmount] = row.split(' ');
-    const price = +p;
-    const volume = Math.max(0, +cumVol - prevCumVol);
-    prevCumVol = +cumVol;
-    const amount = +cumAmount;
-    let avg;
-    if (+cumVol > 0 && isFinite(amount) && amount > 0) {
-      avg = amount / (+cumVol * (isSTAR ? 1 : 100));
-    } else {
-      cumPV += price * volume;
-      avg = +cumVol > 0 ? cumPV / +cumVol : price;
-    }
-    return { time: `${t.slice(0, 2)}:${t.slice(2)}`, price, avg: +avg.toFixed(3), volume };
-  });
-  return { prevClose, items };
-}
-
-/**
- * 东财历史分钟K（klt=5）拉取：单次请求返回全部保留窗口（约 31 个交易日，每日 48 根；
- * klt=1 仅当日无法回补，5 分钟为最长可用粒度）。行格式："YYYY-MM-DD HH:mm,open,close,high,low,volume(手),amount(元)"
- * 单位对拍（2026-09-02 实测 600519/688981 vs 腾讯分时）：volume 主板/科创板均为手，amount 为元。
- * fqt=0 不复权：与当日腾讯分时落盘（真实成交价）同基准——前复权在窗口内含除权事件时（实测
- * 300750 8-08、601899 8-20），除权日前 price 被调低而 amount/volume 是真实值，VWAP 均价线会与 price 基准错位
- */
-export async function fetchMinuteKLine(code) {
-  const secid = secidOf(code);
-  const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57&klt=5&fqt=0&end=20500101&lmt=100000`;
-  const j = await fetchText(url, 15000);
-  const klines = j?.data?.klines;
-  if (!Array.isArray(klines) || klines.length === 0) throw new Error('分钟K数据为空');
-  return klines;
-}
-
-/**
- * klt=5 分钟K → 按天分组 items（与 fetchMinute 同构转换；纯函数导出供验证脚本对拍）：
- * - time 保留东财标签（09:35 首根代表 09:30~09:35 区间，granularity:5 文件按"区间末"语义理解）
- * - price = close；volume = 该根量（手→股：科创板×100 对齐 fetchMinute 口径，主板保持手）
- * - avg = 当日累计额 / (累计量×100)（主板/科创板实测同式成立；北交所无股票不涉及）
- */
-export function klt5ToDayItems(code, klines) {
-  const isSTAR = /^68[89]/.test(code);
-  const days = new Map();
-  for (const line of klines) {
-    const parts = String(line).split(',');
-    const [day, hm] = parts[0].split(' ');
-    if (!day || !hm) continue;
-    const close = +parts[2];
-    const vol = +parts[5];
-    const amount = +parts[6];
-    let d = days.get(day);
-    if (!d) { d = { items: [], cumVol: 0, cumAmt: 0, close }; days.set(day, d); }
-    d.cumVol += vol;
-    d.cumAmt += amount;
-    d.close = close;
-    d.items.push({
-      time: hm,
-      price: close,
-      avg: +(d.cumAmt / (d.cumVol * 100)).toFixed(3),
-      volume: Math.round(vol * (isSTAR ? 100 : 1)),
-    });
-  }
-  return days;
-}
+export { fetchMinute, fetchMinuteKLine, klt5ToDayItems };
 
 /* ==================== 预警规则评估（与前端 AlertEngine.evaluateRule 逐条同构） ==================== */
 
