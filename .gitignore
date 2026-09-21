@@ -72,3 +72,5 @@ scripts/screenshots/
 
 # ===== Jupyter =====
 .ipynb_checkpoints/
+
+.npm-cache/
