@@ -19,6 +19,7 @@ import {
 } from '../core/executionLedger';
 import DataStateView from './DataStateView';
 import { isExecutablePlan } from './TradePlanSelect';
+import { QuickTradeModal } from './QuickTradeModal';
 
 /** 状态中文与徽标样式（tag-up 红 / tag-down 绿 / tag-warn 黄 系既有全局样式） */
 const STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -51,6 +52,7 @@ export default function ExecLedgerPanel({ plans, trades, loading, failed = false
   const [tradingDays, setTradingDays] = useState<string[] | null>(null);
   const [settling, setSettling] = useState<string | null>(null);   // 落定中的 planId
   const [reasonDraft, setReasonDraft] = useState<Record<string, ExecMissReason>>({});
+  const [quickTradeRow, setQuickTradeRow] = useState<ExecRow | null>(null);
 
   /** 最早待执行计划 execDate：动态决定交易日窗拉取根数（固定 40 根会截断久远计划，suspect 永不触发） */
   const earliestExec = useMemo(
@@ -123,7 +125,12 @@ export default function ExecLedgerPanel({ plans, trades, loading, failed = false
               <tr key={m.month}>
                 <td className="num">{m.month}</td>
                 <td>{m.total}（{m.byStatus.pending}/{m.byStatus.filled}/{m.byStatus.partial}/{m.byStatus.missed + m.byStatus.blocked}）</td>
-                <td className="num">{m.buy.n > 0 ? `${slipText(m.buy.slipMean)} / ${slipText(m.buy.slipMedian)} bp（n=${m.buy.n}）` : '—'}</td>
+                <td className="num">
+                  {m.buy.n > 0 ? `${slipText(m.buy.slipMean)} / ${slipText(m.buy.slipMedian)} bp（n=${m.buy.n}）` : '—'}
+                  {m.buy.slipMean != null && m.buy.slipMean >= 150 && (
+                    <span className="tag tag-warn" style={{ marginLeft: 4, fontSize: 10 }} title="月度平均买入滑点≥150bp">高滑点</span>
+                  )}
+                </td>
                 <td className="num">{m.sell.n > 0 ? `${slipText(m.sell.slipMean)} / ${slipText(m.sell.slipMedian)} bp（n=${m.sell.n}）` : '—'}</td>
                 <td className="num">{m.missRate != null ? `${m.missRate}%` : '—'}</td>
                 <td className="num">{m.delayMean != null ? `${m.delayMean} 天` : '—'}</td>
@@ -143,7 +150,7 @@ export default function ExecLedgerPanel({ plans, trades, loading, failed = false
           <tr>
             <th>信号</th><th>股票</th><th className="num">计划价</th><th className="num">基准价</th>
             <th className="num">成交价/量</th><th className="num">滑点(bp)</th><th className="num">完成度</th>
-            <th className="num">延迟</th><th>状态</th><th>原因</th><th></th>
+            <th className="num">延迟</th><th>状态</th><th>原因</th><th>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -155,6 +162,7 @@ export default function ExecLedgerPanel({ plans, trades, loading, failed = false
               onDraft={(v) => setReasonDraft((d) => ({ ...d, [r.planId]: v }))}
               onSettle={() => r.planId in reasonDraft && settle(r.planId, reasonDraft[r.planId])}
               onUndo={() => settle(r.planId, null)}
+              onQuickTrade={(target) => setQuickTradeRow(target)}
             />
           ))}
         </tbody>
@@ -165,12 +173,20 @@ export default function ExecLedgerPanel({ plans, trades, loading, failed = false
         <br />
         待执行引擎计划 {plans.filter(isExecutablePlan).length} 条 · 台账为观察层数据，不构成买卖依据。
       </p>
+
+      {/* 快捷成交对拍录入模态框 */}
+      <QuickTradeModal
+        open={Boolean(quickTradeRow)}
+        onClose={() => setQuickTradeRow(null)}
+        row={quickTradeRow}
+        name={quickTradeRow ? nameOf(quickTradeRow.code) : ''}
+      />
     </div>
   );
 }
 
-/** 单行渲染（含 suspect 确认与撤销控件） */
-function ExecRowView({ r, name, settling, reasonDraft, onDraft, onSettle, onUndo }: {
+/** 单行渲染（含 suspect 确认与撤销控件及快捷对拍录入） */
+function ExecRowView({ r, name, settling, reasonDraft, onDraft, onSettle, onUndo, onQuickTrade }: {
   r: ExecRow;
   name: string;
   settling: boolean;
@@ -178,6 +194,7 @@ function ExecRowView({ r, name, settling, reasonDraft, onDraft, onSettle, onUndo
   onDraft: (v: ExecMissReason) => void;
   onSettle: () => void;
   onUndo: () => void;
+  onQuickTrade: (r: ExecRow) => void;
 }) {
   const meta = STATUS_META[r.status] ?? STATUS_META.pending;
   const settled = r.status === 'missed' || r.status === 'blocked';
@@ -200,7 +217,12 @@ function ExecRowView({ r, name, settling, reasonDraft, onDraft, onSettle, onUndo
         )}
       </td>
       <td className="num">{r.fillPrice != null ? `${r.fillPrice.toFixed(2)} / ${r.fillQty?.toLocaleString()}` : '—'}</td>
-      <td className={`num ${r.slipBp == null ? '' : r.slipBp >= 0 ? 'up' : 'down'}`}>{slipText(r.slipBp)}</td>
+      <td className={`num ${r.slipBp == null ? '' : r.slipBp >= 0 ? 'up' : 'down'}`}>
+        {slipText(r.slipBp)}
+        {r.slipBp != null && r.slipBp >= 150 && (
+          <span className="tag tag-down" style={{ marginLeft: 4, fontSize: 10 }} title="正滑点偏大(≥150bp)，摩擦损耗偏高">偏高</span>
+        )}
+      </td>
       <td className="num">{r.fillRate != null ? `${(r.fillRate * 100).toFixed(0)}%` : '—'}</td>
       <td className="num">{r.delayDays != null ? `${r.delayDays} 天` : '—'}</td>
       <td>
@@ -209,6 +231,16 @@ function ExecRowView({ r, name, settling, reasonDraft, onDraft, onSettle, onUndo
       </td>
       <td style={{ fontSize: 12 }}>{r.missReason ? REASON_LABEL[r.missReason] : '—'}</td>
       <td style={{ whiteSpace: 'nowrap' }}>
+        {r.status === 'pending' && (
+          <Button
+            size="small"
+            type="primary"
+            style={{ marginRight: 6 }}
+            onClick={() => onQuickTrade(r)}
+          >
+            对拍录入
+          </Button>
+        )}
         {r.suspectMissed && (
           <span style={{ display: 'inline-flex', gap: 4 }}>
             <Select

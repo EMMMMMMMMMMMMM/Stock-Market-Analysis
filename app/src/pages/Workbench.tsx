@@ -27,6 +27,10 @@ import {
 import { useRealData } from '../hooks/useRealData';
 import { antd } from '../antd-static';
 import { QuantSnapshotReview } from '../components/QuantSnapshotReview';
+import { EngineHeartbeatBanner } from '../components/EngineHeartbeatBanner';
+import { AIAnalysisDrawer } from '../components/aiAnalysis/AIAnalysisDrawer';
+import { fetchSnapshotApi } from '../api/quant';
+import type { AnalysisSnapshot } from '../core/quant';
 
 /** 数据源状态标签：实时（accent）/ 拉取失败（warn）/ 加载中 */
 function SrcTag({ status }: { status: 'loading' | 'ok' | 'fail' }) {
@@ -96,6 +100,8 @@ export default function Workbench() {
           <div className="page-sub">盘前清单 · 待办提醒 · 交易日记 · 个股笔记（数据经本地服务持久化）</div>
         </div>
       </div>
+      {/* 引擎心跳守护与漏扫自愈横幅（异常时黄色警报，正常时静默） */}
+      <EngineHeartbeatBanner />
       <div className="panel sec">
         <Tabs
           activeKey={tab}
@@ -231,6 +237,14 @@ const SIGNAL_META: Record<string, { label: string; cls: string }> = {
   'T-sell': { label: 'T 卖', cls: 'sig-tag-T' },
 };
 
+/** AI 审计排雷状态徽标样式与提示 */
+const AI_STATUS_META: Record<string, { label: string; cls: string; tip: string }> = {
+  green: { label: '未见明确异常', cls: 'tag-accent', tip: '本次数据源范围内未见明确重大异常（不代表绝对无风险）' },
+  yellow: { label: '需人工复核', cls: 'tag-warn', tip: '存在中度关注点或舆情争议，建议人工复核' },
+  red: { label: '重大排雷风险', cls: 'tag-down', tip: '发现明确重大风险（财务暴雷/立案调查/清仓减持等）' },
+  unknown: { label: '状态未知', cls: 'tag-engine', tip: '大模型服务超时或数据缺失，状态待查' },
+};
+
 /** 盘前清单四步流程 + 仓位计算器（onToDiary：引擎计划一键转日记素材） */
 function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) => void; initialCode?: string }) {
   const navigate = useNavigate();
@@ -240,6 +254,26 @@ function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) =>
   const { stocks } = useWatchlist();
   const { fee } = useFeeConfig();
   const { plans, notes, addPlan, togglePlan, removePlan } = useWorkbench();
+
+  // AI 只读快照抽屉状态（免重复计算）
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [preloadedSnapshot, setPreloadedSnapshot] = useState<AnalysisSnapshot | null>(null);
+  const [aiDrawerTarget, setAiDrawerTarget] = useState<{ code?: string; name?: string }>({});
+
+  const handleOpenAiSnapshot = async (snapshotId: string, code?: string, name?: string) => {
+    try {
+      const snap = await fetchSnapshotApi(snapshotId);
+      if (snap) {
+        setPreloadedSnapshot(snap);
+        setAiDrawerTarget({ code: code || snap.stockCode || undefined, name: name || snap.stockCode || undefined });
+        setAiDrawerOpen(true);
+      } else {
+        antd.message.warning('未能读取到对应 AI 排雷快照数据');
+      }
+    } catch {
+      antd.message.error('加载 AI 排雷快照失败');
+    }
+  };
 
   const [planText, setPlanText] = useState('');
   const [planCode, setPlanCode] = useState<string | undefined>(undefined);
@@ -467,6 +501,16 @@ function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) =>
                   {sig && <span className={`tag ${sig.cls}`}>{sig.label}</span>}
                   <span className="wb-plan-text">{p.text}</span>
                   {p.codeName && <span className="tag tag-sector">{p.codeName}</span>}
+                  {p.aiReviewStatus && (
+                    <span
+                      className={`tag ${AI_STATUS_META[p.aiReviewStatus]?.cls || 'tag-engine'}`}
+                      style={{ cursor: p.aiSnapshotId ? 'pointer' : 'default', marginLeft: 4 }}
+                      title={p.aiSnapshotId ? `点击查看只读不可变排雷快照 · ${AI_STATUS_META[p.aiReviewStatus]?.tip || ''}` : undefined}
+                      onClick={() => p.aiSnapshotId && handleOpenAiSnapshot(p.aiSnapshotId, p.code, p.codeName)}
+                    >
+                      AI: {AI_STATUS_META[p.aiReviewStatus]?.label || p.aiReviewStatus}
+                    </span>
+                  )}
                   {p.source === 'engine' && (
                     <button
                       className="ghost-btn"
@@ -499,6 +543,26 @@ function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) =>
         </div>
         <PositionSizerCard options={planStockOptions} initialCode={initialCode} />
       </section>
+
+      {/* AI 不可变快照只读抽屉（免重复计算） */}
+      <AIAnalysisDrawer
+        open={aiDrawerOpen}
+        onClose={() => setAiDrawerOpen(false)}
+        request={
+          preloadedSnapshot
+            ? {
+                trigger: 'stock',
+                sourcePage: 'workbench',
+                targetType: 'stock',
+                targetId: preloadedSnapshot.stockCode || 'unknown',
+                analysisMode: 'historical_review',
+                focus: { tradeDate: preloadedSnapshot.tradeDate },
+              }
+            : null
+        }
+        targetName={aiDrawerTarget.name}
+        preloadedSnapshot={preloadedSnapshot}
+      />
     </div>
   );
 }

@@ -20,6 +20,13 @@ interface Props {
   plans: PlanItem[];
 }
 
+const AI_REVIEW_LABEL: Record<string, string> = {
+  green: '未见明确异常',
+  yellow: '需人工复核',
+  red: '重大排雷风险',
+  unknown: '状态未知',
+};
+
 export default function TradePlanSelect({ plans }: Props) {
   const form = Form.useFormInstance();
   const code = Form.useWatch('code', form);
@@ -30,13 +37,17 @@ export default function TradePlanSelect({ plans }: Props) {
     const sig = direction === 'buy' ? 'B' : 'S';
     return plans
       .filter((p) => isExecutablePlan(p) && p.signalType === sig && p.code === code)
-      .map((p) => ({
-        value: p.id,
-        label: `${p.signalType}·${p.codeName ?? p.code} ${p.date}`
-          + `${p.execDate ? ` → 执行 ${p.execDate}` : ''}`
-          + `${p.planPrice ? ` · 挂单 ${p.planPrice}` : ''}`
-          + `${p.planQty ? ` · 计划 ${p.planQty} 股` : ''}`,
-      }));
+      .map((p) => {
+        const aiTag = p.aiReviewStatus ? ` · [AI: ${AI_REVIEW_LABEL[p.aiReviewStatus] || p.aiReviewStatus}]` : '';
+        return {
+          value: p.id,
+          label: `${p.signalType}·${p.codeName ?? p.code} ${p.date}`
+            + `${p.execDate ? ` → 执行 ${p.execDate}` : ''}`
+            + `${p.planPrice ? ` · 挂单 ${p.planPrice}` : ''}`
+            + `${p.planQty ? ` · 计划 ${p.planQty} 股` : ''}`
+            + aiTag,
+        };
+      });
   }, [plans, code, direction]);
 
   // code/方向切换后：旧选择失效则重置；有匹配时默认选中最新一条（plans 新→旧排列，首条最新）

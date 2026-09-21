@@ -28,6 +28,11 @@ export interface PlanItem {
   execStatus?: ExecPlanStatus;       // 人工确认状态（filled/partial 由台账派生）
   missReason?: ExecMissReason | null;  // 未成交原因；null=撤销落定时显式清除（JSON 传输丢 undefined，清字段必须传 null）
   signalScope?: ExecSignalScope;     // 计划来源细分（周K B/S · 协议日K S · 止损 S）
+  // —— AI 诊断与排雷闭环（2026-09-21 观察层隔离引用字段）——
+  aiSnapshotId?: string;                                   // 关联 SQLite 不可变快照 ID
+  aiReviewStatus?: 'green' | 'yellow' | 'red' | 'unknown'; // 诊断状态（green=未见明确异常，yellow=需人工复核，red=重大排雷风险，unknown=状态未知）
+  aiReviewedAt?: string;                                   // 诊断生成时间戳
+  aiDataQuality?: 'complete' | 'partial' | 'unavailable';  // 数据完整度
 }
 
 /** 交易日记情绪标记 */
