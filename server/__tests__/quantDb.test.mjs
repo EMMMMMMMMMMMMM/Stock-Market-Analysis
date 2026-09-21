@@ -149,9 +149,10 @@ test('server/quant/outcome: Outcome 持久化与相似样本阶梯检索', async
   });
 
   await t.test('相似样本不足10条时触发小样本保护（不捏造虚假胜率）', () => {
+    // 使用隔离测试 stage，确保多次运行不产生样本累积污染
     const res = querySimilarStats({
       trigger: 'stock',
-      stage: 'starting',
+      stage: 'test_isolated_stage',
       rs5dBucket: '3_6',
       volumeBucket: '105_130',
       upRatioBucket: '55_70',

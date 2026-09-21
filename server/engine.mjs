@@ -24,6 +24,10 @@ import * as ind from '../app/src/core/indicators.ts';
 import * as ex from '../app/src/core/executionLedger.ts';
 import { createSellProtocol } from './sellProtocol.mjs';
 import { fetchTencentMinuteK, mkline5ToDayItems } from './tencentMinute.mjs';
+import { createRequire } from 'node:module';
+
+const engineRequire = createRequire(import.meta.url);
+const { runBatchAnalysis } = engineRequire('./quant/batchAnalyzer.js');
 
 const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
 const MINUTES_DIR = path.join(DATA_DIR, 'minutes');
@@ -909,6 +913,19 @@ export function createEngine(deps) {
     status.lastCloseResults = { date: today, ...results };
     status.stats.closeScans++;
     status.lastScan.close = new Date().toISOString();
+
+    // 观察层：异步触发 AI 批量分析流水线（不可变快照建档与排雷诊断，零介入交易规则）
+    try {
+      const candidatePlans = loadWb().plans.filter((p) => p.date === today && p.source === 'engine' && !p.aiSnapshotId);
+      if (candidatePlans.length > 0) {
+        runBatchAnalysis(candidatePlans, { tradeDate: today }).catch((err) => {
+          console.error('[engine] 收盘 AI 批量分析异步降级:', err.message);
+        });
+      }
+    } catch (err) {
+      console.error('[engine] 触发 AI 批量分析失败（观察层异常不阻塞主流程）:', err.message);
+    }
+
     return { codes: codes.length, weekFinal, signals: results.signals.length, rejectedSignals: results.rejectedSignals.length, tierChanges: results.tierChanges.length };
   }
 
@@ -1434,6 +1451,7 @@ export function createEngine(deps) {
   function getStatus() {
     const alerts = loadAlerts();
     const today = dateStr();
+    const es = loadEngineState();
     return {
       available: true,
       node: process.version,
@@ -1450,6 +1468,12 @@ export function createEngine(deps) {
       lastSellProto: sellProto.getLastResult(),
       lastReplay: status.lastReplay,
       schedule: { intradayIntervalSec: 60, closeAt: '15:05', reportAt: '15:10', minutesAt: '15:10', sellProtoAt: '15:12', minutesAuditAt: '15:15' },
+      persisted: {
+        closeScanDate: es.closeScanDate || null,
+        lastMinutesDate: es.lastMinutesDate || null,
+        lastMinutesAuditDate: es.lastMinutesAuditDate || null,
+        lastSellProtoDate: es.lastSellProtoDate || null,
+      },
     };
   }
 
