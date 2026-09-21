@@ -1,0 +1,609 @@
+{
+ "meta": {
+  "generatedAt": "2026-09-21T02:07:41.100Z",
+  "script": "backtest/research_sector_confirm_scan.mjs",
+  "scriptVersion": "research-sector-confirm-scan-v1",
+  "scope": "账户级扫描入口；阶段 1 未准入时只落盘 blocked 结果，不运行收益扫描"
+ },
+ "baseline": "L3：沪深300 MA40 + N=8 + 正 T 半仓 w=0.5",
+ "hypotheses": [
+  {
+   "id": "A",
+   "condition": "sectorUp2",
+   "description": "板块二连涨",
+   "ready": true,
+   "status": "scanned"
+  },
+  {
+   "id": "B",
+   "condition": "sectorRankTop20",
+   "description": "板块周涨幅排名前 20%",
+   "ready": true,
+   "status": "scanned"
+  },
+  {
+   "id": "F",
+   "condition": "sectorUp2 && sectorRankTop20",
+   "description": "二连涨叠加强势排名",
+   "ready": true,
+   "status": "scanned"
+  }
+ ],
+ "stage1": {
+  "datasetBuilt": true,
+  "scanReady": true,
+  "coverage": {
+   "rawN": 320,
+   "hitN": 320,
+   "stockN": 49,
+   "unknownN": 0,
+   "accountStatus": {
+    "closed": 166,
+    "floating": 3,
+    "rejected": 151
+   },
+   "sectorSource": {
+    "pitInterval": 320
+   },
+   "sector": {
+    "房地产": 9,
+    "工业": 53,
+    "公用事业": 6,
+    "金融": 59,
+    "可选消费": 37,
+    "能源": 22,
+    "通信服务": 2,
+    "信息技术": 28,
+    "医药卫生": 27,
+    "原材料": 35,
+    "主要消费": 42
+   }
+  },
+  "blockingReasons": [
+   "资金流只能进入短窗/前向观察",
+   "雷达分只能进入短窗/前向观察"
+  ]
+ },
+ "verdict": {
+  "scanExecuted": true,
+  "blocked": false,
+  "productionMutationAllowed": false,
+  "interpretationAllowed": true,
+  "allHypothesesFailed": true,
+  "overallDecision": "rejected",
+  "productionAdoption": "rejected",
+  "reason": "A/B/F 账户扫描已执行完毕；三组假设自动布尔 verdict 均为 pass=false，初筛全灭（年化与 Calmar 全线受损，且被过滤信号均呈正期望甚至反超命中组），自动判定证伪，无生产采纳价值。",
+  "nextAction": "本案已收口，登记证伪红线总表与算法记忆，方案归档至 docs/已实现的计划/。"
+ },
+ "anchor": {
+  "available": true,
+  "pass": true,
+  "items": [
+   {
+    "item": "总收益",
+    "scan": 2.568307991507043,
+    "l3": 2.568307991507043,
+    "pass": true
+   },
+   {
+    "item": "年化",
+    "scan": 0.079442592356324,
+    "l3": 0.079442592356324,
+    "pass": true
+   },
+   {
+    "item": "最大回撤",
+    "scan": 0.13899437074826404,
+    "l3": 0.13899437074826404,
+    "pass": true
+   },
+   {
+    "item": "Calmar",
+    "scan": 0.5715525882713937,
+    "l3": 0.5715525882713937,
+    "pass": true
+   },
+   {
+    "item": "已平仓",
+    "scan": 166,
+    "l3": 166,
+    "pass": true
+   },
+   {
+    "item": "浮动",
+    "scan": 3,
+    "l3": 3,
+    "pass": true
+   },
+   {
+    "item": "实际全期胜率",
+    "scan": 0.5843373493975904,
+    "l3": 0.5843373493975904,
+    "pass": true
+   },
+   {
+    "item": "实际全期期望",
+    "scan": 0.08377774592873491,
+    "l3": 0.08377774592873491,
+    "pass": true
+   },
+   {
+    "item": "实际全期PF",
+    "scan": 3.4625208501186333,
+    "l3": 3.4625208501186333,
+    "pass": true
+   }
+  ]
+ },
+ "results": [
+  {
+   "id": "A",
+   "condition": "sectorUp2",
+   "description": "板块二连涨",
+   "status": "scanned",
+   "rawN": 320,
+   "hitN": 175,
+   "stockN": 49,
+   "hitProfile": {
+    "rawN": 175,
+    "returnN": 174,
+    "stockN": 49,
+    "accountStatus": {
+     "closed": 86,
+     "rejected": 88,
+     "floating": 1
+    },
+    "hypotheticalReturn": {
+     "n": 174,
+     "winRate": 0.632183908045977,
+     "mean": 0.10870069758288142,
+     "sum": 18.913921379421367,
+     "pf": 3.5646911614196815
+    },
+    "topStocks": [
+     {
+      "key": "600276",
+      "contribution": 2.0769397368538884
+     },
+     {
+      "key": "600519",
+      "contribution": 1.558724937229376
+     },
+     {
+      "key": "002304",
+      "contribution": 1.352399019855538
+     }
+    ],
+    "topYears": [
+     {
+      "key": "2017",
+      "contribution": 7.8284509627966
+     },
+     {
+      "key": "2014",
+      "contribution": 3.9981365251758625
+     },
+     {
+      "key": "2015",
+      "contribution": 3.5594418409102304
+     }
+    ]
+   },
+   "filteredProfile": {
+    "rawN": 145,
+    "returnN": 142,
+    "stockN": 46,
+    "accountStatus": {
+     "closed": 80,
+     "rejected": 63,
+     "floating": 2
+    },
+    "hypotheticalReturn": {
+     "n": 142,
+     "winRate": 0.6267605633802817,
+     "mean": 0.09664149905396761,
+     "sum": 13.723092865663402,
+     "pf": 3.276172534466026
+    },
+    "topStocks": [
+     {
+      "key": "002304",
+      "contribution": 1.6903402533630785
+     },
+     {
+      "key": "601888",
+      "contribution": 1.1408294273905502
+     },
+     {
+      "key": "000338",
+      "contribution": 1.1216005393700703
+     }
+    ],
+    "topYears": [
+     {
+      "key": "2017",
+      "contribution": 7.189217417041543
+     },
+     {
+      "key": "2020",
+      "contribution": 2.0076094265037927
+     },
+     {
+      "key": "2014",
+      "contribution": 1.8715104006720797
+     }
+    ]
+   },
+   "metrics": {
+    "account": {
+     "totalReturn": 1.9849383094440212,
+     "annualReturn": 0.0679247738222275,
+     "maxDrawdown": 0.12700737412284013,
+     "calmar": 0.5348096855898415
+    },
+    "mainPlusTActual": {
+     "full": {
+      "n": 121,
+      "wr": 0.6115702479338843,
+      "mean": 0.09892295306133973,
+      "pf": 4.009157560492727
+     },
+     "oos": {
+      "n": 85,
+      "wr": 0.6941176470588235,
+      "mean": 0.14397590631024687,
+      "pf": 7.355570403088577
+     },
+     "is": {
+      "n": 36,
+      "wr": 0.4166666666666667,
+      "mean": -0.007452075443024225,
+      "pf": 0.8692747591696236
+     }
+    },
+    "structure": {
+     "closed": 121,
+     "floating": 1,
+     "rejected": {
+      "同股重叠": 11,
+      "容量": 42,
+      "行业": 0,
+      "资金": 0
+     },
+     "capitalUtilization": 0.174224559595333
+    }
+   },
+   "verdict": {
+    "pass": false,
+    "status": "rejected",
+    "productionAdoption": "rejected",
+    "decision": "初筛未通过（证伪关闭）",
+    "gates": {
+     "annualReturnNoDegrade": false,
+     "calmarNoDegrade": false,
+     "fullPfNoDegrade": true,
+     "isPfNoDegrade": true,
+     "filteredSignalNotSuperior": true
+    },
+    "failureReasons": [
+     "年化收益率下降：6.79% vs 基准 7.94%（-1.15pp）",
+     "Calmar 比率下降：0.535 vs 基准 0.572"
+    ]
+   }
+  },
+  {
+   "id": "B",
+   "condition": "sectorRankTop20",
+   "description": "板块周涨幅排名前 20%",
+   "status": "scanned",
+   "rawN": 320,
+   "hitN": 102,
+   "stockN": 40,
+   "hitProfile": {
+    "rawN": 102,
+    "returnN": 102,
+    "stockN": 40,
+    "accountStatus": {
+     "closed": 57,
+     "rejected": 45
+    },
+    "hypotheticalReturn": {
+     "n": 102,
+     "winRate": 0.5784313725490197,
+     "mean": 0.07513684313792554,
+     "sum": 7.663958000068406,
+     "pf": 2.4391149330657216
+    },
+    "topStocks": [
+     {
+      "key": "002304",
+      "contribution": 1.301456001967244
+     },
+     {
+      "key": "601888",
+      "contribution": 0.762115009199423
+     },
+     {
+      "key": "600036",
+      "contribution": 0.722889771692647
+     }
+    ],
+    "topYears": [
+     {
+      "key": "2017",
+      "contribution": 4.163158897877787
+     },
+     {
+      "key": "2014",
+      "contribution": 2.1638936371157573
+     },
+     {
+      "key": "2020",
+      "contribution": 1.7065517849954326
+     }
+    ]
+   },
+   "filteredProfile": {
+    "rawN": 218,
+    "returnN": 214,
+    "stockN": 48,
+    "accountStatus": {
+     "closed": 109,
+     "rejected": 106,
+     "floating": 3
+    },
+    "hypotheticalReturn": {
+     "n": 214,
+     "winRate": 0.6542056074766355,
+     "mean": 0.11669652450942221,
+     "sum": 24.973056245016352,
+     "pf": 4.09137841977394
+    },
+    "topStocks": [
+     {
+      "key": "600276",
+      "contribution": 2.1817935417950394
+     },
+     {
+      "key": "002304",
+      "contribution": 1.7412832712513724
+     },
+     {
+      "key": "600887",
+      "contribution": 1.3853465599494712
+     }
+    ],
+    "topYears": [
+     {
+      "key": "2017",
+      "contribution": 10.854509481960351
+     },
+     {
+      "key": "2014",
+      "contribution": 3.7057532887321845
+     },
+     {
+      "key": "2015",
+      "contribution": 3.676028950732472
+     }
+    ]
+   },
+   "metrics": {
+    "account": {
+     "totalReturn": 0.6045415998444053,
+     "annualReturn": 0.02882217617823013,
+     "maxDrawdown": 0.12462315138095237,
+     "calmar": 0.23127465369677183
+    },
+    "mainPlusTActual": {
+     "full": {
+      "n": 93,
+      "wr": 0.5376344086021505,
+      "mean": 0.054587803515371056,
+      "pf": 2.310473776347688
+     },
+     "oos": {
+      "n": 71,
+      "wr": 0.5633802816901409,
+      "mean": 0.07747355012628704,
+      "pf": 3.0640368877829176
+     },
+     "is": {
+      "n": 22,
+      "wr": 0.45454545454545453,
+      "mean": -0.019270742365312357,
+      "pf": 0.6493138751691487
+     }
+    },
+    "structure": {
+     "closed": 93,
+     "floating": 0,
+     "rejected": {
+      "同股重叠": 6,
+      "容量": 3,
+      "行业": 0,
+      "资金": 0
+     },
+     "capitalUtilization": 0.14258431073991276
+    }
+   },
+   "verdict": {
+    "pass": false,
+    "status": "rejected",
+    "productionAdoption": "rejected",
+    "decision": "初筛未通过（证伪关闭）",
+    "gates": {
+     "annualReturnNoDegrade": false,
+     "calmarNoDegrade": false,
+     "fullPfNoDegrade": false,
+     "isPfNoDegrade": false,
+     "filteredSignalNotSuperior": false
+    },
+    "failureReasons": [
+     "年化收益率下降：2.88% vs 基准 7.94%（-5.06pp）",
+     "Calmar 比率下降：0.231 vs 基准 0.572",
+     "全期 PF 恶化：2.31 vs 基准 3.46",
+     "IS PF 恶化：0.65 vs 基准 0.85",
+     "被过滤信号假想期望更高：被滤 +11.67% > 命中 +7.51%（系统性拒接好信号）"
+    ]
+   }
+  },
+  {
+   "id": "F",
+   "condition": "sectorUp2 && sectorRankTop20",
+   "description": "二连涨叠加强势排名",
+   "status": "scanned",
+   "rawN": 320,
+   "hitN": 64,
+   "stockN": 36,
+   "hitProfile": {
+    "rawN": 64,
+    "returnN": 64,
+    "stockN": 36,
+    "accountStatus": {
+     "rejected": 34,
+     "closed": 30
+    },
+    "hypotheticalReturn": {
+     "n": 64,
+     "winRate": 0.53125,
+     "mean": 0.04533639122328856,
+     "sum": 2.9015290382904677,
+     "pf": 1.7916703060539216
+    },
+    "topStocks": [
+     {
+      "key": "600036",
+      "contribution": 0.5823303239652874
+     },
+     {
+      "key": "600519",
+      "contribution": 0.5160367599623341
+     },
+     {
+      "key": "300059",
+      "contribution": 0.46560836315777615
+     }
+    ],
+    "topYears": [
+     {
+      "key": "2017",
+      "contribution": 1.5401527401228283
+     },
+     {
+      "key": "2014",
+      "contribution": 1.4017786279163342
+     },
+     {
+      "key": "2020",
+      "contribution": 0.9117447754524917
+     }
+    ]
+   },
+   "filteredProfile": {
+    "rawN": 256,
+    "returnN": 252,
+    "stockN": 48,
+    "accountStatus": {
+     "closed": 136,
+     "rejected": 117,
+     "floating": 3
+    },
+    "hypotheticalReturn": {
+     "n": 252,
+     "winRate": 0.6547619047619048,
+     "mean": 0.11799795716981858,
+     "sum": 29.73548520679428,
+     "pf": 4.053336678586717
+    },
+    "topStocks": [
+     {
+      "key": "002304",
+      "contribution": 2.619014048873615
+     },
+     {
+      "key": "600276",
+      "contribution": 1.9073122848143762
+     },
+     {
+      "key": "000333",
+      "contribution": 1.384203097728274
+     }
+    ],
+    "topYears": [
+     {
+      "key": "2017",
+      "contribution": 13.477515639715309
+     },
+     {
+      "key": "2014",
+      "contribution": 4.467868297931607
+     },
+     {
+      "key": "2020",
+      "contribution": 4.303871415051046
+     }
+    ]
+   },
+   "metrics": {
+    "account": {
+     "totalReturn": 0.2430035068661962,
+     "annualReturn": 0.013158053467460462,
+     "maxDrawdown": 0.11417894835112985,
+     "calmar": 0.11524062585509229
+    },
+    "mainPlusTActual": {
+     "full": {
+      "n": 62,
+      "wr": 0.5,
+      "mean": 0.03786771221888587,
+      "pf": 1.8558848220142397
+     },
+     "oos": {
+      "n": 50,
+      "wr": 0.54,
+      "mean": 0.06123562559778204,
+      "pf": 2.6688675282946037
+     },
+     "is": {
+      "n": 12,
+      "wr": 0.3333333333333333,
+      "mean": -0.0594985935265148,
+      "pf": 0.21408858976154793
+     }
+    },
+    "structure": {
+     "closed": 62,
+     "floating": 0,
+     "rejected": {
+      "同股重叠": 1,
+      "容量": 1,
+      "行业": 0,
+      "资金": 0
+     },
+     "capitalUtilization": 0.08791824019043179
+    }
+   },
+   "verdict": {
+    "pass": false,
+    "status": "rejected",
+    "productionAdoption": "rejected",
+    "decision": "初筛未通过（证伪关闭）",
+    "gates": {
+     "annualReturnNoDegrade": false,
+     "calmarNoDegrade": false,
+     "fullPfNoDegrade": false,
+     "isPfNoDegrade": false,
+     "filteredSignalNotSuperior": false
+    },
+    "failureReasons": [
+     "年化收益率下降：1.32% vs 基准 7.94%（-6.63pp）",
+     "Calmar 比率下降：0.115 vs 基准 0.572",
+     "全期 PF 恶化：1.86 vs 基准 3.46",
+     "IS PF 恶化：0.21 vs 基准 0.85",
+     "被过滤信号假想期望更高：被滤 +11.80% > 命中 +4.53%（系统性拒接好信号）"
+    ]
+   }
+  }
+ ]
+}

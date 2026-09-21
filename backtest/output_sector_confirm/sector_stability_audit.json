@@ -1,0 +1,633 @@
+{
+ "meta": {
+  "generatedAt": "2026-09-21T01:38:48.608Z",
+  "script": "backtest/diag_sector_pit_stability.mjs",
+  "scope": "49 只主池蓝筹国证一级行业归属稳定性审计",
+  "auditBasis": [
+   "国证指数成分快照（2026-09-20 抓取，membership_snapshots.json）",
+   "申万一级行业分类总表（4,701 行）",
+   "A 股上市公司公告与公开信息交叉校验"
+  ]
+ },
+ "summary": {
+  "totalStocks": 49,
+  "unchangedCount": 45,
+  "changedCount": 4,
+  "changedStocks": [
+   {
+    "code": "002044",
+    "name": "美年健康",
+    "note": "原江苏三友（主营服装纺织），2015 年美年大健康借壳，2016-01-08 更名为美年健康。借壳前归属可选消费(399384)；借壳后主营体检医疗服务，归属医药卫生(399386)。"
+   },
+   {
+    "code": "002352",
+    "name": "顺丰控股",
+    "note": "原鼎泰新材（深圳市鼎泰新材料科技股份有限公司），2017-02-24 借壳更名为顺丰控股。借壳前主营新材料（涂装材料），归属原材料(399382)；借壳后主营快递物流，归属工业(399383)。"
+   },
+   {
+    "code": "300059",
+    "name": "东方财富",
+    "note": "早期为互联网财经信息服务商，归属信息技术(399388)。2015 年收购同信证券获取券商全牌照，券商业务收入占比超 70%，2015/2016 年国证行业从信息技术转为金融(399387)。"
+   },
+   {
+    "code": "600438",
+    "name": "通威股份",
+    "note": "原主营水产饲料，归属主要消费(399385)。2016 年收购永祥股份(高纯晶硅)和通威新能源，2017 年光伏业务营收首次超过饲料业务，国证行业从主要消费转为工业(399383)。"
+   }
+  ]
+ },
+ "conclusion": "发现 4 只股票行业归属变更，需逐一核实后才能构建历史归属。",
+ "stocks": [
+  {
+   "code": "000063",
+   "name": "中兴通讯",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "通信服务",
+   "currentIndexCode": "399389",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "000333",
+   "name": "美的集团",
+   "dataStartDate": "2013-09-18",
+   "currentSector": "可选消费",
+   "currentIndexCode": "399384",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "000338",
+   "name": "潍柴动力",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "000538",
+   "name": "云南白药",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "医药卫生",
+   "currentIndexCode": "399386",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "000568",
+   "name": "泸州老窖",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "主要消费",
+   "currentIndexCode": "399385",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "000651",
+   "name": "格力电器",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "可选消费",
+   "currentIndexCode": "399384",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "000725",
+   "name": "京东方Ａ",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "信息技术",
+   "currentIndexCode": "399388",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "000858",
+   "name": "五 粮 液",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "主要消费",
+   "currentIndexCode": "399385",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "002044",
+   "name": "美年健康",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "医药卫生",
+   "currentIndexCode": "399386",
+   "sectorChanged": true,
+   "specialNote": "原江苏三友（主营服装纺织），2015 年美年大健康借壳，2016-01-08 更名为美年健康。借壳前归属可选消费(399384)；借壳后主营体检医疗服务，归属医药卫生(399386)。",
+   "segments": [
+    {
+     "startDate": "2010-01-04",
+     "endDate": "2016-01-07",
+     "indexCode": "399384",
+     "sector": "可选消费"
+    },
+    {
+     "startDate": "2016-01-08",
+     "endDate": null,
+     "indexCode": "399386",
+     "sector": "医药卫生"
+    }
+   ],
+   "auditResult": "需要多段归属"
+  },
+  {
+   "code": "002049",
+   "name": "紫光国微",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "信息技术",
+   "currentIndexCode": "399388",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "002230",
+   "name": "科大讯飞",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "信息技术",
+   "currentIndexCode": "399388",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "002304",
+   "name": "洋河股份",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "主要消费",
+   "currentIndexCode": "399385",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "002352",
+   "name": "顺丰控股",
+   "dataStartDate": "2010-02-05",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": true,
+   "specialNote": "原鼎泰新材（深圳市鼎泰新材料科技股份有限公司），2017-02-24 借壳更名为顺丰控股。借壳前主营新材料（涂装材料），归属原材料(399382)；借壳后主营快递物流，归属工业(399383)。",
+   "segments": [
+    {
+     "startDate": "2010-02-05",
+     "endDate": "2017-02-23",
+     "indexCode": "399382",
+     "sector": "原材料"
+    },
+    {
+     "startDate": "2017-02-24",
+     "endDate": null,
+     "indexCode": "399383",
+     "sector": "工业"
+    }
+   ],
+   "auditResult": "需要多段归属"
+  },
+  {
+   "code": "002415",
+   "name": "海康威视",
+   "dataStartDate": "2010-05-28",
+   "currentSector": "信息技术",
+   "currentIndexCode": "399388",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "002594",
+   "name": "比亚迪",
+   "dataStartDate": "2011-06-30",
+   "currentSector": "可选消费",
+   "currentIndexCode": "399384",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "300015",
+   "name": "爱尔眼科",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "医药卫生",
+   "currentIndexCode": "399386",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "300059",
+   "name": "东方财富",
+   "dataStartDate": "2010-03-19",
+   "currentSector": "金融",
+   "currentIndexCode": "399387",
+   "sectorChanged": true,
+   "specialNote": "早期为互联网财经信息服务商，归属信息技术(399388)。2015 年收购同信证券获取券商全牌照，券商业务收入占比超 70%，2015/2016 年国证行业从信息技术转为金融(399387)。",
+   "segments": [
+    {
+     "startDate": "2010-03-19",
+     "endDate": "2015-12-31",
+     "indexCode": "399388",
+     "sector": "信息技术"
+    },
+    {
+     "startDate": "2016-01-01",
+     "endDate": null,
+     "indexCode": "399387",
+     "sector": "金融"
+    }
+   ],
+   "auditResult": "需要多段归属"
+  },
+  {
+   "code": "300750",
+   "name": "宁德时代",
+   "dataStartDate": "2018-06-11",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "300760",
+   "name": "迈瑞医疗",
+   "dataStartDate": "2018-10-16",
+   "currentSector": "医药卫生",
+   "currentIndexCode": "399386",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600009",
+   "name": "上海机场",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600028",
+   "name": "中国石化",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "能源",
+   "currentIndexCode": "399381",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600030",
+   "name": "中信证券",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "金融",
+   "currentIndexCode": "399387",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600036",
+   "name": "招商银行",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "金融",
+   "currentIndexCode": "399387",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600048",
+   "name": "保利发展",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "房地产",
+   "currentIndexCode": "399367",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600066",
+   "name": "宇通客车",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "可选消费",
+   "currentIndexCode": "399384",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600150",
+   "name": "中国船舶",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600276",
+   "name": "恒瑞医药",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "医药卫生",
+   "currentIndexCode": "399386",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600309",
+   "name": "万华化学",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "原材料",
+   "currentIndexCode": "399382",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600362",
+   "name": "江西铜业",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "原材料",
+   "currentIndexCode": "399382",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600438",
+   "name": "通威股份",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": true,
+   "specialNote": "原主营水产饲料，归属主要消费(399385)。2016 年收购永祥股份(高纯晶硅)和通威新能源，2017 年光伏业务营收首次超过饲料业务，国证行业从主要消费转为工业(399383)。",
+   "segments": [
+    {
+     "startDate": "2010-01-04",
+     "endDate": "2016-12-31",
+     "indexCode": "399385",
+     "sector": "主要消费"
+    },
+    {
+     "startDate": "2017-01-01",
+     "endDate": null,
+     "indexCode": "399383",
+     "sector": "工业"
+    }
+   ],
+   "auditResult": "需要多段归属"
+  },
+  {
+   "code": "600519",
+   "name": "贵州茅台",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "主要消费",
+   "currentIndexCode": "399385",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600585",
+   "name": "海螺水泥",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "原材料",
+   "currentIndexCode": "399382",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600690",
+   "name": "海尔智家",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "可选消费",
+   "currentIndexCode": "399384",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600887",
+   "name": "伊利股份",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "主要消费",
+   "currentIndexCode": "399385",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "600900",
+   "name": "长江电力",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "公用事业",
+   "currentIndexCode": "399390",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601012",
+   "name": "隆基绿能",
+   "dataStartDate": "2012-04-11",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601021",
+   "name": "春秋航空",
+   "dataStartDate": "2015-01-21",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601088",
+   "name": "中国神华",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "能源",
+   "currentIndexCode": "399381",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601111",
+   "name": "中国国航",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601288",
+   "name": "农业银行",
+   "dataStartDate": "2010-07-15",
+   "currentSector": "金融",
+   "currentIndexCode": "399387",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601318",
+   "name": "中国平安",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "金融",
+   "currentIndexCode": "399387",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601398",
+   "name": "工商银行",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "金融",
+   "currentIndexCode": "399387",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601668",
+   "name": "中国建筑",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "工业",
+   "currentIndexCode": "399383",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601857",
+   "name": "中国石油",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "能源",
+   "currentIndexCode": "399381",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601888",
+   "name": "中国中免",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "可选消费",
+   "currentIndexCode": "399384",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "601899",
+   "name": "紫金矿业",
+   "dataStartDate": "2010-01-04",
+   "currentSector": "原材料",
+   "currentIndexCode": "399382",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "603288",
+   "name": "海天味业",
+   "dataStartDate": "2014-02-11",
+   "currentSector": "主要消费",
+   "currentIndexCode": "399385",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "603993",
+   "name": "洛阳钼业",
+   "dataStartDate": "2012-10-09",
+   "currentSector": "原材料",
+   "currentIndexCode": "399382",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  },
+  {
+   "code": "688981",
+   "name": "中芯国际",
+   "dataStartDate": "2020-07-16",
+   "currentSector": "信息技术",
+   "currentIndexCode": "399388",
+   "sectorChanged": false,
+   "specialNote": null,
+   "segments": null,
+   "auditResult": "行业分类自数据起始日以来未变更，可安全使用单段归属"
+  }
+ ]
+}

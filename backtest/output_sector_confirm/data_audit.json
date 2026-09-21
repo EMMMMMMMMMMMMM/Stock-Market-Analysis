@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generatedAt": "2026-09-20T15:33:23.361Z",
+    "generatedAt": "2026-09-21T02:07:38.779Z",
     "script": "backtest/diag_sector_confirm_data.mjs",
     "scriptVersion": "diag-sector-confirm-data-v2",
     "scope": "阶段 0 本地数据准入审计；不抓取数据、不运行收益扫描、不修改生产配置"
@@ -68,6 +68,57 @@
     "mainPool": {
       "exists": true,
       "stockCount": 49,
+      "codes": [
+        "000063",
+        "000333",
+        "000338",
+        "000538",
+        "000568",
+        "000651",
+        "000725",
+        "000858",
+        "002044",
+        "002049",
+        "002230",
+        "002304",
+        "002352",
+        "002415",
+        "002594",
+        "300015",
+        "300059",
+        "300750",
+        "300760",
+        "600009",
+        "600028",
+        "600030",
+        "600036",
+        "600048",
+        "600066",
+        "600150",
+        "600276",
+        "600309",
+        "600362",
+        "600438",
+        "600519",
+        "600585",
+        "600690",
+        "600887",
+        "600900",
+        "601012",
+        "601021",
+        "601088",
+        "601111",
+        "601288",
+        "601318",
+        "601398",
+        "601668",
+        "601857",
+        "601888",
+        "601899",
+        "603288",
+        "603993",
+        "688981"
+      ],
       "indexCount": 2,
       "mappedCount": 49,
       "unknownCodes": [],
@@ -97,6 +148,19 @@
       "assignedCount": 49,
       "requiredStockCount": 49,
       "historicalBackfillAllowed": false,
+      "history": {
+        "file": "membership_history.json",
+        "exists": true,
+        "authorized": true,
+        "historicalBackfillAllowed": true,
+        "rowCount": 53,
+        "stockCount": 49,
+        "firstStartDate": "2010-01-04",
+        "lastEndDate": "9999-12-31",
+        "validationOk": true,
+        "validationErrors": [],
+        "missingRequiredCodes": []
+      },
       "historySourceAudit": {
         "exists": true,
         "fetchedAt": "2026-09-20T15:33:09.787Z",
@@ -104,39 +168,40 @@
         "conclusion": "公开接口未提供可用历史区间；保持历史扫描关闭，只允许 knownAt 前向积累"
       },
       "priceHistoryReady": true,
-      "membershipHistoryReady": false,
-      "replayableHistoryReady": false
+      "membershipHistoryReady": true,
+      "replayableHistoryReady": true
     },
     "fundFlow": {
       "exists": true,
-      "updated": "2026-09-10",
-      "stockCount": 22,
+      "updated": "2026-09-18",
+      "stockCount": 7,
       "tradingDayCount": 34,
       "firstDate": "2026-07-27",
       "lastDate": "2026-09-10",
-      "minDaysPerStock": 34,
+      "minDaysPerStock": 32,
       "maxDaysPerStock": 34,
       "fifteenYearComparable": false,
       "allowedUse": "短窗证据或前向观察，不并入 15 年 B 侧总账"
     },
     "radar": {
-      "exists": false,
-      "fileCount": 0,
-      "firstDate": null,
-      "lastDate": null,
-      "replayableHistory": false
+      "exists": true,
+      "fileCount": 2,
+      "firstDate": "2026-09-15",
+      "lastDate": "2026-09-20",
+      "replayableHistory": true,
+      "fifteenYearComparable": false
     }
   },
   "hypotheses": {
     "A": {
       "condition": "sectorUp2",
-      "ready": false,
-      "reason": "行业指数价格已齐备，但缺少覆盖历史回测期的 point-in-time 个股归属"
+      "ready": true,
+      "reason": "存在可回放且无未来函数的板块价格序列"
     },
     "B": {
       "condition": "sectorRankTop20",
-      "ready": false,
-      "reason": "行业指数价格已齐备，但缺少覆盖历史回测期的 point-in-time 个股归属"
+      "ready": true,
+      "reason": "存在可回放且无未来函数的板块价格序列"
     },
     "C": {
       "condition": "sectorMoneyInflow",
@@ -146,7 +211,7 @@
     "D": {
       "condition": "sectorRadarHigh",
       "ready": false,
-      "reason": "不存在可回放的历史雷达快照，只能前向积累"
+      "reason": "雷达快照仅覆盖 2 个交易日，不能并入 15 年扫描，只能作短窗或前向观察"
     },
     "E": {
       "condition": "sectorUp2 && sectorMoneyInflow",
@@ -155,18 +220,17 @@
     },
     "F": {
       "condition": "sectorUp2 && sectorRankTop20",
-      "ready": false,
-      "reason": "行业指数价格已齐备，但缺少覆盖历史回测期的 point-in-time 个股归属"
+      "ready": true,
+      "reason": "存在可回放且无未来函数的板块价格序列"
     }
   },
   "verdict": {
     "phase0Complete": true,
-    "stage1ScanReady": false,
+    "stage1ScanReady": true,
     "blockingReasons": [
-      "缺少覆盖历史回测期的 point-in-time 板块归属",
       "资金流只能进入短窗/前向观察",
-      "雷达分只能前向积累"
+      "雷达分只能进入短窗/前向观察"
     ],
-    "nextAction": "官方公开接口已核验但未提供历史 PIT 区间；等待获得可授权的历史成分源，或按 knownAt 前向积累。历史归属未齐前不得启动 A/B/F，C/D/E 保持前向观察。"
+    "nextAction": "板块价格与历史 PIT 归属已就绪，准许执行 A/B/F 账户级扫描（或已完成扫描）；C/D/E 保持短窗或前向观察。"
   }
 }

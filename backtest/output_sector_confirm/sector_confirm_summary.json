@@ -1,0 +1,143 @@
+{
+ "meta": {
+  "generatedAt": "2026-09-21T02:07:39.401Z",
+  "script": "backtest/research_sector_confirm_b_signal.mjs",
+  "scriptVersion": "research-sector-confirm-b-signal-v1",
+  "scope": "阶段 1 事件打标；默认不运行收益扫描，不修改生产配置"
+ },
+ "frozenScope": {
+  "sectorDefinition": "行业板块与概念板块必须分开；第一轮优先行业板块",
+  "baseline": "L3：沪深300 MA40 + N=8 + 正 T 半仓 w=0.5",
+  "priceHypotheses": [
+   "A",
+   "B",
+   "F"
+  ],
+  "forwardOnlyHypotheses": [
+   "C",
+   "D",
+   "E"
+  ],
+  "missingPolicy": "缺失统一标记 unknown 或排除，禁止 mock 回退",
+  "productionMutationAllowed": false
+ },
+ "l3Events": {
+  "signalStats": {
+   "events": 320,
+   "filled": 169,
+   "skippedHolding": 4,
+   "rejectedOverlap": 39,
+   "rejectedCapacity": 111,
+   "rejectedIndustry": 0,
+   "rejectedCash": 1,
+   "coefFills": 0,
+   "cashReducedFills": 0,
+   "tHealthSkipped": 0,
+   "tHealthReduced": 0
+  },
+  "ma40IndexFile": "idx_000300_沪深300_日K_总回报.csv"
+ },
+ "sectorAssets": {
+  "indexCount": 11,
+  "files": [
+   "index_399367.json",
+   "index_399381.json",
+   "index_399382.json",
+   "index_399383.json",
+   "index_399384.json",
+   "index_399385.json",
+   "index_399386.json",
+   "index_399387.json",
+   "index_399388.json",
+   "index_399389.json",
+   "index_399390.json"
+  ],
+  "snapshotDates": [
+   "2026-09-20"
+  ],
+  "assignedCount": 49,
+  "requiredStockCount": 49,
+  "historicalBackfillAllowed": false,
+  "history": {
+   "file": "membership_history.json",
+   "exists": true,
+   "authorized": true,
+   "historicalBackfillAllowed": true,
+   "rowCount": 53,
+   "stockCount": 49,
+   "firstStartDate": "2010-01-04",
+   "lastEndDate": "9999-12-31",
+   "validationOk": true,
+   "validationErrors": [],
+   "missingRequiredCodes": []
+  },
+  "historySourceAudit": {
+   "exists": true,
+   "fetchedAt": "2026-09-20T15:33:09.787Z",
+   "pitCapable": false,
+   "conclusion": "公开接口未提供可用历史区间；保持历史扫描关闭，只允许 knownAt 前向积累"
+  },
+  "priceHistoryReady": true,
+  "membershipHistoryReady": true,
+  "replayableHistoryReady": true
+ },
+ "coverage": {
+  "rawN": 320,
+  "hitN": 320,
+  "stockN": 49,
+  "unknownN": 0,
+  "accountStatus": {
+   "closed": 166,
+   "floating": 3,
+   "rejected": 151
+  },
+  "sectorSource": {
+   "pitInterval": 320
+  },
+  "sector": {
+   "房地产": 9,
+   "工业": 53,
+   "公用事业": 6,
+   "金融": 59,
+   "可选消费": 37,
+   "能源": 22,
+   "通信服务": 2,
+   "信息技术": 28,
+   "医药卫生": 27,
+   "原材料": 35,
+   "主要消费": 42
+  }
+ },
+ "hypotheses": {
+  "A": {
+   "condition": "sectorUp2",
+   "ready": true,
+   "reason": "存在可回放且无未来函数的板块价格序列"
+  },
+  "B": {
+   "condition": "sectorRankTop20",
+   "ready": true,
+   "reason": "存在可回放且无未来函数的板块价格序列"
+  },
+  "C": {
+   "condition": "sectorMoneyInflow",
+   "ready": false,
+   "reason": "资金流仅覆盖 34 个交易日，只能作为短窗证据"
+  },
+  "D": {
+   "condition": "sectorRadarHigh",
+   "ready": false,
+   "reason": "雷达快照仅覆盖 2 个交易日，不能并入 15 年扫描，只能作短窗或前向观察"
+  },
+  "E": {
+   "condition": "sectorUp2 && sectorMoneyInflow",
+   "ready": false,
+   "reason": "资金流仅覆盖 34 个交易日，只能作为短窗证据"
+  },
+  "F": {
+   "condition": "sectorUp2 && sectorRankTop20",
+   "ready": true,
+   "reason": "存在可回放且无未来函数的板块价格序列"
+  }
+ }
+}

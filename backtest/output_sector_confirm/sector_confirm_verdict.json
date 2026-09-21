@@ -1,0 +1,11 @@
+{
+ "stage1DatasetBuilt": true,
+ "stage1ScanReady": true,
+ "productionMutationAllowed": false,
+ "blocked": false,
+ "blockingReasons": [
+  "资金流只能进入短窗/前向观察",
+  "雷达分只能进入短窗/前向观察"
+ ],
+ "nextAction": "PIT 归属与价格打标均已就绪，可进入 A/B/F 账户级扫描；C/D/E 仍需短窗或前向观察单列。"
+}
