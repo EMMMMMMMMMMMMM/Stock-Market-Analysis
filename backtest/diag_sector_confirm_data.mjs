@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { INDUSTRY_MAP } from './portfolio/industryMap.mjs';
+import { HISTORY_FILE_NAME, loadMembershipSources } from './sector_pit_membership.mjs';
 
 export const SCRIPT_VERSION = 'diag-sector-confirm-data-v2';
 export const DEFAULT_OUT = path.resolve('backtest/output_sector_confirm/data_audit.json');
@@ -57,6 +58,7 @@ export function summarizeMainPool(stockDir = STOCK_DIR, industryMap = INDUSTRY_M
   return {
     exists: true,
     stockCount: stockFiles.length,
+    codes,
     indexCount: indexFiles.length,
     mappedCount: codes.length - unknownCodes.length,
     unknownCodes,
@@ -99,15 +101,18 @@ export function summarizeSnapshots(snapshotDir = RADAR_SNAPSHOT_DIR) {
       firstDate: null,
       lastDate: null,
       replayableHistory: false,
+      fifteenYearComparable: false,
     };
   }
   const files = fs.readdirSync(snapshotDir).filter((file) => /^\d{4}-\d{2}-\d{2}\.json$/.test(file)).sort();
+  const firstDate = files[0]?.slice(0, 10) ?? null;
   return {
     exists: true,
     fileCount: files.length,
-    firstDate: files[0]?.slice(0, 10) ?? null,
+    firstDate,
     lastDate: files.at(-1)?.slice(0, 10) ?? null,
     replayableHistory: files.length > 0,
+    fifteenYearComparable: Boolean(firstDate && firstDate <= '2010-01-01'),
   };
 }
 
@@ -120,8 +125,10 @@ export function assessHypotheses({ sectorPriceReady, sectorPriceHistoryReady = f
   const fundReason = fundFlow.fifteenYearComparable
     ? '资金流覆盖满足长窗比较'
     : `资金流仅覆盖 ${fundFlow.tradingDayCount ?? 0} 个交易日，只能作为短窗证据`;
-  const radarReason = radar.replayableHistory
-    ? '存在可回放雷达快照'
+  const radarReason = radar.fifteenYearComparable
+    ? '雷达快照覆盖满足长窗比较'
+    : radar.replayableHistory
+    ? `雷达快照仅覆盖 ${radar.fileCount ?? 0} 个交易日，不能并入 15 年扫描，只能作短窗或前向观察`
     : '不存在可回放的历史雷达快照，只能前向积累';
   return {
     A: { condition: 'sectorUp2', ready: sectorPriceReady, reason: priceReason },
@@ -150,11 +157,21 @@ function summarizeBaseline(file = AUDIT_FILE) {
 export function sectorReadiness(summary, baselineStart = '2010-01-01') {
   const firstSnapshot = summary.snapshotDates?.[0] ?? null;
   const priceHistoryReady = summary.indexCount === 11;
+  const historyReady = Boolean(
+    summary.history?.exists
+    && (summary.history.validation?.ok ?? summary.history.validationOk)
+    && summary.history.authorized
+    && summary.history.historicalBackfillAllowed
+    && summary.history.missingRequiredCodes?.length === 0,
+  );
   const membershipHistoryReady = Boolean(
-    summary.historicalBackfillAllowed
-    && firstSnapshot
-    && firstSnapshot <= baselineStart
-    && summary.assignedCount === summary.requiredStockCount,
+    historyReady
+    || (
+      summary.historicalBackfillAllowed
+      && firstSnapshot
+      && firstSnapshot <= baselineStart
+      && summary.assignedCount === summary.requiredStockCount
+    ),
   );
   return {
     priceHistoryReady,
@@ -163,7 +180,7 @@ export function sectorReadiness(summary, baselineStart = '2010-01-01') {
   };
 }
 
-function summarizeSectorAssets(dataDir = SECTOR_DATA_DIR, requiredStockCount = 49) {
+function summarizeSectorAssets(dataDir = SECTOR_DATA_DIR, requiredStockCount = 49, requiredCodes = []) {
   if (!fs.existsSync(dataDir)) {
     return {
       indexCount: 0,
@@ -178,9 +195,12 @@ function summarizeSectorAssets(dataDir = SECTOR_DATA_DIR, requiredStockCount = 4
   const membershipFile = path.join(dataDir, 'membership_snapshots.json');
   const historySourceFile = path.join(dataDir, path.basename(HISTORY_SOURCE_AUDIT_FILE));
   const membership = fs.existsSync(membershipFile) ? readJson(membershipFile) : { meta: {}, rows: [] };
+  const history = loadMembershipSources(dataDir, []).history;
   const historySourceAudit = fs.existsSync(historySourceFile) ? readJson(historySourceFile) : null;
   const snapshotDates = sortedUnique((membership.rows ?? []).map((row) => row[0]));
   const assignedCount = new Set((membership.rows ?? []).map((row) => row[4])).size;
+  const codeSet = new Set(requiredCodes.length ? requiredCodes : (membership.rows ?? []).map((row) => row[4]));
+  const historyWithCoverage = loadMembershipSources(dataDir, [...codeSet]).history;
   const base = {
     indexCount: indexFiles.length,
     files: indexFiles,
@@ -188,6 +208,19 @@ function summarizeSectorAssets(dataDir = SECTOR_DATA_DIR, requiredStockCount = 4
     assignedCount,
     requiredStockCount,
     historicalBackfillAllowed: membership.meta?.historicalBackfillAllowed === true,
+    history: {
+      file: HISTORY_FILE_NAME,
+      exists: history.exists,
+      authorized: history.authorized,
+      historicalBackfillAllowed: history.historicalBackfillAllowed,
+      rowCount: history.rowCount,
+      stockCount: history.stockCount,
+      firstStartDate: history.firstStartDate ?? null,
+      lastEndDate: history.lastEndDate ?? null,
+      validationOk: history.validation?.ok === true,
+      validationErrors: history.validation?.errors ?? [],
+      missingRequiredCodes: historyWithCoverage.missingRequiredCodes ?? [],
+    },
     historySourceAudit: historySourceAudit ? {
       exists: true,
       fetchedAt: historySourceAudit.meta?.fetchedAt ?? null,
@@ -201,7 +234,7 @@ function summarizeSectorAssets(dataDir = SECTOR_DATA_DIR, requiredStockCount = 4
 export function buildAudit() {
   const baseline = summarizeBaseline();
   const mainPool = summarizeMainPool();
-  const sectorPrice = summarizeSectorAssets(SECTOR_DATA_DIR, mainPool.stockCount);
+  const sectorPrice = summarizeSectorAssets(SECTOR_DATA_DIR, mainPool.stockCount, mainPool.codes ?? []);
   const fundFlow = fs.existsSync(FUND_FLOW_FILE)
     ? summarizeFundFlow(readJson(FUND_FLOW_FILE))
     : { exists: false, stockCount: 0, tradingDayCount: 0, fifteenYearComparable: false };
@@ -243,11 +276,13 @@ export function buildAudit() {
         ...(sectorPrice.priceHistoryReady ? [] : ['缺少历史板块价格序列']),
         ...(sectorPrice.membershipHistoryReady ? [] : ['缺少覆盖历史回测期的 point-in-time 板块归属']),
         ...(fundFlow.fifteenYearComparable ? [] : ['资金流只能进入短窗/前向观察']),
-        ...(radar.replayableHistory ? [] : ['雷达分只能前向积累']),
+        ...(radar.fifteenYearComparable ? [] : ['雷达分只能进入短窗/前向观察']),
       ],
-      nextAction: sectorPrice.historySourceAudit?.exists && !sectorPrice.historySourceAudit.pitCapable
-        ? '官方公开接口已核验但未提供历史 PIT 区间；等待获得可授权的历史成分源，或按 knownAt 前向积累。历史归属未齐前不得启动 A/B/F，C/D/E 保持前向观察。'
-        : '行业指数价格已补齐；继续寻找可信历史成分源，或按 knownAt 前向积累归属快照。历史归属未齐前不得启动 A/B/F，C/D/E 保持前向观察。',
+      nextAction: sectorPrice.membershipHistoryReady && sectorPrice.priceHistoryReady
+        ? '板块价格与历史 PIT 归属已就绪，准许执行 A/B/F 账户级扫描（或已完成扫描）；C/D/E 保持短窗或前向观察。'
+        : sectorPrice.historySourceAudit?.exists && !sectorPrice.historySourceAudit.pitCapable
+          ? '官方公开接口已核验但未提供历史 PIT 区间；等待获得可授权的历史成分源，或按 knownAt 前向积累。历史归属未齐前不得启动 A/B/F，C/D/E 保持前向观察。'
+          : '行业指数价格已补齐；继续寻找可信历史成分源，或按 knownAt 前向积累归属快照。历史归属未齐前不得启动 A/B/F，C/D/E 保持前向观察。',
     },
   };
 }

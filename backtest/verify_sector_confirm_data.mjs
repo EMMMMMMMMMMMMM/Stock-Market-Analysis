@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessHypotheses, sectorReadiness, summarizeFundFlow } from './diag_sector_confirm_data.mjs';
+import { assessHypotheses, sectorReadiness, summarizeFundFlow, summarizeSnapshots } from './diag_sector_confirm_data.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 test('资金流审计按交易日去重并登记股票覆盖', () => {
   const result = summarizeFundFlow({
@@ -52,4 +55,12 @@ test('价格齐备但仅有当前成分快照时仍禁止历史扫描', () => {
   assert.equal(result.priceHistoryReady, true);
   assert.equal(result.membershipHistoryReady, false);
   assert.equal(result.replayableHistoryReady, false);
+});
+
+test('少量雷达快照不能冒充十五年可比历史', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-snapshots-'));
+  fs.writeFileSync(path.join(dir, '2026-09-20.json'), '{}\n');
+  const result = summarizeSnapshots(dir);
+  assert.equal(result.replayableHistory, true);
+  assert.equal(result.fifteenYearComparable, false);
 });
