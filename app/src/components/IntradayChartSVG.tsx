@@ -5,6 +5,8 @@ import { limitPctOf } from '../api/market';
 import { buildAxis } from '../core/intradayAxis';
 import { UP_COLOR, DOWN_COLOR } from '../core/colors';
 import SurgeBadgeMark from './SurgeBadgeMark';
+import IntradayInsightOverlay from './IntradayInsightOverlay';
+import type { InsightMark } from '../core/intradayInsight';
 
 /** 我的交易标记配色：蓝=买入 / 橙=卖出（与信号三角红绿区分，避免混淆） */
 const TRADE_BUY = '#35a0ff';
@@ -58,11 +60,14 @@ interface Props {
   tradeMarks?: TradeMark[];
   /** 盘中量价异动标记（须为当日事件，调用方按日期过滤）：黄系闪电徽章按 HH:mm 槽位定位（观察层） */
   surgeMarkers?: SurgeMarker[];
+  insightMarks?: InsightMark[];
+  onChartClick?: () => void;
 }
 
-export default function IntradayChartSVG({ data, height = 360, code, signals = [], stopLine = null, formingTime = null, tradeMarks = [], surgeMarkers = [] }: Props) {
+export default function IntradayChartSVG({ data, height = 360, code, signals = [], stopLine = null, formingTime = null, tradeMarks = [], surgeMarkers = [], insightMarks = [], onChartClick }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const clickStart = useRef<{ x: number; y: number } | null>(null);
   const [width, setWidth] = useState(0);
 
   // 悬停状态：分钟槽位索引 + 鼠标像素位置（十字星贴最近分钟，tooltip 跟随鼠标）
@@ -245,7 +250,15 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
     <div>
       <div ref={boxRef} style={{ position: 'relative', width: '100%', height }}>
         {W > 0 && (
-          <svg ref={svgRef} width={W} height={height} style={{ display: 'block' }}>
+          <svg ref={svgRef} width={W} height={height} style={{ display: 'block' }}
+            onPointerDown={(e) => { clickStart.current = { x: e.clientX, y: e.clientY }; }}
+            onClick={(e) => {
+              const start = clickStart.current;
+              clickStart.current = null;
+              if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) return;
+              if ((e.target as Element).closest('circle, path, text')) return;
+              onChartClick?.();
+            }}>
             {/* 主图 y 轴：五档网格线 + 左侧百分比标签（0% 即昨收基准；顶/底档贴沿时文字中心钳制防裁切——
                 该字号渲染盒高约 16px，middle 对齐下中心偏上约 9px，余量取 10） */}
             {yTicks.map((t) => (
@@ -305,6 +318,7 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
             {surgeGeo.map((s) => (
               <SurgeBadgeMark key={`sm-${s.key}`} cx={s.cx} cy={s.cy} r={6.5} tip={s.tip} />
             ))}
+            {insightMarks.length > 0 && <IntradayInsightOverlay marks={insightMarks} x={(time) => x(pts.find((p) => p.time === time)?.t ?? 0)} y={y} />}
 
             {/* 主/副图分隔线 + x 轴底线（无刻度小竖线，同花顺风格） */}
             <line x1={PLOT_PAD_LEFT} y1={mainH} x2={W - PLOT_PAD_RIGHT} y2={mainH} stroke={AXIS} />

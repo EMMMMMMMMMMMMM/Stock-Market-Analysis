@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import type { KLineItem, Period, SignalPoint, SurgeMarker, TradeMark } from '../core/types';
 import { UP_COLOR, DOWN_COLOR } from '../core/colors';
 import SurgeBadgeMark from './SurgeBadgeMark';
+import { computeAnchoredZoomWindow } from '../core/chartViewport';
 
 /** 我的交易标记配色：蓝=买入 / 橙=卖出（与信号三角红绿区分，避免混淆） */
 const TRADE_BUY = '#35a0ff';
@@ -113,6 +114,7 @@ interface Props {
   activeLineKey?: string | null;
   /** 参考线悬浮回调（key 为压力位 ResLevel key，鼠标贴线时回调高亮联动） */
   onLineHover?: (key: string | null) => void;
+  onBarClick?: (bar: KLineItem) => void;
 }
 
 /** 预计算的窗口内派生几何（蜡烛 path / 量柱 / 信号点 / 刻度） */
@@ -141,7 +143,7 @@ function matchTradeIdx(markDate: string, winData: KLineItem[], period: Period): 
   return idx;
 }
 
-export default function KLineChartSVG({ data, signals = [], tradeMarks = [], surgeMarkers = [], height = 420, lines = [], polylines = [], period = 'day', activeLineKey = null, onLineHover }: Props) {
+export default function KLineChartSVG({ data, signals = [], tradeMarks = [], surgeMarkers = [], height = 420, lines = [], polylines = [], period = 'day', activeLineKey = null, onLineHover, onBarClick }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const clipId = useId();
@@ -405,19 +407,27 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], sur
     const clamp = (start: number, size: number): Win => clampWin(len, start, size);
 
     const onWheel = (e: WheelEvent) => {
+      const rect = el.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      if (px < PLOT_PAD_LEFT || px > rect.width - PLOT_PAD_RIGHT || py < 0 || py >= height - TICK_H) return;
       e.preventDefault();
       const cur = winRef.current;
-      // 滚轮向下 = 缩小（显示更多根数），向上 = 放大（显示更少）
-      const factor = e.deltaY > 0 ? 1.2 : 1 / 1.2;
-      const size = clampSize((cur.end - cur.start) * factor, len);
-      const center = (cur.start + cur.end) / 2;
-      applyWin(clamp(center - size / 2, size));
+      applyWin(computeAnchoredZoomWindow(cur, len, (px - PLOT_PAD_LEFT) / (rect.width - PLOT_PAD_LEFT - PLOT_PAD_RIGHT), e.deltaY, e.deltaMode));
+      lastWheel = performance.now();
     };
 
     let dragging = false;
+    let moved = false;
+    let downX = 0;
+    let downY = 0;
+    let downAt = 0;
+    let lastWheel = 0;
     let lastX = 0;
     const onDown = (e: PointerEvent) => {
       dragging = true;
+      moved = false;
+      downX = e.clientX; downY = e.clientY; downAt = performance.now();
       lastX = e.clientX;
       // 合成/异常环境下 setPointerCapture 可能抛错，不影响拖拽主流程
       try { el.setPointerCapture?.(e.pointerId); } catch { /* 忽略 */ }
@@ -436,6 +446,7 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], sur
         return;
       }
       const dx = e.clientX - lastX;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) moved = true;
       lastX = e.clientX;
       if (dx === 0) return;
       const dIdx = Math.round(dx / (barWRef.current || 5));
@@ -443,7 +454,18 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], sur
       // 向右拖 → 查看更早历史
       applyWin(clamp(cur.start - dIdx, cur.end - cur.start));
     };
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      if (dragging && !moved && performance.now() - downAt < 450 && performance.now() - lastWheel > 350 && onBarClick) {
+        const rect = el.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        if (px >= PLOT_PAD_LEFT && px <= rect.width - PLOT_PAD_RIGHT && py >= 0 && py < height - TICK_H) {
+          const cur = winRef.current;
+          const ratio = (px - PLOT_PAD_LEFT) / (rect.width - PLOT_PAD_LEFT - PLOT_PAD_RIGHT);
+          const index = Math.max(cur.start, Math.min(cur.end - 1, cur.start + Math.floor(ratio * (cur.end - cur.start))));
+          if (data[index]) onBarClick(data[index]);
+        }
+      }
       dragging = false;
       el.style.cursor = 'grab';
     };
@@ -470,7 +492,7 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], sur
       timerRef.current = undefined;
       el.style.cursor = '';
     };
-  }, [len, width]);
+  }, [len, width, height, data, onBarClick]);
 
   const { mainH, subH, plotW, x, y, ticks, candles, vols, pts, sigByDate, winData, tickIdxs, polyGeo, tradeGeo, surgeGeo, lineGeo } = geo;
   const W = width;

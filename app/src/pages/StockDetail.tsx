@@ -4,7 +4,10 @@ import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm, Segment
 import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled, ExperimentOutlined } from '@ant-design/icons';
 import { AIAnalysisDrawer } from '../components/aiAnalysis';
 import KLineChartSVG, { type PolyLine } from '../components/KLineChartSVG';
-import IntradayChartSVG from '../components/IntradayChartSVG';
+import IntradayInsightChart from '../components/IntradayInsightChart';
+import IntradayInsightModal from '../components/IntradayInsightModal';
+import CapitalContrastModal from '../components/CapitalContrastModal';
+import ChartLayerControls, { loadChartLayers, saveChartLayers, type ChartLayers } from '../components/ChartLayerControls';
 import DataStateView from '../components/DataStateView';
 import EqualScrollPanel from '../components/EqualScrollPanel';
 import { resistanceLevels, resToRefLine, type ResLevel } from '../core/resistance';
@@ -122,6 +125,14 @@ export default function StockDetail() {
   const { addRule } = useAlerts();
   // 默认落在分时 tab（盘中场景最常用），日/周/月 K 仍可手动切换
   const [period, setPeriod] = useState<TabKey>('intraday');
+  const [layerSettings, setLayerSettings] = useState<Record<TabKey, ChartLayers>>(() => ({
+    intraday: loadChartLayers('intraday'), day: loadChartLayers('day'), week: loadChartLayers('week'), month: loadChartLayers('month'), year: loadChartLayers('year'),
+  }));
+  const layers = layerSettings[period];
+  const changeLayers = (next: ChartLayers) => { saveChartLayers(period, next); setLayerSettings((all) => ({ ...all, [period]: next })); };
+  const [insightDate, setInsightDate] = useState<string | null>(null);
+  const [insightEntry, setInsightEntry] = useState<string | null>(null);
+  const [contrastOpen, setContrastOpen] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
   const [aiAnalysisOpen, setAiAnalysisOpen] = useState(false);
@@ -521,7 +532,7 @@ export default function StockDetail() {
   const [checkedLines, setCheckedLines] = useState<string[]>(['ma20']);
   // V4.2 P0 压力位：基于日 K 计算（十路来源聚合），与参考线独立开关
   const resLevels = useMemo(() => resistanceLevels(daily, curPrice > 0 ? curPrice : undefined), [daily, curPrice]);
-  const [showRes, setShowRes] = useState(true);
+  const showRes = layers.pressure;
   // 显示范围档位（记忆上次选择）：卡片与图表叠加线共用，评分用全量不受影响
   const [resRange, setResRange] = useState<ResRangeKey>(loadResRange);
   useEffect(() => { localStorage.setItem(RES_RANGE_KEY, resRange); }, [resRange]);
@@ -556,7 +567,7 @@ export default function StockDetail() {
   // V4.2 P1 顶背离 + 顶部形态：均基于日 K（形态是周期级结构，分时图已决策不纳入）
   const divergences = useMemo(() => topDivergences(daily), [daily]);
   const topPatterns = useMemo(() => detectTopPatterns(daily), [daily]);
-  const [showPattern, setShowPattern] = useState(true);
+  const showPattern = layers.pattern;
   // 形态骨架折线：仅在日 K 周期叠加（形态基于日 K 计算，周/月/年切换时隐藏避免错位）
   const patternPolylines = useMemo<PolyLine[]>(() => {
     if (!showPattern || period !== 'day') return [];
@@ -902,6 +913,14 @@ export default function StockDetail() {
             )}
           </div>
           <div className="period-tabs">
+            <ChartLayerControls period={period} value={layers} onChange={changeLayers} extra={<div style={{ maxHeight: 250, overflowY: 'auto' }}>
+              <b>趋势线</b>
+              {allLines.map((l) => <div key={l.key}><Checkbox checked={checkedLines.includes(l.key)} onChange={(e) => setCheckedLines((prev) => e.target.checked ? [...prev, l.key] : prev.filter((k) => k !== l.key))}>{l.name} {l.value}</Checkbox></div>)}
+              <b>压力范围</b><div><Segmented size="small" value={resRange} onChange={(v) => setResRange(v as ResRangeKey)} options={RES_RANGE_OPTIONS} /></div>
+              {hiddenRes.size > 0 && <Button size="small" onClick={() => setHiddenRes(new Set())}>恢复全部压力线</Button>}
+              {shownRes.map((l) => <div key={l.key}><Checkbox checked={!hiddenRes.has(l.key)} onChange={() => toggleRes(l.key)}>{l.name} {l.value.toFixed(2)}</Checkbox></div>)}
+            </div>} />
+            <Button size="small" onClick={() => setContrastOpen(true)}>强弱对比</Button>
             {PERIODS.map((p) => (
               <button
                 key={p.key}
@@ -928,21 +947,10 @@ export default function StockDetail() {
             )}
           </div>
         )}
-        {/* 压力/支撑线勾选叠加（仅对 K 线周期生效）；做T 触发线持仓时自动叠加，无需勾选 */}
+        {/* 参考价状态；图层开关统一位于标注筛选器 */}
         {period !== 'intraday' && (
         <div className="line-checks">
-          <span className="line-checks-label">压力/支撑线：</span>
-          {allLines.map((l) => (
-            <Checkbox
-              key={l.key}
-              checked={checkedLines.includes(l.key)}
-              onChange={(e) => {
-                setCheckedLines((prev) => e.target.checked ? [...prev, l.key] : prev.filter((k) => k !== l.key));
-              }}
-            >
-              <span style={{ color: l.color }}>{l.name} {l.value}</span>
-            </Checkbox>
-          ))}
+          <span className="line-checks-label">参考价：</span>
           {tLine && (
             <span className="tag t-line-tag">做T触发线 {tLine.value.toFixed(2)}（锚 × 97%）</span>
           )}
@@ -967,14 +975,15 @@ export default function StockDetail() {
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
               ? intradaySt === 'ok'
-                ? <IntradayChartSVG data={intraday} height={420} code={code} signals={intradaySigs} formingTime={marketOpen ? intraday[intraday.length - 1]?.time ?? null : null} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} tradeMarks={intradayMarks} surgeMarkers={intradaySurge} />
+                ? <IntradayInsightChart key={rawCode} data={intraday} code={code} signals={layers.signals ? intradaySigs : []} formingTime={marketOpen ? intraday[intraday.length - 1]?.time ?? null : null} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} tradeMarks={layers.trades ? intradayMarks : []} surgeMarkers={layers.events ? intradaySurge : []} showInsight={layers.insight} playbackEnabled={layers.playback} />
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
                 // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加；
                 // 压力线悬浮联动（activeLineKey）实现"贴线高亮其余淡化"
-                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={signals} tradeMarks={tradeMarks} surgeMarkers={surgeMarkers} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} />
+                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={layers.signals ? signals : []} tradeMarks={layers.trades ? tradeMarks : []} surgeMarkers={layers.events ? surgeMarkers : []} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} onBarClick={period === 'day' ? (bar) => setInsightEntry(bar.date) : undefined} />
                 : <DataStateView state={klineView.state === 'ok' ? 'empty' : klineView.state} kind="chart" height={420} onRetry={retryFetch} emptyText="暂无 K 线数据" />}
           </div>
+          {period === 'day' && insightEntry && <Button onClick={() => setInsightDate(insightEntry)}>分时总结 · {insightEntry}</Button>}
           {orderBook && (
             <div className="kline-ob-side">
               <div className="ob-side-title">
@@ -991,6 +1000,8 @@ export default function StockDetail() {
           )}
         </div>
       </section>
+      <IntradayInsightModal code={code} date={insightDate} onClose={() => setInsightDate(null)} />
+      <CapitalContrastModal code={code} open={contrastOpen} onClose={() => setContrastOpen(false)} />
 
       {/* V4.2 P0+P1+P2 三栏并排：上方压力位（数据）| 登顶概率评分（结论）| 顶背离与顶部形态（风险），
           grid stretch 等高（上限 480px 内部滚动），窄屏折叠单列 */}
@@ -1002,26 +1013,9 @@ export default function StockDetail() {
           上方压力位
           <span className="tag tag-warn">V4.2 P0</span>
         </div>
-        {/* 筛选行：整体居左并排（标题正下方），控制叠加总开关与显示范围；逐条显隐在下方各卡片前的复选框 */}
+        {/* 压力位图层开关与范围已迁入图表标注筛选器 */}
         <div className="res-filter-row">
-          <label
-            className="res-filter-check"
-            title={period === 'intraday' ? '分时图不叠加压力线，勾选对日K/周K/月K/年K生效' : undefined}
-          >
-            <Checkbox checked={showRes} onChange={(e) => setShowRes(e.target.checked)} />
-            图表叠加压力线
-          </label>
-          <Segmented
-            size="small"
-            value={resRange}
-            onChange={(v) => setResRange(v as ResRangeKey)}
-            options={RES_RANGE_OPTIONS}
-          />
-          {hiddenRes.size > 0 ? (
-            <Button size="small" type="text" onClick={() => setHiddenRes(new Set())}>
-              恢复全部（已隐藏 {hiddenRes.size} 条）
-            </Button>
-          ) : null}
+          <span className="res-period-hint">{showRes ? '压力线已开启' : '压力线已关闭'} · 范围：{RES_RANGE_OPTIONS.find((o) => o.value === resRange)?.label}</span>
           {/* 分时档常驻提示：勾选/开关在分时图上无视觉反馈（按设计不叠加），明示原因避免误解为失效 */}
           {period === 'intraday' ? (
             <span className="res-period-hint">分时图不叠加压力线 · 切到日K/周K/月K/年K生效</span>
@@ -1079,9 +1073,7 @@ export default function StockDetail() {
                 onMouseEnter={() => setHoverResKey(l.key)}
                 onMouseLeave={() => setHoverResKey(null)}
               >
-                <span className="res-check" title={period === 'intraday' ? '分时图不叠加压力线，切到日K生效' : undefined}>
-                  <Checkbox checked={!off} onChange={() => toggleRes(l.key)} title={period === 'intraday' ? '分时图不叠加压力线，切到日K生效' : off ? '勾选后叠加到日K图' : '取消后从日K图移除'} />
-                </span>
+                <span className="res-check" title={off ? '已在图表标注筛选器中隐藏' : '已在图表标注筛选器中开启'}>{off ? '○' : '●'}</span>
                 <span className={`res-tag t-${l.type}`}>{resTagOf(l)}</span>
                 <b className="num res-val">{l.value.toFixed(2)}</b>
                 <span className="num res-dist">{l.distPct.toFixed(2)}%</span>
@@ -1117,10 +1109,7 @@ export default function StockDetail() {
         <div className="sec-title">
           顶背离与顶部形态
           <span className="tag tag-warn">V4.2 P1</span>
-          <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-dim)' }}>
-            <Checkbox checked={showPattern} onChange={(e) => setShowPattern(e.target.checked)} />
-            日K叠加形态骨架
-          </label>
+          <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--text-dim)' }}>形态骨架{showPattern ? '已开启' : '已关闭'}</span>
         </div>
         {dailySt !== 'ok' || daily.length < 60 ? (
           <div className="res-empty">
