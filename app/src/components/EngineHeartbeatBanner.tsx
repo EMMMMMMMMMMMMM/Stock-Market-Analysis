@@ -1,6 +1,6 @@
 /**
  * 引擎心跳守护与漏扫自愈组件 (EngineHeartbeatBanner)
- * 依据 docs/待实现的计划/设计方案_实盘盈利率兑现与AI自动化复盘闭环.md §2.3
+ * 依据 docs/已实现的计划/设计方案_实盘盈利率兑现与AI自动化复盘闭环.md §2.3
  * 
  * 核心功能：
  * 1. 挂载于工作台顶部，读取引擎持久化日期 (closeScanDate / lastMinutesDate)；
