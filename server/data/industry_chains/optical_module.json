@@ -1,6 +1,7 @@
 {
   "chainId": "chain_optical_module",
   "chainName": "光模块/CPO",
+  "parentChainId": "chain_ai_chips_compute",
   "version": "v2.2",
   "description": "算力基础设施与高速光模块产业链拓扑",
   "nodes": [

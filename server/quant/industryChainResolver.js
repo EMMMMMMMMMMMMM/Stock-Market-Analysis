@@ -34,17 +34,31 @@ function loadAllChains() {
 
 /**
  * 依据个股代码查找所属产业链及节点
+ * 消歧规则：当个股同时存在于子链与母链时，优先匹配细分专题子链（具备 parentChainId）
  */
 function resolveStockChain(stockCode) {
   const chains = loadAllChains();
   const normalized = String(stockCode).replace(/^(sh|sz|bj)/i, '');
-  for (const chain of chains) {
+  const chainMap = new Map(chains.map((c) => [c.chainId, c]));
+
+  // 优先级排序：细分专题子链（具有 parentChainId）优先匹配，通用母链/独立链居后
+  const sortedChains = [...chains].sort((a, b) => {
+    const aIsSub = a.parentChainId ? 1 : 0;
+    const bIsSub = b.parentChainId ? 1 : 0;
+    if (aIsSub !== bIsSub) return bIsSub - aIsSub;
+    return a.chainId.localeCompare(b.chainId);
+  });
+
+  for (const chain of sortedChains) {
     for (const node of chain.nodes) {
       if (Array.isArray(node.stockCodes) && node.stockCodes.includes(normalized)) {
+        const parentChain = chain.parentChainId ? chainMap.get(chain.parentChainId) : null;
         return {
           status: 'available',
           chainId: chain.chainId,
           chainName: chain.chainName,
+          parentChainId: chain.parentChainId ?? null,
+          parentChainName: parentChain ? parentChain.chainName : null,
           nodeId: node.nodeId,
           nodeName: node.nodeName,
           tier: node.tier,
@@ -62,15 +76,27 @@ function resolveStockChain(stockCode) {
 }
 
 /**
- * 依据 chainId 获取完整拓扑结构
+ * 依据 chainId 获取完整拓扑结构（含母赛道及关联子赛道列表）
  */
 function getChainDetails(chainId) {
   const chains = loadAllChains();
+  const chainMap = new Map(chains.map((c) => [c.chainId, c]));
   const found = chains.find(
     (c) => c.chainId === chainId || c.chainId === `chain_${chainId}` || c.chainId.replace(/^chain_/, '') === chainId
   );
   if (!found) return { status: 'unsupported' };
-  return { status: 'available', ...found };
+
+  const parentChain = found.parentChainId ? chainMap.get(found.parentChainId) : null;
+  const subChains = chains
+    .filter((c) => c.parentChainId === found.chainId)
+    .map((c) => ({ chainId: c.chainId, chainName: c.chainName }));
+
+  return {
+    status: 'available',
+    ...found,
+    parentChainName: parentChain ? parentChain.chainName : null,
+    subChains: subChains.length > 0 ? subChains : undefined,
+  };
 }
 
 module.exports = {
