@@ -39,12 +39,16 @@ function createMockBars(count = 30, baseDate = '2026-08-01', startPrice = 100): 
 }
 
 describe('CapitalContrastModal · 初始渲染与输入校验', () => {
-  test('渲染时自动填入 A 侧股票代码，展示预设提示说明', () => {
+  test('渲染时自动填入 A 侧股票代码，展示预设经典案例按钮与指引说明', () => {
     render(<CapitalContrastModal code="600519" open={true} onClose={() => {}} />);
 
     expect(screen.getByText('强弱反差透视')).toBeInTheDocument();
     expect(screen.getByText('A：600519')).toBeInTheDocument();
-    expect(screen.getByText(/预设案例待配置；当前支持自选两股/)).toBeInTheDocument();
+    expect(screen.getByText('预设经典案例：')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '场景A：李逵 vs 李鬼' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '场景B：成长进攻 vs 避险防守' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '场景C：同门分化' })).toBeInTheDocument();
+    expect(screen.getByText(/支持点击上方预设经典案例快速透视/)).toBeInTheDocument();
     expect(screen.getByPlaceholderText('B 侧六位代码')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('YYYY-MM-DD')).toBeInTheDocument();
   });
@@ -56,6 +60,38 @@ describe('CapitalContrastModal · 初始渲染与输入校验', () => {
     fireEvent.click(runBtn);
 
     expect(screen.getByText('请输入六位股票代码和基准日')).toBeInTheDocument();
+  });
+});
+
+describe('CapitalContrastModal · 经典案例预设点击与自动加载', () => {
+  test('点击预设场景 A，自动填入代码与基准日并触发对比渲染', async () => {
+    // 确保基准日 2024-02-08 前至少有 14 根 K 线，满足诊断指标样本要求
+    const mockA = createMockBars(60, '2024-01-10', 100);
+    const mockB = createMockBars(60, '2024-01-10', 50);
+
+    const fetchSpy = vi.spyOn(marketApi, 'fetchDailyKLine').mockImplementation((code) => {
+      if (code === '300308') return Promise.resolve(mockA);
+      return Promise.resolve(mockB);
+    });
+
+    render(<CapitalContrastModal code="600519" open={true} onClose={() => {}} />);
+
+    const presetBtn = screen.getByRole('button', { name: '场景A：李逵 vs 李鬼' });
+    fireEvent.click(presetBtn);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('双股归一化强弱曲线')).toBeInTheDocument();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith('300308', 800);
+    expect(fetchSpy).toHaveBeenCalledWith('603083', 800);
+    expect(screen.getByText(/【场景A：李逵 vs 李鬼】/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重置为当前标的自选' })).toBeInTheDocument();
+
+    // 点击重置为自选
+    fireEvent.click(screen.getByRole('button', { name: '重置为当前标的自选' }));
+    expect(screen.getByText('A：600519')).toBeInTheDocument();
+    expect(screen.queryByLabelText('双股归一化强弱曲线')).toBeNull();
   });
 });
 

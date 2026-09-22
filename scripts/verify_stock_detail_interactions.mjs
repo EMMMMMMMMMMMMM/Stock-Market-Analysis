@@ -440,9 +440,24 @@ try {
     assert.match(card, /2\.5ATR 止损距离：(\d+\.\d+|—)%/, '病灶卡片必须包含 2.5ATR 止损距离');
   }
 
+  // 5) 预设经典案例切换断言：点击场景 A 并验证图表与文案更新
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('场景A：李逵 vs 李鬼')), true, '预设经典案例 A 按钮存在');
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('场景B：成长进攻 vs 避险防守')), true, '预设经典案例 B 按钮存在');
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('场景C：同门分化')), true, '预设经典案例 C 按钮存在');
+
+  await clickButton('场景A：李逵 vs 李鬼');
+  await page.waitForFunction(() => document.body.innerText.includes('【场景A：李逵 vs 李鬼】'), { timeout: 10000 });
+  await page.waitForSelector('svg[aria-label="双股归一化强弱曲线"]', { timeout: 20000 });
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('A：300308')), true, '场景 A 自动将 A 侧设置为中际旭创 300308');
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('B：603083')), true, '场景 A 自动将 B 侧设置为剑桥科技 603083');
+
+  // 点击“重置为当前标的自选”恢复初始状态
+  await clickButton('重置为当前标的自选');
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('A：600519')), true, '重置后恢复当前标的 600519 自选');
+
   await page.screenshot({ path: join(tmpdir(), 'verify-a5-contrast.png') });
   await closeVisibleModal();
-  console.log('   ✓ 强弱反差看板相对强度数值、双曲线坐标、雷达多边形与病灶指标计算断言全部通过');
+  console.log('   ✓ 强弱反差看板相对强度数值、双曲线坐标、雷达多边形、病灶指标与预设案例切换断言全部通过');
 
   // ----------------------------------------------------
   // A3 + A8: 日 K 分时总结链路与跨股票防残留、全周期全锚点滚轮缩放
