@@ -1,11 +1,11 @@
 {
  "meta": {
-  "generatedAt": "2026-09-20T09:45:04.528Z",
+  "generatedAt": "2026-09-22T05:58:57.154Z",
   "script": "research_intraday_confirm.mjs",
   "validation": "② T 买卖点分时结构（① 三角回放待 60/60 后扩展）",
   "dataWindow": [
    "2026-07-21",
-   "2026-09-18"
+   "2026-09-21"
   ],
   "params": {
    "T_K": 0.03,
@@ -21,7 +21,7 @@
   {
    "code": "159242",
    "from": "2026-08-27",
-   "to": "2026-09-18",
+   "to": "2026-09-21",
    "origins": [
     "account",
     "reports"
@@ -62,7 +62,7 @@
   {
    "code": "601088",
    "from": "2026-08-28",
-   "to": "2026-09-18",
+   "to": "2026-09-21",
    "origins": [
     "engineB"
    ],
@@ -120,9 +120,9 @@
    "buyPrice": 46,
    "buyNet": 46.05797195999999,
    "status": "open",
-   "unrealized": 0.0019692220681963857,
+   "unrealized": 0.014323157966506628,
    "nextSellTrigger": 48.3,
-   "frontierDate": "2026-09-18",
+   "frontierDate": "2026-09-21",
    "triggerFeat": {
     "gap": -0.0023104389834068817,
     "m30": -0.021052631578947323,
