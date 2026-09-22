@@ -131,7 +131,13 @@ export default function StockDetail() {
   const layers = layerSettings[period];
   const changeLayers = (next: ChartLayers) => { saveChartLayers(period, next); setLayerSettings((all) => ({ ...all, [period]: next })); };
   const [insightDate, setInsightDate] = useState<string | null>(null);
-  const [insightEntry, setInsightEntry] = useState<string | null>(null);
+  const [insightEntry, setInsightEntry] = useState<{ code: string; date: string } | null>(null);
+
+  // 换股或切换周期时清空分时总结入口与日期，严防跨股票/跨周期残留
+  useEffect(() => {
+    setInsightEntry(null);
+    setInsightDate(null);
+  }, [rawCode, period]);
   const [contrastOpen, setContrastOpen] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
@@ -980,10 +986,10 @@ export default function StockDetail() {
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
                 // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加；
                 // 压力线悬浮联动（activeLineKey）实现"贴线高亮其余淡化"
-                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={layers.signals ? signals : []} tradeMarks={layers.trades ? tradeMarks : []} surgeMarkers={layers.events ? surgeMarkers : []} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} onBarClick={period === 'day' ? (bar) => setInsightEntry(bar.date) : undefined} />
+                ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={layers.signals ? signals : []} tradeMarks={layers.trades ? tradeMarks : []} surgeMarkers={layers.events ? surgeMarkers : []} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} onBarClick={period === 'day' ? (bar) => setInsightEntry({ code: rawCode, date: bar.date }) : undefined} />
                 : <DataStateView state={klineView.state === 'ok' ? 'empty' : klineView.state} kind="chart" height={420} onRetry={retryFetch} emptyText="暂无 K 线数据" />}
           </div>
-          {period === 'day' && insightEntry && <Button onClick={() => setInsightDate(insightEntry)}>分时总结 · {insightEntry}</Button>}
+          {period === 'day' && insightEntry && insightEntry.code === rawCode && <Button onClick={() => setInsightDate(insightEntry.date)}>分时总结 · {insightEntry.date}</Button>}
           {orderBook && (
             <div className="kline-ob-side">
               <div className="ob-side-title">

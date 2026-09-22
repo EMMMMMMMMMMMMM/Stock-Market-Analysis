@@ -515,7 +515,7 @@ export default function KLineChartSVG({ data, signals = [], tradeMarks = [], sur
     <div>
       <div ref={boxRef} style={{ position: 'relative', width: '100%', height }}>
         {W > 0 && (
-          <svg ref={svgRef} width={W} height={height} style={{ display: 'block', touchAction: 'none' }}>
+          <svg ref={svgRef} width={W} height={height} data-start={view.start} data-end={view.end} style={{ display: 'block', touchAction: 'none' }}>
             <defs>
               <clipPath id={`${clipId}-main`}>
                 <rect x={PLOT_PAD_LEFT} y={0} width={plotW} height={mainH} />

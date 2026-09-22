@@ -12,7 +12,6 @@ export default function IntradayInsightChart(props: Props) {
   const [paused, setPaused] = useState(false);
   const raf = useRef(0);
   const last = useRef(0);
-  const playable = canPlayIntradayAfterClose(new Date(), props.data);
   useEffect(() => {
     if (position == null || paused) return;
     const step = (time: number) => {
@@ -35,7 +34,10 @@ export default function IntradayInsightChart(props: Props) {
       stopLine={props.stopLine} tradeMarks={props.tradeMarks.filter((m) => position == null || !m.time || m.time <= endTime!)}
       surgeMarkers={props.surgeMarkers.filter((m) => position == null || m.time <= endTime!)}
       insightMarks={marks.filter((m) => position == null || m.point.time <= endTime!)}
-      onChartClick={() => { if (props.playbackEnabled && playable && position == null) { setPosition(1); setPaused(false); } }} />
+      onChartClick={() => {
+        const canPlay = canPlayIntradayAfterClose(new Date(), props.data);
+        if (props.playbackEnabled && canPlay && position == null) { setPosition(1); setPaused(false); }
+      }} />
     {position != null && <Space><Button size="small" onClick={() => setPaused((p) => !p)}>{paused ? '继续' : '暂停'}</Button>
       <Button size="small" onClick={() => setPosition(null)}>停止</Button></Space>}
   </div>;
