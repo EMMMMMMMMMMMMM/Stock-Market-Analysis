@@ -3,21 +3,85 @@
  * 依据 docs/待实现的计划/设计方案_实盘收益兑现总控与执行纪律闭环.md 阶段 7
  */
 
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import puppeteer from 'puppeteer-core';
-import { createRequire } from 'module';
-
-const require = createRequire(import.meta.url);
-const { insertSnapshot } = require('../server/quant/db.js');
 
 const CHROME_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const APP_URL = 'http://localhost:5173';
 const API_URL = 'http://localhost:3210/api/account';
-const BUNDLED_NODE = '/Users/guowei/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node';
-const NODE_BIN = fs.existsSync(BUNDLED_NODE) ? BUNDLED_NODE : process.execPath;
+const ROOT_DIR = path.resolve(import.meta.dirname, '..');
+const TS_PROBE = path.join(ROOT_DIR, 'app/src/core/indicators.ts');
+const SQLITE_PACKAGE = path.join(ROOT_DIR, 'server/node_modules/better-sqlite3');
+const SNAPSHOT_MODULE = path.join(ROOT_DIR, 'server/quant/db.js');
+
+function runtimeCandidates() {
+  const home = os.homedir();
+  const candidates = [
+    ['指定运行时', process.env.E2E_NODE_BIN],
+    ['Codex', process.env.CODEX_NODE_BIN],
+    ['Codex', path.join(home, '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node')],
+    ['Trae', process.env.TRAE_NODE_BIN],
+    ['Trae', '/Applications/Trae CN.app/Contents/Resources/app/bin/node'],
+    ['Trae', '/Applications/Trae.app/Contents/Resources/app/bin/node'],
+    ['Trae work', path.join(home, 'Documents/trae work/node/bin/node')],
+    ['Antigravity', process.env.ANTIGRAVITY_NODE_BIN],
+    ['Antigravity', '/Applications/Antigravity.app/Contents/Resources/app/bin/node'],
+    ['当前 Node', process.execPath],
+    ...String(process.env.PATH || '').split(path.delimiter).map((dir) => ['PATH', path.join(dir, 'node')]),
+  ];
+  return candidates.filter(([, bin]) => bin && fs.existsSync(bin));
+}
+
+function probeRuntime(bin) {
+  const probes = [
+    ['TypeScript 原生剥离', ['--experimental-strip-types', '-e', 'import(process.argv[1])', TS_PROBE]],
+    ['better-sqlite3 原生模块', ['-e', 'const D = require(process.argv[1]); const db = new D(":memory:"); db.close()', SQLITE_PACKAGE]],
+  ];
+  for (const [label, args] of probes) {
+    const result = spawnSync(bin, args, { encoding: 'utf8', timeout: 10000 });
+    if (result.error || result.status !== 0) {
+      const detail = result.error?.message || result.stderr?.trim().split('\n').find((line) =>
+        line.includes('NODE_MODULE_VERSION') || line.includes('Unknown file extension') || line.includes('bad option')
+      ) || `退出码 ${result.status}`;
+      return `${label}不可用：${detail}`;
+    }
+  }
+  return null;
+}
+
+function selectServerNode() {
+  if (process.env.E2E_NODE_BIN && !fs.existsSync(process.env.E2E_NODE_BIN)) {
+    throw new Error(`指定的 E2E_NODE_BIN 不存在：${process.env.E2E_NODE_BIN}`);
+  }
+  const failures = [];
+  const seen = new Set();
+  for (const [source, bin] of runtimeCandidates()) {
+    const realPath = fs.realpathSync(bin);
+    if (seen.has(realPath)) continue;
+    seen.add(realPath);
+    const failure = probeRuntime(bin);
+    if (!failure) return bin;
+    failures.push(`${source} (${bin}): ${failure}`);
+    if (source === '指定运行时') break;
+  }
+  throw new Error(`未找到同时支持 TS 原生剥离与本项目 better-sqlite3 的 Node。\n${failures.join('\n')}`);
+}
+
+function insertTestSnapshot(bin, snapshot) {
+  const result = spawnSync(bin, [
+    '-e',
+    'require(process.argv[1]).insertSnapshot(JSON.parse(process.argv[2]))',
+    SNAPSHOT_MODULE,
+    JSON.stringify(snapshot),
+  ], { encoding: 'utf8', timeout: 10000 });
+  if (result.error || result.status !== 0) {
+    throw new Error(`测试快照写入失败：${result.error?.message || result.stderr?.trim() || `退出码 ${result.status}`}`);
+  }
+}
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -41,6 +105,25 @@ async function waitForUrl(url, timeoutMs = 15000) {
   throw new Error(`超时未就绪: ${url}`);
 }
 
+async function waitForEngine(timeoutMs = 15000) {
+  const start = Date.now();
+  let reason = '引擎状态未就绪';
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch('http://localhost:3210/api/engine/status', { signal: AbortSignal.timeout(1200) });
+      if (res.ok) {
+        const status = await res.json();
+        if (status.available === true) return;
+        reason = status.reason || '引擎模块未加载';
+      }
+    } catch (err) {
+      reason = err.message;
+    }
+    await delay(400);
+  }
+  throw new Error(`后端账户接口可访问，但常驻引擎不可用：${reason}`);
+}
+
 async function run() {
   console.log('====================================================');
   console.log('🚀 开始执行「实盘收益兑现总控与执行纪律闭环」全矩阵 E2E 验证');
@@ -57,6 +140,8 @@ async function run() {
   let originalAcc = null;
 
   try {
+    const serverNode = selectServerNode();
+    console.log(`   使用服务端 Node: ${serverNode}`);
     const today = new Date().toISOString().slice(0, 10);
 
     // 0. 准备测试数据与快照
@@ -64,7 +149,7 @@ async function run() {
     if (fs.existsSync(wbPath)) originalWb = fs.readFileSync(wbPath, 'utf-8');
     if (fs.existsSync(accPath)) originalAcc = fs.readFileSync(accPath, 'utf-8');
 
-    insertSnapshot({
+    insertTestSnapshot(serverNode, {
       snapshotId: 'test_snp_matrix_01',
       contextId: 'test_ctx_matrix_01',
       schemaVersion: 'v2.2',
@@ -238,11 +323,11 @@ async function run() {
     };
     fs.writeFileSync(accPath, JSON.stringify(testAcc, null, 2), 'utf-8');
 
-    // 1. 启动后端与前端服务
     console.log('1. 启动本地服务...');
-    const serverArgs = NODE_BIN === BUNDLED_NODE ? ['--experimental-strip-types', 'server/index.js'] : ['server/index.js'];
-    serverProc = spawn(NODE_BIN, serverArgs, { stdio: 'pipe' });
+    const serverArgs = ['--experimental-strip-types', 'server/index.js'];
+    serverProc = spawn(serverNode, serverArgs, { stdio: 'pipe' });
     await waitForUrl(API_URL, 15000);
+    await waitForEngine(15000);
     console.log('   ✓ 后端数据服务就绪 (3210)');
 
     appProc = spawn('npm', ['--prefix', 'app', 'run', 'dev', '--', '--port', '5173'], { stdio: 'pipe' });
@@ -476,21 +561,49 @@ async function run() {
 
     // 3.7 验证快照缺失提示
     console.log('3.5 验证「排雷快照缺失」提示与禁用...');
-    await page.evaluate(() => {
+    const noSnapReviewClicked = await page.evaluate(() => {
       const items = Array.from(document.querySelectorAll('.wb-plan-list li'));
       const target = items.find((i) => i.innerText.includes('古井贡酒'));
       const btns = Array.from(target?.querySelectorAll('button') || []);
       const reviewBtn = btns.find((b) => b.innerText.includes('待人工复核') || b.innerText.includes('复核'));
-      if (reviewBtn) reviewBtn.click();
+      if (!reviewBtn) return false;
+      reviewBtn.click();
+      return true;
     });
-    await delay(600);
+    if (!noSnapReviewClicked) throw new Error('未找到古井贡酒的人工复核入口');
+    await page.waitForFunction(() => {
+      const modal = Array.from(document.querySelectorAll('.ant-modal')).find((item) =>
+        getComputedStyle(item.closest('.ant-modal-wrap') || item).display !== 'none' &&
+        item.innerText.includes('排雷快照缺失')
+      );
+      return Boolean(modal?.querySelector('.ant-modal-footer button.ant-btn-primary')?.disabled);
+    }, { timeout: 3000 }).catch(() => {});
 
     const noSnapOk = await page.evaluate(() => {
-      const modal = document.querySelector('.ant-modal');
+      const modal = Array.from(document.querySelectorAll('.ant-modal')).find((item) =>
+        getComputedStyle(item.closest('.ant-modal-wrap') || item).display !== 'none' &&
+        item.innerText.includes('排雷快照缺失')
+      );
       const okBtn = modal?.querySelector('.ant-modal-footer button.ant-btn-primary');
-      return modal?.innerText.includes('排雷快照缺失') && okBtn?.disabled;
+      return Boolean(okBtn?.disabled);
     });
-    if (!noSnapOk) throw new Error('快照缺失时未展示错误提示或确认按钮未禁用');
+    if (!noSnapOk) {
+      const diag = await page.evaluate(() => ({
+        target: Array.from(document.querySelectorAll('.wb-plan-list li')).find((i) => i.innerText.includes('古井贡酒'))?.innerText,
+        modals: Array.from(document.querySelectorAll('.ant-modal')).map((modal) => ({
+          text: modal.innerText.slice(0, 500),
+          display: getComputedStyle(modal).display,
+          wrapDisplay: getComputedStyle(modal.closest('.ant-modal-wrap') || modal).display,
+          buttons: Array.from(modal.querySelectorAll('.ant-modal-footer button')).map((button) => ({
+            text: button.innerText,
+            disabled: button.disabled,
+            className: button.className,
+          })),
+        })),
+      }));
+      console.error('快照缺失诊断:', diag);
+      throw new Error('快照缺失时未展示错误提示或确认按钮未禁用');
+    }
     console.log('   ✓ 快照缺失时正确阻断并提示「排雷快照缺失」');
 
     await page.evaluate(() => {
@@ -684,7 +797,16 @@ async function run() {
   }
 }
 
-run().catch((err) => {
-  console.error('\n❌ E2E 验证失败:', err.message);
-  process.exit(1);
-});
+if (process.argv.includes('--check-runtime')) {
+  try {
+    console.log(`可用服务端 Node: ${selectServerNode()}`);
+  } catch (err) {
+    console.error(`运行时检测失败：${err.message}`);
+    process.exitCode = 1;
+  }
+} else {
+  run().catch((err) => {
+    console.error('\n❌ E2E 验证失败:', err.message);
+    process.exit(1);
+  });
+}
