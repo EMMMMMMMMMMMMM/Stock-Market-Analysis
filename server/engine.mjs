@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as ind from '../app/src/core/indicators.ts';
 import * as ex from '../app/src/core/executionLedger.ts';
+import * as pr from '../app/src/core/profitRealization.ts';
 import { createSellProtocol } from './sellProtocol.mjs';
 import { fetchTencentMinuteK, mkline5ToDayItems } from './tencentMinute.mjs';
 import { fetchMinute, fetchMinuteKLine, klt5ToDayItems } from './remoteMinutes.mjs';
@@ -60,6 +61,21 @@ function isTradingDay(d = new Date()) {
   const day = d.getDay();
   if (day === 0 || day === 6) return false;
   return !isHoliday(d);
+}
+
+/** 今天是否为当月首个交易日（当月 1 号至今天前一天无任何交易日，且今天本身是交易日） */
+function isFirstTradingDayOfMonth(d = new Date()) {
+  if (!isTradingDay(d)) return false;
+  const year = d.getFullYear();
+  const month = d.getMonth();
+  const todayDate = d.getDate();
+  for (let day = 1; day < todayDate; day++) {
+    const checkDate = new Date(year, month, day);
+    if (isTradingDay(checkDate)) {
+      return false; // 前面已有交易日，说明今天不是首个交易日
+    }
+  }
+  return true;
 }
 
 /** 自 d 起的下一个交易日（不含当日；节假日顺延，交易日历口径） */
@@ -866,24 +882,39 @@ export function createEngine(deps) {
   };
 
   /**
-   * P2 执行偏差月度摘要（纯文本 5~8 行，每月首交易日盘后日报附上月）：
-   * 复用前端 core/executionLedger.ts 单一口径（Node 原生 TS 剥离同构加载，禁止复制 JS 口径）
+   * P2+P3 收益兑现与执行纪律月度摘要（纯文本 5~8 行，每月首交易日盘后日报附上月）：
+   * 复用前端 core/profitRealization.ts 单一口径（Node 原生 TS 剥离同构加载，禁止复制 JS 口径）
    */
   function execMonthlySummaryText(month) {
-    const m = ex.summarizeExecMonthly(ex.computeExecLedger(loadWb().plans, loadAccount().trades))
-      .find((x) => x.month === month);
-    if (!m || m.total === 0) return `**执行偏差（${month}）**：无入账计划（台账 2026-09 起前向积累）`;
-    const sign = (v) => `${v >= 0 ? '+' : ''}${v}`;
-    const slipLine = (s, label) => s && s.n > 0
-      ? `- ${label}滑点：均值 ${sign(s.slipMean)}bp · 中位 ${sign(s.slipMedian)}bp · P90 ${sign(s.slipP90)}bp（n=${s.n}）`
-      : null;
-    return [
-      `**执行偏差（${month}）**：入账 ${m.total} 笔（待执行 ${m.byStatus.pending} · 已成交 ${m.byStatus.filled} · 部分 ${m.byStatus.partial} · 未成交 ${m.byStatus.missed + m.byStatus.blocked}）`,
-      slipLine(m.buy, '买入'),
-      slipLine(m.sell, '卖出'),
-      `- 未成交率 ${m.missRate != null ? `${m.missRate}%` : '—'} · 延迟均值 ${m.delayMean != null ? `${m.delayMean} 天` : '—'} · 滑点成本 ${m.merged.costYuan != null ? `${m.merged.costYuan.toFixed(2)} 元` : '—'}`
-        + (m.topSlip ? `（Top1：${m.topSlip.code} ${sign(m.topSlip.slipBp)}bp / ${m.topSlip.costYuan.toFixed(2)} 元）` : ''),
-    ].filter(Boolean).join('\n');
+    try {
+      const plans = loadWb().plans || [];
+      const trades = loadAccount().trades || [];
+      const rows = ex.computeExecLedger(plans, trades);
+      const m = pr.buildMonthlyRealizationSummary({ plans, trades, rows, month });
+      if (!m || m.totalPlans === 0) return `**收益兑现与执行纪律（${month}）**：无入账计划（台账 2026-09 起前向积累）`;
+      const sign = (v) => `${v >= 0 ? '+' : ''}${v}`;
+      const slipLine = m.slipMean != null
+        ? `- 滑点分布：均值 ${sign(m.slipMean)}bp · 中位 ${sign(m.slipMedian ?? 0)}bp · P90 ${sign(m.slipP90 ?? 0)}bp`
+        : null;
+      const lines = [
+        `**收益兑现与执行纪律（${month}）**：入账计划 ${m.totalPlans} 笔（已成交 ${m.byStatus.filled} · 部分 ${m.byStatus.partial} · 未成交 ${m.byStatus.missed + m.byStatus.blocked} · 人工跳过 ${m.manualSkipCount} · 待落定 ${m.pendingClosureCount}）`,
+        `- 风险与纪律：未复核风险 ${m.unreviewedRiskCount} 笔 · 未成交率 ${m.missRate != null ? `${m.missRate}%` : '—'}${m.costYuan != null ? ` · 滑点成本 ${m.costYuan.toFixed(2)} 元` : ''}`,
+        slipLine,
+      ];
+      if (m.topSlip) {
+        lines.push(`- 滑点偏大示例：${m.topSlip.code} ${sign(m.topSlip.slipBp)}bp / ${m.topSlip.costYuan.toFixed(2)} 元`);
+      }
+      if (m.residualList && m.residualList.length > 0) {
+        lines.push(`- 待复盘残差：${m.residualList.length} 笔（${m.residualList.map((x) => x.code).join('、')}）`);
+      }
+      if (m.unresolvedAttentionList && m.unresolvedAttentionList.length > 0) {
+        lines.push(`- 未处理红黄事项（${m.unresolvedAttentionList.length} 笔）：${m.unresolvedAttentionList.slice(0, 5).map((x) => `[${x.level === 'red' ? '红' : '黄'}] ${x.code}(${x.reason})`).join('、')}${m.unresolvedAttentionList.length > 5 ? ' 等' : ''}`);
+      }
+      return lines.filter(Boolean).join('\n');
+    } catch (err) {
+      console.error('[engine] 月度执行摘要生成失败:', err);
+      return null; // 若月报摘要异常，只关闭摘要写入，不影响盘后日报主体
+    }
   }
 
   /** 日报正文（markdown，推送与自动日记共用） */
@@ -946,10 +977,12 @@ export function createEngine(deps) {
     // P2 执行偏差台账：执行日开盘价快照兜底锁定（盘中已锁定的幂等跳过；行情失败不锁）
     if (Object.keys(quotes).length > 0) lockExecOpens(quotes);
 
-    // P2 月度摘要：本月首次生成日报时附上月执行偏差（lastExecSummaryMonth 棘轮防重）
+    // P2 月度摘要：仅在当月首个交易日盘后日报附上月执行纪律（支持 monthlySummaryEnabled 回滚开关与棘轮防重）
     const es = loadEngineState();
     const month = today.slice(0, 7);
-    const execSummary = es.lastExecSummaryMonth !== month
+    const monthlySummaryEnabled = es.monthlySummaryEnabled !== false;
+    const isFirstDay = isFirstTradingDayOfMonth(new Date());
+    const execSummary = (monthlySummaryEnabled && isFirstDay && es.lastExecSummaryMonth !== month)
       ? execMonthlySummaryText(prevMonthOf(month))
       : null;
     if (execSummary) es.lastExecSummaryMonth = month;

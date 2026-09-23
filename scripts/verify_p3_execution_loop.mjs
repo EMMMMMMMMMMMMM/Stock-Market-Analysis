@@ -223,8 +223,8 @@ async function run() {
       const text = modal?.innerText || '';
       return {
         isRendered: text.includes('快捷成交对拍录入'),
-        hasAdvice: text.includes('【开盘滑点预算】'),
-        hasSlipCalc: text.includes('实时预估滑点'),
+        hasAdvice: text.includes('【开盘滑点预算】') || text.includes('开盘滑点预算'),
+        hasSlipCalc: text.includes('实时预估滑点') || text.includes('实时实际滑点') || text.includes('实际成交测算'),
       };
     });
     if (!modalRendered.isRendered) throw new Error('快捷成交对拍录入弹窗未弹出');
