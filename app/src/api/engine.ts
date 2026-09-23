@@ -23,10 +23,18 @@ export interface EngineStatus {
   pushedToday?: number;
   lastError?: string | null;
   schedule?: { intradayIntervalSec: number; closeAt: string; reportAt: string };
+  lastMinutesAudit?: {
+    date?: string;
+    checked?: number;
+    ok?: boolean;
+    repaired?: boolean;
+    issues?: Array<{ code: string; issue: string }>;
+  };
   persisted?: {
     closeScanDate?: string | null;
     lastMinutesDate?: string | null;
     lastMinutesAuditDate?: string | null;
+    lastMinutesAuditOk?: boolean | null;
     lastSellProtoDate?: string | null;
   };
 }
@@ -48,8 +56,10 @@ export async function fetchEngineStatus(): Promise<EngineStatus> {
   return jsonOf<EngineStatus>(await fetch('/api/engine/status'));
 }
 
-/** 手动触发引擎扫描（intraday 盘中 / close 收盘 / report 日报 / backfill 5分钟回补 / all 全部） */
-export async function engineScan(type: 'intraday' | 'close' | 'report' | 'all' | 'backfill'): Promise<Record<string, unknown>> {
+/** 手动触发引擎扫描（intraday 盘中 / close 收盘 / report 日报 / backfill 5分钟回补 / audit 分钟巡检 / sellproto 卖出协议 / all 全部） */
+export async function engineScan(
+  type: 'intraday' | 'close' | 'report' | 'all' | 'backfill' | 'audit' | 'sellproto' | 'minutes',
+): Promise<Record<string, unknown>> {
   return jsonOf<Record<string, unknown>>(await fetch('/api/engine/scan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

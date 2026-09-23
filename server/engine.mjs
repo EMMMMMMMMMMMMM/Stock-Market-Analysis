@@ -1243,8 +1243,10 @@ export function createEngine(deps) {
       issues = codes.map(checkFile).filter(Boolean);
     }
 
-    status.lastMinutesAudit = { date: today, checked: codes.length, ok: issues.length === 0, repaired, issues };
+    const ok = issues.length === 0;
+    status.lastMinutesAudit = { date: today, checked: codes.length, ok, repaired, issues };
     es.lastMinutesAuditDate = today;
+    es.lastMinutesAuditOk = ok;
     saveEngineState(es);
     if (issues.length === 0) {
       return { date: today, checked: codes.length, ok: true, repaired };
@@ -1431,6 +1433,7 @@ export function createEngine(deps) {
         closeScanDate: es.closeScanDate || null,
         lastMinutesDate: es.lastMinutesDate || null,
         lastMinutesAuditDate: es.lastMinutesAuditDate || null,
+        lastMinutesAuditOk: typeof es.lastMinutesAuditOk === 'boolean' ? es.lastMinutesAuditOk : null,
         lastSellProtoDate: es.lastSellProtoDate || null,
       },
     };
