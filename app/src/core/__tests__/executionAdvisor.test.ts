@@ -75,12 +75,31 @@ describe('core/executionAdvisor: 开盘滑点预算与挂单纪律顾问测试',
     expect(res.statusLabel).toBe('折价超预算');
   });
 
-  it('边界安全保护：非法或缺失价格不抛错', () => {
+  it('高开 +2.51% 精确触发超预算告警', () => {
     const res = computeExecutionAdvice({
+      sigClose: 100.0,
+      openPrice: 102.51,
+      direction: 'buy',
+    });
+    expect(res.gapPct).toBe(2.51);
+    expect(res.budgetLevel).toBe('danger');
+    expect(res.exceededBudget).toBe(true);
+    expect(res.statusLabel).toBe('滑点超预算');
+  });
+
+  it('边界安全保护：非法或缺失价格不抛错，返回基准缺失', () => {
+    const res1 = computeExecutionAdvice({
       sigClose: 0,
       openPrice: 10.0,
     });
-    expect(res.statusLabel).toBe('基准缺失');
-    expect(res.exceededBudget).toBe(false);
+    expect(res1.statusLabel).toBe('基准缺失');
+    expect(res1.exceededBudget).toBe(false);
+
+    const res2 = computeExecutionAdvice({
+      sigClose: 100.0,
+      openPrice: 0,
+    });
+    expect(res2.statusLabel).toBe('基准缺失');
+    expect(res2.exceededBudget).toBe(false);
   });
 });

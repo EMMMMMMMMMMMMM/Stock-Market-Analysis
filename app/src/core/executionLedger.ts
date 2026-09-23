@@ -38,6 +38,15 @@ export interface ExecPlanLike {
   execStatus?: ExecPlanStatus;
   missReason?: ExecMissReason | null;  // null=撤销落定时显式清除（HTTP JSON 传输会丢弃 undefined，清字段必须传 null）
   signalScope?: ExecSignalScope;
+  done?: boolean;
+  // —— AI 人工复核与排雷字段最小投影 ——
+  aiSnapshotId?: string;
+  aiReviewStatus?: 'green' | 'yellow' | 'red' | 'unknown';
+  aiReviewedAt?: string;
+  riskReviewedAt?: string;
+  riskReviewDecision?: 'execute' | 'watch' | 'manual-skip';
+  riskReviewNote?: string;
+  riskReviewSnapshotId?: string;
 }
 
 /** 台账成交输入（TradeRecord 的最小结构投影） */
@@ -65,6 +74,7 @@ export interface ExecRow {
   sigDate: string | null;    // 信号日（signalDate，缺省回退计划创建日；孤儿行为 null）
   execDate: string | null;
   sigClose: number | null;
+  execOpen: number | null;   // 执行日开盘价快照（透传自 plan.execOpen）
   planPrice: number | null;
   planQty: number | null;
   basePrice: number | null;
@@ -223,6 +233,7 @@ function buildRow(plan: ExecPlanLike, signalType: 'B' | 'S', related: ExecTradeL
     sigDate: plan.signalDate ?? plan.date ?? null,
     execDate: plan.execDate ?? null,
     sigClose: plan.sigClose ?? null,
+    execOpen: plan.execOpen ?? null,
     planPrice: plan.planPrice ?? null,
     planQty: plan.planQty ?? null,
     basePrice: base?.basePrice ?? null,
@@ -256,6 +267,7 @@ function buildOrphanRow(planId: string, related: ExecTradeLike[]): ExecRow {
     sigDate: null,
     execDate: null,
     sigClose: null,
+    execOpen: null,
     planPrice: null,
     planQty: null,
     basePrice: base,
@@ -343,4 +355,95 @@ export function summarizeExecMonthly(rows: ExecRow[]): ExecMonthly[] {
     });
   }
   return out;
+}
+
+/** 闭环动作类型 */
+export type StructuredPlanClosureAction =
+  | 'filled'
+  | 'missed'
+  | 'blocked'
+  | 'manual-skip'
+  | 'reopen';
+
+export interface StructuredPlanClosureContext {
+  reason?: ExecMissReason | null;
+  aiSnapshotId?: string;
+  note?: string;
+  hasTrades?: boolean;
+  liveOpen?: number | null;
+}
+
+/**
+ * 统一识别结构化引擎 B/S 计划：
+ * 必须为引擎生成（source='engine'）且信号类型为 'B' 或 'S'（排除手写计划与 T 操作）
+ */
+export function isStructuredBsPlan(
+  plan: ExecPlanLike | { source?: string; signalType?: string } | null | undefined,
+): boolean {
+  if (!plan) return false;
+  return plan.source === 'engine' && (plan.signalType === 'B' || plan.signalType === 'S');
+}
+
+/**
+ * 统一生成结构化计划闭环更新 patch：
+ * - filled: execStatus='filled', done=true, 可选回写 execOpen
+ * - missed: execStatus='missed', missReason=reason || 'gaveup', done=true
+ * - blocked: execStatus='blocked', missReason='limit', done=true
+ * - manual-skip: riskReviewDecision='manual-skip', riskReviewSnapshotId=aiSnapshotId, riskReviewedAt=now,
+ *                riskReviewNote=note, execStatus='missed', missReason='gaveup', done=true
+ * - reopen: 仅在无关联成交时写 execStatus='pending', missReason=null, done=false；有成交时返回空 patch 保持闭环
+ */
+export function buildStructuredPlanClosurePatch(
+  action: StructuredPlanClosureAction,
+  context: StructuredPlanClosureContext = {},
+): Record<string, unknown> {
+  // 灰度与回滚开关：默认开启。若显式设为 'false'，进入基础降级模式（仅同步核心 execStatus 与 done，不注入扩展字段与 AI 审计信息）
+  const isPatchExtendedEnabled = typeof globalThis !== 'undefined' && globalThis.localStorage
+    ? globalThis.localStorage.getItem('SR_STRUCTURED_PATCH_ENABLED') !== 'false'
+    : true;
+
+  const now = new Date().toISOString();
+  switch (action) {
+    case 'filled': {
+      const patch: Record<string, unknown> = { execStatus: 'filled', done: true };
+      if (isPatchExtendedEnabled && context.liveOpen != null && context.liveOpen > 0) {
+        patch.execOpen = +context.liveOpen.toFixed(3);
+      }
+      return patch;
+    }
+    case 'missed':
+      return {
+        execStatus: 'missed',
+        missReason: context.reason ?? 'gaveup',
+        done: true,
+      };
+    case 'blocked':
+      return {
+        execStatus: 'blocked',
+        missReason: 'limit',
+        done: true,
+      };
+    case 'manual-skip':
+      return {
+        riskReviewDecision: 'manual-skip',
+        riskReviewSnapshotId: context.aiSnapshotId,
+        riskReviewedAt: now,
+        riskReviewNote: context.note,
+        execStatus: 'missed',
+        missReason: 'gaveup',
+        done: true,
+      };
+    case 'reopen':
+      if (context.hasTrades) {
+        // 已有关联成交的计划不得撤销为未闭环
+        return {};
+      }
+      return {
+        execStatus: 'pending',
+        missReason: null,
+        done: false,
+      };
+    default:
+      return {};
+  }
 }

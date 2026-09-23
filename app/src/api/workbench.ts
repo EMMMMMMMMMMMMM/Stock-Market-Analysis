@@ -33,6 +33,11 @@ export interface PlanItem {
   aiReviewStatus?: 'green' | 'yellow' | 'red' | 'unknown'; // 诊断状态（green=未见明确异常，yellow=需人工复核，red=重大排雷风险，unknown=状态未知）
   aiReviewedAt?: string;                                   // 诊断生成时间戳
   aiDataQuality?: 'complete' | 'partial' | 'unavailable';  // 数据完整度
+  // —— AI 人工复核与执行纪律闭环（2026-09-23 观察层隔离引用字段）——
+  riskReviewedAt?: string;                                 // 人工复核时间戳
+  riskReviewDecision?: 'execute' | 'watch' | 'manual-skip'; // 人工复核决策：照常执行 / 观察执行 / 人工跳过
+  riskReviewNote?: string;                                 // 人工复核备注或跳过原因
+  riskReviewSnapshotId?: string;                           // 人工复核锁定的不可变快照 ID（必须与 aiSnapshotId 一致方有效）
 }
 
 /** 交易日记情绪标记 */

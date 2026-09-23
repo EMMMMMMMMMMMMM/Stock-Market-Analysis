@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   computeExecLedger, execWindowBars, resolveBase, summarizeExecMonthly,
+  isStructuredBsPlan, buildStructuredPlanClosurePatch,
   type ExecPlanLike, type ExecTradeLike,
 } from '../executionLedger';
 
@@ -319,5 +320,117 @@ describe('summarizeExecMonthly · 月度聚合', () => {
     expect(onlyPending[0].buy.slipMean).toBeNull();
     expect(onlyPending[0].missRate).toBeNull();
     expect(onlyPending[0].topSlip).toBeNull();
+  });
+});
+
+describe('isStructuredBsPlan · 结构化引擎 B/S 计划统一判定', () => {
+  test('引擎周K与日K B/S 计划返回 true', () => {
+    expect(isStructuredBsPlan({ source: 'engine', signalType: 'B' })).toBe(true);
+    expect(isStructuredBsPlan({ source: 'engine', signalType: 'S' })).toBe(true);
+  });
+
+  test('手写计划、T 操作计划与空对象返回 false', () => {
+    expect(isStructuredBsPlan({ source: 'manual', signalType: 'B' })).toBe(false);
+    expect(isStructuredBsPlan({ source: 'engine', signalType: 'T-buy' })).toBe(false);
+    expect(isStructuredBsPlan({ source: 'engine', signalType: 'T-sell' })).toBe(false);
+    expect(isStructuredBsPlan(null)).toBe(false);
+    expect(isStructuredBsPlan(undefined)).toBe(false);
+    expect(isStructuredBsPlan({ source: 'engine' } as any)).toBe(false);
+  });
+});
+
+describe('buildStructuredPlanClosurePatch · 闭环 patch 纯函数', () => {
+  test('filled: 生成 execStatus=filled 与 done=true，支持回写开盘价', () => {
+    const p1 = buildStructuredPlanClosurePatch('filled');
+    expect(p1).toEqual({ execStatus: 'filled', done: true });
+
+    const p2 = buildStructuredPlanClosurePatch('filled', { liveOpen: 105.1234 });
+    expect(p2).toEqual({ execStatus: 'filled', done: true, execOpen: 105.123 });
+  });
+
+  test('missed: 生成 execStatus=missed、指定原因与 done=true', () => {
+    const p = buildStructuredPlanClosurePatch('missed', { reason: 'liquidity' });
+    expect(p).toEqual({ execStatus: 'missed', missReason: 'liquidity', done: true });
+
+    const defaultP = buildStructuredPlanClosurePatch('missed');
+    expect(defaultP).toEqual({ execStatus: 'missed', missReason: 'gaveup', done: true });
+  });
+
+  test('blocked: 生成 execStatus=blocked、missReason=limit 与 done=true', () => {
+    const p = buildStructuredPlanClosurePatch('blocked');
+    expect(p).toEqual({ execStatus: 'blocked', missReason: 'limit', done: true });
+  });
+
+  test('manual-skip: 生成人工跳过完整审计字段与 done=true', () => {
+    const p = buildStructuredPlanClosurePatch('manual-skip', {
+      aiSnapshotId: 'snp_001',
+      note: '重大基本面暴雷跳过',
+    });
+    expect(p).toMatchObject({
+      riskReviewDecision: 'manual-skip',
+      riskReviewSnapshotId: 'snp_001',
+      riskReviewNote: '重大基本面暴雷跳过',
+      execStatus: 'missed',
+      missReason: 'gaveup',
+      done: true,
+    });
+    expect(typeof (p as any).riskReviewedAt).toBe('string');
+  });
+
+  test('reopen: 无成交时可撤销为未闭环；有成交时禁止撤销', () => {
+    const pNoTrade = buildStructuredPlanClosurePatch('reopen', { hasTrades: false });
+    expect(pNoTrade).toEqual({ execStatus: 'pending', missReason: null, done: false });
+
+    const pWithTrade = buildStructuredPlanClosurePatch('reopen', { hasTrades: true });
+    expect(pWithTrade).toEqual({});
+  });
+
+  test('降级模式（SR_STRUCTURED_PATCH_ENABLED=false）下仍保持 execStatus 与 done 一致，且剥离扩展字段', () => {
+    const store: Record<string, string> = { SR_STRUCTURED_PATCH_ENABLED: 'false' };
+    const origStorage = globalThis.localStorage;
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => store[k] ?? null,
+      setItem: (k: string, v: string) => { store[k] = v; },
+      removeItem: (k: string) => { delete store[k]; },
+    };
+    try {
+      const pFilled = buildStructuredPlanClosurePatch('filled', { liveOpen: 105.2 });
+      expect(pFilled).toEqual({ execStatus: 'filled', done: true });
+      expect((pFilled as any).execOpen).toBeUndefined();
+
+      const pMissed = buildStructuredPlanClosurePatch('missed', { reason: 'gaveup' });
+      expect(pMissed).toEqual({ execStatus: 'missed', missReason: 'gaveup', done: true });
+
+      const pSkip = buildStructuredPlanClosurePatch('manual-skip', { aiSnapshotId: 'snp', note: '跳过' });
+      expect(pSkip.execStatus).toBe('missed');
+      expect(pSkip.missReason).toBe('gaveup');
+      expect(pSkip.done).toBe(true);
+      expect(pSkip.riskReviewDecision).toBe('manual-skip');
+      expect(pSkip.riskReviewSnapshotId).toBe('snp');
+      expect(pSkip.riskReviewedAt).toBeDefined();
+
+      const pReopen = buildStructuredPlanClosurePatch('reopen', { hasTrades: false });
+      expect(pReopen).toEqual({ execStatus: 'pending', missReason: null, done: false });
+    } finally {
+      (globalThis as any).localStorage = origStorage;
+    }
+  });
+});
+
+describe('computeExecLedger · execOpen 透传', () => {
+  test('透传 plan.execOpen 到 ExecRow，孤儿行 execOpen 为 null', () => {
+    const rows = computeExecLedger([
+      plan({ id: 'p1', execOpen: 99.5 }),
+      plan({ id: 'p2' }),
+    ], [
+      trade({ id: 'tOrphan', planId: 'pGone', price: 10 }),
+    ]);
+    const r1 = rows.find((r) => r.planId === 'p1')!;
+    const r2 = rows.find((r) => r.planId === 'p2')!;
+    const rOrphan = rows.find((r) => r.planId === 'pGone')!;
+
+    expect(r1.execOpen).toBe(99.5);
+    expect(r2.execOpen).toBeNull();
+    expect(rOrphan.execOpen).toBeNull();
   });
 });
