@@ -23,10 +23,13 @@ import {
 } from '@ant-design/icons';
 import { useWorkbench } from '../stores/workbench';
 import { useAccount } from '../stores/account';
-import { fetchEngineStatus, type EngineStatus } from '../api/engine';
+import { fetchEngineStatus, engineScan, type EngineStatus } from '../api/engine';
+import { fetchKLine } from '../api/market';
 import { todayStr } from '../api/workbench';
+import { antd } from '../antd-static';
 import {
   computeExecLedger,
+  execWindowBars,
   isStructuredBsPlan,
   type ExecRow,
 } from '../core/executionLedger';
@@ -39,17 +42,8 @@ import {
 } from '../core/profitRealization';
 import { recordTelemetryMetric, setTelemetryMetric } from '../core/telemetry';
 
-const LEVEL_COLOR: Record<ControlSignalLevel, string> = {
-  red: '#ff4d4f',
-  yellow: '#faad14',
-  green: '#52c41a',
-};
-
-const LEVEL_TAG_CLASS: Record<ControlSignalLevel, string> = {
-  red: 'tag-down',
-  yellow: 'tag-warn',
-  green: 'tag-up',
-};
+const LEVEL_COLOR: Record<ControlSignalLevel, string> = { red: '#ff4d4f', yellow: '#faad14', green: '#52c41a' };
+const LEVEL_TAG_CLASS: Record<ControlSignalLevel, string> = { red: 'tag-down', yellow: 'tag-warn', green: 'tag-up' };
 
 export const ExecutionDisciplinePanel: React.FC = () => {
   const navigate = useNavigate();
@@ -58,6 +52,11 @@ export const ExecutionDisciplinePanel: React.FC = () => {
   const isEnabled = typeof localStorage !== 'undefined'
     ? localStorage.getItem('SR_DISCIPLINE_PANEL_ENABLED') !== 'false'
     : true;
+
+  // 只读灰度控制：显式设为 'true' 时进入第一轮只读总控模式，禁用服务端写操作与处置执行
+  const isReadOnly = typeof localStorage !== 'undefined'
+    ? localStorage.getItem('SR_DISCIPLINE_PANEL_READONLY') === 'true'
+    : false;
 
   const plans = useWorkbench((s) => s.plans);
   const wbLoaded = useWorkbench((s) => s.loaded);
@@ -72,10 +71,17 @@ export const ExecutionDisciplinePanel: React.FC = () => {
   const [engineFailed, setEngineFailed] = useState(false);
   const [wbFailed, setWbFailed] = useState(false);
   const [accFailed, setAccFailed] = useState(false);
+  const [tradingDays, setTradingDays] = useState<string[]>([]);
 
   // 动作确认弹窗与残差清单抽屉
   const [confirmModal, setConfirmModal] = useState<ControlActionSuggestion | null>(null);
   const [showResidualDrawer, setShowResidualDrawer] = useState(false);
+
+  /** 最早待执行计划 execDate：动态决定沪深300日K拉取根数（固定 40 根会截断久远计划，suspect 永不触发） */
+  const earliestExec = useMemo(
+    () => plans.filter((p) => isStructuredBsPlan(p) && p.execDate).map((p) => p.execDate as string).sort()[0],
+    [plans],
+  );
 
   const loadAllData = async () => {
     setEngineLoading(true);
@@ -114,6 +120,17 @@ export const ExecutionDisciplinePanel: React.FC = () => {
     }
   };
 
+  const [daysRetryKey, setDaysRetryKey] = useState(0);
+
+  // 交易日序列专由 earliestExec 驱动，避免 loadAllData 定时器闭包用旧值覆盖长窗口
+  useEffect(() => {
+    let cancelled = false;
+    fetchKLine('sh000300', 'day', execWindowBars(earliestExec))
+      .then((k) => { if (!cancelled) setTradingDays(k.map((x) => x.date)); })
+      .catch(() => { if (!cancelled) setTradingDays([]); });
+    return () => { cancelled = true; };
+  }, [earliestExec, daysRetryKey]);
+
   useEffect(() => {
     loadAllData();
     const interval = setInterval(loadAllData, 60_000);
@@ -122,15 +139,16 @@ export const ExecutionDisciplinePanel: React.FC = () => {
 
   const handleRetryAll = () => {
     loadAllData();
+    setDaysRetryKey((k) => k + 1);
   };
 
   const today = todayStr();
   const currentMonth = today.slice(0, 7);
 
-  // 执行台账计算
+  // 执行台账计算（必须透传 tradingDays 序列，确保 suspectMissed 疑未成交判定与动作建议正常工作）
   const execRows: ExecRow[] = useMemo(() => {
-    return computeExecLedger(plans, trades);
-  }, [plans, trades]);
+    return computeExecLedger(plans, trades, { tradingDays });
+  }, [plans, trades, tradingDays]);
 
   // 每日总控看板数据
   const dailySummary = useMemo(() => {
@@ -153,7 +171,7 @@ export const ExecutionDisciplinePanel: React.FC = () => {
     });
   }, [plans, trades, execRows, currentMonth]);
 
-  // 处置动作三组分桶
+  // 处置动作三组分桶（今日必须处理 / 待落定 / 已归档）
   const todayActions = useMemo(
     () => dailySummary.actions.filter((a) => a.bucket === 'today'),
     [dailySummary.actions],
@@ -162,16 +180,23 @@ export const ExecutionDisciplinePanel: React.FC = () => {
     () => dailySummary.actions.filter((a) => a.bucket === 'pending'),
     [dailySummary.actions],
   );
+  const archivedActions = useMemo(
+    () => dailySummary.actions.filter((a) => a.bucket === 'archived'),
+    [dailySummary.actions],
+  );
+  const [showArchived, setShowArchived] = useState(false);
 
   // 生产观测指标联动写入（redOvernightCount、pendingClosureCrossMonth）
   useEffect(() => {
     if (!isEnabled || engineLoading || !wbLoaded || !accLoaded || engineFailed || wbFailed || accFailed) return;
 
-    // 1. 统计历史红色信号过夜未处理数（计划日期小于今日但仍存在红色运营信号）
+    // 1. 统计历史红色信号过夜未处理数（计划日期小于今日但仍存在红色运营信号，含状态冲突）
     const overnightReds = plans.filter((p) => {
       if (!isStructuredBsPlan(p) || !p.date || p.date >= today) return false;
       const r = execRows.find((row) => row.planId === p.id);
-      const sig = classifyControlSignal({ plan: p, row: r });
+      const relatedTrades = trades.filter((t) => t.planId === p.id);
+      const hasConflict = p.riskReviewDecision === 'manual-skip' && relatedTrades.length > 0;
+      const sig = classifyControlSignal({ plan: p, row: r, hasConflict });
       return sig.level === 'red';
     }).length;
     setTelemetryMetric('redOvernightCount', overnightReds);
@@ -185,7 +210,7 @@ export const ExecutionDisciplinePanel: React.FC = () => {
       return !r || r.status === 'pending';
     }).length;
     setTelemetryMetric('pendingClosureCrossMonth', crossMonthPendings);
-  }, [plans, execRows, isEnabled, engineLoading, wbLoaded, accLoaded, engineFailed, wbFailed, accFailed, today, currentMonth]);
+  }, [plans, trades, execRows, isEnabled, engineLoading, wbLoaded, accLoaded, engineFailed, wbFailed, accFailed, today, currentMonth]);
 
   // 灰度开关关闭时不展示
   if (!isEnabled) {
@@ -241,16 +266,40 @@ export const ExecutionDisciplinePanel: React.FC = () => {
     setConfirmModal(action);
   };
 
-  const handleModalConfirm = () => {
-    if (confirmModal) {
-      if (confirmModal.actionCode === 'risk-review') {
-        const el = document.querySelector('.wb-plan-list');
-        el?.scrollIntoView({ behavior: 'smooth' });
-      } else {
-        navigate('/account?tab=execLedger');
-      }
-      setConfirmModal(null);
+  const handleModalConfirm = async () => {
+    if (!confirmModal) return;
+    const act = confirmModal;
+    setConfirmModal(null);
+    if (isReadOnly && (act.actionCode === 'rerun-engine' || act.actionCode === 'rerun-minutes-audit' || act.actionCode === 'rerun-sell-protocol' || act.actionCode === 'rerun-minutes')) {
+      antd.message?.warning?.('当前处于总控只读灰度阶段，处置操作已受控禁用');
+      return;
     }
+    if (act.actionCode === 'risk-review') {
+      document.querySelector('.wb-plan-list')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    const scanMap: Record<string, { type: 'close' | 'audit' | 'sellproto' | 'minutes'; label: string }> = {
+      'rerun-engine': { type: 'close', label: '收盘扫描' },
+      'rerun-minutes-audit': { type: 'audit', label: '分钟巡检' },
+      'rerun-sell-protocol': { type: 'sellproto', label: '卖出协议' },
+      'rerun-minutes': { type: 'minutes', label: '补写分钟' },
+    };
+    if (scanMap[act.actionCode]) {
+      const { type, label } = scanMap[act.actionCode];
+      try {
+        await engineScan(type);
+        antd.message?.success(`${label}已触发并执行完成`);
+        handleRetryAll();
+      } catch (e: any) {
+        antd.message?.error(`${label}执行失败: ${e.message || '服务异常'}`);
+      }
+      return;
+    }
+    if (act.actionCode === 'start-engine') {
+      antd.message?.info('本地数据服务未启动，请在终端执行 npm start 启动 3210 引擎');
+      return;
+    }
+    navigate('/account?tab=execLedger');
   };
 
   return (
@@ -272,6 +321,11 @@ export const ExecutionDisciplinePanel: React.FC = () => {
             实盘收益兑现与执行纪律总控
           </span>
           <span className="tag tag-accent" style={{ fontSize: 11 }}>V4.1 纪律闭环</span>
+          {isReadOnly && (
+            <span className="tag tag-warn" style={{ fontSize: 11 }}>
+              只读灰度中
+            </span>
+          )}
           {todayActions.length > 0 && (
             <span className="tag tag-down" style={{ fontSize: 11 }}>
               {todayActions.length} 项今日必办
@@ -307,7 +361,7 @@ export const ExecutionDisciplinePanel: React.FC = () => {
               分钟落盘: {engine.minutesOk ? '完成' : '未跑'}
             </Tag>
             <Tag color={engine.minutesAuditOk ? 'green' : engine.tradingDay ? 'red' : 'default'}>
-              分钟巡检: {engine.minutesAuditOk ? '通过' : '未跑'}
+              分钟巡检: {engine.minutesAuditOk ? '通过' : engine.laggedItems?.some((i) => i.includes('巡检未通过')) ? '未通过' : '未跑'}
             </Tag>
             <Tag color={engine.sellProtocolOk ? 'green' : engine.tradingDay ? 'red' : 'default'}>
               卖出协议: {engine.sellProtocolOk ? '完成' : '未跑'}
@@ -451,7 +505,40 @@ export const ExecutionDisciplinePanel: React.FC = () => {
           </div>
         )}
 
-        {todayActions.length === 0 && pendingActions.length === 0 && (
+        {/* 已归档事项（默认折叠） */}
+        {archivedActions.length > 0 && (
+          <div style={{ background: 'rgba(82, 196, 26, 0.05)', border: '1px solid rgba(82, 196, 26, 0.2)', borderRadius: 6, padding: '8px 12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }} onClick={() => setShowArchived((prev) => !prev)}>
+              <span style={{ fontWeight: 600, color: '#95de64', fontSize: 13 }}>
+                已归档事项（{archivedActions.length}）
+              </span>
+              <Button size="small" type="link" style={{ fontSize: 11, padding: 0 }}>
+                {showArchived ? '收起' : '展开'}
+              </Button>
+            </div>
+            {showArchived && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                {archivedActions.slice(0, 5).map((act, idx) => (
+                  <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, flexWrap: 'wrap', gap: 6 }}>
+                    <div>
+                      <span className="tag tag-up" style={{ marginRight: 6 }}>{act.signalName}</span>
+                      {act.code && <span style={{ fontWeight: 600, marginRight: 6 }}>{act.code}</span>}
+                      <span style={{ color: 'var(--text-faint)' }}>{act.condition || '已正常闭环归档'}</span>
+                    </div>
+                    <span style={{ fontSize: 11, color: 'var(--text-faint)' }}>[状态: 已闭环]</span>
+                  </div>
+                ))}
+                {archivedActions.length > 5 && (
+                  <div style={{ fontSize: 11, color: 'var(--text-faint)', textAlign: 'right' }}>
+                    另有 {archivedActions.length - 5} 项已归档，详见执行台账。
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {todayActions.length === 0 && pendingActions.length === 0 && engine.level === 'green' && (
           <div style={{ fontSize: 12, color: 'var(--text-faint)', textAlign: 'center', padding: '6px 0' }}>
             🎉 今日暂无阻塞异常，执行纪律保持完备。
           </div>
@@ -469,11 +556,27 @@ export const ExecutionDisciplinePanel: React.FC = () => {
         }
         onOk={handleModalConfirm}
         onCancel={() => setConfirmModal(null)}
-        okText="立即前往处理"
+        okText={isReadOnly ? '只读禁用' : '立即前往处理'}
+        okButtonProps={{ disabled: isReadOnly }}
         cancelText="取消"
         width={440}
       >
         <div style={{ fontSize: 13, lineHeight: 1.6, marginTop: 8 }}>
+          {isReadOnly && (
+            <div
+              style={{
+                marginBottom: 10,
+                padding: '6px 10px',
+                background: 'rgba(250, 173, 20, 0.1)',
+                border: '1px solid rgba(250, 173, 20, 0.3)',
+                borderRadius: 4,
+                color: '#ffd591',
+                fontSize: 12,
+              }}
+            >
+              当前处于总控只读灰度阶段（SR_DISCIPLINE_PANEL_READONLY=true），服务端处置操作已受控禁用。
+            </div>
+          )}
           <p><strong>异常项：</strong>{confirmModal?.signalName}</p>
           <p><strong>股票代码：</strong>{confirmModal?.code || '全局事项'}</p>
           <p><strong>最晚处理时限：</strong>{confirmModal?.deadline}</p>
@@ -500,32 +603,10 @@ export const ExecutionDisciplinePanel: React.FC = () => {
           dataSource={monthlySummary.residualList}
           pagination={false}
           columns={[
-            {
-              title: '计划 ID',
-              dataIndex: 'planId',
-              key: 'planId',
-              width: 100,
-              render: (v: string) => <span className="num" style={{ fontSize: 11 }}>{v}</span>,
-            },
-            {
-              title: '股票代码',
-              dataIndex: 'code',
-              key: 'code',
-              width: 90,
-              render: (v: string) => <span className="num">{v}</span>,
-            },
-            {
-              title: '股票名称',
-              dataIndex: 'codeName',
-              key: 'codeName',
-              render: (v?: string) => v || '—',
-            },
-            {
-              title: '状态说明',
-              dataIndex: 'note',
-              key: 'note',
-              render: (v: string) => <span style={{ color: 'var(--text-faint)' }}>{v}</span>,
-            },
+            { title: '计划 ID', dataIndex: 'planId', key: 'planId', width: 100, render: (v: string) => <span className="num" style={{ fontSize: 11 }}>{v}</span> },
+            { title: '股票代码', dataIndex: 'code', key: 'code', width: 90, render: (v: string) => <span className="num">{v}</span> },
+            { title: '股票名称', dataIndex: 'codeName', key: 'codeName', render: (v?: string) => v || '—' },
+            { title: '状态说明', dataIndex: 'note', key: 'note', render: (v: string) => <span style={{ color: 'var(--text-faint)' }}>{v}</span> },
           ]}
         />
       </Drawer>

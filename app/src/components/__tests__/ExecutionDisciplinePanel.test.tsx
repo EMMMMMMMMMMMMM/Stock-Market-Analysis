@@ -14,6 +14,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { ExecutionDisciplinePanel } from '../ExecutionDisciplinePanel';
 import * as engineApi from '../../api/engine';
+import * as marketApi from '../../api/market';
 import { useWorkbench } from '../../stores/workbench';
 import { useAccount } from '../../stores/account';
 import { resetTelemetryForTest, getTelemetryData } from '../../core/telemetry';
@@ -235,6 +236,54 @@ describe('ExecutionDisciplinePanel · 收益兑现总控面板', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  test('只读灰度开关 SR_DISCIPLINE_PANEL_READONLY 为 true 时展示只读标签且处置确认按钮禁用', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-09-23T16:00:00'));
+
+    localStorage.setItem('SR_DISCIPLINE_PANEL_READONLY', 'true');
+    const scanSpy = vi.spyOn(engineApi, 'engineScan').mockResolvedValue({ ok: true });
+    vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
+      available: true,
+      tradingDay: true,
+      persisted: {
+        closeScanDate: '2026-09-23',
+        lastMinutesDate: '2026-09-22', // 分钟落盘滞后
+        lastMinutesAuditDate: '2026-09-23',
+        lastMinutesAuditOk: true,
+        lastSellProtoDate: '2026-09-23',
+      },
+    });
+
+    useWorkbench.setState({ loaded: true, plans: [] });
+    useAccount.setState({ loaded: true, trades: [] });
+
+    render(
+      <MemoryRouter>
+        <ExecutionDisciplinePanel />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('只读灰度中')).toBeInTheDocument();
+      expect(screen.getByText('分钟落盘滞后')).toBeInTheDocument();
+      expect(screen.getByText('补写分钟')).toBeInTheDocument();
+    });
+
+    // 点击处置按钮打开确认弹窗
+    fireEvent.click(screen.getByText('补写分钟'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/当前处于总控只读灰度阶段/)).toBeInTheDocument();
+      const confirmBtn = screen.getByRole('button', { name: '只读禁用' });
+      expect(confirmBtn).toBeDisabled();
+    });
+
+    // 确保 engineScan 没有被调用
+    expect(scanSpy).not.toHaveBeenCalled();
+
+    vi.useRealTimers();
+  });
+
   test('面板正常加载后能够正确统计并写入 redOvernightCount 与 pendingClosureCrossMonth 观测指标', async () => {
     vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
       available: true,
@@ -313,5 +362,267 @@ describe('ExecutionDisciplinePanel · 收益兑现总控面板', () => {
       expect(telemetry.redOvernightCount).toBe(1);
       expect(telemetry.pendingClosureCrossMonth).toBe(1);
     });
+  });
+
+  test('正确透传 tradingDays，当计划超 5 交易日无成交时触发 suspectMissed 并展示「已超 5 个交易日未成交」动作建议', async () => {
+    vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
+      available: true,
+      tradingDay: true,
+      persisted: {
+        closeScanDate: '2026-09-23',
+        lastMinutesDate: '2026-09-23',
+        lastMinutesAuditDate: '2026-09-23',
+        lastSellProtoDate: '2026-09-23',
+      },
+    });
+
+    // 模拟 7 个交易日（execDate 2026-09-01 后有 6 个交易日 > 5）
+    const fetchKLineSpy = vi.spyOn(marketApi, 'fetchKLine').mockResolvedValue([
+      { date: '2026-09-01', open: 3000, close: 3010, high: 3020, low: 2990, volume: 100 },
+      { date: '2026-09-02', open: 3010, close: 3015, high: 3025, low: 3000, volume: 100 },
+      { date: '2026-09-03', open: 3015, close: 3020, high: 3030, low: 3010, volume: 100 },
+      { date: '2026-09-04', open: 3020, close: 3025, high: 3035, low: 3015, volume: 100 },
+      { date: '2026-09-05', open: 3025, close: 3030, high: 3040, low: 3020, volume: 100 },
+      { date: '2026-09-08', open: 3030, close: 3035, high: 3045, low: 3025, volume: 100 },
+      { date: '2026-09-09', open: 3035, close: 3040, high: 3050, low: 3030, volume: 100 },
+    ] as any);
+
+    const suspectPlan = {
+      id: 'p_suspect',
+      source: 'engine',
+      signalType: 'B',
+      code: '600519',
+      codeName: '贵州茅台',
+      date: '2026-09-01',
+      execDate: '2026-09-01',
+      sigClose: 1600,
+      planPrice: 1600,
+      planQty: 1000,
+      done: false,
+      execStatus: 'pending',
+    };
+
+    globalThis.fetch = vi.fn().mockImplementation((input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/api/workbench')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ plans: [suspectPlan], diaries: [], notes: [] }),
+        });
+      }
+      if (url.includes('/api/account')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ accounts: [], trades: [] }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    useWorkbench.setState({ loaded: true, plans: [suspectPlan] as any });
+    useAccount.setState({ loaded: true, trades: [] });
+
+    render(
+      <MemoryRouter>
+        <ExecutionDisciplinePanel />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('疑未成交')).toBeInTheDocument();
+      expect(screen.getByText(/已超 5 个交易日未成交/)).toBeInTheDocument();
+      expect(screen.getByText('前往执行台账落定')).toBeInTheDocument();
+    });
+
+    // 交易日只由 earliestExec 驱动拉取，不在 loadAllData 中重复拉取避免旧闭包覆盖
+    expect(fetchKLineSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('正常闭环计划渲染「已归档事项」折叠组，默认折叠且支持点击展开', async () => {
+    vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
+      available: true,
+      tradingDay: true,
+      persisted: {
+        closeScanDate: '2026-09-23',
+        lastMinutesDate: '2026-09-23',
+        lastMinutesAuditDate: '2026-09-23',
+        lastSellProtoDate: '2026-09-23',
+      },
+    });
+
+    const filledPlan = {
+      id: 'p_archived_1',
+      source: 'engine',
+      signalType: 'B',
+      code: '600519',
+      codeName: '贵州茅台',
+      date: '2026-09-23',
+      execDate: '2026-09-23',
+      sigClose: 1600,
+      execOpen: 1600,
+      planPrice: 1600,
+      planQty: 100,
+      done: true,
+      execStatus: 'filled',
+    };
+    const trade = {
+      id: 't_arc',
+      planId: 'p_archived_1',
+      code: '600519',
+      direction: 'buy',
+      price: 1600,
+      qty: 100,
+      time: '2026-09-23 09:35',
+    };
+
+    globalThis.fetch = vi.fn().mockImplementation((input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/api/workbench')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ plans: [filledPlan], diaries: [], notes: [] }),
+        });
+      }
+      if (url.includes('/api/account')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ accounts: [], trades: [trade] }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    useWorkbench.setState({ loaded: true, plans: [filledPlan] as any });
+    useAccount.setState({ loaded: true, trades: [trade] as any });
+
+    render(
+      <MemoryRouter>
+        <ExecutionDisciplinePanel />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/已归档事项（1）/)).toBeInTheDocument();
+      expect(screen.getByText('展开')).toBeInTheDocument();
+    });
+
+    // 点击展开
+    fireEvent.click(screen.getByText('展开'));
+    await waitFor(() => {
+      expect(screen.getByText('收起')).toBeInTheDocument();
+      expect(screen.getByText('[状态: 已闭环]')).toBeInTheDocument();
+    });
+  });
+
+  test('交易日收盘后引擎收盘扫描滞后且无计划时，生成今日必须处理补跑动作且不显示空态', async () => {
+    // 模拟 16:00 收盘后巡检窗
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-09-23T16:00:00'));
+
+    vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
+      available: true,
+      tradingDay: true,
+      persisted: {
+        closeScanDate: '2026-09-22', // 滞后昨日
+        lastMinutesDate: '2026-09-23',
+        lastMinutesAuditDate: '2026-09-23',
+        lastSellProtoDate: '2026-09-23',
+      },
+    });
+
+    useWorkbench.setState({ loaded: true, plans: [] });
+    useAccount.setState({ loaded: true, trades: [] });
+
+    render(
+      <MemoryRouter>
+        <ExecutionDisciplinePanel />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/今日必须处理（1）/)).toBeInTheDocument();
+      expect(screen.getByText('收盘扫描滞后')).toBeInTheDocument();
+      expect(screen.getByText('补跑收盘扫描')).toBeInTheDocument();
+      // 绝不能在引擎滞后时误显“今日暂无阻塞异常”
+      expect(screen.queryByText(/今日暂无阻塞异常/)).not.toBeInTheDocument();
+    });
+
+    vi.useRealTimers();
+  });
+
+  test('交易日分钟巡检日期虽为今天但未通过时展示「分钟巡检: 未通过」与必办待办', async () => {
+    vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
+      available: true,
+      tradingDay: true,
+      persisted: {
+        closeScanDate: '2026-09-23',
+        lastMinutesDate: '2026-09-23',
+        lastMinutesAuditDate: '2026-09-23',
+        lastMinutesAuditOk: false, // 巡检缺陷仍未修复
+        lastSellProtoDate: '2026-09-23',
+      },
+      lastMinutesAudit: { date: '2026-09-23', ok: false },
+    });
+
+    useWorkbench.setState({ loaded: true, plans: [] });
+    useAccount.setState({ loaded: true, trades: [] });
+
+    render(
+      <MemoryRouter>
+        <ExecutionDisciplinePanel />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('分钟巡检: 未通过')).toBeInTheDocument();
+      expect(screen.getByText('分钟巡检未过')).toBeInTheDocument();
+      expect(screen.getByText('补跑分钟巡检')).toBeInTheDocument();
+    });
+  });
+
+  test('点击补写分钟动作并确认时，正确调用 engineScan("minutes") 推进当日落盘', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-09-23T16:00:00'));
+
+    const scanSpy = vi.spyOn(engineApi, 'engineScan').mockResolvedValue({ ok: true });
+    vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
+      available: true,
+      tradingDay: true,
+      persisted: {
+        closeScanDate: '2026-09-23',
+        lastMinutesDate: '2026-09-22', // 分钟落盘滞后
+        lastMinutesAuditDate: '2026-09-23',
+        lastMinutesAuditOk: true,
+        lastSellProtoDate: '2026-09-23',
+      },
+    });
+
+    useWorkbench.setState({ loaded: true, plans: [] });
+    useAccount.setState({ loaded: true, trades: [] });
+
+    render(
+      <MemoryRouter>
+        <ExecutionDisciplinePanel />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('分钟落盘滞后')).toBeInTheDocument();
+      expect(screen.getByText('补写分钟')).toBeInTheDocument();
+    });
+
+    // 点击处置按钮打开确认弹窗
+    fireEvent.click(screen.getByText('补写分钟'));
+    await waitFor(() => {
+      expect(screen.getByText('立即前往处理')).toBeInTheDocument();
+    });
+
+    // 点击确认，验证调用的是 'minutes'（绝非仅补历史天的 'backfill'）
+    fireEvent.click(screen.getByText('立即前往处理'));
+    await waitFor(() => {
+      expect(scanSpy).toHaveBeenCalledWith('minutes');
+    });
+
+    vi.useRealTimers();
   });
 });
