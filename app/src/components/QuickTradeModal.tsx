@@ -11,7 +11,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Form, Select, InputNumber, DatePicker, TimePicker, Alert, Tag } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import type { ExecRow } from '../core/executionLedger';
+import { buildStructuredPlanClosurePatch, type ExecRow } from '../core/executionLedger';
+import { recordTelemetryMetric } from '../core/telemetry';
 import { computeExecutionAdvice } from '../core/executionAdvisor';
 import { useAccount, calcFees } from '../stores/account';
 import { useWorkbench } from '../stores/workbench';
@@ -50,16 +51,17 @@ export const QuickTradeModal: React.FC<Props> = ({ open, onClose, row, name }) =
 
   const basePrice = row?.basePrice || row?.planPrice || 10.0;
   const direction = row?.signalType === 'S' ? 'sell' : 'buy';
+  const hasOpenPrice = Boolean(row?.sigClose && row?.execOpen && row.sigClose > 0 && row.execOpen > 0);
 
-  // 开盘滑点预算建议
+  // 真实开盘滑点预算建议 (sigClose -> execOpen)
   const advice = useMemo(() => {
-    if (!row) return null;
+    if (!row || !hasOpenPrice) return null;
     return computeExecutionAdvice({
-      sigClose: basePrice,
-      openPrice: basePrice, // 默认以基准价为参考
+      sigClose: row.sigClose!,
+      openPrice: row.execOpen!,
       direction,
     });
-  }, [row, basePrice, direction]);
+  }, [row, hasOpenPrice, direction]);
 
   // 实时滑点与费用计算
   const { slipBp, feeCalc } = useMemo(() => {
@@ -76,10 +78,18 @@ export const QuickTradeModal: React.FC<Props> = ({ open, onClose, row, name }) =
   }, [watchedPrice, watchedQty, basePrice, direction]);
 
   const handleSubmit = async () => {
-    try {
-      const values = await form.validateFields();
-      if (!row) return;
+    if (!row) return;
 
+    // 1. 客户端表单校验：必填项校验失败由 AntD 提示并退出，不计入闭环失败指标
+    let values: any;
+    try {
+      values = await form.validateFields();
+    } catch {
+      return;
+    }
+
+    // 2. 真实执行成交录入与计划闭环，失败时记录 closureActionFails
+    try {
       setSubmitting(true);
       const dateStr = (values.date as Dayjs).format('YYYY-MM-DD');
       const timeStr = values.clock ? `${dateStr} ${(values.clock as Dayjs).format('HH:mm')}` : dateStr;
@@ -103,15 +113,13 @@ export const QuickTradeModal: React.FC<Props> = ({ open, onClose, row, name }) =
         baseDate: (row.execDate || row.sigDate) ?? undefined,
       });
 
-      // 联动将计划标记为已成交
-      await updatePlan(row.planId, {
-        execStatus: 'filled',
-        done: true,
-      });
+      // 联动将计划标记为已成交闭环
+      await updatePlan(row.planId, buildStructuredPlanClosurePatch('filled'));
 
       antd.message.success('实盘成交已录入，执行偏差台账已同步更新');
       onClose();
     } catch (err: any) {
+      recordTelemetryMetric('closureActionFails');
       if (err.message) antd.message.error(err.message);
     } finally {
       setSubmitting(false);
@@ -142,8 +150,16 @@ export const QuickTradeModal: React.FC<Props> = ({ open, onClose, row, name }) =
       destroyOnHidden
       width={520}
     >
-      {/* 滑点预算建议提示 */}
-      {advice && (
+      {/* 开盘滑点预算与缺失提示 */}
+      {!hasOpenPrice ? (
+        <Alert
+          type="info"
+          showIcon
+          title="【开盘滑点预算】开盘价缺失，无法预算"
+          description="该计划尚未锁定执行日开盘价快照（execOpen），无法计算开盘缺口预算；实际成交仍可按基准价测算实时滑点。"
+          style={{ marginBottom: 16 }}
+        />
+      ) : advice && (
         <Alert
           type={advice.budgetLevel === 'danger' ? 'error' : advice.budgetLevel === 'warning' ? 'warning' : 'info'}
           title={`【开盘滑点预算】${advice.statusLabel}：${advice.message}`}
@@ -153,21 +169,48 @@ export const QuickTradeModal: React.FC<Props> = ({ open, onClose, row, name }) =
       )}
 
       <div style={{ background: '#1a1f2c', padding: '10px 14px', borderRadius: 6, marginBottom: 16, fontSize: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-          <span style={{ color: 'var(--text-faint)' }}>基准价（{row.baseSource || 'open'}）：</span>
-          <span className="num" style={{ fontWeight: 600 }}>{basePrice.toFixed(2)} 元</span>
+        {/* 1. 预算滑点分栏 */}
+        <div style={{ borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 6, marginBottom: 6 }}>
+          <div style={{ fontWeight: 600, color: 'var(--text-bright)', marginBottom: 4 }}>
+            开盘滑点预算（信号收盘 → 开盘锁定）
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+            <span style={{ color: 'var(--text-faint)' }}>信号收盘价：</span>
+            <span className="num">{row.sigClose != null ? `${row.sigClose.toFixed(2)} 元` : '—'}</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+            <span style={{ color: 'var(--text-faint)' }}>执行日开盘价：</span>
+            <span className="num">{row.execOpen != null ? `${row.execOpen.toFixed(2)} 元` : '缺失'}</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ color: 'var(--text-faint)' }}>预算开盘滑点：</span>
+            <span className={`num ${advice ? (advice.slipBpEst >= 0 ? 'up' : 'down') : ''}`} style={{ fontWeight: 600 }}>
+              {advice ? `${advice.gapPct >= 0 ? '+' : ''}${advice.gapPct}% (${advice.slipBpEst >= 0 ? `+${advice.slipBpEst}` : advice.slipBpEst} bp)` : '无法预算'}
+            </span>
+          </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-          <span style={{ color: 'var(--text-faint)' }}>实时预估滑点：</span>
-          <span className={`num ${slipBp >= 0 ? 'up' : 'down'}`} style={{ fontWeight: 600 }}>
-            {slipBp >= 0 ? `+${slipBp}` : slipBp} bp ({slipBp > 0 ? '不利/买贵' : '有利/低买'})
-          </span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ color: 'var(--text-faint)' }}>税费总计预估：</span>
-          <span className="num" style={{ color: 'var(--warn)' }}>
-            {(feeCalc.commission + feeCalc.stampTax + feeCalc.transferFee).toFixed(2)} 元
-          </span>
+
+        {/* 2. 实际成交测算分栏 */}
+        <div>
+          <div style={{ fontWeight: 600, color: 'var(--text-bright)', marginBottom: 4 }}>
+            实际成交测算（基准价 → 录入成交价）
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+            <span style={{ color: 'var(--text-faint)' }}>基准价（{row.baseSource || 'open'}）：</span>
+            <span className="num" style={{ fontWeight: 600 }}>{basePrice.toFixed(2)} 元</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+            <span style={{ color: 'var(--text-faint)' }}>实时实际滑点：</span>
+            <span className={`num ${slipBp >= 0 ? 'up' : 'down'}`} style={{ fontWeight: 600 }}>
+              {slipBp >= 0 ? `+${slipBp}` : slipBp} bp ({slipBp > 0 ? '不利/买贵' : '有利/低买'})
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ color: 'var(--text-faint)' }}>税费总计预估：</span>
+            <span className="num" style={{ color: 'var(--warn)' }}>
+              {(feeCalc.commission + feeCalc.stampTax + feeCalc.transferFee).toFixed(2)} 元
+            </span>
+          </div>
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Modal, Form, Input, InputNumber, Select, Popconfirm, Tabs, Button, DatePicker, TimePicker } from 'antd';
 import dayjs from 'dayjs';
 import { PlusOutlined, SettingOutlined, ReloadOutlined, DownloadOutlined, UploadOutlined } from '@ant-design/icons';
@@ -8,7 +9,8 @@ import { useWatchlist } from '../stores/watchlist';
 import { useWorkbench } from '../stores/workbench';
 import { fetchQuotes, isMarketOpen, type LiveQuote } from '../api/market';
 import { todayStr } from '../api/workbench';
-import { resolveBase } from '../core/executionLedger';
+import { resolveBase, buildStructuredPlanClosurePatch } from '../core/executionLedger';
+import { recordTelemetryMetric } from '../core/telemetry';
 import { downloadTradesCsv, parseTradesCsv } from '../utils/csv';
 import { antd } from '../antd-static';
 import SideHedgePanel from '../components/SideHedgePanel';
@@ -22,6 +24,18 @@ export default function Account() {
   const { accounts, trades, loaded, loadAll, addAccount, removeAccount, addTrade, removeTrade } = useAccount();
   const { stocks } = useWatchlist();
   const { plans, loaded: wbLoaded, loadAll: wbLoadAll, reload: wbReload, updatePlan } = useWorkbench();
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const targetTab = tabParam === 'execLedger' ? 'execution' : (tabParam || 'trades');
+  const [activeTab, setActiveTab] = useState(targetTab);
+
+  useEffect(() => {
+    const current = tabParam === 'execLedger' ? 'execution' : (tabParam || 'trades');
+    if (current && current !== activeTab) {
+      setActiveTab(current);
+    }
+  }, [tabParam, activeTab]);
 
   // 首次进入从本地数据服务拉取（数据存 data/account.json）；工作台计划并行拉取（P2 执行台账关联用）
   // 任一数据源失败记录失败态（执行偏差 Tab 显示重试），不再永久吞掉卡 loading
@@ -136,10 +150,15 @@ export default function Account() {
     };
     try {
       await addTrade(t);
-      // 执行日当天且计划尚无 execOpen 快照 → 回写计划（与引擎 lockExecOpens 同口径，未成交行/后续展示共用）
-      if (plan && plan.execOpen == null && liveOpen != null && liveOpen > 0) {
-        updatePlan(plan.id, { execOpen: +liveOpen.toFixed(3) })
-          .catch(() => { /* 回写失败不阻塞成交保存，引擎快照兜底 */ });
+      // 关联计划闭环：同步标记 execStatus='filled'、done=true，执行日当天无 execOpen 时回写开盘价
+      if (plan) {
+        const patch = buildStructuredPlanClosurePatch('filled', {
+          liveOpen: plan.execOpen == null && liveOpen != null && liveOpen > 0 ? liveOpen : undefined,
+        });
+        updatePlan(plan.id, patch).catch(() => {
+          recordTelemetryMetric('closureActionFails');
+          /* 回写失败不阻塞成交保存，引擎快照兜底 */
+        });
       }
       const feeSum = fees.commission + fees.stampTax + fees.transferFee;
       antd.message.success(`${v.direction === 'buy' ? '买入' : '卖出'}记录已保存，税费合计 ${feeSum.toFixed(2)} 元`);
@@ -222,7 +241,7 @@ export default function Account() {
       const { trades: parsed, errors } = parseTradesCsv(await file.text());
       const fails = [...errors];
       if (parsed.length === 0) {
-        antd.notification.error({ message: '导入失败', description: fails[0] ?? '文件中没有可识别的交易行' });
+        antd.notification.error({ title: '导入失败', description: fails[0] ?? '文件中没有可识别的交易行' });
         return;
       }
       // 账户名 → id 映射；导入中出现新账户名则自动创建
@@ -264,7 +283,7 @@ export default function Account() {
       if (ok > 0) antd.message.success(`导入成功 ${ok} 笔交易记录`);
       if (fails.length > 0) {
         antd.notification.warning({
-          message: `有 ${fails.length} 条未导入`,
+          title: `有 ${fails.length} 条未导入`,
           description: fails.slice(0, 8).join('\n') + (fails.length > 8 ? `\n…等 ${fails.length} 条` : ''),
         });
       }
@@ -335,7 +354,11 @@ export default function Account() {
       {/* 交易记录 / 持仓汇总 分 Tab 呈现 */}
       <div className="panel sec">
         <Tabs
-          defaultActiveKey="trades"
+          activeKey={activeTab}
+          onChange={(k) => {
+            setActiveTab(k);
+            setSearchParams({ tab: k });
+          }}
           items={[
             {
               key: 'trades',

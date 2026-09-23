@@ -15,8 +15,11 @@ import { useWorkbench } from '../stores/workbench';
 import { fetchKLine } from '../api/market';
 import {
   computeExecLedger, execWindowBars, summarizeExecMonthly,
+  buildStructuredPlanClosurePatch,
   type ExecMissReason, type ExecRow,
 } from '../core/executionLedger';
+import { recordTelemetryMetric } from '../core/telemetry';
+import { antd } from '../antd-static';
 import DataStateView from './DataStateView';
 import { isExecutablePlan } from './TradePlanSelect';
 import { QuickTradeModal } from './QuickTradeModal';
@@ -79,13 +82,23 @@ export default function ExecLedgerPanel({ plans, trades, loading, failed = false
     return (code: string) => m.get(code) ?? '';
   }, [plans, trades]);
 
-  /** suspect/已落定行的确认与撤销（引擎不自动改写，missReason=limit → blocked 别名） */
+  /** suspect/已落定行的确认与撤销（引擎不自动改写，missReason=limit → blocked 别名，落定统一写 done=true） */
   const settle = async (planId: string, reason: ExecMissReason | null) => {
+    const hasTrades = trades.some((t) => t.planId === planId);
+    if (!reason && hasTrades) {
+      antd.message.warning('该计划已有真实成交记录，禁止撤销为未闭环');
+      return;
+    }
     setSettling(planId);
     try {
-      await updatePlan(planId, reason
-        ? { execStatus: reason === 'limit' ? 'blocked' : 'missed', missReason: reason }
-        : { execStatus: 'pending', missReason: null });
+      const action = reason ? (reason === 'limit' ? 'blocked' : 'missed') : 'reopen';
+      const patch = buildStructuredPlanClosurePatch(action, { reason, hasTrades });
+      if (Object.keys(patch).length > 0) {
+        await updatePlan(planId, patch);
+      }
+    } catch {
+      recordTelemetryMetric('closureActionFails');
+      antd.message.error('执行状态更新失败：本地数据服务未启动或网络异常');
     } finally {
       setSettling(null);
     }
@@ -214,6 +227,13 @@ function ExecRowView({ r, name, settling, reasonDraft, onDraft, onSettle, onUndo
         {r.basePrice != null ? r.basePrice.toFixed(2) : '—'}
         {r.baseSource && (
           <span className="tag tag-warn" style={{ marginLeft: 4, fontSize: 10 }}>{BASE_LABEL[r.baseSource]}</span>
+        )}
+        {r.execOpen != null && r.sigClose != null && (
+          <div style={{ fontSize: 10, color: 'var(--text-faint)' }} title="开盘滑点预算 (sigClose -> execOpen)">
+            预算: {r.signalType === 'B'
+              ? `${((r.execOpen / r.sigClose - 1) * 10000 >= 0 ? '+' : '')}${((r.execOpen / r.sigClose - 1) * 10000).toFixed(0)}`
+              : `${((1 - r.execOpen / r.sigClose) * 10000 >= 0 ? '+' : '')}${((1 - r.execOpen / r.sigClose) * 10000).toFixed(0)}`}bp
+          </div>
         )}
       </td>
       <td className="num">{r.fillPrice != null ? `${r.fillPrice.toFixed(2)} / ${r.fillQty?.toLocaleString()}` : '—'}</td>

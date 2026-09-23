@@ -18,16 +18,20 @@ import { useWorkbench } from '../stores/workbench';
 import { PositionSizerCard } from '../components/PositionSizer';
 import { fetchQuotes, fetchKLine, type LiveQuote } from '../api/market';
 import { injectLiveWeek, engineWeeklySignals, atrRatioOf } from '../core/indicators';
+import { isStructuredBsPlan } from '../core/executionLedger';
 import type { KLineItem } from '../core/types';
 import { fetchGlobalQuotes, type OverseasItem } from '../api/dashboard';
 import {
   fetchEarnings, fetchLifts, fetchDividends, todayStr,
-  type CalendarItem, type CalendarKind, type DiaryMood, type StockNote,
+  type CalendarItem, type CalendarKind, type DiaryMood, type StockNote, type PlanItem,
 } from '../api/workbench';
 import { useRealData } from '../hooks/useRealData';
 import { antd } from '../antd-static';
 import { QuantSnapshotReview } from '../components/QuantSnapshotReview';
 import { EngineHeartbeatBanner } from '../components/EngineHeartbeatBanner';
+import { ExecutionDisciplinePanel } from '../components/ExecutionDisciplinePanel';
+import { PlanRiskReviewModal } from '../components/PlanRiskReviewModal';
+import { isRiskReviewCurrent } from '../core/profitRealization';
 import { AIAnalysisDrawer } from '../components/aiAnalysis/AIAnalysisDrawer';
 import { fetchSnapshotApi } from '../api/quant';
 import type { AnalysisSnapshot } from '../core/quant';
@@ -102,6 +106,8 @@ export default function Workbench() {
       </div>
       {/* 引擎心跳守护与漏扫自愈横幅（异常时黄色警报，正常时静默） */}
       <EngineHeartbeatBanner />
+      {/* 实盘收益兑现与执行纪律总控面板 */}
+      <ExecutionDisciplinePanel />
       <div className="panel sec">
         <Tabs
           activeKey={tab}
@@ -245,6 +251,66 @@ const AI_STATUS_META: Record<string, { label: string; cls: string; tip: string }
   unknown: { label: '状态未知', cls: 'tag-engine', tip: '大模型服务超时或数据缺失，状态待查' },
 };
 
+/** 计划 AI 排雷复核徽章与操作入口 */
+function PlanReviewBadge({ plan, onClick }: { plan: PlanItem; onClick: () => void }) {
+  const isCurrent = isRiskReviewCurrent(plan);
+  const isExpired = Boolean(
+    plan.riskReviewSnapshotId && plan.aiSnapshotId && plan.riskReviewSnapshotId !== plan.aiSnapshotId,
+  );
+
+  if (isCurrent) {
+    if (plan.riskReviewDecision === 'execute') {
+      return (
+        <span className="tag tag-up" style={{ cursor: 'pointer', marginLeft: 4 }} onClick={onClick} title="点击查看或修改复核决策">
+          已复核(照常)
+        </span>
+      );
+    }
+    if (plan.riskReviewDecision === 'watch') {
+      return (
+        <span className="tag tag-warn" style={{ cursor: 'pointer', marginLeft: 4 }} onClick={onClick} title="点击查看或修改复核决策">
+          已复核(观察)
+        </span>
+      );
+    }
+    if (plan.riskReviewDecision === 'manual-skip') {
+      return (
+        <span className="tag tag-down" style={{ cursor: 'pointer', marginLeft: 4 }} onClick={onClick} title="点击查看或修改复核决策">
+          已人工跳过
+        </span>
+      );
+    }
+  }
+
+  if (isExpired) {
+    return (
+      <button className="ghost-btn" style={{ padding: '1px 6px', fontSize: 11, marginLeft: 4, borderColor: '#ff4d4f', color: '#ff4d4f' }} onClick={onClick}>
+        复核过期
+      </button>
+    );
+  }
+
+  if (plan.aiReviewStatus && ['yellow', 'red', 'unknown'].includes(plan.aiReviewStatus)) {
+    return (
+      <button
+        className="ghost-btn"
+        style={{
+          padding: '1px 6px',
+          fontSize: 11,
+          marginLeft: 4,
+          borderColor: plan.aiReviewStatus === 'red' ? '#ff4d4f' : 'var(--warn)',
+          color: plan.aiReviewStatus === 'red' ? '#ff4d4f' : 'var(--warn)',
+        }}
+        onClick={onClick}
+      >
+        待人工复核
+      </button>
+    );
+  }
+
+  return null;
+}
+
 /** 盘前清单四步流程 + 仓位计算器（onToDiary：引擎计划一键转日记素材） */
 function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) => void; initialCode?: string }) {
   const navigate = useNavigate();
@@ -253,12 +319,14 @@ function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) =>
   const { trades, loaded } = useAccount();
   const { stocks } = useWatchlist();
   const { fee } = useFeeConfig();
-  const { plans, notes, addPlan, togglePlan, removePlan } = useWorkbench();
+  const { plans, notes, addPlan, togglePlan, updatePlan, removePlan } = useWorkbench();
 
   // AI 只读快照抽屉状态（免重复计算）
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [preloadedSnapshot, setPreloadedSnapshot] = useState<AnalysisSnapshot | null>(null);
   const [aiDrawerTarget, setAiDrawerTarget] = useState<{ code?: string; name?: string }>({});
+  // 人工复核弹窗状态
+  const [reviewTargetPlan, setReviewTargetPlan] = useState<PlanItem | null>(null);
 
   const handleOpenAiSnapshot = async (snapshotId: string, code?: string, name?: string) => {
     try {
@@ -494,9 +562,15 @@ function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) =>
           <ul className="wb-plan-list">
             {todayPlans.map((p) => {
               const sig = p.source === 'engine' && p.signalType ? SIGNAL_META[p.signalType] : null;
+              const isStructured = isStructuredBsPlan(p);
               return (
                 <li key={p.id} className={p.done ? 'done' : ''}>
-                  <Checkbox checked={p.done} onChange={() => togglePlan(p.id).catch(() => antd.message.error('保存失败：本地数据服务未启动'))} />
+                  <Checkbox
+                    checked={p.done}
+                    disabled={isStructured}
+                    title={isStructured ? '结构化引擎计划已锁定：由成交、未成交落定或人工跳过自动闭环' : undefined}
+                    onChange={isStructured ? undefined : () => togglePlan(p.id).catch(() => antd.message.error('保存失败：本地数据服务未启动'))}
+                  />
                   {p.source === 'engine' && <span className="tag tag-engine">引擎</span>}
                   {sig && <span className={`tag ${sig.cls}`}>{sig.label}</span>}
                   <span className="wb-plan-text">{p.text}</span>
@@ -510,6 +584,10 @@ function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) =>
                     >
                       AI: {AI_STATUS_META[p.aiReviewStatus]?.label || p.aiReviewStatus}
                     </span>
+                  )}
+                  {/* 人工复核状态与操作入口 */}
+                  {p.source === 'engine' && (
+                    <PlanReviewBadge plan={p} onClick={() => setReviewTargetPlan(p)} />
                   )}
                   {p.source === 'engine' && (
                     <button
@@ -562,6 +640,14 @@ function PreChecklist({ onToDiary, initialCode }: { onToDiary: (text: string) =>
         }
         targetName={aiDrawerTarget.name}
         preloadedSnapshot={preloadedSnapshot}
+      />
+
+      {/* 计划 AI 排雷人工复核弹窗 */}
+      <PlanRiskReviewModal
+        open={Boolean(reviewTargetPlan)}
+        onClose={() => setReviewTargetPlan(null)}
+        plan={reviewTargetPlan}
+        onSave={updatePlan}
       />
     </div>
   );

@@ -257,7 +257,7 @@ export default function AlertEngine() {
 
         // 应用内通知
         antd.notification.open({
-          message: `预警触发 · ${rule.name}`,
+          title: `预警触发 · ${rule.name}`,
           description: msg,
           duration: 5,
         });
@@ -299,7 +299,7 @@ export default function AlertEngine() {
           }
           // 触及/跳空为纪律级事件驻留显示（duration 0 手动关闭），接近提醒 5s 自动关闭
           antd.notification.open({
-            message: `止损预警 · ${p.name}`,
+            title: `止损预警 · ${p.name}`,
             description: a.message,
             duration: a.kind === 'near' ? 5 : 0,
           });
@@ -352,7 +352,7 @@ export default function AlertEngine() {
           new Notification(`异动提醒 · ${s.name}`, { body: s.message });
         }
         antd.notification.open({
-          message: `异动提醒 · ${s.name}`,
+          title: `异动提醒 · ${s.name}`,
           description: s.message,
           duration: 5,
         });
