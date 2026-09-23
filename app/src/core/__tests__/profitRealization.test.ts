@@ -149,6 +149,25 @@ describe('summarizeEngineCompleteness · 引擎完整性总结', () => {
     expect(resSell.laggedItems).toContain('15:20卖出协议未运行');
   });
 
+  test('交易日巡检日期虽为今天但结果失败时严禁误报为通过', () => {
+    const auditFailedStatus = {
+      available: true,
+      tradingDay: true,
+      persisted: {
+        closeScanDate: TODAY,
+        lastMinutesDate: TODAY,
+        lastMinutesAuditDate: TODAY,
+        lastMinutesAuditOk: false, // 服务端发现缺陷
+        lastSellProtoDate: TODAY,
+      },
+      lastMinutesAudit: { date: TODAY, ok: false },
+    };
+    const res = summarizeEngineCompleteness(auditFailedStatus, TODAY);
+    expect(res.minutesAuditOk).toBe(false);
+    expect(res.level).toBe('red');
+    expect(res.laggedItems).toContain('15:15分钟巡检未通过');
+  });
+
   test('交易日全部按时完成输出 green 正常', () => {
     const okStatus = {
       available: true,
@@ -157,8 +176,10 @@ describe('summarizeEngineCompleteness · 引擎完整性总结', () => {
         closeScanDate: TODAY,
         lastMinutesDate: TODAY,
         lastMinutesAuditDate: TODAY,
+        lastMinutesAuditOk: true,
         lastSellProtoDate: TODAY,
       },
+      lastMinutesAudit: { date: TODAY, ok: true },
     };
     const now1530 = new Date(`${TODAY}T15:30:00`);
     const res = summarizeEngineCompleteness(okStatus, TODAY, now1530);
@@ -295,6 +316,109 @@ describe('buildDailyDisciplineSummary · 每日总控看板数据组装', () => 
     expect(summary.actions.length).toBeGreaterThan(0);
     // 红色信号排在最前
     expect(summary.actions[0].level).toBe('red');
+    // 已归档绿色动作完整保留在 actions 结尾
+    const archived = summary.actions.filter((a) => a.bucket === 'archived');
+    expect(archived.length).toBeGreaterThan(0);
+    expect(archived[0].level).toBe('green');
+  });
+
+  test('交易日 15:15 后引擎收盘扫描滞后即使无任何计划也生成今日必办动作', () => {
+    const now1600 = new Date(`${TODAY}T16:00:00`);
+    const summary = buildDailyDisciplineSummary({
+      plans: [],
+      trades: [],
+      rows: [],
+      today: TODAY,
+      now: now1600,
+      engineStatus: {
+        available: true,
+        tradingDay: true,
+        persisted: {
+          closeScanDate: '2026-09-22', // 滞后昨日
+          lastMinutesDate: TODAY,
+          lastMinutesAuditDate: TODAY,
+          lastSellProtoDate: TODAY,
+        },
+      },
+    });
+
+    expect(summary.engine.level).toBe('red');
+    expect(summary.actions.length).toBeGreaterThan(0);
+    const closeAction = summary.actions.find((a) => a.signalCode === 'ENGINE_CLOSE_SCAN_LAGGED');
+    expect(closeAction).toBeDefined();
+    expect(closeAction?.level).toBe('red');
+    expect(closeAction?.bucket).toBe('today');
+    expect(closeAction?.actionCode).toBe('rerun-engine');
+  });
+
+  test('引擎离线时生成 start-engine 全局必办动作', () => {
+    const summary = buildDailyDisciplineSummary({
+      plans: [],
+      trades: [],
+      rows: [],
+      today: TODAY,
+      engineStatus: null,
+    });
+
+    expect(summary.engine.level).toBe('red');
+    const offlineAction = summary.actions.find((a) => a.signalCode === 'ENGINE_OFFLINE');
+    expect(offlineAction).toBeDefined();
+    expect(offlineAction?.level).toBe('red');
+    expect(offlineAction?.bucket).toBe('today');
+    expect(offlineAction?.actionCode).toBe('start-engine');
+  });
+
+  test('交易日分钟落盘滞后时生成 rerun-minutes 动作调用当日分钟保存接口', () => {
+    const now1600 = new Date(`${TODAY}T16:00:00`);
+    const summary = buildDailyDisciplineSummary({
+      plans: [],
+      trades: [],
+      rows: [],
+      today: TODAY,
+      now: now1600,
+      engineStatus: {
+        available: true,
+        tradingDay: true,
+        persisted: {
+          closeScanDate: TODAY,
+          lastMinutesDate: '2026-09-22', // 分钟落盘滞后
+          lastMinutesAuditDate: TODAY,
+          lastMinutesAuditOk: true,
+          lastSellProtoDate: TODAY,
+        },
+      },
+    });
+
+    const minAction = summary.actions.find((a) => a.signalCode === 'ENGINE_MINUTES_LAGGED');
+    expect(minAction).toBeDefined();
+    expect(minAction?.actionCode).toBe('rerun-minutes');
+    expect(minAction?.actionLabel).toBe('补写分钟');
+  });
+
+  test('处置动作列表按 red (today) > yellow (pending) > green (archived) 严格排序', () => {
+    const plans = [
+      makePlan({ id: 'p_green', date: TODAY, done: true }),
+      makePlan({ id: 'p_yellow', date: TODAY, aiReviewStatus: 'yellow', aiSnapshotId: 's_y' }),
+      makePlan({ id: 'p_red', date: TODAY, aiReviewStatus: 'red', aiSnapshotId: 's_r' }),
+    ];
+    const rows = [
+      makeRow({ planId: 'p_green', status: 'filled', tradeIds: ['t1'] }),
+      makeRow({ planId: 'p_yellow', status: 'pending', tradeIds: [] }),
+      makeRow({ planId: 'p_red', status: 'pending', tradeIds: [] }),
+    ];
+    const summary = buildDailyDisciplineSummary({
+      plans,
+      trades: [{ id: 't1', planId: 'p_green', code: '600519', direction: 'buy', price: 1600, qty: 100, time: `${TODAY} 09:35` }],
+      rows,
+      today: TODAY,
+      engineStatus: { available: true, tradingDay: false, persisted: {} },
+    });
+
+    expect(summary.actions.length).toBe(3);
+    expect(summary.actions[0].level).toBe('red');
+    expect(summary.actions[1].level).toBe('yellow');
+    expect(summary.actions[2].level).toBe('green');
+    expect(summary.actions[2].bucket).toBe('archived');
   });
 });
 
@@ -383,6 +507,48 @@ describe('buildMonthlyRealizationSummary · 月度收益兑现摘要', () => {
     expect(hit).toBeDefined();
     expect(hit?.level).toBe('red');
     expect(hit?.reason).toContain('AI 红色风险');
+  });
+
+  test('人工跳过后又有关联成交时检出冲突进入月报待处理事项且不进入残差', () => {
+    const plans = [
+      makePlan({
+        id: 'p_conflict',
+        code: '000001',
+        codeName: '平安银行',
+        date: '2026-09-16',
+        riskReviewDecision: 'manual-skip', // 标记了人工跳过
+      }),
+    ];
+    const rows = [
+      makeRow({
+        planId: 'p_conflict',
+        month: MONTH,
+        status: 'filled',
+        tradeIds: ['t_pa'],
+        basePrice: 12,
+        fillPrice: 12.1,
+        fillQty: 1000,
+      }),
+    ];
+    const trades: ExecTradeLike[] = [
+      { id: 't_pa', planId: 'p_conflict', code: '000001', direction: 'buy', price: 12.1, qty: 1000, time: '2026-09-16 10:00' },
+    ];
+
+    const monthly = buildMonthlyRealizationSummary({
+      plans,
+      trades,
+      rows,
+      month: MONTH,
+    });
+
+    // 1. 冲突项必须进入月报未处理红黄事项
+    const conflictHit = monthly.unresolvedAttentionList.find((x) => x.planId === 'p_conflict');
+    expect(conflictHit).toBeDefined();
+    expect(conflictHit?.level).toBe('red');
+    expect(conflictHit?.reason).toBe('计划状态冲突');
+
+    // 2. 状态冲突严禁误入待复盘残差
+    expect(monthly.residualList.some((x) => x.planId === 'p_conflict')).toBe(false);
   });
 });
 

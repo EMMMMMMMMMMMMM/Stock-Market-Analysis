@@ -126,7 +126,12 @@ export function summarizeEngineCompleteness(
       closeScanDate?: string | null;
       lastMinutesDate?: string | null;
       lastMinutesAuditDate?: string | null;
+      lastMinutesAuditOk?: boolean | null;
       lastSellProtoDate?: string | null;
+    };
+    lastMinutesAudit?: {
+      date?: string | null;
+      ok?: boolean | null;
     };
   } | null,
   today: string = new Date().toISOString().slice(0, 10),
@@ -151,7 +156,9 @@ export function summarizeEngineCompleteness(
   const p = engineStatus.persisted || {};
   const closeScanOk = p.closeScanDate === today;
   const minutesOk = p.lastMinutesDate === today;
-  const minutesAuditOk = p.lastMinutesAuditDate === today;
+  // 巡检通过条件：不仅日期是今天，且结果必须显式为通过（未发生缺陷未修复）
+  const minutesAuditPassed = p.lastMinutesAuditOk ?? engineStatus.lastMinutesAudit?.ok ?? (p.lastMinutesAuditDate === today);
+  const minutesAuditOk = p.lastMinutesAuditDate === today && minutesAuditPassed === true;
   const sellProtocolOk = p.lastSellProtoDate === today;
 
   // 15:15 / 15:20 之后进入收盘完整性检查窗
@@ -162,14 +169,16 @@ export function summarizeEngineCompleteness(
   const laggedItems: string[] = [];
   if (isTradingDay && isPost1515 && !closeScanOk) laggedItems.push('15:05收盘扫描未落盘');
   if (isTradingDay && isPost1515 && !minutesOk) laggedItems.push('15:10分钟数据未落盘');
-  if (isTradingDay && isPost1515 && !minutesAuditOk) laggedItems.push('15:15分钟巡检未通过');
+  if (isTradingDay && (isPost1515 ? !minutesAuditOk : (p.lastMinutesAuditDate === today && !minutesAuditPassed))) {
+    laggedItems.push('15:15分钟巡检未通过');
+  }
   if (isTradingDay && isPost1520 && !sellProtocolOk) laggedItems.push('15:20卖出协议未运行');
 
   const isLagged = laggedItems.length > 0;
-  // 方案 4.9 严格判定：交易日 15:15 后收盘扫描未落盘、分钟巡检未过，或 15:20 后卖出协议未运行均属必须当天处理的红色信号
+  // 方案 4.9 严格判定：交易日 15:15 后收盘扫描未落盘、分钟巡检未过（或已检出失败），或 15:20 后卖出协议未运行均属必须当天处理的红色信号
   const isRed = isTradingDay && (
     (isPost1515 && !closeScanOk) ||
-    (isPost1515 && !minutesAuditOk) ||
+    (isPost1515 ? !minutesAuditOk : (p.lastMinutesAuditDate === today && !minutesAuditPassed)) ||
     (isPost1520 && !sellProtocolOk)
   );
 
@@ -411,8 +420,8 @@ export function suggestControlAction(input: {
       deadline: '月末前落定',
       condition: '选择未成交原因或补录成交',
       actionCode: 'mark-missed',
-      actionLabel: '确认未成交',
-      detail: '已超 5 个交易日未成交，请落定原因',
+      actionLabel: '前往执行台账落定',
+      detail: `计划执行日 ${row.execDate} 已超 5 个交易日未成交，请人工落定`,
       code: plan.code,
       planId: plan.id,
     };
@@ -446,7 +455,8 @@ export function buildDailyDisciplineSummary(input: {
   const now = input.now || new Date();
   const engine = summarizeEngineCompleteness(input.engineStatus, today, now);
 
-  const todayPlans = input.plans.filter((p) => isStructuredBsPlan(p) && p.date === today);
+  const allStructuredPlans = input.plans.filter((p) => isStructuredBsPlan(p));
+  const todayPlans = allStructuredPlans.filter((p) => p.date === today);
   const ai = summarizeAiReview(todayPlans);
 
   let pending = 0;
@@ -456,8 +466,6 @@ export function buildDailyDisciplineSummary(input: {
   let blocked = 0;
   let manualSkip = 0;
   let needsFix = 0;
-
-  const actions: ControlActionSuggestion[] = [];
 
   for (const p of todayPlans) {
     const r = input.rows.find((row) => row.planId === p.id);
@@ -481,15 +489,96 @@ export function buildDailyDisciplineSummary(input: {
     } else {
       pending++;
     }
+  }
+
+  // 处置动作收集：全量扫描结构化计划（包含历史到期未落定、超5交易日未成交等跨日待办）
+  const actions: ControlActionSuggestion[] = [];
+
+  // 1. 全局引擎完整性异常动作生成（交易日 15:15 后的漏扫/滞后/离线均为全局待办）
+  if (!engine.available) {
+    actions.push({
+      signalCode: 'ENGINE_OFFLINE',
+      signalName: '引擎服务离线',
+      level: 'red',
+      bucket: 'today',
+      deadline: '发现当日',
+      condition: '启动本地 3210 引擎服务',
+      actionCode: 'start-engine',
+      actionLabel: '检查服务',
+      detail: '本地数据服务未启动或无法连接，请在终端执行 npm start',
+    });
+  } else if (engine.tradingDay && engine.laggedItems.length > 0) {
+    if (engine.laggedItems.includes('15:05收盘扫描未落盘')) {
+      actions.push({
+        signalCode: 'ENGINE_CLOSE_SCAN_LAGGED',
+        signalName: '收盘扫描滞后',
+        level: 'red',
+        bucket: 'today',
+        deadline: '当日或次日 09:20 前',
+        condition: '补跑收盘扫描与生成日报',
+        actionCode: 'rerun-engine',
+        actionLabel: '补跑收盘扫描',
+        detail: '15:05 收盘扫描未落盘，请立即补跑',
+      });
+    }
+    if (engine.laggedItems.includes('15:15分钟巡检未通过')) {
+      actions.push({
+        signalCode: 'ENGINE_MINUTES_AUDIT_LAGGED',
+        signalName: '分钟巡检未过',
+        level: 'red',
+        bucket: 'today',
+        deadline: '当日收盘后',
+        condition: '补写分钟或重跑巡检',
+        actionCode: 'rerun-minutes-audit',
+        actionLabel: '补跑分钟巡检',
+        detail: '15:15 分钟巡检未通过，请检查分时行情源',
+      });
+    }
+    if (engine.laggedItems.includes('15:20卖出协议未运行')) {
+      actions.push({
+        signalCode: 'ENGINE_SELL_PROTO_LAGGED',
+        signalName: '卖出协议未运行',
+        level: 'red',
+        bucket: 'today',
+        deadline: '当日或次日 09:20 前',
+        condition: '补跑卖出协议并推演计划',
+        actionCode: 'rerun-sell-protocol',
+        actionLabel: '补跑卖出协议',
+        detail: '15:20 卖出协议未运行，请立即补跑',
+      });
+    }
+    if (engine.laggedItems.includes('15:10分钟数据未落盘')) {
+      actions.push({
+        signalCode: 'ENGINE_MINUTES_LAGGED',
+        signalName: '分钟落盘滞后',
+        level: 'yellow',
+        bucket: 'pending',
+        deadline: '当日或次日收盘前',
+        condition: '补写分钟数据',
+        actionCode: 'rerun-minutes',
+        actionLabel: '补写分钟',
+        detail: '15:10 分钟数据未落盘，请立即补写当日分钟',
+      });
+    }
+  }
+
+  // 2. 计划级处置动作收集（包含已归档记录，供前端面板折叠展示）
+  for (const p of allStructuredPlans) {
+    const r = input.rows.find((row) => row.planId === p.id);
+    const relatedTrades = input.trades.filter((t) => t.planId === p.id);
+    const isSkip = p.riskReviewDecision === 'manual-skip';
+    const hasTrades = relatedTrades.length > 0;
+    const hasConflict = isSkip && hasTrades;
 
     const action = suggestControlAction({ plan: p, row: r, hasConflict });
-    if (action && action.level !== 'green') {
+    if (action) {
       actions.push(action);
     }
   }
 
-  // 排序：红色置顶，黄色次之
-  actions.sort((a, b) => (a.level === 'red' ? -1 : b.level === 'red' ? 1 : 0));
+  // 排序：红色置顶，黄色次之，绿色已归档末尾
+  const levelWeight: Record<ControlSignalLevel, number> = { red: 0, yellow: 1, green: 2 };
+  actions.sort((a, b) => (levelWeight[a.level] ?? 2) - (levelWeight[b.level] ?? 2));
 
   return {
     date: today,
@@ -548,6 +637,11 @@ export function buildMonthlyRealizationSummary(input: {
 
   for (const p of monthPlans) {
     const r = monthRows.find((row) => row.planId === p.id);
+    const relatedTrades = input.trades.filter((t) => t.planId === p.id);
+    const isSkip = p.riskReviewDecision === 'manual-skip';
+    const hasTrades = relatedTrades.length > 0;
+    const hasConflict = isSkip && hasTrades;
+
     const leak = classifyExecutionLeak({ row: r, plan: p });
     primaryLeakCounts[leak.primaryLeak]++;
 
@@ -568,8 +662,8 @@ export function buildMonthlyRealizationSummary(input: {
     if (r?.status === 'pending' || !r) {
       pendingClosureCount++;
       pendingClosureList.push({ planId: p.id, code: p.code || '', codeName: p.codeName });
-    } else if (leak.primaryLeak === 'normal' && r.status !== 'filled') {
-      // 已闭环但非成交且未被前四类漏损主归因解释的记录，归入待复盘残差
+    } else if (!hasConflict && leak.primaryLeak === 'normal' && r.status !== 'filled') {
+      // 已闭环但非成交且未被前四类漏损主归因解释的记录，归入待复盘残差（状态冲突不作为残差）
       residualList.push({
         planId: p.id,
         code: p.code || '',
@@ -579,7 +673,7 @@ export function buildMonthlyRealizationSummary(input: {
     }
 
     // 收集月报未处理红黄事项（AI 风险未复核、计划到期未落定、状态冲突等）
-    const sig = classifyControlSignal({ plan: p, row: r });
+    const sig = classifyControlSignal({ plan: p, row: r, hasConflict });
     if (sig.level === 'red' || sig.level === 'yellow') {
       // 规则：
       // 1. 红色运营信号（含已成交但 AI 红色风险未复核、伪闭环、冲突等）一律全量纳入；
