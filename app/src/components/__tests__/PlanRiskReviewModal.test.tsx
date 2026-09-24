@@ -16,10 +16,18 @@ import { PlanRiskReviewModal } from '../PlanRiskReviewModal';
 import type { PlanItem } from '../../api/workbench';
 import { bindAntd } from '../../antd-static';
 import { resetTelemetryForTest, getTelemetryData } from '../../core/telemetry';
+import { setRolloutStageForTest } from '../../core/rolloutStages';
 
 describe('PlanRiskReviewModal · AI 排雷人工复核交互', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetTelemetryForTest();
+    // 默认写入测试开启阶段 2（放行 AI 复核写入）
+    setRolloutStageForTest(2);
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true }),
+    });
     bindAntd(
       {
         success: vi.fn(),
@@ -36,6 +44,7 @@ describe('PlanRiskReviewModal · AI 排雷人工复核交互', () => {
 
   afterEach(() => {
     cleanup();
+    localStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -176,8 +185,9 @@ describe('PlanRiskReviewModal · AI 排雷人工复核交互', () => {
     expect(screen.getByText('排雷快照缺失')).toBeInTheDocument();
   });
 
-  test('灰度开关 SR_AI_RISK_REVIEW_ENABLED 为 false 时显示只读保护提示且确认按钮禁用', () => {
-    localStorage.setItem('SR_AI_RISK_REVIEW_ENABLED', 'false');
+  test('灰度阶段 1 默认状态下显示只读保护提示且确认按钮禁用 (P1-第一轮安全只读)', () => {
+    // 显式切回阶段 1（只读状态）
+    localStorage.setItem('SR_ROLLOUT_STAGE', '1');
 
     render(
       <PlanRiskReviewModal

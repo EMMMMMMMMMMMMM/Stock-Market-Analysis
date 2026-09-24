@@ -14,6 +14,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Radio, Input, Alert, Tag, Form } from 'antd';
 import type { PlanItem } from '../api/workbench';
 import { isRiskReviewCurrent } from '../core/profitRealization';
+import { isAiReviewWriteEnabled } from '../core/rolloutStages';
 import { buildStructuredPlanClosurePatch } from '../core/executionLedger';
 import { recordTelemetryMetric } from '../core/telemetry';
 import { antd } from '../antd-static';
@@ -30,10 +31,8 @@ export const PlanRiskReviewModal: React.FC<Props> = ({ open, onClose, plan, onSa
   const [decision, setDecision] = useState<'execute' | 'watch' | 'manual-skip'>('execute');
   const [saving, setSaving] = useState(false);
 
-  // 灰度与回滚开关：默认开启，显式设为 'false' 时禁止写入，只读展示
-  const isReviewEnabled = typeof localStorage !== 'undefined'
-    ? localStorage.getItem('SR_AI_RISK_REVIEW_ENABLED') !== 'false'
-    : true;
+  // 灰度与回滚开关：受 rolloutStages 统一管控（阶段 1 默认只读禁用，阶段 2 起放行；支持显式配置覆盖）
+  const isReviewEnabled = isAiReviewWriteEnabled();
 
   useEffect(() => {
     if (open && plan) {
