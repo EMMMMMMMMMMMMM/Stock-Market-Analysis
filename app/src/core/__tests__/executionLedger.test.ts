@@ -5,7 +5,7 @@
  * 计划删除孤儿行、多笔成交加权、人工终态与派生状态优先级、月度聚合
  * （byStatus/分方向/未成交率分子分母/延迟/Top1 成本）
  */
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   computeExecLedger, execWindowBars, resolveBase, summarizeExecMonthly,
   isStructuredBsPlan, buildStructuredPlanClosurePatch,
@@ -340,7 +340,25 @@ describe('isStructuredBsPlan · 结构化引擎 B/S 计划统一判定', () => {
 });
 
 describe('buildStructuredPlanClosurePatch · 闭环 patch 纯函数', () => {
-  test('filled: 生成 execStatus=filled 与 done=true，支持回写开盘价', () => {
+  let origStorage: any;
+  const mockStore: Record<string, string> = {};
+
+  beforeEach(() => {
+    origStorage = (globalThis as any).localStorage;
+    mockStore.SR_ROLLOUT_STAGE = '3';
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => mockStore[k] ?? null,
+      setItem: (k: string, v: string) => { mockStore[k] = v; },
+      removeItem: (k: string) => { delete mockStore[k]; },
+      clear: () => { Object.keys(mockStore).forEach((k) => delete mockStore[k]); },
+    };
+  });
+
+  afterEach(() => {
+    (globalThis as any).localStorage = origStorage;
+  });
+
+  test('filled: 生成 execStatus=filled 与 done=true，在阶段 3 支持回写开盘价 (P1)', () => {
     const p1 = buildStructuredPlanClosurePatch('filled');
     expect(p1).toEqual({ execStatus: 'filled', done: true });
 

@@ -9,6 +9,8 @@
  * - 台账属观察层：输出不构成任何买卖规则依据
  */
 
+import { isStructuredPatchEnabled } from './rolloutStages.ts';
+
 /** 计划执行状态（missed/blocked 为人工确认终态，filled/partial 由成交派生） */
 export type ExecPlanStatus = 'pending' | 'filled' | 'partial' | 'missed' | 'blocked';
 
@@ -397,10 +399,8 @@ export function buildStructuredPlanClosurePatch(
   action: StructuredPlanClosureAction,
   context: StructuredPlanClosureContext = {},
 ): Record<string, unknown> {
-  // 灰度与回滚开关：默认开启。若显式设为 'false'，进入基础降级模式（仅同步核心 execStatus 与 done，不注入扩展字段与 AI 审计信息）
-  const isPatchExtendedEnabled = typeof globalThis !== 'undefined' && globalThis.localStorage
-    ? globalThis.localStorage.getItem('SR_STRUCTURED_PATCH_ENABLED') !== 'false'
-    : true;
+  // 灰度与回滚开关：受 rolloutStages 统一管控（阶段 1~2 降级为基础闭环，阶段 3 起放行扩展注入；支持显式配置）
+  const isPatchExtendedEnabled = isStructuredPatchEnabled();
 
   const now = new Date().toISOString();
   switch (action) {

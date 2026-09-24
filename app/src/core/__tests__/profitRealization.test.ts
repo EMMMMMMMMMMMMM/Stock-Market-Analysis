@@ -550,5 +550,43 @@ describe('buildMonthlyRealizationSummary · 月度收益兑现摘要', () => {
     // 2. 状态冲突严禁误入待复盘残差
     expect(monthly.residualList.some((x) => x.planId === 'p_conflict')).toBe(false);
   });
+
+  test('阻断计划（blocked）已归入执行漏损，严格互斥绝不计入待复盘残差 (P1)', () => {
+    const plans = [
+      makePlan({
+        id: 'p_blocked',
+        code: '600519',
+        codeName: '贵州茅台',
+        date: '2026-09-18',
+        execStatus: 'blocked',
+        done: true,
+      }),
+    ];
+    const rows = [
+      makeRow({
+        planId: 'p_blocked',
+        month: MONTH,
+        status: 'blocked',
+        tradeIds: [],
+        basePrice: 1600,
+        planPrice: 1600,
+        planQty: 1000,
+      }),
+    ];
+
+    const monthly = buildMonthlyRealizationSummary({
+      plans,
+      trades: [],
+      rows,
+      month: MONTH,
+    });
+
+    // 1. blocked 必须进入执行漏损（已解释漏损）
+    expect(monthly.primaryLeakCounts.executionLeak).toBe(1);
+    expect(monthly.primaryLeakCounts.normal).toBe(0);
+
+    // 2. 严格互斥：已归类为执行漏损的计划，绝不能同时进入待复盘残差（未解释残差）
+    expect(monthly.residualList.some((x) => x.planId === 'p_blocked')).toBe(false);
+  });
 });
 
