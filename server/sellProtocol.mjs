@@ -18,7 +18,7 @@ import path from 'node:path';
 import * as ind from '../app/src/core/indicators.ts';
 import * as sp from '../app/src/core/sellProtocol.ts';
 
-const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
+const DATA_DIR = process.env.DATA_DIR || path.resolve(import.meta.dirname, '..', 'data');
 const ROTATION_FILE = path.join(DATA_DIR, 'rotation.json');
 const FUNDFLOW_FILE = path.join(DATA_DIR, 'fundflow_history.json');
 const PROTO_FILE = path.join(DATA_DIR, 'sell_protocol.json');

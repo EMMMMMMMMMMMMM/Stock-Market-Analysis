@@ -19,7 +19,9 @@ const { resolveStockChain, getChainDetails } = require('./industryChainResolver'
 const { fetchRelatedNews } = require('./newsAdapter');
 const { explainSnapshot } = require('./llmService');
 
-const BASELINE_FILE = path.join(__dirname, '..', '..', 'data', 'market_turnover_baseline.json');
+const BASELINE_FILE = process.env.DATA_DIR
+  ? path.join(process.env.DATA_DIR, 'market_turnover_baseline.json')
+  : path.join(__dirname, '..', '..', 'data', 'market_turnover_baseline.json');
 
 /** 1. 获取盘中成交量能基准表 */
 router.get('/api/quant/baseline', (_req, res) => {

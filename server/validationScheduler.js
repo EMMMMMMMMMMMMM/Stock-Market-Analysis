@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { evaluateValidationOutcome } = require('./shared/validationLogic');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const SNAPSHOTS_DIR = path.join(DATA_DIR, 'market_snapshots');
 const VALIDATION_DIR = path.join(DATA_DIR, 'validation');
 const HOLIDAYS_FILE = path.join(DATA_DIR, 'holidays.json');

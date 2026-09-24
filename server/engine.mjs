@@ -31,7 +31,7 @@ import { createRequire } from 'node:module';
 const engineRequire = createRequire(import.meta.url);
 const { runBatchAnalysis } = engineRequire('./quant/batchAnalyzer.js');
 
-const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
+const DATA_DIR = process.env.DATA_DIR || path.resolve(import.meta.dirname, '..', 'data');
 const MINUTES_DIR = path.join(DATA_DIR, 'minutes');
 const HOLIDAYS_FILE = path.join(DATA_DIR, 'holidays.json');
 
@@ -957,6 +957,8 @@ export function createEngine(deps) {
 
   async function genReport() {
     const today = dateStr();
+    const month = today.slice(0, 7);
+    const es = loadEngineState() || {};
     const { trades } = loadAccount();
     const positions = replayPositions(trades);
     const watch = loadWatchlist().stocks;
@@ -977,10 +979,8 @@ export function createEngine(deps) {
     // P2 执行偏差台账：执行日开盘价快照兜底锁定（盘中已锁定的幂等跳过；行情失败不锁）
     if (Object.keys(quotes).length > 0) lockExecOpens(quotes);
 
-    // P2 月度摘要：仅在当月首个交易日盘后日报附上月执行纪律（支持 monthlySummaryEnabled 回滚开关与棘轮防重）
-    const es = loadEngineState();
-    const month = today.slice(0, 7);
-    const monthlySummaryEnabled = es.monthlySummaryEnabled !== false;
+    // P2 月度摘要：受灰度阶段控制（仅显式配置为 true 或处于阶段 4 放行时开启；支持棘轮防重）
+    const monthlySummaryEnabled = es.monthlySummaryEnabled === true;
     const isFirstDay = isFirstTradingDayOfMonth(new Date());
     const execSummary = (monthlySummaryEnabled && isFirstDay && es.lastExecSummaryMonth !== month)
       ? execMonthlySummaryText(prevMonthOf(month))

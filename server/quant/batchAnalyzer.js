@@ -17,7 +17,7 @@ const { resolveStockChain } = require('./industryChainResolver');
 const { fetchRelatedNews } = require('./newsAdapter');
 const { explainSnapshot } = require('./llmService');
 
-const DATA_DIR = path.join(__dirname, '..', '..', 'data');
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', '..', 'data');
 const WB_FILE = path.join(DATA_DIR, 'workbench.json');
 
 /**

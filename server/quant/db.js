@@ -8,8 +8,10 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
 
-const DATA_DIR = path.join(__dirname, '..', 'data', 'quant');
-const DB_PATH = path.join(DATA_DIR, 'quant.db');
+const DATA_DIR = process.env.QUANT_DB_PATH
+  ? path.dirname(process.env.QUANT_DB_PATH)
+  : (process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'quant') : path.join(__dirname, '..', 'data', 'quant'));
+const DB_PATH = process.env.QUANT_DB_PATH || path.join(DATA_DIR, 'quant.db');
 
 let dbInstance = null;
 

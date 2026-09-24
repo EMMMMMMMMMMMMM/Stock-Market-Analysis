@@ -6,7 +6,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const NEWS_CACHE_DIR = path.join(__dirname, '..', 'data', 'news_cache');
+const NEWS_CACHE_DIR = process.env.DATA_DIR
+  ? path.join(process.env.DATA_DIR, 'news_cache')
+  : path.join(__dirname, '..', 'data', 'news_cache');
 
 /**
  * 依据标的代码获取关联资讯 (支持优雅降级)

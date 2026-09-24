@@ -6,7 +6,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const CHAINS_DIR = path.join(__dirname, '..', 'data', 'industry_chains');
+const CHAINS_DIR = process.env.DATA_DIR
+  ? path.join(process.env.DATA_DIR, 'industry_chains')
+  : path.join(__dirname, '..', 'data', 'industry_chains');
 
 let cachedChains = null;
 

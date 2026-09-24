@@ -9,8 +9,9 @@ const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 
-const PORT = 3210;
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3210;
+const TEST_INSTANCE_TOKEN = process.env.TEST_INSTANCE_TOKEN || null;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'account.json');
 const WB_FILE = path.join(DATA_DIR, 'workbench.json');
 const WATCH_FILE = path.join(DATA_DIR, 'watchlist.json');
@@ -80,6 +81,15 @@ app.use(createMinutesStreamRouter({
 }));
 const quantRouter = require('./quant/router');
 app.use(quantRouter);
+const { telemetryRouter } = require('./telemetryRouter');
+app.use(telemetryRouter);
+
+if (TEST_INSTANCE_TOKEN) {
+  app.use((_req, res, next) => {
+    res.setHeader('x-test-instance-token', TEST_INSTANCE_TOKEN);
+    next();
+  });
+}
 
 // 全量读取
 app.get('/api/account', (_req, res) => {
@@ -480,7 +490,11 @@ app.get('/api/reports', (_req, res) => {
 // 引擎运行状态（引擎未加载时 available=false）
 app.get('/api/engine/status', async (_req, res) => {
   const m = await engineReady;
-  res.json(m ? m.getStatus() : { available: false, reason: '引擎模块未加载（需 Node ≥23.6 原生 TS 剥离）' });
+  const status = m ? m.getStatus() : { available: false, reason: '引擎模块未加载（需 Node ≥23.6 原生 TS 剥离）' };
+  if (TEST_INSTANCE_TOKEN) {
+    status.testInstanceToken = TEST_INSTANCE_TOKEN;
+  }
+  res.json(status);
 });
 
 // 手动触发引擎扫描（测试用：intraday 盘中扫描 / close 收盘扫描 / report 盘后日报）
