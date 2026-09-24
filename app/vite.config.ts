@@ -8,10 +8,11 @@ export default defineConfig({
     // 双栈监听：Node 解析 localhost 可能只绑 ::1，浏览器并发连接偶发回落 IPv4（127.0.0.1）
     // 会被拒致 /api 请求报 ERR_CONNECTION_REFUSED；绑 :: 通配同时覆盖 IPv4-mapped
     host: '::',
+    port: process.env.VITE_PORT ? parseInt(process.env.VITE_PORT, 10) : 5173,
     proxy: {
       // 账户/交易等本地数据服务（server/index.js，端口 3210）
       '/api': {
-        target: 'http://localhost:3210',
+        target: process.env.VITE_API_TARGET || 'http://localhost:3210',
         changeOrigin: true,
       },
       // 东财个股新闻直连代理：np-listapi 的 WAF 拦外域 Referer（浏览器发起时带

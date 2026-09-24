@@ -5,18 +5,37 @@
 
 import { spawn, spawnSync } from 'child_process';
 import http from 'http';
+import net from 'net';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import puppeteer from 'puppeteer-core';
 
 const CHROME_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const APP_URL = 'http://localhost:5173';
-const API_URL = 'http://localhost:3210/api/account';
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const TS_PROBE = path.join(ROOT_DIR, 'app/src/core/indicators.ts');
 const SQLITE_PACKAGE = path.join(ROOT_DIR, 'server/node_modules/better-sqlite3');
 const SNAPSHOT_MODULE = path.join(ROOT_DIR, 'server/quant/db.js');
+
+function getAvailablePort(preferredPort) {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on('error', () => {
+      const fallback = net.createServer();
+      fallback.unref();
+      fallback.on('error', reject);
+      fallback.listen(0, () => {
+        const port = fallback.address().port;
+        fallback.close(() => resolve(port));
+      });
+    });
+    server.listen(preferredPort, () => {
+      const port = server.address().port;
+      server.close(() => resolve(port));
+    });
+  });
+}
 
 function runtimeCandidates() {
   const home = os.homedir();
@@ -27,7 +46,7 @@ function runtimeCandidates() {
     ['Trae', process.env.TRAE_NODE_BIN],
     ['Trae', '/Applications/Trae CN.app/Contents/Resources/app/bin/node'],
     ['Trae', '/Applications/Trae.app/Contents/Resources/app/bin/node'],
-    ['Trae work', path.join(home, 'Documents/trae work/node/bin/node')],
+    ['NVM v24', path.join(home, '.nvm/versions/node/v24.14.1/bin/node')],
     ['Antigravity', process.env.ANTIGRAVITY_NODE_BIN],
     ['Antigravity', '/Applications/Antigravity.app/Contents/Resources/app/bin/node'],
     ['当前 Node', process.execPath],
@@ -63,7 +82,20 @@ function selectServerNode() {
     const realPath = fs.realpathSync(bin);
     if (seen.has(realPath)) continue;
     seen.add(realPath);
-    const failure = probeRuntime(bin);
+    let failure = probeRuntime(bin);
+    if (failure && failure.includes('NODE_MODULE_VERSION')) {
+      const tsProbe = spawnSync(bin, ['--experimental-strip-types', '-e', 'import(process.argv[1])', TS_PROBE], { encoding: 'utf8', timeout: 5000 });
+      if (!tsProbe.error && tsProbe.status === 0) {
+        console.log(`[E2E] 检测到 ${source} (${bin}) 需要适配 better-sqlite3 ABI，正在自动重编...`);
+        const binDir = path.dirname(bin);
+        spawnSync('npm', ['--prefix', 'server', 'rebuild', 'better-sqlite3'], {
+          encoding: 'utf8',
+          timeout: 30000,
+          env: { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH || ''}` },
+        });
+        failure = probeRuntime(bin);
+      }
+    }
     if (!failure) return bin;
     failures.push(`${source} (${bin}): ${failure}`);
     if (source === '指定运行时') break;
@@ -71,13 +103,17 @@ function selectServerNode() {
   throw new Error(`未找到同时支持 TS 原生剥离与本项目 better-sqlite3 的 Node。\n${failures.join('\n')}`);
 }
 
-function insertTestSnapshot(bin, snapshot) {
+function insertTestSnapshot(bin, snapshot, dbPath) {
   const result = spawnSync(bin, [
     '-e',
     'require(process.argv[1]).insertSnapshot(JSON.parse(process.argv[2]))',
     SNAPSHOT_MODULE,
     JSON.stringify(snapshot),
-  ], { encoding: 'utf8', timeout: 10000 });
+  ], {
+    encoding: 'utf8',
+    timeout: 10000,
+    env: { ...process.env, ...(dbPath ? { QUANT_DB_PATH: dbPath } : {}) },
+  });
   if (result.error || result.status !== 0) {
     throw new Error(`测试快照写入失败：${result.error?.message || result.stderr?.trim() || `退出码 ${result.status}`}`);
   }
@@ -85,12 +121,21 @@ function insertTestSnapshot(bin, snapshot) {
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitForUrl(url, timeoutMs = 15000) {
+async function waitForUrl(url, timeoutMs = 15000, expectedToken = null, checkExit = null) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (checkExit && checkExit()) {
+      throw new Error(`子进程提前异常退出：${checkExit()}`);
+    }
     try {
       await new Promise((resolve, reject) => {
         const req = http.get(url, (res) => {
+          if (expectedToken) {
+            const token = res.headers['x-test-instance-token'];
+            if (token !== expectedToken) {
+              return reject(new Error(`服务身份验证失败：检测到端口返回令牌 [${token || '无'}] 与本次测试期望 [${expectedToken}] 不符，拒绝连接外部服务！`));
+            }
+          }
           if (res.statusCode && res.statusCode < 500) resolve(true);
           else reject(new Error(`Status: ${res.statusCode}`));
         });
@@ -98,25 +143,43 @@ async function waitForUrl(url, timeoutMs = 15000) {
         req.setTimeout(1000, () => { req.destroy(); reject(new Error('Timeout')); });
       });
       return true;
-    } catch {
+    } catch (err) {
+      if (err.message && err.message.includes('服务身份验证失败')) {
+        throw err;
+      }
       await new Promise((r) => setTimeout(r, 400));
     }
   }
   throw new Error(`超时未就绪: ${url}`);
 }
 
-async function waitForEngine(timeoutMs = 15000) {
+async function waitForEngine(engineUrl, timeoutMs = 15000, expectedToken = null, checkExit = null) {
   const start = Date.now();
   let reason = '引擎状态未就绪';
   while (Date.now() - start < timeoutMs) {
+    if (checkExit && checkExit()) {
+      throw new Error(`子进程提前异常退出：${checkExit()}`);
+    }
     try {
-      const res = await fetch('http://localhost:3210/api/engine/status', { signal: AbortSignal.timeout(1200) });
+      const res = await fetch(engineUrl, { signal: AbortSignal.timeout(1200) });
       if (res.ok) {
+        if (expectedToken) {
+          const token = res.headers.get('x-test-instance-token');
+          if (token !== expectedToken) {
+            throw new Error(`服务身份验证失败：引擎接口返回令牌 [${token || '无'}] 与本次测试期望 [${expectedToken}] 不符！`);
+          }
+        }
         const status = await res.json();
+        if (expectedToken && status.testInstanceToken && status.testInstanceToken !== expectedToken) {
+          throw new Error(`服务身份验证失败：引擎状态实体中的令牌不匹配！`);
+        }
         if (status.available === true) return;
         reason = status.reason || '引擎模块未加载';
       }
     } catch (err) {
+      if (err.message && err.message.includes('服务身份验证失败')) {
+        throw err;
+      }
       reason = err.message;
     }
     await delay(400);
@@ -134,21 +197,31 @@ async function run() {
   let browser = null;
   const consoleErrors = [];
 
-  const wbPath = path.resolve(import.meta.dirname, '..', 'data', 'workbench.json');
-  const accPath = path.resolve(import.meta.dirname, '..', 'data', 'account.json');
-  let originalWb = null;
-  let originalAcc = null;
+  // 为本次测试创建完全隔离的独立临时数据沙箱目录（彻底隔离真实生产文件）
+  const testDataDir = path.join(os.tmpdir(), `test_realization_data_${Date.now()}`);
+  fs.mkdirSync(testDataDir, { recursive: true });
+  const wbPath = path.join(testDataDir, 'workbench.json');
+  const accPath = path.join(testDataDir, 'account.json');
+  const testQuantDbPath = path.join(testDataDir, 'quant.db');
 
   try {
     const serverNode = selectServerNode();
     console.log(`   使用服务端 Node: ${serverNode}`);
     const today = new Date().toISOString().slice(0, 10);
 
-    // 0. 准备测试数据与快照
-    console.log('0. 准备测试数据与环境...');
-    if (fs.existsSync(wbPath)) originalWb = fs.readFileSync(wbPath, 'utf-8');
-    if (fs.existsSync(accPath)) originalAcc = fs.readFileSync(accPath, 'utf-8');
+    // 0. 准备测试数据与沙箱环境（杜绝触碰真实业务数据）
+    console.log('0. 准备测试数据与沙箱环境...');
 
+    // 拷贝基础配置到沙箱目录（如 engine.json、watchlist.json 等），确保服务正常启动
+    const prodDataDir = path.resolve(import.meta.dirname, '..', 'data');
+    for (const cfgFile of ['engine.json', 'watchlist.json', 'alerts.json', 'holidays.json']) {
+      const src = path.join(prodDataDir, cfgFile);
+      if (fs.existsSync(src)) {
+        fs.copyFileSync(src, path.join(testDataDir, cfgFile));
+      }
+    }
+
+    // 数据库沙箱化：不拷贝生产量化库（杜绝非安全读写与 WAL 快照不一致），由 db.js 在空白临时路径自动初始化
     insertTestSnapshot(serverNode, {
       snapshotId: 'test_snp_matrix_01',
       contextId: 'test_ctx_matrix_01',
@@ -164,7 +237,7 @@ async function run() {
       dataQuality: { status: 'complete', score: 95 },
       metrics: { rs5d: 1.8, return5d: 2.5, volumeRatio5dClose: 1.1 },
       signals: ['WEEKLY_MACD_GOLDEN_CROSS'],
-    });
+    }, testQuantDbPath);
 
     const testWb = {
       plans: [
@@ -323,16 +396,53 @@ async function run() {
     };
     fs.writeFileSync(accPath, JSON.stringify(testAcc, null, 2), 'utf-8');
 
-    console.log('1. 启动本地服务...');
-    const serverArgs = ['--experimental-strip-types', 'server/index.js'];
-    serverProc = spawn(serverNode, serverArgs, { stdio: 'pipe' });
-    await waitForUrl(API_URL, 15000);
-    await waitForEngine(15000);
-    console.log('   ✓ 后端数据服务就绪 (3210)');
+    console.log('1. 分配独立测试端口与身份验证令牌...');
+    const serverPort = await getAvailablePort(3219);
+    const appPort = await getAvailablePort(5179);
+    const appUrl = `http://localhost:${appPort}`;
+    const apiUrl = `http://localhost:${serverPort}/api/account`;
+    const engineUrl = `http://localhost:${serverPort}/api/engine/status`;
+    const testToken = `e2e_tok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-    appProc = spawn('npm', ['--prefix', 'app', 'run', 'dev', '--', '--port', '5173'], { stdio: 'pipe' });
-    await waitForUrl(APP_URL, 15000);
-    console.log('   ✓ 前端开发服务就绪 (5173)');
+    console.log(`   本地服务端口 -> 后端: ${serverPort}, 前端: ${appPort}, 沙箱令牌: ${testToken}`);
+    let serverExit = null;
+    let appExit = null;
+    let serverStderr = '';
+    let appStderr = '';
+
+    const serverArgs = ['--experimental-strip-types', 'server/index.js'];
+    serverProc = spawn(serverNode, serverArgs, {
+      stdio: 'pipe',
+      env: {
+        ...process.env,
+        PORT: String(serverPort),
+        DATA_DIR: testDataDir,
+        QUANT_DB_PATH: testQuantDbPath,
+        TEST_INSTANCE_TOKEN: testToken,
+      },
+    });
+    serverProc.stderr.on('data', (d) => { serverStderr += d.toString(); });
+    serverProc.on('error', (err) => { serverExit = `后端进程异常: ${err.message}`; });
+    serverProc.on('exit', (code, sig) => { serverExit = `后端进程意外退出: 码=${code}, 信号=${sig}`; });
+
+    await waitForUrl(apiUrl, 15000, testToken, () => serverExit);
+    await waitForEngine(engineUrl, 15000, testToken, () => serverExit);
+    console.log(`   ✓ 后端数据服务就绪 (${serverPort})，测试令牌双向校验通过`);
+
+    appProc = spawn('npm', ['--prefix', 'app', 'run', 'dev', '--', '--port', String(appPort)], {
+      stdio: 'pipe',
+      env: {
+        ...process.env,
+        VITE_PORT: String(appPort),
+        VITE_API_TARGET: `http://localhost:${serverPort}`,
+      },
+    });
+    appProc.stderr.on('data', (d) => { appStderr += d.toString(); });
+    appProc.on('error', (err) => { appExit = `前端进程异常: ${err.message}`; });
+    appProc.on('exit', (code, sig) => { appExit = `前端进程意外退出: 码=${code}, 信号=${sig}`; });
+
+    await waitForUrl(appUrl, 15000, null, () => appExit);
+    console.log(`   ✓ 前端开发服务就绪 (${appPort})`);
 
     // 2. 启动 Chrome
     browser = await puppeteer.launch({
@@ -355,27 +465,30 @@ async function run() {
 
     // 3. 验证 Workbench
     console.log('\n2. 验证 Workbench 收益兑现总控面板...');
-    await page.goto(`${APP_URL}/workbench`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${appUrl}/workbench`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.page-title', { timeout: 15000 });
     await delay(1500);
 
-    // 3.1 验证指标卡片完整性（包含 P90、Top 滑点、待落定、残差）
+    // 3.1 验证指标卡片完整性（包含 P90、Top 滑点、待落定、残差）与 Stage 1 只读状态
     const panelCheck = await page.evaluate(() => {
       const text = document.body.innerText;
       return {
         hasTitle: text.includes('实盘收益兑现与执行纪律总控'),
-        hasP90: text.includes('P90:'),
-        hasSlipMean: text.includes('滑点均值:'),
-        hasPending: text.includes('待落定:'),
-        hasAiUnreviewed: text.includes('AI未复核:'),
-        hasResidual: text.includes('待复盘残差'),
+        hasP90: text.includes('P90 滑点'),
+        hasSlipMean: text.includes('实际滑点均值'),
+        hasPending: text.includes('待落定'),
+        hasAiUnreviewed: text.includes('AI 风险人工复核'),
+        hasResidual: text.includes('待复盘残差') || text.includes('残差'),
+        isReadOnly: text.includes('只读灰度中'),
       };
     });
     if (!panelCheck.hasTitle) throw new Error('总控面板标题缺失');
-    if (!panelCheck.hasP90) throw new Error('总控面板本月执行质量缺失 P90 指标');
+    if (!panelCheck.hasP90) throw new Error('总控面板本月执行质量缺失 P90 滑点指标');
+    if (!panelCheck.hasSlipMean) throw new Error('总控面板本月执行质量缺失实际滑点均值指标');
     if (!panelCheck.hasPending) throw new Error('总控面板本月执行质量缺失待落定计数');
-    if (!panelCheck.hasAiUnreviewed) throw new Error('总控面板本月执行质量缺失 AI未复核计数');
-    console.log('   ✓ 总控面板完整展示：均值、P90、未成交率、待落定、AI未复核与残差');
+    if (!panelCheck.hasAiUnreviewed) throw new Error('总控面板缺失 AI 风险人工复核计数');
+    if (!panelCheck.isReadOnly) throw new Error('Stage 1 默认状态下总控面板未展示「只读灰度中」标签');
+    console.log('   ✓ 总控面板完整展示：均值、P90、未成交率、待落定、AI风险复核与只读防护');
 
     // 3.2 验证结构化计划 Checkbox 锁定保护
     const cbCheck = await page.evaluate(() => {
@@ -385,8 +498,13 @@ async function run() {
     if (!cbCheck) throw new Error('结构化计划 Checkbox 未全部锁定禁用');
     console.log('   ✓ 结构化计划普通 Checkbox 全部锁定禁用，防止误改 done 状态');
 
-    // 3.3 验证 AI 复核：watch 动作
-    console.log('\n3. 验证 AI 复核全动作矩阵...');
+    // 3.3 切换至 Stage 2（放行 AI 人工复核写权限），验证 AI 复核动作矩阵
+    console.log('\n3. 切换至 Stage 2 并验证 AI 复核全动作矩阵...');
+    await page.evaluate(() => {
+      localStorage.setItem('SR_ROLLOUT_STAGE', '2');
+    });
+    await delay(300);
+
     console.log('3.1 验证 watch（观察执行）动作...');
     await page.evaluate(() => {
       const items = Array.from(document.querySelectorAll('.wb-plan-list li'));
@@ -614,8 +732,11 @@ async function run() {
     await delay(400);
 
     // 4. 验证 Account 执行台账与快捷对拍
-    console.log('\n4. 验证 Account 执行台账与快捷对拍...');
-    await page.goto(`${APP_URL}/account?tab=execLedger`, { waitUntil: 'domcontentloaded' });
+    console.log('\n4. 切换至 Stage 3 并验证 Account 执行台账与快捷对拍...');
+    await page.evaluate(() => {
+      localStorage.setItem('SR_ROLLOUT_STAGE', '3');
+    });
+    await page.goto(`${appUrl}/account?tab=execLedger`, { waitUntil: 'domcontentloaded' });
     await delay(1500);
 
     const ledgerInfo = await page.evaluate(() => {
@@ -732,7 +853,7 @@ async function run() {
 
     // 5. 切回 Workbench 验证今日计划完成数同步
     console.log('\n5. 切回 Workbench 验证完成数同步...');
-    await page.goto(`${APP_URL}/workbench`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${appUrl}/workbench`, { waitUntil: 'domcontentloaded' });
     await delay(1500);
 
     const wbSyncCheck = await page.evaluate(() => {
@@ -758,7 +879,7 @@ async function run() {
 
     // 6. 验证执行台账撤销流转
     console.log('\n6. 验证执行台账撤销流转...');
-    await page.goto(`${APP_URL}/account?tab=execLedger`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${appUrl}/account?tab=execLedger`, { waitUntil: 'domcontentloaded' });
     await delay(1500);
 
     await page.evaluate(() => {
@@ -792,8 +913,14 @@ async function run() {
     if (appProc) appProc.kill();
     if (serverProc) serverProc.kill();
 
-    if (originalWb !== null) fs.writeFileSync(wbPath, originalWb, 'utf-8');
-    if (originalAcc !== null) fs.writeFileSync(accPath, originalAcc, 'utf-8');
+    // 仅安全删除临时沙箱数据目录（真实生产文件与生产量化库在测试期间零修改、零写入，无需且绝不应反向覆盖）
+    try {
+      if (fs.existsSync(testDataDir)) {
+        fs.rmSync(testDataDir, { recursive: true, force: true });
+      }
+    } catch {
+      // 忽略临时目录清理异常
+    }
   }
 }
 
