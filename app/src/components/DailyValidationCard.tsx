@@ -66,7 +66,7 @@ export default function DailyValidationCard({ date }: Props) {
 
   if (loading) {
     return (
-      <section className="panel sec" style={{ marginTop: 12 }}>
+      <section className="panel sec daily-validation-card" style={{ marginTop: 12 }}>
         <div style={{ padding: '20px 0', textAlign: 'center', color: 'var(--text-faint)', fontSize: 13 }}>
           <SyncOutlined spin style={{ marginRight: 8 }} />
           <span>次日复盘量化验证对拍加载中…</span>
@@ -77,7 +77,7 @@ export default function DailyValidationCard({ date }: Props) {
 
   if (!data || !data.records || data.records.length === 0) {
     return (
-      <section className="panel sec" style={{ marginTop: 12 }}>
+      <section className="panel sec daily-validation-card" style={{ marginTop: 12 }}>
         <div className="sec-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span>前日主线今日量化验证追踪</span>
           <button className="ghost-btn" style={{ padding: '1px 6px', fontSize: 11 }} onClick={loadData}>
@@ -94,7 +94,7 @@ export default function DailyValidationCard({ date }: Props) {
   const { baseDate, validationDate } = data.meta;
 
   return (
-    <section className="panel sec" style={{ marginTop: 12 }}>
+    <section className="panel sec daily-validation-card" style={{ marginTop: 12 }}>
       <div className="sec-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>前日强势方向今日量化验证追踪</span>

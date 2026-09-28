@@ -184,6 +184,7 @@ a:hover { opacity: .85; }
 @media (max-width: 960px) { .dash-grid-2 { grid-template-columns: 1fr; } }
 
 .sec { padding: 16px; }
+.daily-validation-card, .sell-protocol-panel { margin-bottom: 16px; }
 .sec-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sec-title::before { content: ''; width: 3px; height: 14px; background: var(--accent); border-radius: 2px; }
 

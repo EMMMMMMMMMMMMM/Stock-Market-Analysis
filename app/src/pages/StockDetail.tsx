@@ -1375,7 +1375,7 @@ export default function StockDetail() {
 
       {/* S 信号卖出协议：近 10 个交易日内有日K S 信号才渲染（分批卖出 + 轮动门控 + 资金流熔断） */}
       {sellProto && (
-        <section className="panel sec">
+        <section className="panel sec sell-protocol-panel">
           <div className="sec-title">
             S 信号卖出协议
             <span className={`tag ${sellProto.phase === 'halt' || sellProto.phase === 'passed-halt' ? 'tag-up' : ''}`}>
