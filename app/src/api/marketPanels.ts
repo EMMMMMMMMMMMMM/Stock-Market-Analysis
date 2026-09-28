@@ -34,6 +34,7 @@ import {
   type ResonanceResult,
 } from '../core/resonance';
 import { fetchLimitTiers, type LimitTier } from './dashboard';
+import { fetchSectorBoardQuotes, type SectorBoardQuoteResult } from './sectorBoardQuotes';
 
 /** 市场水温全景聚合数据 */
 export interface MarketBreadthFullData {
@@ -166,39 +167,17 @@ export interface SectorRadarCardData extends SectorRadarItem {
   lifecycle: LifecycleResult;
 }
 
-interface ClistBoardResp {
-  data?: {
-    total?: number;
-    diff?: {
-      f3?: number;   // 涨跌幅 %
-      f6?: number;   // 成交额（元）
-      f8?: number;   // 换手率 %
-      f12?: string;  // 代码 BKxxxx
-      f14?: string;  // 名称
-      f104?: number; // 上涨家数
-      f105?: number; // 下跌家数
-      f128?: string; // 领涨股
-      f136?: number; // 领涨股涨幅
-      f140?: string; // 领涨股代码
-    }[];
-  };
-}
-
 /**
  * 拉取板块雷达列表（行业或概念）
  */
 export async function fetchSectorRadarList(
   kind: 'industry' | 'concept' = 'industry',
-  activeTab = 'all'
+  activeTab = 'all',
+  onSource?: (source: Pick<SectorBoardQuoteResult, 'updatedAt' | 'stale'>) => void,
 ): Promise<SectorRadarCardData[]> {
-  const fs = kind === 'industry' ? 'm:90+t:2+f:!50' : 'm:90+t:3+f:!50';
-  const j = await emGet<ClistBoardResp>(
-    `/api/qt/clist/get?pn=1&pz=40&po=1&np=1&fltt=2&invt=2&fid=f3&fs=${fs}&fields=f3,f6,f8,f12,f14,f104,f105,f128,f136,f140`
-  );
-
-  const diff = j.data?.diff ?? [];
-  const rows = diff.filter((s) => !!s.f12 && !!s.f14 && typeof s.f3 === 'number');
-  if (rows.length === 0) throw new Error('板块雷达数据为空');
+  const source = await fetchSectorBoardQuotes(kind);
+  onSource?.(source);
+  const rows = source.rows;
 
   const list: SectorRadarCardData[] = rows.map((s, idx) => {
     const code = s.f12!;

@@ -13,6 +13,7 @@ import { LIFECYCLE_META } from '../core/lifecycle';
 import { computeThemeOverlap } from '../core/themeRadar';
 import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
+import type { SectorBoardQuoteResult } from '../api/sectorBoardQuotes';
 
 /** 涨跌幅着色 */
 function pctClass(v: number) { return v >= 0 ? 'up' : 'down'; }
@@ -39,15 +40,21 @@ export default function SectorRadarPanel() {
   const [boards, setBoards] = useState<SectorRadarCardData[]>([]);
   const [status, setStatus] = useState<'loading' | 'ok' | 'fail'>('loading');
   const [open, setOpen] = useState<string | null>(null);
-  const [membersMap, setMembersMap] = useState<Record<string, SectorMemberWithRole[]>>({});
+  const [membersMap, setMembersMap] = useState<Record<string, SectorMemberWithRole[] | 'loading' | 'fail'>>({});
+  const [source, setSource] = useState<Pick<SectorBoardQuoteResult, 'updatedAt' | 'stale'> | null>(null);
+  const requestSeq = useRef(0);
 
   const openRef = useRef<string | null>(null);
   openRef.current = open;
 
   const load = () => {
+    const seq = ++requestSeq.current;
     setStatus('loading');
-    fetchSectorRadarList(kind, tab)
+    fetchSectorRadarList(kind, tab, (nextSource) => {
+      if (seq === requestSeq.current) setSource(nextSource);
+    })
       .then((res) => {
+        if (seq !== requestSeq.current) return;
         setBoards(res);
         setStatus('ok');
         // 轮询时同步刷新已展开板块的成分股数据（解决闭包陈旧问题）
@@ -55,11 +62,11 @@ export default function SectorRadarPanel() {
         if (currentOpen) {
           fetchSectorStocksWithRoles(currentOpen, 12)
             .then((stocks) => setMembersMap((m) => ({ ...m, [currentOpen]: stocks })))
-            .catch(() => { /* 保留旧数据，静默失败 */ });
+            .catch(() => setMembersMap((m) => ({ ...m, [currentOpen]: Array.isArray(m[currentOpen]) ? m[currentOpen] : 'fail' })));
         }
       })
       .catch(() => {
-        setBoards([]);
+        if (seq !== requestSeq.current) return;
         setStatus('fail');
       });
   };
@@ -67,8 +74,15 @@ export default function SectorRadarPanel() {
   useEffect(() => {
     load();
     const timer = setInterval(load, 60_000);
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); requestSeq.current++; };
   }, [kind, tab]);
+
+  const loadMembers = (code: string) => {
+    setMembersMap((m) => ({ ...m, [code]: 'loading' }));
+    fetchSectorStocksWithRoles(code, 12)
+      .then((stocks) => setMembersMap((m) => ({ ...m, [code]: stocks })))
+      .catch(() => setMembersMap((m) => ({ ...m, [code]: 'fail' })));
+  };
 
   const toggleBoard = (b: SectorRadarCardData) => {
     if (open === b.boardCode) {
@@ -76,11 +90,7 @@ export default function SectorRadarPanel() {
       return;
     }
     setOpen(b.boardCode);
-    if (!membersMap[b.boardCode]) {
-      fetchSectorStocksWithRoles(b.boardCode, 12)
-        .then((stocks) => setMembersMap((m) => ({ ...m, [b.boardCode]: stocks })))
-        .catch(() => setMembersMap((m) => ({ ...m, [b.boardCode]: [] })));
-    }
+    if (!membersMap[b.boardCode] || membersMap[b.boardCode] === 'fail') loadMembers(b.boardCode);
     // 预热拉取前排板块成员供题材重叠度分析（P2-11）
     const candidateBoards = boards
       .slice(0, 5)
@@ -88,7 +98,7 @@ export default function SectorRadarPanel() {
     for (const c of candidateBoards) {
       fetchSectorStocksWithRoles(c.boardCode, 12)
         .then((stocks) => setMembersMap((m) => ({ ...m, [c.boardCode]: stocks })))
-        .catch(() => {});
+        .catch(() => setMembersMap((m) => ({ ...m, [c.boardCode]: 'fail' })));
     }
   };
 
@@ -112,7 +122,7 @@ export default function SectorRadarPanel() {
             size="small"
             options={[{ label: '行业', value: 'industry' }, { label: '概念', value: 'concept' }]}
             value={kind}
-            onChange={(v) => { setKind(v as 'industry' | 'concept'); setOpen(null); }}
+            onChange={(v) => { setKind(v as 'industry' | 'concept'); setBoards([]); setSource(null); setOpen(null); }}
           />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -120,13 +130,24 @@ export default function SectorRadarPanel() {
             size="small"
             options={TABS}
             value={tab}
-            onChange={(v) => { setTab(v as string); setOpen(null); }}
+            onChange={(v) => { setTab(v as string); setBoards([]); setOpen(null); }}
           />
           <button className="ghost-btn" style={{ padding: '2px 8px', fontSize: 12 }} onClick={load}>
             <SyncOutlined />
           </button>
         </div>
       </div>
+
+      {source?.stale && status !== 'fail' && boards.length > 0 && (
+        <div className="sr-tip" style={{ marginBottom: 8 }}>
+          东财板块接口暂不可用，显示上次成功数据（{new Date(source.updatedAt).toLocaleString('zh-CN', { hour12: false })}），正按 60 秒间隔重试。
+        </div>
+      )}
+      {status === 'fail' && boards.length > 0 && (
+        <div className="sr-tip" style={{ marginBottom: 8 }}>
+          本次更新失败，保留上次成功数据{source ? `（${new Date(source.updatedAt).toLocaleString('zh-CN', { hour12: false })}）` : ''}。
+        </div>
+      )}
 
       {status === 'loading' && boards.length === 0 ? (
         <div style={{ padding: '30px 0', textAlign: 'center', color: 'var(--text-faint)', fontSize: 13 }}>
@@ -135,9 +156,11 @@ export default function SectorRadarPanel() {
         </div>
       ) : status === 'fail' && boards.length === 0 ? (
         <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-faint)' }}>
-          <span>板块雷达拉取失败</span>
+          <span>东财板块接口暂不可用，且没有 24 小时内的真实缓存</span>
           <button className="ghost-btn" style={{ marginLeft: 12 }} onClick={load}>重新拉取</button>
         </div>
+      ) : boards.length === 0 ? (
+        <div className="sr-tip" style={{ padding: '24px 0', textAlign: 'center' }}>当前维度暂无符合条件的板块</div>
       ) : (
         <div className="sr-scroll" style={{ marginTop: 8 }}>
           <table className="sr-table">
@@ -219,10 +242,10 @@ export default function SectorRadarPanel() {
                           <div style={{ marginBottom: 6, fontSize: 12, color: 'var(--text-faint)' }}>
                             <span>💡 事实证据: {b.reasons.join('；')}。</span>
                           </div>
-                          {!members ? (
+                          {!members || members === 'loading' ? (
                             <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>成分股加载中…</div>
-                          ) : members.length === 0 ? (
-                            <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>成分股拉取失败</div>
+                          ) : members === 'fail' ? (
+                            <div className="sr-tip">成分股拉取失败 <button className="ghost-btn" onClick={(e) => { e.stopPropagation(); loadMembers(b.boardCode); }}>重新拉取</button></div>
                           ) : (
                             <>
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -247,10 +270,11 @@ export default function SectorRadarPanel() {
                                 const currentCodes = members.map((m) => m.code);
                                 const candidateList = Object.entries(membersMap)
                                   .filter(([code]) => code !== b.boardCode)
+                                  .filter(([, list]) => Array.isArray(list))
                                   .map(([code, list]) => ({
                                     themeCode: code,
                                     themeName: boards.find((x) => x.boardCode === code)?.boardName || code,
-                                    codes: list.map((x) => x.code),
+                                    codes: (list as SectorMemberWithRole[]).map((x) => x.code),
                                   }));
                                 const overlaps = computeThemeOverlap(currentCodes, candidateList, 3);
                                 if (overlaps.length === 0) return null;

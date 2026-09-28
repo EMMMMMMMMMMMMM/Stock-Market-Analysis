@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Segmented } from 'antd';
 import { fetchSectorBoards, fetchBoardStocks, type SectorBoard, type BoardStock } from '../api/dashboard';
+import type { SectorBoardQuoteResult } from '../api/sectorBoardQuotes';
 
 /** 轮询间隔（与涨停梯队同级 300s） */
 const REFRESH_MS = 300_000;
@@ -19,30 +20,36 @@ export default function SectorRank() {
   const [kind, setKind] = useState<'industry' | 'concept'>('industry');
   const [boards, setBoards] = useState<SectorBoard[]>([]);
   const [status, setStatus] = useState<'loading' | 'ok' | 'fail'>('loading');
+  const [source, setSource] = useState<Pick<SectorBoardQuoteResult, 'updatedAt' | 'stale'> | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [stocksMap, setStocksMap] = useState<Record<string, BoardStock[]>>({});
+  const [stocksMap, setStocksMap] = useState<Record<string, BoardStock[] | 'loading' | 'fail'>>({});
+  const [retryToken, setRetryToken] = useState(0);
 
   useEffect(() => {
     let alive = true;
     const run = () => {
-      fetchSectorBoards(kind)
+      setStatus('loading');
+      fetchSectorBoards(kind, (nextSource) => { if (alive) setSource(nextSource); })
         .then((b) => { if (alive) { setBoards(b); setStatus('ok'); } })
-        .catch(() => { if (alive) { setBoards([]); setStatus('fail'); } });
+        .catch(() => { if (alive) setStatus('fail'); });
     };
     run();
     const timer = setInterval(run, REFRESH_MS);
     return () => { alive = false; clearInterval(timer); };
-  }, [kind]);
+  }, [kind, retryToken]);
 
-  /** 展开板块行：拉成分股并缓存（失败记空数组） */
+  const loadStocks = (code: string) => {
+    setStocksMap((m) => ({ ...m, [code]: 'loading' }));
+    fetchBoardStocks(code, 8)
+      .then((stocks) => setStocksMap((m) => ({ ...m, [code]: stocks })))
+      .catch(() => setStocksMap((m) => ({ ...m, [code]: 'fail' })));
+  };
+
+  /** 展开板块行：拉成分股并缓存，失败后允许重试 */
   const toggleBoard = (b: SectorBoard) => {
     if (open === b.code) { setOpen(null); return; }
     setOpen(b.code);
-    if (stocksMap[b.code] == null) {
-      fetchBoardStocks(b.code, 8)
-        .then((s) => setStocksMap((m) => ({ ...m, [b.code]: s })))
-        .catch(() => setStocksMap((m) => ({ ...m, [b.code]: [] })));
-    }
+    if (stocksMap[b.code] == null || stocksMap[b.code] === 'fail') loadStocks(b.code);
   };
 
   const goStock = (e: React.MouseEvent, code: string) => {
@@ -58,13 +65,19 @@ export default function SectorRank() {
           size="small"
           options={[{ label: '行业', value: 'industry' }, { label: '概念', value: 'concept' }]}
           value={kind}
-          onChange={(v) => { setKind(v as 'industry' | 'concept'); setOpen(null); }}
+          onChange={(v) => { setKind(v as 'industry' | 'concept'); setBoards([]); setSource(null); setOpen(null); }}
           style={{ marginLeft: 12 }}
         />
         <span className={`tag ${status === 'ok' ? 'tag-accent' : status === 'loading' ? '' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
-          {status === 'ok' ? '实时' : status === 'loading' ? '加载中' : '拉取失败'}
+          {status === 'ok' ? source?.stale ? '上次成功' : '实时' : status === 'loading' ? '加载中' : boards.length > 0 ? '更新失败' : '拉取失败'}
         </span>
       </div>
+      {source?.stale && status !== 'fail' && boards.length > 0 && (
+        <div className="sr-tip" style={{ marginBottom: 8 }}>东财板块接口暂不可用，显示上次成功数据（{new Date(source.updatedAt).toLocaleString('zh-CN', { hour12: false })}）。</div>
+      )}
+      {status === 'fail' && boards.length > 0 && (
+        <div className="sr-tip" style={{ marginBottom: 8 }}>本次更新失败，保留上次成功数据{source ? `（${new Date(source.updatedAt).toLocaleString('zh-CN', { hour12: false })}）` : ''}。</div>
+      )}
       {boards.length > 0 ? (
         <div className="sr-scroll">
           <table className="sr-table">
@@ -86,13 +99,13 @@ export default function SectorRank() {
                   {open === b.code && (
                     <tr className="sr-stocks-row">
                       <td colSpan={5}>
-                        {stocksMap[b.code] == null ? (
+                        {stocksMap[b.code] == null || stocksMap[b.code] === 'loading' ? (
                           <span className="sr-tip">成分股加载中…</span>
-                        ) : stocksMap[b.code].length === 0 ? (
-                          <span className="sr-tip">成分股拉取失败</span>
+                        ) : stocksMap[b.code] === 'fail' ? (
+                          <span className="sr-tip">成分股拉取失败 <button className="ghost-btn" onClick={(e) => { e.stopPropagation(); loadStocks(b.code); }}>重新拉取</button></span>
                         ) : (
                           <div className="sr-stocks">
-                            {stocksMap[b.code].map((s) => (
+                            {(stocksMap[b.code] as BoardStock[]).map((s) => (
                               <button key={s.code} className="sr-stock" onClick={(e) => goStock(e, s.code)}>
                                 <span className="num">{s.code}</span>
                                 <span>{s.name}</span>
@@ -111,7 +124,7 @@ export default function SectorRank() {
         </div>
       ) : (
         <div style={{ padding: '22px 0', textAlign: 'center', color: 'var(--text-faint)', fontSize: 13 }}>
-          {status === 'loading' ? '加载中…' : '板块排行拉取失败，等待下轮重试'}
+          {status === 'loading' ? '加载中…' : status === 'fail' ? <><span>东财板块接口暂不可用</span><button className="ghost-btn" style={{ marginLeft: 8 }} onClick={() => setRetryToken((n) => n + 1)}>重新拉取</button></> : '暂无板块数据'}
         </div>
       )}
       <p className="sr-foot num">按涨跌幅降序 · 前 20 · 点击板块行展开成分股联动 · 点击个股跳详情 · 300s 自动轮询</p>

@@ -7,6 +7,7 @@
  * 均为按需拉取，失败抛错由调用方展示空态（mock 回退已于 2026-08-26 移除）
  */
 import { emGet, getJSON } from './market';
+import { fetchSectorBoardQuotes, type SectorBoardQuoteResult } from './sectorBoardQuotes';
 
 /** 行情条目（外盘/汇率商品通用，route 为详情页路由 = 东财 secid，站内 /stock/{route} 直查 K 线/分时） */
 export interface OverseasItem {
@@ -371,11 +372,6 @@ export async function fetchMacroCalendar(limit = 8): Promise<CalendarEvent[]> {
   }));
 }
 
-/** 板块排行响应（clist 板块维度：f12/f14/f128/f140 字符串字段，f3/f104/f105/f136 数字字段） */
-interface EmClistBoardResp {
-  data?: { diff?: { f3?: number; f12?: string; f14?: string; f104?: number; f105?: number; f128?: string; f136?: number; f140?: string }[] };
-}
-
 /** 板块排行条目 */
 export interface SectorBoard {
   code: string;       // 板块代码（BKxxxx）
@@ -389,15 +385,13 @@ export interface SectorBoard {
 }
 
 /** 拉取板块排行（东财 clist：行业 t:2 / 概念 t:3，按涨跌幅降序前 20） */
-export async function fetchSectorBoards(kind: 'industry' | 'concept'): Promise<SectorBoard[]> {
-  const fs = kind === 'industry' ? 'm:90+t:2+f:!50' : 'm:90+t:3+f:!50';
-  const j = await emGet<EmClistBoardResp>(
-    `/api/qt/clist/get?pn=1&pz=20&po=1&np=1&fltt=2&invt=2&fid=f3&fs=${fs}&fields=f3,f12,f14,f104,f105,f128,f136,f140`,
-  );
-  const diff = j.data?.diff ?? [];
-  const rows = diff.filter((s) => !!s.f12 && !!s.f14 && typeof s.f3 === 'number');
-  if (rows.length === 0) throw new Error('板块数据为空');
-  return rows.map((s) => ({
+export async function fetchSectorBoards(
+  kind: 'industry' | 'concept',
+  onSource?: (source: Pick<SectorBoardQuoteResult, 'updatedAt' | 'stale'>) => void,
+): Promise<SectorBoard[]> {
+  const source = await fetchSectorBoardQuotes(kind);
+  onSource?.(source);
+  return source.rows.slice(0, 20).map((s) => ({
     code: s.f12!, name: s.f14!, changePct: s.f3!,
     upCount: s.f104 ?? 0, downCount: s.f105 ?? 0,
     leader: s.f128 ?? '—', leaderCode: s.f140 ?? '', leaderPct: s.f136 ?? 0,
@@ -464,6 +458,10 @@ export async function fetchBoardQuotes(codes: string[]): Promise<Record<string, 
 }
 
 /** 分页拉取全量板块清单（板块管理选择器用：行业约 86 个一页拉完，概念数百个自动翻页，上限 8 页） */
+interface EmClistBoardResp {
+  data?: { diff?: { f3?: number; f12?: string; f14?: string; f104?: number; f105?: number; f128?: string; f136?: number; f140?: string }[] };
+}
+
 export async function fetchAllBoards(kind: 'industry' | 'concept'): Promise<SectorBoard[]> {
   const fs = kind === 'industry' ? 'm:90+t:2+f:!50' : 'm:90+t:3+f:!50';
   const out: SectorBoard[] = [];
