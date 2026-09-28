@@ -329,6 +329,9 @@ function loadEngineState() {
       ? Object.fromEntries(Object.entries(p.stopWatch).filter(([, v]) =>
           v && typeof v.entryDate === 'string' && typeof v.lastStop === 'number'))
       : {},
+    // 收益兑现总控阶段 4 灰度：月初自动日报摘要开关与棘轮防重
+    monthlySummaryEnabled: p.monthlySummaryEnabled === true,
+    lastExecSummaryMonth: typeof p.lastExecSummaryMonth === 'string' ? p.lastExecSummaryMonth : null,
   }));
 }
 

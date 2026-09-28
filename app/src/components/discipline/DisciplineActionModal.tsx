@@ -12,6 +12,8 @@ import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { antd } from '../../antd-static';
 import { engineScan } from '../../api/engine';
 import type { ControlActionSuggestion, ControlSignalLevel } from '../../core/profitRealization';
+import { isDisciplinePanelReadOnly } from '../../core/rolloutStages';
+import { useRolloutStage } from '../../hooks/useRolloutStage';
 
 const LEVEL_COLOR: Record<ControlSignalLevel, string> = {
   red: '#ff4d4f',
@@ -34,14 +36,22 @@ export const DisciplineActionModal: React.FC<DisciplineActionModalProps> = ({
   onRetry,
   onNavigateAccount,
 }) => {
+  // 响应式订阅当前灰度阶段变更（保证弹窗已打开时发生回滚即时响应重渲染）
+  useRolloutStage();
+
   if (!confirmModal) return null;
 
+  const effectiveReadOnly = isReadOnly || isDisciplinePanelReadOnly();
+
   const handleConfirm = async () => {
-    onClose();
-    if (isReadOnly) {
+    // 提交时实时二次强校验（防止弹窗已打开时阶段回滚导致旧弹窗闭包绕过）
+    const currentReadOnly = isDisciplinePanelReadOnly();
+    if (effectiveReadOnly || currentReadOnly) {
+      onClose();
       antd.message?.warning?.('当前处于总控只读灰度阶段，处置操作已受控禁用');
       return;
     }
+    onClose();
     if (confirmModal.actionCode === 'risk-review') {
       document.querySelector('.wb-plan-list')?.scrollIntoView({ behavior: 'smooth' });
       return;
@@ -81,13 +91,13 @@ export const DisciplineActionModal: React.FC<DisciplineActionModalProps> = ({
       }
       onOk={handleConfirm}
       onCancel={onClose}
-      okText={isReadOnly ? '只读禁用' : '立即前往处理'}
-      okButtonProps={{ disabled: isReadOnly }}
+      okText={effectiveReadOnly ? '只读禁用' : '立即前往处理'}
+      okButtonProps={{ disabled: effectiveReadOnly }}
       cancelText="取消"
       width={440}
     >
       <div style={{ fontSize: 13, lineHeight: 1.6, marginTop: 8 }}>
-        {isReadOnly && (
+        {effectiveReadOnly && (
           <div
             style={{
               marginBottom: 10,

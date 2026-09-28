@@ -17,6 +17,7 @@ import type { PlanItem } from '../../api/workbench';
 import { bindAntd } from '../../antd-static';
 import { resetTelemetryForTest, getTelemetryData } from '../../core/telemetry';
 import { setRolloutStageForTest } from '../../core/rolloutStages';
+import { setRolloutStage } from '../../hooks/useRolloutStage';
 
 describe('PlanRiskReviewModal · AI 排雷人工复核交互', () => {
   beforeEach(() => {
@@ -252,5 +253,36 @@ describe('PlanRiskReviewModal · AI 排雷人工复核交互', () => {
     // 明确验证：表单校验拦截绝对不计入闭环失败指标
     const data = getTelemetryData();
     expect(data.closureActionFails).toBe(0);
+  });
+
+  test('阶段 2 打开复核弹窗后同窗口回滚至阶段 1，按钮立即禁用变灰且提交被 JIT 拦截 (P1-即时回滚防御)', async () => {
+    // 初始阶段为 2（允许写入）
+    setRolloutStage(2);
+    const handleSave = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <PlanRiskReviewModal
+        open={true}
+        onClose={() => {}}
+        plan={basePlan}
+        onSave={handleSave}
+      />,
+    );
+
+    const okBtn = screen.getByRole('button', { name: '确认复核' });
+    expect(okBtn).not.toBeDisabled();
+
+    // 模拟弹窗打开期间同窗口执行广播回滚至阶段 1
+    setRolloutStage(1);
+
+    // 立即响应断言：无需关闭弹窗或刷新页面，按钮立即变为禁用变灰，且只读警告展示
+    await waitFor(() => {
+      expect(okBtn).toBeDisabled();
+      expect(screen.getByText('复核写入已关闭')).toBeInTheDocument();
+    });
+
+    // 提交 JIT 强拦截双保险：强行点击也绝对不调用 onSave
+    fireEvent.click(okBtn);
+    expect(handleSave).not.toHaveBeenCalled();
   });
 });

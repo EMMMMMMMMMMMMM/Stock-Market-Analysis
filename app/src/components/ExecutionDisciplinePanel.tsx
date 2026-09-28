@@ -21,6 +21,7 @@ import {
   isDisciplinePanelEnabled,
   isDisciplinePanelReadOnly,
 } from '../core/rolloutStages';
+import { useRolloutStage } from '../hooks/useRolloutStage';
 import type { ControlActionSuggestion } from '../core/profitRealization';
 import { useExecutionDisciplineData } from '../hooks/useExecutionDisciplineData';
 import { DisciplineActionList } from './discipline/DisciplineActionList';
@@ -30,6 +31,7 @@ import { DisciplineResidualDrawer } from './discipline/DisciplineResidualDrawer'
 /** 内层总控内容组件：仅在 Gate 放行后挂载，执行 Hooks 与轮询 */
 const ExecutionDisciplinePanelContent: React.FC = () => {
   const navigate = useNavigate();
+  useRolloutStage();
   const isReadOnly = isDisciplinePanelReadOnly();
 
   const {
@@ -289,6 +291,7 @@ const ExecutionDisciplinePanelContent: React.FC = () => {
  * 核心安全硬约束：未启用时直接返回 null，绝对不挂载内层组件及其 Hooks 与定时器！
  */
 export const ExecutionDisciplinePanel: React.FC = () => {
+  useRolloutStage();
   const isEnabled = isDisciplinePanelEnabled();
   if (!isEnabled) {
     return null;

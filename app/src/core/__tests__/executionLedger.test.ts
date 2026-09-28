@@ -11,6 +11,10 @@ import {
   isStructuredBsPlan, buildStructuredPlanClosurePatch,
   type ExecPlanLike, type ExecTradeLike,
 } from '../executionLedger';
+import {
+  setRolloutStageStorageAdapter,
+  resetRolloutStageStorageAdapter,
+} from '../rolloutStages';
 
 /** 构造计划（默认引擎周K B 计划：信号日 09-04 收盘 100，次周首交易日 09-07 执行） */
 const plan = (over: Partial<ExecPlanLike> & { id: string }): ExecPlanLike => ({
@@ -340,22 +344,19 @@ describe('isStructuredBsPlan · 结构化引擎 B/S 计划统一判定', () => {
 });
 
 describe('buildStructuredPlanClosurePatch · 闭环 patch 纯函数', () => {
-  let origStorage: any;
-  const mockStore: Record<string, string> = {};
+  let mockStore: Record<string, string> = {};
 
   beforeEach(() => {
-    origStorage = (globalThis as any).localStorage;
-    mockStore.SR_ROLLOUT_STAGE = '3';
-    (globalThis as any).localStorage = {
+    mockStore = { SR_ROLLOUT_STAGE: '3' };
+    setRolloutStageStorageAdapter({
       getItem: (k: string) => mockStore[k] ?? null,
       setItem: (k: string, v: string) => { mockStore[k] = v; },
       removeItem: (k: string) => { delete mockStore[k]; },
-      clear: () => { Object.keys(mockStore).forEach((k) => delete mockStore[k]); },
-    };
+    });
   });
 
   afterEach(() => {
-    (globalThis as any).localStorage = origStorage;
+    resetRolloutStageStorageAdapter();
   });
 
   test('filled: 生成 execStatus=filled 与 done=true，在阶段 3 支持回写开盘价 (P1)', () => {
@@ -404,34 +405,24 @@ describe('buildStructuredPlanClosurePatch · 闭环 patch 纯函数', () => {
   });
 
   test('降级模式（SR_STRUCTURED_PATCH_ENABLED=false）下仍保持 execStatus 与 done 一致，且剥离扩展字段', () => {
-    const store: Record<string, string> = { SR_STRUCTURED_PATCH_ENABLED: 'false' };
-    const origStorage = globalThis.localStorage;
-    (globalThis as any).localStorage = {
-      getItem: (k: string) => store[k] ?? null,
-      setItem: (k: string, v: string) => { store[k] = v; },
-      removeItem: (k: string) => { delete store[k]; },
-    };
-    try {
-      const pFilled = buildStructuredPlanClosurePatch('filled', { liveOpen: 105.2 });
-      expect(pFilled).toEqual({ execStatus: 'filled', done: true });
-      expect((pFilled as any).execOpen).toBeUndefined();
+    mockStore.SR_STRUCTURED_PATCH_ENABLED = 'false';
+    const pFilled = buildStructuredPlanClosurePatch('filled', { liveOpen: 105.2 });
+    expect(pFilled).toEqual({ execStatus: 'filled', done: true });
+    expect((pFilled as any).execOpen).toBeUndefined();
 
-      const pMissed = buildStructuredPlanClosurePatch('missed', { reason: 'gaveup' });
-      expect(pMissed).toEqual({ execStatus: 'missed', missReason: 'gaveup', done: true });
+    const pMissed = buildStructuredPlanClosurePatch('missed', { reason: 'gaveup' });
+    expect(pMissed).toEqual({ execStatus: 'missed', missReason: 'gaveup', done: true });
 
-      const pSkip = buildStructuredPlanClosurePatch('manual-skip', { aiSnapshotId: 'snp', note: '跳过' });
-      expect(pSkip.execStatus).toBe('missed');
-      expect(pSkip.missReason).toBe('gaveup');
-      expect(pSkip.done).toBe(true);
-      expect(pSkip.riskReviewDecision).toBe('manual-skip');
-      expect(pSkip.riskReviewSnapshotId).toBe('snp');
-      expect(pSkip.riskReviewedAt).toBeDefined();
+    const pSkip = buildStructuredPlanClosurePatch('manual-skip', { aiSnapshotId: 'snp', note: '跳过' });
+    expect(pSkip.execStatus).toBe('missed');
+    expect(pSkip.missReason).toBe('gaveup');
+    expect(pSkip.done).toBe(true);
+    expect(pSkip.riskReviewDecision).toBe('manual-skip');
+    expect(pSkip.riskReviewSnapshotId).toBe('snp');
+    expect(pSkip.riskReviewedAt).toBeDefined();
 
-      const pReopen = buildStructuredPlanClosurePatch('reopen', { hasTrades: false });
-      expect(pReopen).toEqual({ execStatus: 'pending', missReason: null, done: false });
-    } finally {
-      (globalThis as any).localStorage = origStorage;
-    }
+    const pReopen = buildStructuredPlanClosurePatch('reopen', { hasTrades: false });
+    expect(pReopen).toEqual({ execStatus: 'pending', missReason: null, done: false });
   });
 });
 

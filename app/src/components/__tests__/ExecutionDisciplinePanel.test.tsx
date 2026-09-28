@@ -23,6 +23,7 @@ import * as marketApi from '../../api/market';
 import { useWorkbench } from '../../stores/workbench';
 import { useAccount } from '../../stores/account';
 import { resetTelemetryForTest, getTelemetryData } from '../../core/telemetry';
+import { setRolloutStage } from '../../hooks/useRolloutStage';
 
 const mockTradingDays = [
   { date: '2026-09-20', open: 3000, close: 3010, high: 3020, low: 2990, volume: 100 },
@@ -525,8 +526,8 @@ describe('ExecutionDisciplinePanel · 收益兑现总控面板', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-09-23T16:00:00'));
 
-    // 放行写操作
-    localStorage.setItem('SR_DISCIPLINE_PANEL_READONLY', 'false');
+    // 放行写操作：推进至阶段 3（放行总控面板处置写权限）
+    localStorage.setItem('SR_ROLLOUT_STAGE', '3');
     const scanSpy = vi.spyOn(engineApi, 'engineScan').mockResolvedValue({ ok: true });
     vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
       available: true,
@@ -560,6 +561,63 @@ describe('ExecutionDisciplinePanel · 收益兑现总控面板', () => {
     fireEvent.click(screen.getByText('立即前往处理'));
     await waitFor(() => {
       expect(scanSpy).toHaveBeenCalledWith('minutes');
+    });
+
+    vi.useRealTimers();
+  });
+
+  test('阶段 3 打开处置弹窗后同窗口广播回滚至阶段 1，按钮立即禁用变灰且提交被 JIT 拦截 (P1-即时回滚防御)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-23T16:00:00'));
+
+    // 初始进入阶段 3（放行写操作）
+    setRolloutStage(3);
+    const scanSpy = vi.spyOn(engineApi, 'engineScan').mockResolvedValue({ ok: true });
+    vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
+      available: true,
+      tradingDay: true,
+      persisted: {
+        closeScanDate: '2026-09-23',
+        lastMinutesDate: '2026-09-22',
+        lastMinutesAuditDate: '2026-09-23',
+        lastMinutesAuditOk: true,
+        lastSellProtoDate: '2026-09-23',
+      },
+    });
+
+    setupMockData();
+
+    render(
+      <MemoryRouter>
+        <ExecutionDisciplinePanel />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('补写分钟')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('补写分钟'));
+    await waitFor(() => {
+      expect(screen.getByText('立即前往处理')).toBeInTheDocument();
+    });
+
+    // 模拟弹窗打开期间同窗口执行广播回滚至阶段 1（使用生产入口，自动触发广播）
+    setRolloutStage(1);
+
+    // 立即响应断言：无需关闭弹窗或刷新页面，按钮立即变为禁用变灰，文案切换为「只读禁用」，且只读横幅展示
+    await waitFor(() => {
+      const disabledBtn = screen.getByRole('button', { name: '只读禁用' });
+      expect(disabledBtn).toBeDisabled();
+      expect(screen.getByText(/当前处于总控只读灰度阶段/)).toBeInTheDocument();
+    });
+
+    // 提交 JIT 强拦截双保险：强行点击也绝对不调用 engineScan
+    const actionBtn = screen.getByRole('button', { name: '只读禁用' });
+    fireEvent.click(actionBtn);
+
+    await waitFor(() => {
+      expect(scanSpy).not.toHaveBeenCalled();
     });
 
     vi.useRealTimers();

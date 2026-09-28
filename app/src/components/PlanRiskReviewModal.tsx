@@ -15,6 +15,7 @@ import { Modal, Radio, Input, Alert, Tag, Form } from 'antd';
 import type { PlanItem } from '../api/workbench';
 import { isRiskReviewCurrent } from '../core/profitRealization';
 import { isAiReviewWriteEnabled } from '../core/rolloutStages';
+import { useRolloutStage } from '../hooks/useRolloutStage';
 import { buildStructuredPlanClosurePatch } from '../core/executionLedger';
 import { recordTelemetryMetric } from '../core/telemetry';
 import { antd } from '../antd-static';
@@ -31,7 +32,8 @@ export const PlanRiskReviewModal: React.FC<Props> = ({ open, onClose, plan, onSa
   const [decision, setDecision] = useState<'execute' | 'watch' | 'manual-skip'>('execute');
   const [saving, setSaving] = useState(false);
 
-  // 灰度与回滚开关：受 rolloutStages 统一管控（阶段 1 默认只读禁用，阶段 2 起放行；支持显式配置覆盖）
+  // 响应式订阅当前灰度阶段变更（保证弹窗已打开时发生回滚即时响应重渲染）
+  useRolloutStage();
   const isReviewEnabled = isAiReviewWriteEnabled();
 
   useEffect(() => {
@@ -53,7 +55,8 @@ export const PlanRiskReviewModal: React.FC<Props> = ({ open, onClose, plan, onSa
   );
 
   const handleSubmit = async () => {
-    if (!isReviewEnabled) {
+    // 提交时实时二次强校验（防止弹窗已打开时阶段回滚导致旧弹窗闭包绕过）
+    if (!isAiReviewWriteEnabled()) {
       antd.message?.warning?.('AI 复核写入功能已暂时关闭（只读模式）');
       return;
     }

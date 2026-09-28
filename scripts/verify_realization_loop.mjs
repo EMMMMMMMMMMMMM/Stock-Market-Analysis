@@ -220,6 +220,19 @@ async function run() {
         fs.copyFileSync(src, path.join(testDataDir, cfgFile));
       }
     }
+    // 固化沙箱引擎日期为今日已完成状态，防止 15:05 后后台自动触发收盘扫描与异步 AI 批处理覆写测试构造的 plans
+    const engineJsonPath = path.join(testDataDir, 'engine.json');
+    if (fs.existsSync(engineJsonPath)) {
+      try {
+        const engData = JSON.parse(fs.readFileSync(engineJsonPath, 'utf8'));
+        engData.closeScanDate = today;
+        engData.lastReportDate = today;
+        engData.lastMinutesDate = today;
+        engData.lastMinutesAuditDate = today;
+        engData.lastSellProtoDate = today;
+        fs.writeFileSync(engineJsonPath, JSON.stringify(engData, null, 2), 'utf8');
+      } catch {}
+    }
 
     // 数据库沙箱化：不拷贝生产量化库（杜绝非安全读写与 WAL 快照不一致），由 db.js 在空白临时路径自动初始化
     insertTestSnapshot(serverNode, {
@@ -456,12 +469,29 @@ async function run() {
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         const text = msg.text();
-        if (!text.includes('Failed to load resource') && !text.includes('favicon.ico') && !text.includes('Warning: [antd:')) {
-          consoleErrors.push(text);
+        const url = msg.location()?.url || '';
+        // 严格遵循验收规范：仅排除已确认无关的具体外部/静态资源，其余所有本系统 API 接口与资源错误全量保留断言
+        // 1. 本地 Vite 开发服务未配置的 favicon.ico (404)
+        // 2. 第三方外部公开行情源 (如 push2/push2delay.eastmoney.com 网络波动或防爬拦截，前端三态降级)
+        // 3. AntD 开发态样式警告
+        const isFavicon = url.includes('favicon.ico') || text.includes('favicon.ico');
+        const isExternalMarketQuote = url.includes('eastmoney.com') || text.includes('eastmoney.com');
+        const isAntdWarning = text.includes('Warning: [antd:');
+
+        if (!isFavicon && !isExternalMarketQuote && !isAntdWarning) {
+          consoleErrors.push({ text, location: msg.location() });
         }
       }
     });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    page.on('pageerror', (err) => consoleErrors.push({ text: err.message }));
+    page.on('requestfailed', (req) => {
+      console.log(`   [请求失败] ${req.method()} ${req.url()} -> ${req.failure()?.errorText}`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400 && !res.url().includes('favicon.ico')) {
+        console.log(`   [HTTP异常 ${res.status()}] ${res.request().method()} ${res.url()}`);
+      }
+    });
 
     // 3. 验证 Workbench
     console.log('\n2. 验证 Workbench 收益兑现总控面板...');
@@ -501,7 +531,11 @@ async function run() {
     // 3.3 切换至 Stage 2（放行 AI 人工复核写权限），验证 AI 复核动作矩阵
     console.log('\n3. 切换至 Stage 2 并验证 AI 复核全动作矩阵...');
     await page.evaluate(() => {
-      localStorage.setItem('SR_ROLLOUT_STAGE', '2');
+      if (typeof window.setRolloutStage === 'function') {
+        window.setRolloutStage(2);
+      } else {
+        localStorage.setItem('SR_ROLLOUT_STAGE', '2');
+      }
     });
     await delay(300);
 
@@ -679,16 +713,28 @@ async function run() {
 
     // 3.7 验证快照缺失提示
     console.log('3.5 验证「排雷快照缺失」提示与禁用...');
-    const noSnapReviewClicked = await page.evaluate(() => {
+    // 等待前置 Modal 完全关闭卸载
+    await page.waitForFunction(() => !document.querySelector('.ant-modal-wrap:not([style*="display: none"])'), { timeout: 3000 }).catch(() => {});
+    await delay(300);
+
+    const noSnapDiag = await page.evaluate(() => {
       const items = Array.from(document.querySelectorAll('.wb-plan-list li'));
       const target = items.find((i) => i.innerText.includes('古井贡酒'));
-      const btns = Array.from(target?.querySelectorAll('button') || []);
+      if (!target) {
+        return { error: 'target_not_found', allItems: items.map((i) => i.innerText) };
+      }
+      const btns = Array.from(target.querySelectorAll('button') || []);
       const reviewBtn = btns.find((b) => b.innerText.includes('待人工复核') || b.innerText.includes('复核'));
-      if (!reviewBtn) return false;
+      if (!reviewBtn) {
+        return { error: 'button_not_found', targetText: target.innerText, buttons: btns.map((b) => b.innerText) };
+      }
       reviewBtn.click();
-      return true;
+      return { success: true };
     });
-    if (!noSnapReviewClicked) throw new Error('未找到古井贡酒的人工复核入口');
+    if (!noSnapDiag.success) {
+      console.error('古井贡酒复核入口诊断:', noSnapDiag);
+      throw new Error(`未找到古井贡酒的人工复核入口: ${JSON.stringify(noSnapDiag)}`);
+    }
     await page.waitForFunction(() => {
       const modal = Array.from(document.querySelectorAll('.ant-modal')).find((item) =>
         getComputedStyle(item.closest('.ant-modal-wrap') || item).display !== 'none' &&
@@ -731,10 +777,115 @@ async function run() {
     });
     await delay(400);
 
+    // 3.6 验证同窗口广播回滚（window.setRolloutStage）：已打开弹窗按钮立即变灰禁用且只读横幅展示
+    console.log('3.6 验证同窗口广播回滚（window.setRolloutStage）：已打开弹窗按钮立即变灰禁用且只读横幅展示...');
+    await page.waitForFunction(() => !document.querySelector('.ant-modal-wrap:not([style*="display: none"])'), { timeout: 3000 }).catch(() => {});
+    await delay(300);
+
+    await page.evaluate(() => {
+      if (typeof window.setRolloutStage === 'function') {
+        window.setRolloutStage(2);
+      } else {
+        localStorage.setItem('SR_ROLLOUT_STAGE', '2');
+      }
+    });
+    await delay(200);
+
+    const openReviewDiag = await page.evaluate(() => {
+      const items = Array.from(document.querySelectorAll('.wb-plan-list li'));
+      const target = items.find((i) => i.innerText.includes('五粮液'));
+      if (!target) return { error: 'target_not_found' };
+      const tags = Array.from(target.querySelectorAll('.tag, button'));
+      const badge = tags.find((el) => el.innerText.includes('已复核'));
+      if (!badge) return { error: 'badge_not_found', tags: tags.map((t) => t.innerText) };
+      badge.click();
+      return { success: true };
+    });
+    if (!openReviewDiag.success) {
+      throw new Error(`打开五粮液复核弹窗失败: ${JSON.stringify(openReviewDiag)}`);
+    }
+
+    await page.waitForFunction(() => {
+      const modal = Array.from(document.querySelectorAll('.ant-modal')).find((item) =>
+        getComputedStyle(item.closest('.ant-modal-wrap') || item).display !== 'none' &&
+        item.innerText.includes('AI 排雷人工复核')
+      );
+      return Boolean(modal);
+    }, { timeout: 3000 });
+
+    const btnBeforeRollback = await page.evaluate(() => {
+      const modal = Array.from(document.querySelectorAll('.ant-modal')).find((item) =>
+        getComputedStyle(item.closest('.ant-modal-wrap') || item).display !== 'none' &&
+        item.innerText.includes('AI 排雷人工复核')
+      );
+      const okBtn = modal?.querySelector('.ant-modal-footer button.ant-btn-primary');
+      return {
+        hasModal: Boolean(modal),
+        disabled: Boolean(okBtn?.disabled),
+        btnText: okBtn?.innerText,
+      };
+    });
+
+    if (!btnBeforeRollback.hasModal || btnBeforeRollback.disabled) {
+      throw new Error(`Stage 2 预期确认按钮为启用状态，实际: ${JSON.stringify(btnBeforeRollback)}`);
+    }
+    console.log('   ✓ Stage 2 下已打开弹窗的确认按钮处于启用状态');
+
+    // 关键断言：同窗口调用会广播的回滚入口 window.setRolloutStage(1)
+    await page.evaluate(() => {
+      if (typeof window.setRolloutStage === 'function') {
+        window.setRolloutStage(1);
+      } else {
+        localStorage.setItem('SR_ROLLOUT_STAGE', '1');
+        window.dispatchEvent(new CustomEvent('rollout-stage-change'));
+      }
+    });
+
+    // 等待弹窗在不刷新的情况下，通过广播重渲染使得按钮立即变灰 (disabled === true)，且只读警告展示
+    await page.waitForFunction(() => {
+      const modal = Array.from(document.querySelectorAll('.ant-modal')).find((item) =>
+        getComputedStyle(item.closest('.ant-modal-wrap') || item).display !== 'none' &&
+        item.innerText.includes('AI 排雷人工复核')
+      );
+      const okBtn = modal?.querySelector('.ant-modal-footer button.ant-btn-primary');
+      const hasReadOnlyAlert = Boolean(modal?.innerText.includes('复核写入已关闭') || modal?.innerText.includes('只读灰度保护模式'));
+      return Boolean(okBtn?.disabled) && hasReadOnlyAlert;
+    }, { timeout: 3000 });
+
+    const btnAfterRollback = await page.evaluate(() => {
+      const modal = Array.from(document.querySelectorAll('.ant-modal')).find((item) =>
+        getComputedStyle(item.closest('.ant-modal-wrap') || item).display !== 'none' &&
+        item.innerText.includes('AI 排雷人工复核')
+      );
+      const okBtn = modal?.querySelector('.ant-modal-footer button.ant-btn-primary');
+      const hasReadOnlyAlert = Boolean(modal?.innerText.includes('复核写入已关闭') || modal?.innerText.includes('只读灰度保护模式'));
+      return {
+        disabled: Boolean(okBtn?.disabled),
+        hasReadOnlyAlert,
+      };
+    });
+
+    if (!btnAfterRollback.disabled || !btnAfterRollback.hasReadOnlyAlert) {
+      throw new Error(`同窗口广播回滚后，按钮未立即禁用或未展示只读提示: ${JSON.stringify(btnAfterRollback)}`);
+    }
+    console.log('   ✓ 同窗口调用 window.setRolloutStage(1) 成功广播：已打开弹窗按钮即时变灰禁用且展示只读横幅');
+
+    // 关闭弹窗并清理残留 wrap
+    await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('.ant-modal-footer button'));
+      const cancel = btns.find((b) => b.innerText.includes('取消'));
+      if (cancel) cancel.click();
+    });
+    await delay(400);
+
     // 4. 验证 Account 执行台账与快捷对拍
     console.log('\n4. 切换至 Stage 3 并验证 Account 执行台账与快捷对拍...');
     await page.evaluate(() => {
-      localStorage.setItem('SR_ROLLOUT_STAGE', '3');
+      if (typeof window.setRolloutStage === 'function') {
+        window.setRolloutStage(3);
+      } else {
+        localStorage.setItem('SR_ROLLOUT_STAGE', '3');
+      }
     });
     await page.goto(`${appUrl}/account?tab=execLedger`, { waitUntil: 'domcontentloaded' });
     await delay(1500);
