@@ -268,33 +268,35 @@ export default function Alerts() {
         <div className="panel stat-card"><div className="stat-label">规则总数</div><div className="num stat-value">{rules.length}</div></div>
       </div>
 
-      <div className="dash-grid-2">
+      <div className="dash-grid-2 alert-list-grid">
         {/* 规则列表 */}
         <section className="panel sec">
           <div className="sec-title">预警规则</div>
-          {rules.length === 0 ? (
-            <div className="placeholder-box" style={{ padding: 20 }}>
-              <p>暂无规则，点击「新建规则」创建</p>
-            </div>
-          ) : (
-            <table className="rule-table">
-              <thead><tr><th>股票</th><th>条件</th><th>状态</th><th>操作</th></tr></thead>
-              <tbody>
-                {rules.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.name} <span className="num" style={{ color: 'var(--text-faint)' }}>{r.code}</span></td>
-                    <td>{r.condition}{r.threshold != null ? <span className="num"> {r.threshold}</span> : ''}</td>
-                    <td><Switch size="small" checked={r.enabled} onChange={() => toggleRule(r.id)} /></td>
-                    <td>
-                      <Popconfirm title="删除该规则？" onConfirm={() => { removeRule(r.id); antd.message.success('已删除'); }}>
-                        <button className="link-danger">删除</button>
-                      </Popconfirm>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <div className="alert-scroll" role="region" aria-label="预警规则列表" tabIndex={0}>
+            {rules.length === 0 ? (
+              <div className="placeholder-box" style={{ padding: 20 }}>
+                <p>暂无规则，点击「新建规则」创建</p>
+              </div>
+            ) : (
+              <table className="rule-table">
+                <thead><tr><th>股票</th><th>条件</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody>
+                  {rules.map((r) => (
+                    <tr key={r.id}>
+                      <td>{r.name} <span className="num" style={{ color: 'var(--text-faint)' }}>{r.code}</span></td>
+                      <td>{r.condition}{r.threshold != null ? <span className="num"> {r.threshold}</span> : ''}</td>
+                      <td><Switch size="small" checked={r.enabled} onChange={() => toggleRule(r.id)} /></td>
+                      <td>
+                        <Popconfirm title="删除该规则？" onConfirm={() => { removeRule(r.id); antd.message.success('已删除'); }}>
+                          <button className="link-danger">删除</button>
+                        </Popconfirm>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </section>
 
         {/* 触发时间线 */}
@@ -305,27 +307,29 @@ export default function Alerts() {
               <CheckOutlined /> 全部已读
             </button>
           </div>
-          {events.length === 0 ? (
-            <div className="placeholder-box" style={{ padding: 20 }}>
-              <p>暂无触发记录</p>
-              <p className="ph-sub">可点击「模拟触发」验证通知链路</p>
-            </div>
-          ) : (
-            <ul className="timeline">
-              {events.map((e) => (
-                <li key={e.id}>
-                  <span className={`tl-dot ${e.level === 'critical' ? 'critical' : ''} ${e.level === 'warn' ? 'warn' : ''} ${e.read ? '' : 'unread'}`} />
-                  <div className="tl-body">
-                    <div className="tl-time num">{e.time} · {e.name}({e.code})</div>
-                    <div className="tl-msg">{e.message}</div>
-                  </div>
-                  {!e.read && (
-                    <button className="ghost-btn" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => markRead(e.id)}>已读</button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="alert-scroll" role="region" aria-label="触发记录列表" tabIndex={0}>
+            {events.length === 0 ? (
+              <div className="placeholder-box" style={{ padding: 20 }}>
+                <p>暂无触发记录</p>
+                <p className="ph-sub">可点击「模拟触发」验证通知链路</p>
+              </div>
+            ) : (
+              <ul className="timeline">
+                {events.map((e) => (
+                  <li key={e.id}>
+                    <span className={`tl-dot ${e.level === 'critical' ? 'critical' : ''} ${e.level === 'warn' ? 'warn' : ''} ${e.read ? '' : 'unread'}`} />
+                    <div className="tl-body">
+                      <div className="tl-time num">{e.time} · {e.name}({e.code})</div>
+                      <div className="tl-msg">{e.message}</div>
+                    </div>
+                    {!e.read && (
+                      <button className="ghost-btn" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => markRead(e.id)}>已读</button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
       </div>
 
