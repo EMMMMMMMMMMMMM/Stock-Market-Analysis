@@ -266,6 +266,7 @@ export interface SectorMemberWithRole {
 
 interface ClistStockResp {
   data?: {
+    total?: number;
     diff?: {
       f2?: number;  // 现价
       f3?: number;  // 涨跌幅 %
@@ -324,58 +325,263 @@ export async function fetchSectorStocksWithRoles(boardCode: string, limit = 16):
   });
 }
 
+export interface SectorConstituentRaw {
+  code: string;
+  name: string;
+  price: number;
+  changePct: number;
+  amount: number;    // 成交额（元）
+  marketCap: number; // 总市值（元）
+}
+
+export interface FullSectorConstituentsResult {
+  members: SectorConstituentRaw[];
+  totalMembers: number;
+  totalSectorAmount: number;
+  declaredTotal: number;
+  isComplete: boolean;
+  completenessStatus: 'complete' | 'incomplete' | 'empty' | 'error';
+  incompleteReason?: string;
+}
+
+/**
+ * 拉取指定板块全量成分股（依据 total 自动分页拉取，覆盖全量成分，严格校验成交额与市值）
+ */
+export async function fetchFullSectorConstituents(
+  boardCode: string,
+  signal?: AbortSignal
+): Promise<FullSectorConstituentsResult | null> {
+  const clean = boardCode.replace(/^90\./, '');
+  try {
+    const pageSize = 100;
+    let page = 1;
+    let declaredTotal = 0;
+    type ClistItem = NonNullable<NonNullable<ClistStockResp['data']>['diff']>[number];
+    const allRows: ClistItem[] = [];
+    const seenCodes = new Set<string>();
+
+    do {
+      const j = await emGet<ClistStockResp>(
+        `/api/qt/clist/get?pn=${page}&pz=${pageSize}&po=1&np=1&fltt=2&invt=2&fid=f3&fs=b:${clean}&fields=f2,f3,f6,f12,f14,f20`,
+        signal
+      );
+      if (page === 1) {
+        declaredTotal = j.data?.total ?? 0;
+      }
+      const diff = j.data?.diff ?? [];
+      if (!diff || diff.length === 0) break;
+
+      for (const item of diff) {
+        if (item.f12 && !seenCodes.has(item.f12)) {
+          seenCodes.add(item.f12);
+          allRows.push(item);
+        }
+      }
+
+      if (allRows.length >= declaredTotal || diff.length === 0) break;
+      page++;
+    } while (page <= 25); // 最多 25 页 (2500 只)
+
+    if (declaredTotal === 0 && allRows.length === 0) {
+      return {
+        members: [],
+        totalMembers: 0,
+        totalSectorAmount: 0,
+        declaredTotal: 0,
+        isComplete: false,
+        completenessStatus: 'empty',
+        incompleteReason: '该板块成分股为空',
+      };
+    }
+
+    // 严格过滤掉缺少成交额或市值的非标准记录
+    const validRows = allRows.filter(
+      (s) => !!s.f12 && !!s.f14 && typeof s.f2 === 'number' && typeof s.f6 === 'number' && typeof s.f20 === 'number'
+    );
+
+    const isCountFull = declaredTotal > 0 && allRows.length >= declaredTotal;
+    const isFieldsValid = validRows.length === allRows.length && validRows.length > 0;
+    const isComplete = isCountFull && isFieldsValid;
+
+    let incompleteReason: string | undefined;
+    if (!isCountFull) {
+      incompleteReason = `板块成分股数量不足（已获取 ${allRows.length} 只 / 声明共 ${declaredTotal} 只）`;
+    } else if (!isFieldsValid) {
+      incompleteReason = `部分成分股缺失关键字段（有效 ${validRows.length} 只 / 共 ${allRows.length} 只）`;
+    }
+
+    let totalSectorAmount = 0;
+    const members: SectorConstituentRaw[] = validRows.map((r) => {
+      const amt = Number(r.f6 ?? 0);
+      totalSectorAmount += amt;
+      return {
+        code: String(r.f12!),
+        name: String(r.f14!),
+        price: Number(r.f2!),
+        changePct: Number(r.f3 ?? 0),
+        amount: amt,
+        marketCap: Number(r.f20 ?? 0),
+      };
+    });
+
+    return {
+      members,
+      totalMembers: members.length,
+      totalSectorAmount,
+      declaredTotal,
+      isComplete,
+      completenessStatus: isComplete ? 'complete' : 'incomplete',
+      incompleteReason,
+    };
+  } catch {
+    return {
+      members: [],
+      totalMembers: 0,
+      totalSectorAmount: 0,
+      declaredTotal: 0,
+      isComplete: false,
+      completenessStatus: 'error',
+      incompleteReason: '板块成分数据接口异常',
+    };
+  }
+}
+
+
+export type StockResonanceResult =
+  | {
+      status: 'success';
+      sectorName: string;
+      sectorCode: string;
+      sectorScore: number;
+      role: StockRoleResult;
+      resonance: ResonanceResult;
+    }
+  | {
+      status: 'no_sector';
+      sectorName: string;
+      sectorCode: null;
+    }
+  | {
+      status: 'source_failed';
+      error: string;
+      sectorName?: string;
+      sectorCode?: string | null;
+    };
+
 /**
  * 获取单股共振与身位数据（供 StockDetail 共振卡调用）
- * 动态通过股票真实所属行业匹配东财行业 BK 代码，绝不兜底通信设备等假板块
+ * 动态通过股票真实所属行业匹配东财行业 BK 代码，绝不兜底通信设备或伪造成交额与60分
  */
 export async function fetchStockResonanceData(
   stockCode: string,
   stockChangePct: number,
   volumeRatio = 1.2
-): Promise<{
-  sectorName: string;
-  sectorCode: string | null;
-  sectorScore: number;
-  role: StockRoleResult;
-  resonance: ResonanceResult;
-}> {
-  // 1. 获取个股真实所属行业名
-  const sectorInfo = await fetchSector(stockCode).catch(() => ({ industry: null }));
-  const industryName = sectorInfo.industry;
-
-  let sectorCode: string | null = null;
-  const sectorName = industryName || '未知行业';
-  let sectorChangePct = 0;
-  let sectorUpRatio = 0.5;
-  let sectorScore = 60;
-  let totalMembers = 30;
-  const memberAmounts: number[] = [30, 20, 10];
-
-  // 2. 动态映射行业名称至东财板块 BK 编码并拉取板块真实表现
-  if (industryName) {
-    const boardMap = await fetchIndustryBoardMap().catch(() => ({} as Record<string, string>));
-    sectorCode = matchIndustryBoard(industryName, boardMap);
-    if (sectorCode) {
-      interface BoardQuoteResp {
-        data?: {
-          f3?: number;   // 涨跌幅 %
-          f104?: number; // 上涨家数
-          f105?: number; // 下跌家数
-        };
-      }
-      const boardQuote = await emGet<BoardQuoteResp>(
-        `/api/qt/stock/get?secid=90.${sectorCode}&fields=f3,f104,f105`
-      ).catch(() => null);
-      if (boardQuote?.data) {
-        sectorChangePct = boardQuote.data.f3 ?? 0;
-        const u = boardQuote.data.f104 ?? 0;
-        const d = boardQuote.data.f105 ?? 0;
-        totalMembers = u + d;
-        if (totalMembers > 0) sectorUpRatio = +(u / totalMembers).toFixed(2);
-        sectorScore = sectorChangePct >= 3 ? 90 : sectorChangePct >= 1.5 ? 80 : sectorChangePct >= 0 ? 65 : 45;
-      }
-    }
+): Promise<StockResonanceResult> {
+  // 1. 获取个股真实所属行业名（失败不掩盖）
+  let sectorInfo: { industry: string | null };
+  try {
+    sectorInfo = await fetchSector(stockCode);
+  } catch (err: any) {
+    return {
+      status: 'source_failed',
+      error: `个股所属行业获取失败: ${err?.message || '网络异常'}`,
+    };
   }
+
+  const industryName = sectorInfo?.industry?.trim();
+  if (!industryName) {
+    return {
+      status: 'no_sector',
+      sectorName: '未关联行业',
+      sectorCode: null,
+    };
+  }
+
+  // 2. 动态映射行业名称至东财板块 BK 编码
+  let boardMap: Record<string, string>;
+  try {
+    boardMap = await fetchIndustryBoardMap();
+  } catch (err: any) {
+    return {
+      status: 'source_failed',
+      error: `行业板块映射表获取失败: ${err?.message || '网络异常'}`,
+      sectorName: industryName,
+    };
+  }
+
+  const sectorCode = matchIndustryBoard(industryName, boardMap);
+  if (!sectorCode) {
+    return {
+      status: 'no_sector',
+      sectorName: industryName,
+      sectorCode: null,
+    };
+  }
+
+  // 3. 拉取板块真实实时表现
+  interface BoardQuoteResp {
+    data?: {
+      f3?: number;   // 涨跌幅 %
+      f104?: number; // 上涨家数
+      f105?: number; // 下跌家数
+    };
+  }
+  let boardQuote: BoardQuoteResp | null = null;
+  try {
+    boardQuote = await emGet<BoardQuoteResp>(
+      `/api/qt/stock/get?secid=90.${sectorCode}&fields=f3,f104,f105`
+    );
+  } catch (err: any) {
+    return {
+      status: 'source_failed',
+      error: `板块实时行情接口失败: ${err?.message || '网络异常'}`,
+      sectorName: industryName,
+      sectorCode,
+    };
+  }
+
+  if (!boardQuote?.data || typeof boardQuote.data.f3 !== 'number') {
+    return {
+      status: 'source_failed',
+      error: '板块行情数据为空',
+      sectorName: industryName,
+      sectorCode,
+    };
+  }
+
+  const sectorChangePct = boardQuote.data.f3;
+  const u = boardQuote.data.f104 ?? 0;
+  const d = boardQuote.data.f105 ?? 0;
+  const totalMembers = u + d;
+  const sectorUpRatio = totalMembers > 0 ? +(u / totalMembers).toFixed(2) : 0.5;
+  const sectorScore = sectorChangePct >= 3 ? 90 : sectorChangePct >= 1.5 ? 80 : sectorChangePct >= 0 ? 65 : 45;
+
+  // 4. 获取真实板块全量成分股（严禁伪造 [30, 20, 10] 与固定成交额）
+  const fullSec = await fetchFullSectorConstituents(sectorCode).catch(() => null);
+  if (!fullSec || fullSec.completenessStatus === 'error' || fullSec.members.length === 0) {
+    return {
+      status: 'source_failed',
+      error: fullSec?.incompleteReason || '板块成分股数据接口异常',
+      sectorName: industryName,
+      sectorCode,
+    };
+  }
+
+  if (!fullSec.isComplete) {
+    return {
+      status: 'source_failed',
+      error: fullSec.incompleteReason || '板块成分股数据不完整，无法精确计算身位',
+      sectorName: industryName,
+      sectorCode,
+    };
+  }
+
+  const cleanStockCode = stockCode.replace(/^(sh|sz|bj)/i, '');
+  const member = fullSec.members.find((m) => m.code === cleanStockCode);
+  const memberAmounts = fullSec.members.map((m) => m.amount);
+  const memberMarketCaps = fullSec.members.map((m) => m.marketCap);
+  const stockAmount = member?.amount ?? 0;
+  const stockMarketCap = member?.marketCap ?? 0;
 
   const { isLimitUp: stockIsLimitUp } = computeDistanceToLimit(stockCode, stockChangePct);
 
@@ -384,15 +590,17 @@ export async function fetchStockResonanceData(
       code: stockCode,
       name: stockCode,
       changePct: stockChangePct,
-      amount: 15,
+      amount: stockAmount,
+      marketCap: stockMarketCap,
       ladder: stockIsLimitUp ? 1 : 0,
       isLimitUp: stockIsLimitUp,
     },
     {
       sectorAvgChangePct: sectorChangePct,
-      totalMembers,
+      totalMembers: fullSec.declaredTotal || fullSec.members.length,
       maxLadderInSector: 2,
       memberAmounts,
+      memberMarketCaps,
     }
   );
 
@@ -407,7 +615,8 @@ export async function fetchStockResonanceData(
   });
 
   return {
-    sectorName,
+    status: 'success',
+    sectorName: industryName,
     sectorCode,
     sectorScore,
     role,

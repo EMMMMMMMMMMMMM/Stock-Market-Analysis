@@ -51,7 +51,9 @@ export const MetricsTab: React.FC<MetricsTabProps> = ({ snapshot }) => {
       dataIndex: 'rs',
       key: 'rs',
       render: (val: number | null) => {
-        if (val === null || val === undefined) return <Text style={{ color: '#718096' }}>--</Text>;
+        if (val === null || val === undefined) {
+          return <Text style={{ color: '#718096', fontSize: 12 }}>-- (基准数据暂不可用)</Text>;
+        }
         const isUp = val >= 0;
         return (
           <Tag color={isUp ? 'red' : 'green'}>
@@ -64,12 +66,22 @@ export const MetricsTab: React.FC<MetricsTabProps> = ({ snapshot }) => {
 
   const vrClose = typeof m.volumeRatio5dClose === 'number' ? m.volumeRatio5dClose : null;
   const vrIntraday = typeof m.volumeRatioIntraday === 'number' ? m.volumeRatioIntraday : null;
-  const vrSource = m.volumeRatioSource as string || 'close';
+  const session = snapshot.session || 'close';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* 收益与超额矩阵 */}
-      <Card title={<span style={{ color: '#e2e8f0', fontSize: 14 }}>收益率与 RS 超额矩阵</span>} style={{ background: '#1a1f2c', borderColor: '#2d3748' }}>
+      <Card
+        title={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ color: '#e2e8f0', fontSize: 14 }}>收益率与 RS 超额矩阵</span>
+            <span style={{ fontSize: 12, color: m.isBenchmarkAligned ? '#48bb78' : '#a0aec0', fontWeight: 'normal' }}>
+              对照基准：{m.benchmarkName || '沪深300'} ({m.benchmarkCode || 'sh000300'}) {m.isBenchmarkAligned ? '· 已同日对齐' : '· 基准暂不可用'}
+            </span>
+          </div>
+        }
+        style={{ background: '#1a1f2c', borderColor: '#2d3748' }}
+      >
         <Table
           dataSource={horizons}
           columns={columns}
@@ -87,25 +99,32 @@ export const MetricsTab: React.FC<MetricsTabProps> = ({ snapshot }) => {
             <div style={{ padding: 12, background: '#141824', borderRadius: 6 }}>
               <Text style={{ color: '#a0aec0', fontSize: 12 }}>收盘全天量比 (5日均量)</Text>
               <div style={{ marginTop: 4 }}>
-                <span style={{ fontSize: 20, fontWeight: 700, color: '#63b3ed' }}>
-                  {vrClose !== null ? `${vrClose.toFixed(2)}x` : '--'}
+                <span style={{ fontSize: 18, fontWeight: 700, color: '#63b3ed' }}>
+                  {session === 'intraday'
+                    ? '盘中未收盘'
+                    : vrClose !== null
+                    ? `${vrClose.toFixed(2)}x`
+                    : m.dailyKCompletionStatus === 'pending_close_data'
+                    ? '待收盘数据'
+                    : m.dailyKCompletionStatus === 'source_delayed'
+                    ? `待更新(数据截至 ${m.dataCutoffDate || '前一日'})`
+                    : '待收盘数据'}
                 </span>
               </div>
-              <Text style={{ color: '#718096', fontSize: 11 }}>当日全天额 / 前5日均额</Text>
+              <Text style={{ color: '#718096', fontSize: 11 }}>
+                {m.dataCutoffDate ? `当日完整日K / 前5日均额 (数据截至 ${m.dataCutoffDate})` : '当日完整日K / 前5日均额'}
+              </Text>
             </div>
           </Col>
           <Col span={12}>
             <div style={{ padding: 12, background: '#141824', borderRadius: 6 }}>
               <Text style={{ color: '#a0aec0', fontSize: 12 }}>盘中分钟量比</Text>
               <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 20, fontWeight: 700, color: '#ed8936' }}>
-                  {vrIntraday !== null ? `${vrIntraday.toFixed(2)}x` : '--'}
+                <span style={{ fontSize: 20, fontWeight: 700, color: '#48bb78' }}>
+                  {session === 'close' ? '已收盘归档' : (vrIntraday !== null ? `${vrIntraday.toFixed(2)}x` : '暂无数据')}
                 </span>
-                <Tag color={vrSource === 'baseline' ? 'blue' : 'warning'} style={{ fontSize: 10 }}>
-                  {vrSource === 'baseline' ? '分钟基线' : '线性折算'}
-                </Tag>
               </div>
-              <Text style={{ color: '#718096', fontSize: 11 }}>基于同时间点成交进度折算</Text>
+              <Text style={{ color: '#718096', fontSize: 11 }}>盘中累计额 / (均额 × 分钟进度)</Text>
             </div>
           </Col>
         </Row>

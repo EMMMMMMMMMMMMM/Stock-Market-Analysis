@@ -6,12 +6,15 @@
 import React from 'react';
 import { Card, Progress, Typography, Tag, Space, Alert } from 'antd';
 import { ApartmentOutlined, CrownOutlined } from '@ant-design/icons';
-import type { AnalysisSnapshot } from '../../core/quant';
+import { isEtfCode, type AnalysisSnapshot } from '../../core/quant';
 
 const { Text } = Typography;
 
 interface SectorTabProps {
   snapshot: AnalysisSnapshot;
+  onRetrySector?: () => void;
+  sectorResolveStatus?: 'success' | 'source_failed' | 'no_sector' | 'loading';
+  sectorResolveError?: string | null;
 }
 
 const RESONANCE_MAP: Record<string, { label: string; color: string; desc: string }> = {
@@ -20,15 +23,18 @@ const RESONANCE_MAP: Record<string, { label: string; color: string; desc: string
   synchronous: { label: '健康同步共振', color: 'green', desc: '双方节奏高度吻合，量价良性匹配' },
   independent: { label: '个股独立走强', color: 'purple', desc: '所属板块偏弱但个股独立走强，谨防孤军深入' },
   divergent: { label: '走势明显背离', color: 'orange', desc: '个股与板块方向脱节或严重背离' },
+  not_computable: { label: '不可判断', color: 'default', desc: '缺少对应所属板块基准表现数据，无法进行量化共振判定' },
 };
 
-export const SectorTab: React.FC<SectorTabProps> = ({ snapshot }) => {
+export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, sectorResolveStatus, sectorResolveError }) => {
   const m = snapshot.metrics || {};
-  const leaderScore = typeof m.leaderScore === 'number' ? m.leaderScore : 0;
-  const centerScore = typeof m.centerScore === 'number' ? m.centerScore : 0;
-  const roleType = m.roleType as string || 'unknown';
-  const resonance = (m.resonanceState as string) || 'synchronous';
-  const resonanceConfig = RESONANCE_MAP[resonance] || RESONANCE_MAP.synchronous;
+  const isEtf = isEtfCode(snapshot.stockCode || '');
+  const leaderScore: number | null = typeof m.leaderScore === 'number' ? m.leaderScore : null;
+  const centerScore: number | null = typeof m.centerScore === 'number' ? m.centerScore : null;
+  const hasAnyScore = leaderScore !== null || centerScore !== null;
+  const roleType = (m.roleType as string) || 'unknown';
+  const resonance = (m.resonanceState as string) || (isEtf ? 'not_computable' : 'synchronous');
+  const resonanceConfig = RESONANCE_MAP[resonance] || RESONANCE_MAP.not_computable;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -61,7 +67,7 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot }) => {
           )}
         </div>
         <Alert
-          message={resonanceConfig.desc}
+          title={resonanceConfig.desc}
           type="info"
           showIcon
           style={{ background: '#141824', borderColor: '#2d3748', color: '#cbd5e0' }}
@@ -78,40 +84,226 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot }) => {
         }
         style={{ background: '#1a1f2c', borderColor: '#2d3748' }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-              <Text style={{ color: '#e2e8f0' }}>领涨龙头评分 (Leader)</Text>
-              <Text style={{ color: '#e2e8f0', fontWeight: 600 }}>{leaderScore} / 100</Text>
-            </div>
-            <Progress
-              percent={leaderScore}
-              strokeColor={{ '0%': '#f56565', '100%': '#ed8936' }}
-              showInfo={false}
+        {isEtf ? (
+          <div style={{ padding: '8px 0' }}>
+            <Alert
+              type="info"
+              showIcon
+              title="个股身位评分不适用"
+              description="ETF 为指数基金标的，跟踪一揽子成分股贝塔，不参与细分行业个股层面的领涨龙头/容量中军身位角逐。"
+              style={{ background: '#141824', borderColor: '#2d3748', color: '#cbd5e0', textAlign: 'left' }}
             />
-            <Text style={{ color: '#718096', fontSize: 11 }}>超额RS、连贯性、新高突破与涨停连板综合加权</Text>
-          </div>
-
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-              <Text style={{ color: '#e2e8f0' }}>中军核心评分 (Center)</Text>
-              <Text style={{ color: '#e2e8f0', fontWeight: 600 }}>{centerScore} / 100</Text>
+            <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: '#a0aec0', fontSize: 12 }}>判定建议身位：</Text>
+              <Tag color="default" style={{ fontSize: 13, padding: '2px 8px' }}>
+                指数基金（不适用）
+              </Tag>
             </div>
-            <Progress
-              percent={centerScore}
-              strokeColor={{ '0%': '#3182ce', '100%': '#63b3ed' }}
-              showInfo={false}
-            />
-            <Text style={{ color: '#718096', fontSize: 11 }}>大市值体量、成交额沉淀、趋势稳定性与同步率</Text>
           </div>
+        ) : !hasAnyScore ? (
+          <div style={{ padding: '8px 0' }}>
+            {(() => {
+              const resolveStatus = sectorResolveStatus || (m as any).sectorResolveStatus;
+              const missing = Array.isArray(m.roleScoreMissingFields) ? m.roleScoreMissingFields : [];
 
-          <div style={{ marginTop: 8, padding: 10, background: '#141824', borderRadius: 6 }}>
-            <Text style={{ color: '#a0aec0', fontSize: 12 }}>判定建议身位：</Text>
-            <Tag color="cyan" style={{ marginLeft: 8 }}>
-              {roleType === 'leader' ? '领涨标杆' : (roleType === 'center' ? '大容量中军' : '常规跟随/独立')}
-            </Tag>
+              // 1. 明确无行业归属：仅当状态为 no_sector，或者缺失字段明确指出确无所属行业时成立
+              const isExplicitNoSector =
+                resolveStatus === 'no_sector' ||
+                (!resolveStatus && !snapshot.sectorCode && missing.some((f) => f.includes('未关联确定所属行业板块') || f.includes('未关联确定行业板块')));
+
+              // 2. 明确数据源失败：状态为 source_failed，或缺少字段指出接口/网络/为空/超时等
+              const isExplicitSourceFailed =
+                resolveStatus === 'source_failed' ||
+                missing.some((f) =>
+                  f.includes('接口异常') ||
+                  f.includes('失败') ||
+                  f.includes('数据源') ||
+                  f.includes('为空') ||
+                  f.includes('行情') ||
+                  f.includes('超时') ||
+                  f.includes('网络')
+                );
+
+              // 3. 成分数据不完整（已获取部分真实成分但数量不足或缺关键字段挂起）
+              const isIncomplete =
+                !isExplicitSourceFailed &&
+                missing.some((f) => f.includes('不完整') || f.includes('数量不足') || f.includes('缺失关键字段'));
+
+              // 4. 核心红线：严禁普通股票因板块数据未就绪被误报为“未关联行业”！
+              // 只要不是明确无行业且无打分，未获取到 sectorCode 均归为数据源失败
+              const isSourceError = isExplicitSourceFailed || (!hasAnyScore && !isExplicitNoSector && !isIncomplete && !snapshot.sectorCode);
+              const isNoSector = !isSourceError && !isIncomplete && isExplicitNoSector;
+
+              const alertType = isSourceError ? 'error' : isIncomplete ? 'warning' : isNoSector ? 'info' : 'warning';
+              const alertTitle = isSourceError
+                ? '板块数据源失败'
+                : isIncomplete
+                ? '板块成分数据不完整（评分已挂起）'
+                : isNoSector
+                ? '暂无板块身位数据'
+                : '身位评分暂不可用';
+
+              const alertDesc = isSourceError
+                ? (sectorResolveError || (missing.length > 0 ? missing[0] : '远程行情接口异常或板块数据暂未就绪，请稍后重试。'))
+                : isIncomplete
+                ? '遵循严谨量化规范：板块成分股数据未达声明总数或关键字段缺失时挂起评分，绝不以局部样本或假数据伪造评分。'
+                : isNoSector
+                ? '当前标的未关联确定行业板块，无法构建横截面身位打分。'
+                : '模型遵循严谨量化规范，未通过固定数值假凑评分。目前已接入真实成分数据，但尚缺少部分横截面与历史时序支撑：';
+
+              return (
+                <Alert
+                  type={alertType}
+                  showIcon
+                  title={alertTitle}
+                  description={
+                    <div>
+                      <div>{alertDesc}</div>
+                      {missing.length > 0 && (
+                        <div style={{ marginTop: 8 }}>
+                          <Text style={{ color: '#cbd5e0', fontSize: 12 }}>详细状态/缺项：</Text>
+                          <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {missing.map((f: string, i: number) => (
+                              <Tag key={i} color={isSourceError ? 'red' : 'orange'} style={{ margin: 0, fontSize: 11 }}>
+                                {f}
+                              </Tag>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {isSourceError && onRetrySector && (
+                        <div style={{ marginTop: 10 }}>
+                          <button
+                            className="ghost-btn"
+                            style={{
+                              padding: '2px 10px',
+                              fontSize: 12,
+                              color: '#63b3ed',
+                              border: '1px solid #4a5568',
+                              background: 'transparent',
+                              borderRadius: 4,
+                              cursor: 'pointer',
+                            }}
+                            onClick={() => onRetrySector()}
+                          >
+                            重试板块数据
+                          </button>
+                        </div>
+                      )}
+                      {typeof m.turnoverContributionPct === 'number' && (
+                        <div style={{ marginTop: 8, fontSize: 12, color: '#a0aec0' }}>
+                          已就绪真实特征：全板块成交额占比 {m.turnoverContributionPct}%
+                        </div>
+                      )}
+                    </div>
+                  }
+                  style={{ background: '#141824', borderColor: '#2d3748', color: '#cbd5e0', textAlign: 'left' }}
+                />
+              );
+            })()}
+            <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: '#a0aec0', fontSize: 12 }}>判定建议身位：</Text>
+              <Tag color="default" style={{ fontSize: 13, padding: '2px 8px' }}>
+                数据不足（暂不评分）
+              </Tag>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* 领涨龙头 (Leader) */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                <Text style={{ color: '#e2e8f0' }}>领涨龙头评分 (Leader)</Text>
+                {leaderScore !== null ? (
+                  <Text style={{ color: '#e2e8f0', fontWeight: 600 }}>{leaderScore} / 100</Text>
+                ) : (
+                  <Text style={{ color: '#a0aec0', fontSize: 12 }}>待跨日历史排名时序就绪</Text>
+                )}
+              </div>
+              {leaderScore !== null ? (
+                <Progress
+                  percent={leaderScore}
+                  strokeColor={{ '0%': '#f56565', '100%': '#ed8936' }}
+                  showInfo={false}
+                />
+              ) : (
+                <div style={{ height: 8, background: '#2d3748', borderRadius: 100 }} />
+              )}
+              <Text style={{ color: '#718096', fontSize: 11 }}>超额RS、连贯性、新高突破与涨停连板综合加权</Text>
+            </div>
+
+            {/* 中军核心 (Center) */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                <Text style={{ color: '#e2e8f0' }}>中军核心评分 (Center)</Text>
+                {centerScore !== null ? (
+                  <Text style={{ color: '#e2e8f0', fontWeight: 600 }}>{centerScore} / 100</Text>
+                ) : (
+                  <Text style={{ color: '#a0aec0', fontSize: 12 }}>数据不足不可计算</Text>
+                )}
+              </div>
+              {centerScore !== null ? (
+                <Progress
+                  percent={centerScore}
+                  strokeColor={{ '0%': '#3182ce', '100%': '#63b3ed' }}
+                  showInfo={false}
+                />
+              ) : (
+                <div style={{ height: 8, background: '#2d3748', borderRadius: 100 }} />
+              )}
+              <Text style={{ color: '#718096', fontSize: 11 }}>
+                大市值体量、成交额沉淀、趋势稳定性与板块同步率
+                {typeof m.sectorSync === 'number' && ` · 同步率 ${m.sectorSync}%${typeof m.sectorSyncAlignedDays === 'number' && m.sectorSyncAlignedDays < 5 ? `(${m.sectorSyncAlignedDays}/5日对齐)` : ''}`}
+              </Text>
+            </div>
+
+            {/* 缺项提示（若有） */}
+            {Array.isArray(m.roleScoreMissingFields) && m.roleScoreMissingFields.length > 0 && (
+              <div style={{ padding: '6px 10px', background: '#141824', borderRadius: 4 }}>
+                <Text style={{ color: '#718096', fontSize: 11 }}>
+                  💡 待补齐数据源：{m.roleScoreMissingFields.join('、')}
+                </Text>
+              </div>
+            )}
+
+            <div style={{ marginTop: 4, padding: 10, background: '#141824', borderRadius: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={{ color: '#a0aec0', fontSize: 12 }}>判定建议身位：</Text>
+                <Tag
+                  color={
+                    roleType === 'leader'
+                      ? 'red'
+                      : roleType === 'center'
+                      ? 'blue'
+                      : roleType === 'independent'
+                      ? 'purple'
+                      : roleType === 'follower'
+                      ? 'cyan'
+                      : 'default'
+                  }
+                  style={{ fontSize: 13, padding: '2px 8px' }}
+                >
+                  {roleType === 'leader'
+                    ? '领涨标杆 (Leader)'
+                    : roleType === 'center'
+                    ? '大容量中军 (Center)'
+                    : roleType === 'independent'
+                    ? '独立走强 (Independent)'
+                    : roleType === 'follower'
+                    ? '跟随梯队 (Follower)'
+                    : '常规观察态'}
+                </Tag>
+              </div>
+              <div style={{ marginTop: 6, fontSize: 12, color: '#718096' }}>
+                {leaderScore !== null && leaderScore >= 70
+                  ? '该股具备显著进攻爆发力，超额收益与连贯性突出，处于领涨龙头序列。'
+                  : centerScore !== null && centerScore >= 70
+                  ? '该股具备较强承载体量与趋势稳定性，成交活跃且与板块主升协同，属中军核心定位。'
+                  : '目前量价与超额收益处于震荡蓄势或梯队跟随阶段，建议关注能否放量突破激活龙头属性。'}
+              </div>
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );

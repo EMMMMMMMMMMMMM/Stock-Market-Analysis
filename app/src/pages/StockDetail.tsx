@@ -27,6 +27,8 @@ import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook
 import { startFreshPoll } from '../utils/poll';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, pendingDailySignal, injectLiveWeek, dateStrLocal, mondayOf, STOP_EXIT_REASONS, type RefLine, type SignalPoint, type SignalSource, type IntradaySignalPoint } from '../core/indicators';
 import { getChain, getChainAsync, hasLocalChain, type ChainResult, type StockNews } from '../core/sector';
+import { useCloseScanSync } from '../hooks/useCloseScanSync';
+import { useDiagnosticIntradayCatchup } from '../hooks/useDiagnosticIntradayCatchup';
 import { llmChat } from '../api/llm';
 import OrderBook from '../components/OrderBook';
 import PositionSizer from '../components/PositionSizer';
@@ -92,6 +94,23 @@ const isKdjOnly = (srcs?: SignalSource[]) =>
 /** 净占比百分点格式化（卖出协议吸筹/回流判定口径，带符号保留 1 位小数） */
 const pp = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}pp`;
 
+/** 解析事件时间为结构化日期与时分，防止窄列折行错乱 */
+function formatEventTime(timeStr: string): { date: string; clock: string } {
+  if (!timeStr) return { date: '', clock: '' };
+  const str = timeStr.trim();
+  const spaceIdx = str.indexOf(' ');
+  if (spaceIdx > 0) {
+    return {
+      date: str.slice(0, spaceIdx),
+      clock: str.slice(spaceIdx + 1, spaceIdx + 6),
+    };
+  }
+  if (str.includes(':')) {
+    return { date: '', clock: str.slice(0, 5) };
+  }
+  return { date: str, clock: '' };
+}
+
 /** 预备徽章分级提示（tooltip，注明 3O 分级依据） */
 const PROV_TIP = '盘中指标随现价实时变动，尾盘跳水可能使信号消失（重绘属性，非缺陷）；收盘确认后才计入信号序列。观察层定位，不构成交易依据（3O）。触发源分级：RSI 类 15 年净贡献 +0.26%、KDJ 类 −0.17%，故 KDJ 类弱化展示。';
 
@@ -138,29 +157,71 @@ export default function StockDetail() {
     setInsightEntry(null);
     setInsightDate(null);
   }, [rawCode, period]);
+
+  // 换股时立即清空上一只股票的行情数据、报价缓存与板块状态，严防跨代码幽灵数据
+  useEffect(() => {
+    setDailyCache(null);
+    setDailyState('loading');
+    setRealIntraday(null);
+    setIntradayState('loading');
+    setQuoteCache(null);
+    setOrderBook(null);
+    setSectorState(null);
+    setSectorCode(null);
+    setSectorName('');
+  }, [rawCode]);
   const [contrastOpen, setContrastOpen] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
   const [aiAnalysisOpen, setAiAnalysisOpen] = useState(false);
+
   const [profilerOpen, setProfilerOpen] = useState(false);
   const [profilerTarget, setProfilerTarget] = useState(code);
   const [sectorCode, setSectorCode] = useState<string | null>(null);
   const [sectorName, setSectorName] = useState<string>('');
+  const [sectorResolveStatus, setSectorResolveStatus] = useState<'success' | 'source_failed' | 'no_sector' | 'loading'>('loading');
+  const [sectorResolveError, setSectorResolveError] = useState<string | null>(null);
+  const [sectorRetryTrigger, setSectorRetryTrigger] = useState<number>(0);
   const [form] = Form.useForm();
   const [watchForm] = Form.useForm();
 
+  // 日 K 与代码强绑定存储，仅当代码完全匹配时渲染，换股首轮渲染立即派生为 null，杜绝跨代码幽灵日 K
+  const [dailyCache, setDailyCache] = useState<{ code: string; data: KLineItem[] } | null>(null);
+  const realDaily = dailyCache?.code === rawCode ? dailyCache.data : null;
+  const [realIntraday, setRealIntraday] = useState<IntradayItem[] | null>(null);
+  // 日 K 请求版本序号：单调递增防御竞态倒灌，Hook 确认收盘新日 K 时递增，杜绝页面初始慢请求覆盖新日 K
+  const dailyReqSeqRef = useRef(0);
+  // 报价与代码绑定存储，仅当代码完全匹配时渲染，换股时立即清空旧报价
+  const [quoteCache, setQuoteCache] = useState<{ code: string; quote: LiveQuote } | null>(null);
+  const liveQuote = quoteCache?.code === rawCode ? quoteCache.quote : null;
+
+  const validCode = /^\d{6}$/.test(code) || isGlobalCode(rawCode);
+
+  // 收盘扫描跨时段持续监听、日 K 原子核验与诊断刷新生命周期
+  const {
+    engineCloseDate,
+    refreshKey: diagRefreshKey,
+    refreshDiagnostic,
+  } = useCloseScanSync({
+    code: rawCode,
+    validCode,
+    isOpen: aiAnalysisOpen,
+    onDailyBarsArrived: (bars) => {
+      dailyReqSeqRef.current++;
+      setDailyCache({ code: rawCode, data: bars });
+    },
+    onDailyStateChange: (st) => setDailyState(st),
+  });
+
   const { stocks, addStock, removeStock } = useWatchlist();
   const info = stocks.find((s) => s.code === rawCode);
-  const name = info?.name ?? indexNameOf(rawCode) ?? globalNameOf(rawCode) ?? lookupName(code) ?? code;
+  const name = info?.name ?? liveQuote?.name ?? indexNameOf(rawCode) ?? globalNameOf(rawCode) ?? lookupName(code) ?? code;
   // 个股笔记（P1-4 交易工作台）：服务端持久化，此页只读展示
   const { notes, loadAll: loadNotes } = useWorkbench();
   useEffect(() => { loadNotes().catch(() => {/* 服务未启动时隐藏笔记卡片 */}); }, [loadNotes]);
   const stockNote = notes.find((n) => n.code === code);
   // K 线/分时/现价：真实行情（腾讯前复权日K + 当日分钟线 + 东财实时快照）；
   // 各源独立三态（加载中/成功/失败）：加载中渲染骨架屏、失败渲染拉取失败面板，不再用模拟数据占位
-  const [realDaily, setRealDaily] = useState<KLineItem[] | null>(null);
-  const [realIntraday, setRealIntraday] = useState<IntradayItem[] | null>(null);
-  const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
   const [orderBook, setOrderBook] = useState<{ bids: OrderLevel[]; asks: OrderLevel[] } | null>(null);
   const [dailyState, setDailyState] = useState<'loading' | 'ok' | 'fail'>('loading');
   const [intradayState, setIntradayState] = useState<'loading' | 'ok' | 'fail'>('loading');
@@ -172,18 +233,27 @@ export default function StockDetail() {
   const [monthCache, setMonthCache] = useState<{ code: string; data: KLineItem[] | null } | null>(null);
   const realWeek = weekCache?.code === rawCode ? weekCache.data : undefined;
   const realMonth = monthCache?.code === rawCode ? monthCache.data : undefined;
-  const validCode = /^\d{6}$/.test(code) || isGlobalCode(rawCode);
   useEffect(() => {
     if (!validCode) return;
     let alive = true;
+    const reqVer = ++dailyReqSeqRef.current;
     fetchDailyKLine(rawCode, 320)
-      .then((d) => { if (alive) { setRealDaily(d); setDailyState('ok'); } })
-      .catch(() => { if (alive) setDailyState('fail'); });
+      .then((d) => {
+        if (alive && reqVer >= dailyReqSeqRef.current) {
+          setDailyCache({ code: rawCode, data: d });
+          setDailyState('ok');
+        }
+      })
+      .catch(() => {
+        if (alive && reqVer >= dailyReqSeqRef.current) {
+          setDailyState('fail');
+        }
+      });
     fetchIntraday(rawCode)
       .then((d) => { if (alive) { setRealIntraday(d); setIntradayState('ok'); } })
       .catch(() => { if (alive) setIntradayState('fail'); });
     fetchQuotes([rawCode])
-      .then((q) => { if (alive && q[rawCode]) setLiveQuote(q[rawCode]); })
+      .then((q) => { if (alive && q[rawCode]) setQuoteCache({ code: rawCode, quote: q[rawCode] }); })
       .catch(() => {});
     fetchOrderBook(rawCode)
       .then((ob) => { if (alive && ob) setOrderBook(ob); })
@@ -204,7 +274,7 @@ export default function StockDetail() {
     if (!validCode) return;
     return startFreshPoll(async (signal) => {
       const q = await fetchQuotes([rawCode], signal);
-      if (!signal.aborted && q[rawCode]) setLiveQuote(q[rawCode]);
+      if (!signal.aborted && q[rawCode]) setQuoteCache({ code: rawCode, quote: q[rawCode] });
     }, 3_000, { active: isMarketOpen });
   }, [rawCode, validCode]);
   // 盘中分时轮询：5s 节奏 + 新鲜度保底（分钟粒度数据源；停在分时 tab 时才刷新，离开即停）
@@ -212,9 +282,15 @@ export default function StockDetail() {
     if (!validCode || period !== 'intraday') return;
     return startFreshPoll(async (signal) => {
       const d = await fetchIntraday(rawCode, signal);
-      if (!signal.aborted) setRealIntraday(d);
+      if (!signal.aborted && d && d.length > 0) setRealIntraday(d);
     }, 5_000, { active: isMarketOpen });
   }, [rawCode, validCode, period]);
+  useDiagnosticIntradayCatchup({
+    code: rawCode,
+    enabled: validCode && aiAnalysisOpen && period !== 'intraday',
+    bars: realIntraday,
+    onBars: setRealIntraday,
+  });
   // 盘中五档高频轮询：3s 节奏 + 新鲜度保底（仅详情页 + 盘中生效），腾讯单源（东财 f11-f40 实测无数据，备源已移除）
   useEffect(() => {
     if (!validCode) return;
@@ -243,8 +319,10 @@ export default function StockDetail() {
   const marketOpen = mktClock.open;
   const daily = realDaily ?? EMPTY_KLINE;
   const intraday = realIntraday ?? EMPTY_INTRADAY;
-  // 日 K/分时综合状态（无效代码直接判失败避免骨架屏常驻；ok 但数据为空归入 empty）
+  // 日 K/分时综合状态（代码不匹配时首轮渲染立即呈现 loading 隔离旧数据，无效代码直接判失败避免骨架屏常驻；ok 但数据为空归入 empty）
+  const isDailyMatched = dailyCache?.code === rawCode;
   const dailySt: 'loading' | 'ok' | 'fail' | 'empty' = !validCode ? 'fail'
+    : !isDailyMatched ? 'loading'
     : dailyState === 'ok' ? (daily.length ? 'ok' : 'empty') : dailyState;
   const intradaySt: 'loading' | 'ok' | 'fail' | 'empty' = !validCode ? 'fail'
     : intradayState === 'ok' ? (intraday.length ? 'ok' : 'empty') : intradayState;
@@ -896,10 +974,18 @@ export default function StockDetail() {
         stockCode={code}
         stockName={name}
         stockChangePct={headQuote?.changePct ?? 0}
-        onSectorResolved={(sc, sn) => {
+        onSectorResolved={(sc, sn, resolution) => {
           setSectorCode(sc);
           setSectorName(sn);
+          if (resolution) {
+            setSectorResolveStatus(resolution.status);
+            setSectorResolveError(resolution.error || null);
+          } else {
+            setSectorResolveStatus(sc ? 'success' : 'no_sector');
+            setSectorResolveError(null);
+          }
         }}
+        retryTrigger={sectorRetryTrigger}
         onOpenProfiler={(c) => {
           setProfilerTarget(c);
           setProfilerOpen(true);
@@ -1568,15 +1654,21 @@ export default function StockDetail() {
             </div>
           ) : (
             <ul className="event-list">
-              {stockEvents.map((e) => (
-                <li key={e.id}>
-                  <span className="num event-time">{e.time}</span>
-                  <span className={`tag ${e.level === 'critical' ? 'tag-up' : e.level === 'warn' ? 'tag-warn' : 'tag-accent'}`}>
-                    {e.level === 'critical' ? '重要' : e.level === 'warn' ? '警告' : '提示'}
-                  </span>
-                  <span>{e.message}</span>
-                </li>
-              ))}
+              {stockEvents.map((e) => {
+                const { date, clock } = formatEventTime(e.time);
+                return (
+                  <li key={e.id} className="event-item">
+                    <div className="event-time-col">
+                      {date && <span className="event-date num">{date}</span>}
+                      {clock && <span className="event-clock num">{clock}</span>}
+                    </div>
+                    <span className={`tag event-tag ${e.level === 'critical' ? 'tag-up' : e.level === 'warn' ? 'tag-warn' : 'tag-accent'}`}>
+                      {e.level === 'critical' ? '重要' : e.level === 'warn' ? '警告' : '提示'}
+                    </span>
+                    <span className="event-msg">{e.message}</span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </EqualScrollPanel>
@@ -1649,12 +1741,28 @@ export default function StockDetail() {
           sourcePage: 'stock_detail',
           targetType: 'stock',
           targetId: rawCode,
-          parentContext: sectorCode ? { sectorCode } : undefined,
+          parentContext: {
+            sectorCode: sectorCode || undefined,
+            sectorName: sectorName || sector?.industry || undefined,
+          },
           analysisMode: 'realtime',
         }}
         targetName={name}
         currentPrice={headQuote?.price}
         dailyBars={daily}
+        dailyState={dailySt}
+        sectorState={sectorState ? (sectorState.data ? 'ok' : 'fail') : 'loading'}
+        intradayBars={realIntraday}
+        serverCloseScanDate={engineCloseDate}
+        refreshKey={diagRefreshKey}
+        onRefreshDiagnostic={refreshDiagnostic}
+        industryName={sector?.industry || null}
+        sectorResolveStatus={sectorResolveStatus}
+        sectorResolveError={sectorResolveError}
+        onRetrySectorResolve={() => {
+          setSectorResolveStatus('loading');
+          setSectorRetryTrigger((k) => k + 1);
+        }}
       />
     </div>
   );

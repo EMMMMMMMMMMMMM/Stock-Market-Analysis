@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Skeleton, Space, Tag } from 'antd';
 import type { AnalysisSnapshot } from '../../core/quant';
+import { fetchSector } from '../../api/market';
+import { getChain, getChainAsync } from '../../core/sector';
+import { lookupName } from '../../core/dict';
 
 interface ChainNode { nodeId: string; nodeName: string; tier: 'upstream' | 'midstream' | 'downstream'; roleLevel?: string; stockCodes: string[] }
 interface ChainInfo {
@@ -23,7 +26,7 @@ interface ChainDetails {
   nodes?: ChainNode[];
 }
 
-export function IndustryChainTab({ snapshot }: { snapshot: AnalysisSnapshot }) {
+export function IndustryChainTab({ snapshot, stockName: propStockName, industryName }: { snapshot: AnalysisSnapshot; stockName?: string; industryName?: string | null }) {
   const isLegacy = Boolean(snapshot.chainNodeId && !('chainId' in snapshot && (snapshot as any).chainId));
   const [state, setState] = useState<'loading' | 'ok' | 'fail'>('loading');
   const [info, setInfo] = useState<ChainInfo | null>(null);
@@ -41,17 +44,104 @@ export function IndustryChainTab({ snapshot }: { snapshot: AnalysisSnapshot }) {
     (async () => {
       const code = (snapshot.stockCode ?? '').replace(/^(sh|sz|bj)/i, '');
       if (!code) { if (alive) { setInfo(null); setState('ok'); } return; }
+
       const first = await fetch(`/api/quant/chain/stock/${encodeURIComponent(code)}`);
       if (!first.ok) throw new Error('节点查询失败');
       const chain: ChainInfo = (await first.json()).data;
-      if (chain.status !== 'available' || !chain.chainId) { if (alive) { setInfo(chain); setDetails(null); setState('ok'); } return; }
-      const second = await fetch(`/api/quant/chain/${encodeURIComponent(chain.chainId)}`);
-      if (!second.ok) throw new Error('拓扑查询失败');
-      const topology: ChainDetails = (await second.json()).data;
-      if (alive) { setInfo(chain); setDetails(topology); setState('ok'); }
+      if (chain.status === 'available' && chain.chainId) {
+        const second = await fetch(`/api/quant/chain/${encodeURIComponent(chain.chainId)}`);
+        if (!second.ok) throw new Error('拓扑查询失败');
+        const topology: ChainDetails = (await second.json()).data;
+        if (alive) { setInfo(chain); setDetails(topology); setState('ok'); }
+        return;
+      }
+
+      // 智能降级链路：未命中服务端静态赛道字典时，联动真实行业/概念及扩展核心产业链知识库
+      try {
+        let concepts: string[] = industryName ? [industryName] : [];
+        let matchedTopic = '';
+        let sectorFetchFailed = false;
+        try {
+          const sec = await fetchSector(code);
+          if (sec.industry) concepts.push(sec.industry);
+          if (sec.concepts?.length) concepts.push(...sec.concepts);
+        } catch {
+          sectorFetchFailed = true;
+        }
+
+        // 若为 ETF 或概念未取到，根据实际传入名称或字典匹配赛道
+        const stockName = propStockName || lookupName(code) || (snapshot as any).stockName || code;
+        const TOPIC_KEYS = ['人工智能', '算力', '半导体', '芯片', '动力电池', '新能源车', '机器人', '消费电子', '创新药', '光伏', '低空经济', '白酒', '证券', '银行'];
+        for (const topic of TOPIC_KEYS) {
+          if (stockName.includes(topic) || concepts.some((c) => c.includes(topic))) {
+            matchedTopic = topic;
+            break;
+          }
+        }
+        if (matchedTopic && !concepts.includes(matchedTopic)) {
+          concepts.unshift(matchedTopic);
+        }
+
+        let chainNodes = getChain(concepts);
+        if (chainNodes.length === 0 && concepts.length > 0) {
+          const res = await getChainAsync(concepts);
+          chainNodes = res.chain;
+        }
+
+        if (chainNodes && chainNodes.length > 0) {
+          const nodes: ChainNode[] = [];
+          for (const cn of chainNodes) {
+            const tier: 'upstream' | 'midstream' | 'downstream' = cn.stage.includes('上')
+              ? 'upstream'
+              : cn.stage.includes('中')
+                ? 'midstream'
+                : 'downstream';
+            for (const item of cn.items) {
+              nodes.push({
+                nodeId: `n_${tier}_${item}`,
+                nodeName: item,
+                tier,
+                // 拓扑节点为环节分类，客观呈现为产业链节点，不虚构为企业核心供应商
+                roleLevel: undefined,
+                stockCodes: [],
+              });
+            }
+          }
+          const chainTitle = matchedTopic || concepts[0] || '核心赛道';
+          if (alive) {
+            setInfo({
+              status: 'available',
+              chainId: `chain_${code}`,
+              chainName: `${chainTitle} 产业链`,
+              nodeName: stockName,
+              peerStockCodes: concepts.slice(0, 4),
+            });
+            setDetails({
+              status: 'available',
+              chainName: `${chainTitle} 产业链`,
+              nodes,
+            });
+            setState('ok');
+          }
+          return;
+        }
+        if (sectorFetchFailed && concepts.length === 0) {
+          if (alive) setState('fail');
+          return;
+        }
+      } catch {
+        if (alive) setState('fail');
+        return;
+      }
+
+      if (alive) {
+        setInfo(chain);
+        setDetails(null);
+        setState('ok');
+      }
     })().catch(() => { if (alive) setState('fail'); });
     return () => { alive = false; };
-  }, [snapshot.stockCode, retry, isLegacy]);
+  }, [snapshot.stockCode, propStockName, industryName, retry, isLegacy]);
 
   // 旧快照严格展示历史单节点卡片与完整拓扑待刷新提示
   if (isLegacy) {

@@ -46,8 +46,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({ snapshot }) => {
               <Title level={4} style={{ color: '#f7fafc', margin: 0 }}>
                 {stageConfig.label}
               </Title>
-              <Tag color={stageConfig.color} style={{ fontSize: 13, padding: '2px 8px' }}>
-                {stage.toUpperCase()}
+              <Tag color={stageConfig.color} style={{ fontSize: 12, padding: '2px 8px' }}>
+                {stageConfig.label}
               </Tag>
             </div>
           </div>
@@ -70,6 +70,9 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({ snapshot }) => {
           </Descriptions.Item>
           <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>基准时点</span>}>
             <Text style={{ color: '#e2e8f0' }}>{snapshot.tradeDate}</Text>
+          </Descriptions.Item>
+          <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>数据截止</span>}>
+            <Text style={{ color: '#e2e8f0' }}>{snapshot.dataAsOf}</Text>
           </Descriptions.Item>
           {snapshot.triggerPrice && (
             <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>触发基准价</span>}>

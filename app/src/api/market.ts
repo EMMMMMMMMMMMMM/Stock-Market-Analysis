@@ -27,7 +27,15 @@ export async function fetchMinutesStream(code: string, date: string): Promise<Mi
   const query = new URLSearchParams({ code, date });
   const response = await fetch(`/api/market/minutes-stream?${query}`);
   if (!response.ok) throw new Error(`分时接口 HTTP ${response.status}`);
-  return response.json() as Promise<MinutesStreamResponse>;
+  const data = (await response.json()) as MinutesStreamResponse;
+  if (data && Array.isArray(data.items)) {
+    for (const item of data.items) {
+      if (!item.date && data.date) {
+        item.date = data.date;
+      }
+    }
+  }
+  return data;
 }
 
 /**
@@ -326,6 +334,35 @@ export async function fetchDailyKLine(code: string, count = 320, signal?: AbortS
   return fetchKLine(code, 'day', count, signal);
 }
 
+/** 板块总览行情（含板块涨跌幅及全量上涨/下跌家数，无分页截断） */
+export async function fetchBoardOverview(boardCode: string, signal?: AbortSignal): Promise<{ changePct: number; upCount: number; downCount: number } | null> {
+  const clean = boardCode.replace(/^90\./, '');
+  interface BoardQuoteResp {
+    data?: {
+      f3?: number;   // 涨跌幅 %
+      f104?: number; // 全板块上涨家数
+      f105?: number; // 全板块下跌家数
+    };
+  }
+  try {
+    const res = await emGet<BoardQuoteResp>(`/api/qt/stock/get?secid=90.${clean}&fields=f3,f104,f105`, signal);
+    if (!res.data) return null;
+    return {
+      changePct: res.data.f3 ?? 0,
+      upCount: res.data.f104 ?? 0,
+      downCount: res.data.f105 ?? 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 板块日 K（东财 push2his，直查板块指数 90.BKxxxx，用于同窗口多日收益计算） */
+export async function fetchSectorDailyKLine(boardCode: string, count = 10, signal?: AbortSignal): Promise<KLineItem[]> {
+  const clean = boardCode.replace(/^90\./, '');
+  return emKLineBySecid(`90.${clean}`, 'day', count, signal);
+}
+
 /** 按代码实时查询单只股票（添加自选用）：东财优先，查无/停牌/不可达均回退腾讯；
  *  两源都无有效报价返回 null；两源都不可达抛错 */
 export async function queryStock(code: string): Promise<LiveQuote | null> {
@@ -458,7 +495,23 @@ async function emGlobalIntraday(code: string, signal?: AbortSignal): Promise<Int
   return rows.map((r) => {
     const [t, p, v, , avg] = r.split(',');
     const price = +p;
-    return { time: t.slice(11, 16), price, avg: +avg > 0 ? +avg : price, volume: +v, prevClose };
+    let itemDate: string | undefined;
+    let timeStr = t;
+    if (t.includes(' ')) {
+      const parts = t.split(' ');
+      itemDate = parts[0];
+      timeStr = parts[1].slice(0, 5);
+    } else {
+      timeStr = t.slice(11, 16) || t.slice(0, 5);
+    }
+    return {
+      time: timeStr,
+      price,
+      avg: +avg > 0 ? +avg : price,
+      volume: +v,
+      prevClose,
+      date: itemDate,
+    };
   });
 }
 
@@ -472,6 +525,14 @@ export async function fetchIntraday(code: string, signal?: AbortSignal): Promise
   const qt = node?.qt?.[sym];
   if (!Array.isArray(rows) || rows.length === 0 || !qt) throw new Error('分时数据为空');
   const prevClose = +qt[4];
+
+  // 解析交易日（YYYY-MM-DD）：优先腾讯返回的 node.data.date（如 "20260930"），次优 qt[30]
+  let tradeDate: string | undefined;
+  const rawDate = (node as any)?.data?.date || qt[30]?.slice(0, 8);
+  if (rawDate && /^\d{8}$/.test(rawDate)) {
+    tradeDate = `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`;
+  }
+
   // A 股分时仅保留 09:30~15:00：腾讯接口收盘后会追加盘后点（实测 600519 收盘后返回
   // 15:06~15:30 共 25 点），它们会被时间轴钳到最右槽位，堆成"尾盘直线拉升"假象 +
   // 末端巨量柱 + 盘后假信号（600519 2026-08-31 买点错位反馈的根源）
@@ -505,6 +566,7 @@ export async function fetchIntraday(code: string, signal?: AbortSignal): Promise
       avg: +avg.toFixed(3),
       volume,
       prevClose,
+      date: tradeDate,
     };
   });
 }

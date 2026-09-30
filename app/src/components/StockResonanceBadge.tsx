@@ -34,15 +34,19 @@ export default function StockResonanceBadge({ stockCode, changePct = 0, volumeRa
     fetchStockResonanceData(stockCode, changePct, volumeRatio)
       .then((res) => {
         if (!alive) return;
-        const item: ResonanceInfo = {
-          sectorName: res.sectorName,
-          sectorScore: res.sectorScore,
-          roleLabel: res.role.label,
-          roleType: res.role.role,
-          resonanceLabel: res.resonance.stateLabel,
-        };
-        resonanceCache.set(stockCode, item);
-        setInfo(item);
+        if (res.status === 'success') {
+          const item: ResonanceInfo = {
+            sectorName: res.sectorName,
+            sectorScore: res.sectorScore,
+            roleLabel: res.role.label,
+            roleType: res.role.role,
+            resonanceLabel: res.resonance.stateLabel,
+          };
+          resonanceCache.set(stockCode, item);
+          setInfo(item);
+        } else {
+          setInfo(null);
+        }
       })
       .catch(() => {
         // 请求失败保留空态占位
