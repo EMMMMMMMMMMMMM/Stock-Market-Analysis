@@ -1,0 +1,93 @@
+import crypto from "node:crypto";
+
+const STOP_PHASES = new Set(["WAITING_USER", "BLOCKED", "COMPLETED", "ERROR", "STOPPED"]);
+const ACTION_LABELS = {
+  next: "继续下一节点",
+  recheck: "重新验收当前节点",
+  continue_fix: "继续整改",
+  stop: "停止"
+};
+
+export function summarizePlans(plans) {
+  if (!plans.length) return "目前没有带未完成 Checklist 的候选计划。";
+  return [
+    `找到 ${plans.length} 个候选计划，请让用户在对话中选择具体文件：`,
+    ...plans.map((plan) => `${plan.id}. ${plan.name}（未完成 ${plan.pendingCount} 项；${plan.path}）`)
+  ].join("\n");
+}
+
+export function summarizePrepared(prepared) {
+  return [
+    `计划：${prepared.planTitle}（${prepared.planPath}）`,
+    `解析出 ${prepared.tasks.length} 个节点：`,
+    ...prepared.tasks.map((task, index) => [
+      `${index + 1}. ${task.id} ${task.title}`,
+      `   目标：${task.objective}`,
+      `   依赖：${task.dependsOn?.length ? task.dependsOn.join("、") : "无"}`,
+      `   验收：${task.acceptanceCriteria?.map((item) => item.text).join("；") || "未列出"}`
+    ].join("\n")),
+    "请在对话中展示节点，等待用户明确确认开始。"
+  ].join("\n");
+}
+
+export function cursorForSnapshot(snapshot) {
+  if (!snapshot) return "";
+  const relevant = {
+    phase: snapshot.phase,
+    currentTaskIndex: snapshot.currentTaskIndex,
+    completedTasks: snapshot.completedTasks,
+    round: snapshot.round,
+    activity: snapshot.activity,
+    gateReason: snapshot.gateReason,
+    reviewVerdict: snapshot.lastReview?.verdict,
+    reviewSummary: snapshot.lastReview?.summary
+  };
+  return crypto.createHash("sha256").update(JSON.stringify(relevant)).digest("hex").slice(0, 20);
+}
+
+export function summarizeSnapshot(snapshot) {
+  if (!snapshot) return "目前没有 AgentFlow 运行记录。";
+  const task = snapshot.currentTask;
+  const lines = [
+    `计划：${snapshot.plan.title}`,
+    `状态：${snapshot.phase}；已完成 ${snapshot.completedTasks}/${snapshot.totalTasks} 个节点。`
+  ];
+  if (task) {
+    lines.push(`当前节点：${task.id} ${task.title}；第 ${snapshot.round} 轮。`);
+    if (task.objective) lines.push(`要实现：${task.objective}`);
+  }
+  if (snapshot.agent) lines.push(`当前执行者：${snapshot.agent}`);
+  if (snapshot.activity) lines.push(`进度：${snapshot.activity}`);
+  if (snapshot.lastReview) {
+    lines.push(`Codex 验收：${snapshot.lastReview.verdict}；${snapshot.lastReview.summary}`);
+    for (const item of snapshot.lastReview.issues || []) {
+      lines.push(`待修复：${item.title}；${item.requiredAction}`);
+    }
+  }
+  if (snapshot.phase === "WAITING_USER") {
+    lines.push("当前节点已通过，流程已暂停。请让用户在对话中选择继续下一节点、重新验收或停止。");
+  } else if (snapshot.phase === "BLOCKED") {
+    lines.push(`流程已阻塞。原因：${snapshot.gateReason || "未说明"}。`);
+  } else if (snapshot.phase === "COMPLETED") {
+    lines.push("全部节点已完成。");
+  } else if (snapshot.phase === "ERROR" || snapshot.phase === "STOPPED") {
+    lines.push(`流程已${snapshot.phase === "ERROR" ? "出错" : "停止"}。`);
+  }
+  const actions = snapshot.allowedActions?.filter((action) => ACTION_LABELS[action]) || [];
+  if (actions.length) lines.push(`可选操作：${actions.map((action) => ACTION_LABELS[action]).join("、")}。`);
+  return lines.join("\n");
+}
+
+export async function waitForSnapshot(flow, runId, afterCursor, timeoutMs = 20000) {
+  const duration = Math.min(25000, Math.max(0, timeoutMs));
+  const deadline = Date.now() + duration;
+  while (true) {
+    const snapshot = await flow.status(runId);
+    if (!snapshot) return { snapshot: null, cursor: "", changed: false };
+    const cursor = cursorForSnapshot(snapshot);
+    if (!afterCursor || cursor !== afterCursor || STOP_PHASES.has(snapshot.phase) || Date.now() >= deadline) {
+      return { snapshot, cursor, changed: !!afterCursor && cursor !== afterCursor };
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(500, Math.max(0, deadline - Date.now()))));
+  }
+}
