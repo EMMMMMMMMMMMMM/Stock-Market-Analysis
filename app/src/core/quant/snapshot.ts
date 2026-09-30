@@ -7,6 +7,7 @@ import {
   QUANT_SCHEMA_VERSION,
   QUANT_RULE_VERSION,
   type AnalysisSnapshot,
+  type SnapshotMetrics,
   type DataQuality,
   type MarketSession,
   type QuantKeyword,
@@ -34,34 +35,75 @@ export function computeConditionHash(payload: Record<string, unknown>): string {
 /**
  * 计算数据质量评估分数 (01_共享 §4)
  * 完整性 (40) + 时效性 (25) + 跨源一致性 (20) + 可信度 (15)
+ * 严格区分盘中量比与收盘量比互斥要求，基准缺失绝不给出 complete 状态
  */
 export function evaluateDataQuality(
   metrics: QuantMetrics,
   dataAsOf: string,
-  sources: string[] = ['stockradar_local']
+  sources: string[] = ['stockradar_local'],
+  session?: MarketSession
 ): DataQuality {
   let score = 0;
   const missingFields: string[] = [];
   const warnings: string[] = [];
 
   // 1. 完整性 (40分)
-  const requiredMetrics = ['return5d', 'rs5d', 'volumeRatio5dClose', 'volumeRatioIntraday'];
-  let filledCount = 0;
-  for (const f of requiredMetrics) {
-    if (metrics[f as keyof QuantMetrics] !== null && metrics[f as keyof QuantMetrics] !== undefined) {
-      filledCount++;
+  let completenessScore = 0;
+
+  // return5d 必须具备 (15分)
+  if (metrics.return5d !== null && metrics.return5d !== undefined) {
+    completenessScore += 15;
+  } else {
+    missingFields.push('return5d');
+  }
+
+  // rs5d（基准超额）评估 (15分)
+  if (metrics.rs5d !== null && metrics.rs5d !== undefined) {
+    completenessScore += 15;
+    if (metrics.isBenchmarkAligned === false) {
+      warnings.push('基准数据与标的交易日未完全对齐');
+      completenessScore -= 5;
+    }
+  } else {
+    missingFields.push('rs5d');
+    warnings.push('基准日线缺失或超额收益不可计算');
+  }
+
+  // 量比时段适配 (10分，盘中要求盘中量比，收盘要求收盘量比)
+  const isIntraday = session === 'intraday' || session === 'preopen';
+  const isClose = session === 'close' || session === 'postclose';
+
+  if (isIntraday) {
+    if (metrics.volumeRatioIntraday !== null && metrics.volumeRatioIntraday !== undefined) {
+      completenessScore += 10;
     } else {
-      missingFields.push(f);
+      missingFields.push('volumeRatioIntraday');
+    }
+  } else if (isClose) {
+    if (metrics.volumeRatio5dClose !== null && metrics.volumeRatio5dClose !== undefined) {
+      completenessScore += 10;
+    } else {
+      missingFields.push('volumeRatio5dClose');
+    }
+  } else {
+    if (
+      (metrics.volumeRatioIntraday !== null && metrics.volumeRatioIntraday !== undefined) ||
+      (metrics.volumeRatio5dClose !== null && metrics.volumeRatio5dClose !== undefined)
+    ) {
+      completenessScore += 10;
+    } else {
+      missingFields.push('volumeRatio');
     }
   }
-  const completeness = (filledCount / requiredMetrics.length) * 40;
-  score += completeness;
+
+  score += Math.max(0, completenessScore);
 
   // 2. 时效性 (25分)
-  const asOfTime = new Date(dataAsOf).getTime();
+  const cleanAsOf = (dataAsOf || '').replace(/\s*\(?时间未知\)?/g, '').trim();
+  const asOfTime = new Date(cleanAsOf).getTime();
   const now = Date.now();
   const diffHours = (now - asOfTime) / 3600000;
-  if (diffHours <= 24) {
+  if (!isNaN(diffHours) && diffHours <= 24) {
     score += 25;
   } else if (diffHours <= 72) {
     score += 15;
@@ -82,12 +124,34 @@ export function evaluateDataQuality(
   // 4. 来源可信度 (15分)
   score += 15;
 
+  // 若基准缺失或未对齐，封顶得分 75 分，状态严禁标记为 complete
+  if (metrics.rs5d === null || metrics.rs5d === undefined || !metrics.benchmarkCode) {
+    score = Math.min(score, 75);
+  }
+
+  // 若收盘态缺少收盘量比或日K未确认完结，封顶得分 70 分，状态严禁标记为 complete
+  if (
+    isClose &&
+    (metrics.volumeRatio5dClose === null ||
+      metrics.volumeRatio5dClose === undefined ||
+      metrics.dailyKCompletionStatus === 'pending_close_data' ||
+      metrics.dailyKCompletionStatus === 'source_delayed')
+  ) {
+    score = Math.min(score, 70);
+    warnings.push('收盘日K尚未落盘完结，收盘量比处于待更新状态');
+  }
+
   const finalScore = Math.min(100, Math.round(score));
   let status: DataQuality['status'] = 'complete';
-  if (finalScore >= 85) status = 'complete';
-  else if (finalScore >= 70) status = 'partial';
-  else if (finalScore >= 40) status = 'low_confidence';
-  else status = 'error';
+  if (finalScore >= 85 && missingFields.length === 0) {
+    status = 'complete';
+  } else if (finalScore >= 70 || missingFields.length > 0) {
+    status = 'partial';
+  } else if (finalScore >= 40) {
+    status = 'low_confidence';
+  } else {
+    status = 'error';
+  }
 
   return {
     score: finalScore,
@@ -162,21 +226,38 @@ export function generateQuantQuestions(
 ): QuantQuestion[] {
   const questions: QuantQuestion[] = [];
 
-  // 1. 强度归因
-  if (metrics.rs5d !== null) {
+  // 1. 强度归因（严谨正负号与持平区分）
+  if (metrics.rs5d !== null && metrics.rs5d !== undefined) {
+    const rsText =
+      metrics.rs5d > 0
+        ? `5日跑赢基准 +${metrics.rs5d}pp`
+        : metrics.rs5d < 0
+        ? `5日跑输基准 ${Math.abs(metrics.rs5d)}pp`
+        : `5日表现与基准持平`;
     questions.push({
       questionId: 'q_strength_reason',
-      question: `当前处于${stageResult.stageLabel}，5日跑赢基准${metrics.rs5d}pp，核心驱动逻辑是什么？`,
+      question: `当前处于${stageResult.stageLabel}，${rsText}，核心驱动逻辑是什么？`,
       category: 'strength',
       requires: ['rs5d', 'stage'],
+    });
+  } else {
+    questions.push({
+      questionId: 'q_strength_reason',
+      question: `当前处于${stageResult.stageLabel}（基准数据暂不可用），核心驱动逻辑与量价支撑是什么？`,
+      category: 'strength',
+      requires: ['stage'],
     });
   }
 
   // 2. 共振与身位
   if (resonanceResult && resonanceResult.state) {
+    const isComputable = resonanceResult.state !== 'not_computable';
+    const qText = isComputable
+      ? `个股与所属板块处于「${resonanceResult.stateLabel}」，后续联动持续性如何评估？`
+      : `当前标的暂无所属板块确定成分与共振对照，如何进行独立技术研判与风控？`;
     questions.push({
       questionId: 'q_resonance_relation',
-      question: `个股与所属板块处于「${resonanceResult.stateLabel}」，后续联动持续性如何评估？`,
+      question: qText,
       category: 'sector',
       requires: ['resonanceState'],
     });
@@ -184,7 +265,7 @@ export function generateQuantQuestions(
 
   // 3. 量价配合与风险
   const vr = metrics.volumeRatioIntraday ?? metrics.volumeRatio5dClose;
-  if (vr !== null) {
+  if (vr !== null && vr !== undefined) {
     questions.push({
       questionId: 'q_volume_health',
       question: `当前量比为 ${vr}，是否存在量价顶背离或分歧风险？`,
@@ -210,12 +291,13 @@ export function generateQuantQuestions(
 export interface SnapshotBuilderInput {
   targetId: string;
   targetType: 'stock' | 'sector' | 'metric' | 'chain_node' | 'news';
+  sectorCode?: string;
   tradeDate: string;
   session: MarketSession;
   dataAsOf: string;
   trigger: string;
   triggerPrice?: number;
-  triggerPriceType?: 'last' | 'close' | 'custom';
+  triggerPriceType?: 'last' | 'close' | 'realtime' | 'custom';
   metrics: QuantMetrics;
   stageResult: QuantStageResult;
   resonanceResult?: QuantResonanceResult;
@@ -226,6 +308,7 @@ export function buildAnalysisSnapshot(input: SnapshotBuilderInput): AnalysisSnap
   const {
     targetId,
     targetType,
+    sectorCode,
     tradeDate,
     session,
     dataAsOf,
@@ -243,7 +326,7 @@ export function buildAnalysisSnapshot(input: SnapshotBuilderInput): AnalysisSnap
   const contextId = `ctx_${targetId}_${tradeDate}_${timestamp}`;
   const snapshotId = `snp_${targetId}_${tradeDate}_${timestamp}`;
 
-  const dataQuality = evaluateDataQuality(metrics, dataAsOf);
+  const dataQuality = evaluateDataQuality(metrics, dataAsOf, ['stockradar_local'], session);
   const keywordsObj = extractQuantKeywords(targetId, targetType, stageResult, metrics, resonanceResult);
   const keywords = keywordsObj.map((k) => k.keyword);
 
@@ -251,6 +334,7 @@ export function buildAnalysisSnapshot(input: SnapshotBuilderInput): AnalysisSnap
   const signaturePayload = {
     targetId,
     targetType,
+    sectorCode,
     tradeDate,
     dataAsOf,
     triggerPrice,
@@ -263,8 +347,8 @@ export function buildAnalysisSnapshot(input: SnapshotBuilderInput): AnalysisSnap
   };
   const conditionHash = computeConditionHash(signaturePayload);
 
-  // 扁平化 metrics 给 snapshot 保存
-  const snapshotMetrics: Record<string, number | string | null> = {
+  // 完整扁平化 metrics 给 snapshot 保存
+  const snapshotMetrics: SnapshotMetrics = {
     return1d: metrics.return1d,
     return3d: metrics.return3d,
     return5d: metrics.return5d,
@@ -275,6 +359,10 @@ export function buildAnalysisSnapshot(input: SnapshotBuilderInput): AnalysisSnap
     rs5d: metrics.rs5d,
     rs10d: metrics.rs10d,
     rs20d: metrics.rs20d,
+    rsPercentile5d: metrics.rsPercentile5d ?? null,
+    benchmarkCode: metrics.benchmarkCode ?? null,
+    benchmarkName: metrics.benchmarkName ?? null,
+    isBenchmarkAligned: metrics.isBenchmarkAligned ?? null,
     volumeRatio5dClose: metrics.volumeRatio5dClose,
     volumeRatioIntraday: metrics.volumeRatioIntraday,
     volumeRatioSource: metrics.volumeRatioSource,
@@ -284,6 +372,9 @@ export function buildAnalysisSnapshot(input: SnapshotBuilderInput): AnalysisSnap
     leaderScore: metrics.leaderScore ?? null,
     centerScore: metrics.centerScore ?? null,
     roleType: metrics.roleType ?? null,
+    roleScoreMissingFields: metrics.roleScoreMissingFields ?? [],
+    turnoverContributionPct: metrics.turnoverContributionPct ?? null,
+    marketCapPercentile: metrics.marketCapPercentile ?? null,
     resonanceState: resonanceResult?.state ?? null,
   };
 
@@ -294,8 +385,9 @@ export function buildAnalysisSnapshot(input: SnapshotBuilderInput): AnalysisSnap
     ruleVersion: QUANT_RULE_VERSION,
     trigger,
     targetType,
+    targetId,
     stockCode: targetType === 'stock' ? targetId : undefined,
-    sectorCode: targetType === 'sector' ? targetId : undefined,
+    sectorCode: sectorCode || (targetType === 'sector' ? targetId : undefined),
     tradeDate,
     session,
     generatedAt,

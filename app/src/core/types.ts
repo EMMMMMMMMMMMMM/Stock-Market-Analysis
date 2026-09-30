@@ -96,6 +96,7 @@ export interface IntradayItem {
   avg: number;    // 均价线（累计成交额/累计量）
   volume: number; // 该分钟成交量（手）
   prevClose: number; // 昨收（冗余存储便于渲染）
+  date?: string;  // 交易日（YYYY-MM-DD），用于校验盘中与跨日分时归属
 }
 
 /** 资金流向（净流入金额单位万元、占比单位百分点；字段序与东财 fflow 接口一致：主力/小单/中单/大单/超大单） */

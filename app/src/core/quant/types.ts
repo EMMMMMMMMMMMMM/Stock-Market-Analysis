@@ -60,6 +60,7 @@ export interface AIAnalysisRequest {
 
   parentContext?: {
     sectorCode?: string;
+    sectorName?: string;
     stockCode?: string;
     chainId?: string;
     chainNodeId?: string;
@@ -112,9 +113,24 @@ export interface QuantMetrics {
   leaderScore?: number | null;
   centerScore?: number | null;
   roleType?: 'leader' | 'center' | 'follower' | 'independent' | 'unknown';
+  roleScoreMissingFields?: string[]; // 身位评分缺失字段说明
+  turnoverContributionPct?: number | null; // 板块内成交额占比 %
+  sectorResolveStatus?: 'success' | 'source_failed' | 'no_sector' | 'loading';
+  marketCapPercentile?: number | null;     // 板块内市值分位数 0~100
+
+  // 基准对照元数据
+  benchmarkCode?: string | null;
+  benchmarkName?: string | null;
+  isBenchmarkAligned?: boolean;
 
   // 个股与板块共振状态
   resonanceState?: QuantResonanceState;
+  sectorReturn5d?: number | null;
+  sectorRs5d?: number | null;
+  sectorSync?: number | null;
+  sectorSyncAlignedDays?: number | null;
+  dataCutoffDate?: string | null;
+  dailyKCompletionStatus?: string | null;
 }
 
 // 7大 Stage 生命周期阶段 (11_上层 §6)
@@ -142,7 +158,8 @@ export type QuantResonanceState =
   | 'sector_drives_stock' // 板块带动个股
   | 'synchronous'         // 健康同步
   | 'independent'         // 独立走强
-  | 'divergent';          // 明显背离
+  | 'divergent'           // 明显背离
+  | 'not_computable';     // 数据不足（不可判断）
 
 export interface QuantResonanceResult {
   state: QuantResonanceState;
@@ -166,6 +183,51 @@ export interface QuantQuestion {
   requires: string[];
 }
 
+// 快照强类型指标集 (14_上层 §4 & 06_AGENT_OUTPUT_SCHEMAS)
+export interface SnapshotMetrics {
+  return1d?: number | null;
+  return3d?: number | null;
+  return5d?: number | null;
+  return10d?: number | null;
+  return20d?: number | null;
+
+  rs1d?: number | null;
+  rs3d?: number | null;
+  rs5d?: number | null;
+  rs10d?: number | null;
+  rs20d?: number | null;
+  rsPercentile5d?: number | null;
+
+  benchmarkCode?: string | null;
+  benchmarkName?: string | null;
+  isBenchmarkAligned?: boolean | null;
+
+  volumeRatio5dClose?: number | null;
+  volumeRatioIntraday?: number | null;
+  volumeRatioSource?: 'baseline' | 'linear_fallback' | 'close' | null;
+
+  rank?: number | null;
+  rankPercentile?: number | null;
+  upRatio?: number | null;
+
+  leaderScore?: number | null;
+  centerScore?: number | null;
+  roleType?: string | null;
+  roleScoreMissingFields?: string[];
+  turnoverContributionPct?: number | null;
+  marketCapPercentile?: number | null;
+
+  resonanceState?: string | null;
+  sectorReturn5d?: number | null;
+  sectorRs5d?: number | null;
+  sectorSync?: number | null;
+  sectorSyncAlignedDays?: number | null;
+  dataCutoffDate?: string | null;
+  dailyKCompletionStatus?: string | null;
+
+  [key: string]: number | string | boolean | string[] | null | undefined;
+}
+
 // 不可变快照规范 (14_上层 §4 & 06_AGENT_OUTPUT_SCHEMAS)
 export interface AnalysisSnapshot {
   snapshotId: SnapshotId;
@@ -176,6 +238,7 @@ export interface AnalysisSnapshot {
 
   trigger: string;
   targetType: 'stock' | 'sector' | 'metric' | 'chain_node' | 'news';
+  targetId?: string;
   stockCode?: string;
   sectorCode?: string;
   chainNodeId?: string;
@@ -187,11 +250,11 @@ export interface AnalysisSnapshot {
   timezone: string;
 
   triggerPrice?: number;
-  triggerPriceType?: 'last' | 'close' | 'custom';
+  triggerPriceType?: 'last' | 'close' | 'realtime' | 'custom';
 
   stage?: QuantStage;
   signals: string[];
-  metrics: Record<string, number | string | null>;
+  metrics: SnapshotMetrics;
   keywords: string[];
 
   // 防篡改签名（由核心输入字段哈希产生）

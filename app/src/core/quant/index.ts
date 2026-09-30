@@ -8,3 +8,7 @@ export * from './stage';
 export * from './resonance';
 export * from './snapshot';
 export * from './outcome';
+export * from './benchmark';
+export * from './session';
+export * from './roleScoring';
+export * from './dailyFingerprint';

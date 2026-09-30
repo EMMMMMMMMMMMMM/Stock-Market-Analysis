@@ -43,6 +43,7 @@ export interface DailyBar {
   close: number;
   high: number;
   low: number;
+  volume?: number;
 }
 
 /**

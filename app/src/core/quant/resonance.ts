@@ -21,6 +21,7 @@ export const RESONANCE_LABELS: Record<QuantResonanceState, string> = {
   synchronous: '健康同步共振',
   independent: '个股独立走强',
   divergent: '走势明显背离',
+  not_computable: '数据不足（不可判断）',
 };
 
 /**
@@ -45,10 +46,10 @@ export function determineQuantResonance(input: ResonanceInput): QuantResonanceRe
     sectorRs5d === null
   ) {
     return {
-      state: 'divergent',
-      stateLabel: '数据不完整',
+      state: 'not_computable',
+      stateLabel: RESONANCE_LABELS.not_computable,
       diffRs5d: null,
-      reasons: ['缺少5日收益或超额对比数据，无法完成共振判别'],
+      reasons: ['缺少板块5日收益或超额对比数据，无法完成共振判别'],
     };
   }
 
