@@ -1,0 +1,1169 @@
+diff --git a/.gitignore b/.gitignore
+index cca97a3..4d5250e 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -54,7 +54,6 @@ logs/
+ tmp/
+ temp/
+ .cache/
+-.agentflow/
+ 
+ # ===== 敏感信息（密钥、令牌等，严禁入库）=====
+ .env
+diff --git a/PROJECT_MEMORY.md b/PROJECT_MEMORY.md
+index 2cfc9c8..e6871a3 100644
+--- a/PROJECT_MEMORY.md
++++ b/PROJECT_MEMORY.md
+@@ -30,7 +30,7 @@
+   - 15:05 引擎收盘自动批处理 AI 排雷不可变快照建档、开盘滑点预算顾问与快捷实盘录入闭环已落地；
+   - 轻量分时洞察摘要、11 条核心赛道产业链拓扑（母子赛道归并与细分优先消歧）、假启动双股强弱反差透视（100% 归一化对齐 + 3 组经典案例预设 + 承接力对比雷达）及统一图层标注筛选器已全量收口落地；
+   - 实盘收益兑现总控与执行纪律闭环（阶段 1~3 经 E2E 浏览器全矩阵通过，阶段 4 经 Node 24 原生测试覆盖）：纯逻辑前后端同构复用、Workbench 收益兑现总控面板（四卡片+三组动作看板）、AI 人工复核全动作矩阵（支持 execute/watch/manual-skip 与快照防过期/缺失拦截）、真实开盘滑点预算分栏、服务端月初自动日报执行纪律摘要与生产遥测指标持久化。确立阶段值为写权限绝对上限（阶段 1 强制锁死全只读，任何单独开关不得突破）；`core/rolloutStages.ts` 纯逻辑层 100% 剥离 DOM/window/Storage 依赖，存储适配器、应用内广播与 `window.setRolloutStage(1)` 统一收敛至 `hooks/useRolloutStage.ts` 浏览器适配层，驱动已打开弹窗按钮即时变灰禁用且展示只读横幅；弹窗提交前置 JIT 强拦截；澄清基础闭环由底座保障，阶段 3 仅管控开盘价快照扩展回写；本机 `data/engine.json` 已配置 `monthlySummaryEnabled: true` 进入生产灰度观察期，待自然月初首日（2026-10-08）实盘生成验证；服务端月报具备独立回滚路径（必须显式修改 `engine.json` 为 `false` 并保存）；方案严格保留在待实现计划目录。
+-  - AI 诊断量化基准与时段身位口径修正（仍处强化验证期）：确立独立交易日历收盘判定保护、分时 242 点量比隔离、ETF 标的身位评分不适用、板块成分全量翻页去重去残五态分流与零假分、真实指数基准对齐计算 RS 超额矩阵；`useCloseScanSync` 持续监听收盘扫描并原子核验日 K。2026-09-30 补齐同步、抽屉与保存共用完整日期及开高低收量指纹，独立 Hook 在 09:30 后有限退避补拉首个有效分钟点，盘中诊断等待真实报价，已知行业可回退本地产业链字典。定向测试 37 项和无头 Chrome 的 159242/600519 核心交互通过；大模型接口未配置 Key，完整回答链路尚未验证。
++  - AI 诊断量化基准与时段身位口径修正（2026-09-30 完成度复查未收口）：独立交易日历、量比隔离、ETF评分不适用、成分分页、真实基准与收盘原子同步等主要实现已存在。全量前端654项、定向76项测试与生产构建通过，但仍有相同收盘数据刷新持续加载、缺量比/未知阶段假中性、严格同窗缺基准仍保留板块收益和已对齐、身位真实字段展示不完整及板块加载态分流缺口。真实Chrome已复现前两项；严格浏览器脚本在600519实时报价等待超时退出，大模型接口仍返回未配置Key的503，不能宣称完整端到端通过。修法、验收条件与第十阶段未完成清单见原方案§六，方案保留待实现目录。
+ 
+ ---
+ 
+@@ -53,5 +53,5 @@ Agent 在涉及特定场景时，**直接读取 `docs/记忆/` 下对应的专
+ 
+ | 栏目 | 计划文档与定位 | 当前最新状态 |
+ | :--- | :--- | :--- |
+-| **待实现的计划** | 1. [`docs/待实现的计划/设计方案_BS算法与样本研究路线图.md`](docs/待实现的计划/设计方案_BS算法与样本研究路线图.md)<br>2. [`docs/待实现的计划/进度_分时数据地基60日.md`](docs/待实现的计划/进度_分时数据地基60日.md)<br>3. [`docs/待实现的计划/设计方案_实盘收益兑现总控与执行纪律闭环.md`](docs/待实现的计划/设计方案_实盘收益兑现总控与执行纪律闭环.md)<br>4. [`docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md`](docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md)<br>5. [`docs/待实现的计划/设计方案_AgentFlow_Codex对话控制与项目接入.md`](docs/待实现的计划/设计方案_AgentFlow_Codex对话控制与项目接入.md) | • 路线图活文档推进 §3.18~3.19<br>• 分时地基已达 40/60 交易日，预计 2026-10-28 启动验证<br>• 实盘收益兑现总控方案进行中 / 处于生产灰度观察期；已确立阶段值为写权限绝对上限，弹窗 JIT 提交强校验与 Hook 响应式订阅闭环；澄清阶段 3 仅管控开盘价快照扩展注入；阶段 1~3 经 E2E 浏览器全矩阵严格通过，阶段 4 经 Node 原生测试覆盖；本机 `engine.json` 开启月报进入生产观察期，待自然月首日（2026-10-08）长效验证，暂不归档<br>• AI 诊断量化基准方案处于强化修复验证期<br>• AgentFlow 已改为 Codex 对话式 MCP 控制，按计划选择、节点预览、开始、进度汇报和 PASS 人工闸门执行；业务计划未启动，方案保留待实现栏 |
++| **待实现的计划** | 1. [`docs/待实现的计划/设计方案_BS算法与样本研究路线图.md`](docs/待实现的计划/设计方案_BS算法与样本研究路线图.md)<br>2. [`docs/待实现的计划/进度_分时数据地基60日.md`](docs/待实现的计划/进度_分时数据地基60日.md)<br>3. [`docs/待实现的计划/设计方案_实盘收益兑现总控与执行纪律闭环.md`](docs/待实现的计划/设计方案_实盘收益兑现总控与执行纪律闭环.md)<br>4. [`docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md`](docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md)<br>5. [`docs/待实现的计划/设计方案_AgentFlow_Codex对话控制与项目接入.md`](docs/待实现的计划/设计方案_AgentFlow_Codex对话控制与项目接入.md) | • 路线图活文档推进 §3.18~3.19<br>• 分时地基已达 40/60 交易日，预计 2026-10-28 启动验证<br>• 实盘收益兑现总控方案进行中 / 处于生产灰度观察期；已确立阶段值为写权限绝对上限，弹窗 JIT 提交强校验与 Hook 响应式订阅闭环；澄清阶段 3 仅管控开盘价快照扩展注入；阶段 1~3 经 E2E 浏览器全矩阵严格通过，阶段 4 经 Node 原生测试覆盖；本机 `engine.json` 开启月报进入生产观察期，待自然月首日（2026-10-08）长效验证，暂不归档<br>• AI 诊断量化基准方案复查未收口；存在五项功能缺口，完整浏览器与大模型回答尚未通过验收<br>• AgentFlow 已改为 Codex 对话式 stdio MCP 控制；旧网页、HTTP 接口和令牌已清理，.agentflow 不再被 Git 忽略；业务计划未启动，方案保留待实现栏；候选扫描不等于完成验收；缩进Checklist漏读和完成语义已修复，共享解析器排除代码示例，26项回归及真实stdio MCP通过，桌面当前连接已重新加载新规则，具名扫描工具实测AI方案20个未勾选标记并显示非验收提示 |
+ | **已实现的计划** | 全量收口归档于 `docs/已实现的计划/` 目录（17 项设计方案（16 个顶层方案文件 + 1 个方案目录，含轻量量化AI闭环v2.2、市场全景融合v1.2、筹码松动拆分上/下篇、板块强势确认、实盘盈利率兑现与AI复盘闭环、分时洞察摘要与强弱反差透视等） + 1 份进阶研究要求 + 9 份研究报告 + 1 份进度台账） | 全部完成并收口，详见台账。核心系统维持 L3 58.43% 权威口径 |
+diff --git a/agentflow/INTEGRATE.md b/agentflow/INTEGRATE.md
+index 3f84fd2..351a6d3 100644
+--- a/agentflow/INTEGRATE.md
++++ b/agentflow/INTEGRATE.md
+@@ -8,10 +8,10 @@ AgentFlow 的用户入口是 Codex 软件中的对话。Codex 通过 MCP 工具
+ 
+ ```bash
+ npm install
+-codex mcp add agentflow --env AGENTFLOW_TRANSPORT=stdio -- node "/Users/guowei/Documents/trae work/Stock-Market-Analysis/agentflow/index.mjs"
++codex mcp add agentflow -- node "/Users/guowei/Documents/trae work/Stock-Market-Analysis/agentflow/index.mjs"
+ ```
+ 
+-本机已完成注册。换机时请把上面的路径改为该机器的项目绝对路径。根目录 `npm run agentflow` 仍可启动本机 HTTP MCP 后台，供兼容旧接入或诊断使用，但不是日常对话控制的必要步骤。
++本机已完成注册。换机时请把上面的路径改为该机器的项目绝对路径。
+ 
+ ## 对话流程
+ 
+@@ -21,10 +21,24 @@ codex mcp add agentflow --env AGENTFLOW_TRANSPORT=stdio -- node "/Users/guowei/D
+ 4. 节点 PASS 后停在人工闸门。Codex 解释结果，用户在对话中回复“继续”“重新验收”或“停止”，再进入下一步。
+ 5. 用户随时可以问“AgentFlow 现在进度如何”，Codex 读取权威状态回答。
+ 
++### 执行中断后恢复当前节点
++
++Antigravity 返回错误状态后，流程停在 `BLOCKED / ANTIGRAVITY_NOT_SUCCESS`。用户明确要求恢复时，Codex 调用 `agentflow_control`，使用 `action=continue_fix` 重试当前节点：保留中断轮日志和已有改动，递增轮次，独立验收沿用中断前的 Git 基线。重试成功仍须 Codex 验收；PASS 后停在人工闸门，不自动进入下一节点。重复恢复请求会被拒绝。
++
++该入口还保留原有验收失败整改能力；其他阻塞类型可以停止，但不能直接按执行中断重试。已建立的旧 stdio 连接持有旧代码，修复后须重新加载服务；可通过同一 stdio MCP 服务建立新连接恢复原运行，不需重编译计划或改写运行状态文件。
++
+ 普通开发请求不会自动触发 AgentFlow。业务计划尚未由用户选定或启动。
+ 
++## 扫描口径与完成状态
++
++计划列表统计真实 Markdown 中的未勾选 Checklist 标记，包含缩进子项，排除围栏与缩进代码示例。标记数包含阶段、子项、验收与归档条件，不等于编译后的实施节点数。
++
++没有候选计划、没有未勾选标记或本次运行节点全部通过，都不能替代整份方案的验收与归档证据。全勾但仍待验收的方案必须先据实恢复待办；AgentFlow 不会通过扫描自动认定其完成。
++
++本次修复版本为 `1.1.1`。stdio 服务在连接建立时加载代码；已建立的旧连接需要重新连接才会使用新解析器与工具文案。修复已通过新启动服务的真实 MCP 扫描验证。
++
+ ## 执行环境
+ 
+ `agy` 与 `codex` CLI 必须可用。可用 `AGENTFLOW_AGY_BIN` 和 `AGENTFLOW_CODEX_BIN` 指定绝对路径。Codex CLI 独立验收默认使用本机已验证可用的 `gpt-5.5`，可用 `AGENTFLOW_CODEX_MODEL` 覆盖；桌面会话当前模型可能与 CLI 登录支持的模型不同。Antigravity 使用 `gemini-3.8-flash-high`、`effort=high`，并开启自动批准权限。
+ 
+-运行状态、日志与 HTTP 兼容入口令牌保存在项目根目录 `.agentflow/`。按照项目要求，该目录和令牌没有加入 Git 忽略规则；Git 快照验收会排除运行目录。
++运行状态和日志保存在项目根目录 `.agentflow/`。按照项目要求，该目录没有加入 Git 忽略规则；Git 快照验收会排除运行目录。
+diff --git a/agentflow/__tests__/engine.test.mjs b/agentflow/__tests__/engine.test.mjs
+index d4872cb..86f625a 100644
+--- a/agentflow/__tests__/engine.test.mjs
++++ b/agentflow/__tests__/engine.test.mjs
+@@ -5,7 +5,10 @@ import os from "node:os";
+ import path from "node:path";
+ import { execFileSync } from "node:child_process";
+ import { fileURLToPath } from "node:url";
++import { Client } from "@modelcontextprotocol/sdk/client/index.js";
++import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+ import { AgentFlow } from "../engine.mjs";
++import { continueMode } from "../recovery.mjs";
+ import {
+   cursorForSnapshot,
+   summarizePlans,
+@@ -34,6 +37,8 @@ async function fixture() {
+   await fs.writeFile(codex, `#!/usr/bin/env node
+ import fs from "node:fs";
+ const output = process.argv[process.argv.indexOf("-o") + 1];
++const prompt = fs.readFileSync(0, "utf8");
++if (!output.includes("workflow")) fs.writeFileSync("review-input.txt", prompt);
+ const workflow = { planTitle: "测试计划", tasks: [{ id: "T001", title: "实现文件", objective: "创建文件", sourceSections: ["测试计划"], acceptanceCriteria: [{ id: "A1", text: "文件存在", source: "测试计划" }], dependsOn: [], maxRounds: 2 }] };
+ const review = { verdict: "PASS", summary: "文件已存在", criteriaResults: [{ id: "A1", status: "PASS", evidence: "implemented.txt" }], issues: [], nonBlockingNotes: [] };
+ const failed = { verdict: "FAIL", summary: "重新验收失败", criteriaResults: [{ id: "A1", status: "FAIL", evidence: "模拟失败" }], issues: [{ id: "I1", severity: "high", criterionId: "A1", title: "重新验收失败", expected: "文件存在", actual: "模拟失败", evidence: "模拟失败", requiredAction: "重新验证文件" }], nonBlockingNotes: [] };
+@@ -44,6 +49,12 @@ fs.writeFileSync(output, JSON.stringify(output.includes("workflow") ? workflow :
+ import fs from "node:fs";
+ await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_AGY_DELAY || 0)));
+ fs.writeFileSync("implemented.txt", "完成");
++if (process.env.FAKE_AGY_ERROR_ONCE && !fs.existsSync("interrupted-once.txt")) {
++  fs.writeFileSync("interrupted-once.txt", "保留中断前改动");
++  if (process.env.FAKE_AGY_EXIT_ONCE) process.exit(1);
++  console.log(JSON.stringify({ event: "result", result: { status: "ERROR", error: "模拟服务 EOF", response: "改动已保留，未验收", conversation_id: "test-conversation" } }));
++  process.exit(0);
++}
+ console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "已创建文件", conversation_id: "test-conversation" } }));
+ `, "utf8");
+   await Promise.all([fs.chmod(codex, 0o755), fs.chmod(agy, 0o755)]);
+@@ -159,3 +170,101 @@ test("重新验收失败会撤回通过进度并允许继续整改", async () =>
+     await fs.rm(f.root, { recursive: true, force: true });
+   }
+ });
++
++for (const exitOnce of [false, true]) test(`真实 stdio ${exitOnce ? "启动退出" : "服务中断"}恢复保留当前节点与原轮日志，重复恢复被拒绝且独立验收后停在人工闸门`, async () => {
++  const f = await fixture();
++  const client = new Client({ name: "agentflow-recovery-test", version: "1.0.0" });
++  const transport = new StdioClientTransport({
++    command: process.execPath,
++    args: [path.join(moduleDir, "index.mjs")],
++    env: { ...process.env, AGENTFLOW_PROJECT_ROOT: f.root, AGENTFLOW_CODEX_BIN: f.codex, AGENTFLOW_AGY_BIN: f.agy, FAKE_AGY_ERROR_ONCE: "1", FAKE_AGY_EXIT_ONCE: exitOnce ? "1" : "", FAKE_AGY_DELAY: "200" },
++    stderr: "pipe",
++  });
++  const call = async (name, args) => client.callTool({ name, arguments: args });
++  try {
++    await client.connect(transport);
++    const prepared = await call("agentflow_prepare_plan", { planPath: f.planPath });
++    const started = await call("agentflow_start", { preparedId: prepared.structuredContent.preparedId });
++    const runId = started.structuredContent.snapshot.runId;
++    let result = started;
++    for (let i = 0; i < 20 && result.structuredContent.snapshot.phase !== "BLOCKED"; i++) {
++      result = await call("agentflow_wait", { runId, afterCursor: result.structuredContent.cursor, timeoutMs: 1000 });
++    }
++    const blocked = result.structuredContent.snapshot;
++    assert.equal(blocked.phase, "BLOCKED");
++    assert.equal(blocked.gateReason, "ANTIGRAVITY_NOT_SUCCESS");
++    assert.equal(blocked.lastReview, null);
++    assert.equal(blocked.completedTasks, 0);
++    assert.equal(blocked.currentTaskIndex, 0);
++    assert.ok(blocked.allowedActions.includes("continue_fix"));
++    assert.ok(blocked.allowedActions.includes("stop"));
++    assert.equal((await call("agentflow_control", { runId, action: "next" })).isError, true);
++    assert.equal((await call("agentflow_control", { runId, action: "recheck" })).isError, true);
++
++    const priorDir = path.join(f.root, ".agentflow/runs", runId, "T001/round-01");
++    const priorResult = await fs.readFile(path.join(priorDir, "antigravity.result.json"), "utf8");
++    assert.equal(JSON.parse(priorResult).status, "ERROR");
++    const responses = await Promise.all([
++      call("agentflow_control", { runId, action: "continue_fix" }),
++      call("agentflow_control", { runId, action: "continue_fix" }),
++    ]);
++    assert.equal(responses.filter((r) => !r.isError).length, 1);
++    assert.equal(responses.filter((r) => r.isError).length, 1);
++    result = responses.find((r) => !r.isError);
++    for (let i = 0; i < 20 && result.structuredContent.snapshot.phase !== "WAITING_USER"; i++) {
++      result = await call("agentflow_wait", { runId, afterCursor: result.structuredContent.cursor, timeoutMs: 1000 });
++    }
++    const passed = result.structuredContent.snapshot;
++    assert.equal(passed.phase, "WAITING_USER");
++    assert.equal(passed.round, 2);
++    assert.equal(passed.currentTaskIndex, 0);
++    assert.equal(passed.completedTasks, 1);
++    assert.equal(passed.lastReview.verdict, "PASS");
++    assert.equal(await fs.readFile(path.join(priorDir, "antigravity.result.json"), "utf8"), priorResult);
++    assert.equal(await fs.readFile(path.join(f.root, "interrupted-once.txt"), "utf8"), "保留中断前改动");
++    await fs.access(path.join(f.root, ".agentflow/runs", runId, "T001/round-02/codex-review.json"));
++    const reviewPrompt = await fs.readFile(path.join(f.root, "review-input.txt"), "utf8");
++    assert.ok(reviewPrompt.includes(path.join(priorDir, "before.patch")));
++    assert.equal((await call("agentflow_status", { runId })).structuredContent.snapshot.phase, "WAITING_USER");
++  } finally {
++    await client.close();
++    await transport.close();
++    await fs.rm(f.root, { recursive: true, force: true });
++  }
++});
++
++test("其他阻塞可停止，但不能伪装成执行中断恢复", async () => {
++  const f = await fixture();
++  const old = { root: process.env.AGENTFLOW_PROJECT_ROOT, codex: process.env.AGENTFLOW_CODEX_BIN, agy: process.env.AGENTFLOW_AGY_BIN };
++  Object.assign(process.env, { AGENTFLOW_PROJECT_ROOT: f.root, AGENTFLOW_CODEX_BIN: f.codex, AGENTFLOW_AGY_BIN: f.agy });
++  try {
++    const flow = new AgentFlow({ moduleDir });
++    await flow.init();
++    const prepared = await flow.prepare(f.planPath);
++    const started = await flow.start(prepared.preparedId);
++    await until(flow, started.runId, "WAITING_USER");
++    await flow.updateState(started.runId, (s) => {
++      s.phase = "BLOCKED";
++      s.gateReason = "CODEX_BLOCKED";
++      s.lastReview = { verdict: "BLOCKED" };
++      return s;
++    });
++    assert.deepEqual((await flow.status(started.runId)).allowedActions, ["details", "stop"]);
++    await assert.rejects(flow.control(started.runId, "continue_fix"), /仅用于/);
++    assert.equal((await flow.control(started.runId, "stop")).phase, "STOPPED");
++    await assert.rejects(flow.control(started.runId, "continue_fix"), /已停止/);
++  } finally {
++    for (const [name, value] of Object.entries({ AGENTFLOW_PROJECT_ROOT: old.root, AGENTFLOW_CODEX_BIN: old.codex, AGENTFLOW_AGY_BIN: old.agy })) {
++      if (value === undefined) delete process.env[name]; else process.env[name] = value;
++    }
++    await fs.rm(f.root, { recursive: true, force: true });
++  }
++});
++
++test("只兼容执行方启动退出的旧错误，不允许其他通用错误或无节点状态恢复", () => {
++  const state = { phase: "ERROR", gateReason: "UNEXPECTED_ERROR", activity: "Antigravity exited with code 1", tasks: [{ id: "T001" }], currentTaskIndex: 0 };
++  assert.equal(continueMode(state), "retry_execution");
++  assert.equal(continueMode({ ...state, activity: "其他未知错误" }), null);
++  assert.equal(continueMode({ ...state, tasks: [] }), null);
++  assert.equal(continueMode({ ...state, phase: "STOPPED" }), null);
++});
+diff --git a/agentflow/agents.mjs b/agentflow/agents.mjs
+index b4cfac1..c57d8d6 100644
+--- a/agentflow/agents.mjs
++++ b/agentflow/agents.mjs
+@@ -172,6 +172,7 @@ export async function compilePlan({ cwd, planPath, planText, outputFile, default
+ 7. task id 使用 T001、T002、T003...
+ 8. maxRounds 默认 ${defaultMaxRounds}，复杂节点最多 8。
+ 9. “建议 / 以后优化 / 可选项”不得变成阻塞验收项；若计划中没有可执行的未完成项，不要虚构任务。
++10. 围栏代码块、缩进代码块和行内引用中的 Checklist 是示例，不能拆为 task；支持真实列表的缩进子项。未勾选标记数不等于实施节点数，没有可执行节点也不能据此宣称整份方案已验收完成。
+ 
+ PLAN PATH:
+ ${planPath}
+@@ -320,7 +321,11 @@ export async function runAntigravity({
+   await Promise.all([eventWrite, errorWrite, ...progressWrites]);
+ 
+   if (!result && exit.code !== 0) {
+-    throw new Error(`Antigravity exited with code ${exit.code}`);
++    return {
++      status: "ERROR",
++      error: `Antigravity exited with code ${exit.code}`,
++      conversation_id: seenConversationId
++    };
+   }
+ 
+   return {
+diff --git a/agentflow/config.json b/agentflow/config.json
+index 4fd69c3..1c355ed 100644
+--- a/agentflow/config.json
++++ b/agentflow/config.json
+@@ -2,7 +2,6 @@
+   "planRoots": [
+     "docs/待实现的计划"
+   ],
+-  "port": 8787,
+   "maxPlanResults": 30,
+   "maxReviewRounds": 5,
+   "antigravityAutoApprove": true
+diff --git a/agentflow/conversation.mjs b/agentflow/conversation.mjs
+index 67c9238..a4ed2eb 100644
+--- a/agentflow/conversation.mjs
++++ b/agentflow/conversation.mjs
+@@ -9,10 +9,12 @@ const ACTION_LABELS = {
+ };
+ 
+ export function summarizePlans(plans) {
+-  if (!plans.length) return "目前没有带未完成 Checklist 的候选计划。";
++  const disclaimer = "扫描只读取 Checklist 标记，不代表整份方案已验收完成；标记数不等于实施节点数，归档还须满足项目归档闸门。";
++  if (!plans.length) return `目前未扫描到含未勾选 Checklist 的候选计划。${disclaimer}`;
+   return [
+     `找到 ${plans.length} 个候选计划，请让用户在对话中选择具体文件：`,
+-    ...plans.map((plan) => `${plan.id}. ${plan.name}（未完成 ${plan.pendingCount} 项；${plan.path}）`)
++    ...plans.map((plan) => `${plan.id}. ${plan.name}（未勾选标记 ${plan.pendingCount} 项；${plan.path}）`),
++    disclaimer
+   ].join("\n");
+ }
+ 
+@@ -69,7 +71,7 @@ export function summarizeSnapshot(snapshot) {
+   } else if (snapshot.phase === "BLOCKED") {
+     lines.push(`流程已阻塞。原因：${snapshot.gateReason || "未说明"}。`);
+   } else if (snapshot.phase === "COMPLETED") {
+-    lines.push("全部节点已完成。");
++    lines.push("本次运行的全部节点已完成；这不代表整份方案已验收完成或可以归档，仍须核对原方案和归档闸门。");
+   } else if (snapshot.phase === "ERROR" || snapshot.phase === "STOPPED") {
+     lines.push(`流程已${snapshot.phase === "ERROR" ? "出错" : "停止"}。`);
+   }
+diff --git a/agentflow/engine.mjs b/agentflow/engine.mjs
+index 100d176..d78a36f 100644
+--- a/agentflow/engine.mjs
++++ b/agentflow/engine.mjs
+@@ -7,6 +7,8 @@ import {
+ } from "./agents.mjs";
+ import { findExecutable } from "./engine-support.mjs";
+ import { executeRun, controlRun, recheckRun } from "./runner.mjs";
++import { parsePlanChecklist } from "./plan-checklist.mjs";
++import { continueMode } from "./recovery.mjs";
+ 
+ const UPDATE_LOCKS = new Map();
+ const ACTIVE_RUNS = new Map();
+@@ -61,8 +63,8 @@ function phaseAgent(phase) {
+ 
+ function allowedActions(state) {
+   if (state.phase === "WAITING_USER") return ["next", "recheck", "details", "stop"];
+-  if (state.phase === "BLOCKED" && state.lastReview?.verdict === "FAIL") {
+-    return ["continue_fix", "details", "stop"];
++  if (state.phase === "BLOCKED" || state.phase === "ERROR") {
++    return continueMode(state) ? ["continue_fix", "details", "stop"] : ["details", "stop"];
+   }
+   if (["QUEUED","ANTIGRAVITY_EXECUTING","CODEX_REVIEWING","CODEX_RECHECKING"].includes(state.phase)) {
+     return ["details", "stop"];
+@@ -189,7 +191,7 @@ export class AgentFlow {
+           const rel = path.relative(this.projectRoot, full);
+           if (!seen.has(rel)) {
+             const text = await fs.readFile(full, "utf8");
+-            const pendingCount = (text.match(/^- \[ \]/gm) || []).length;
++            const { pendingCount } = parsePlanChecklist(text);
+             if (!pendingCount) continue;
+             seen.add(rel);
+             const st = await fs.stat(full);
+@@ -224,7 +226,9 @@ export class AgentFlow {
+       throw new Error("Plan 必须位于待实现的计划目录内。");
+     }
+     const text = await fs.readFile(real, "utf8");
+-    if (!/^- \[ \]/m.test(text)) throw new Error("Plan 没有未完成的 Checklist。");
++    if (!parsePlanChecklist(text).pendingCount) {
++      throw new Error("Plan 没有未勾选的 Checklist；这不代表整份方案已验收完成。");
++    }
+     const hash = crypto.createHash("sha256").update(text).digest("hex");
+     return { full: real, text, hash };
+   }
+@@ -245,7 +249,7 @@ export class AgentFlow {
+       defaultMaxRounds: this.config.maxReviewRounds
+     });
+     if (!Array.isArray(workflow.tasks) || !workflow.tasks.length) {
+-      throw new Error("计划没有可执行的未完成节点。");
++      throw new Error("计划没有可执行的未完成节点；这不代表整份方案已验收完成。");
+     }
+ 
+     const prepared = {
+diff --git a/agentflow/index.mjs b/agentflow/index.mjs
+index 7f2b6b9..df1d04c 100644
+--- a/agentflow/index.mjs
++++ b/agentflow/index.mjs
+@@ -1,11 +1,7 @@
+-import { createServer } from "node:http";
+-import fs from "node:fs";
+ import path from "node:path";
+-import crypto from "node:crypto";
+ import { fileURLToPath } from "node:url";
+ import { z } from "zod";
+ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+ import { AgentFlow } from "./engine.mjs";
+ import {
+@@ -20,19 +16,6 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
+ const flow = new AgentFlow({ moduleDir: DIR });
+ await flow.init();
+ 
+-const config = JSON.parse(fs.readFileSync(path.join(DIR, "config.json"), "utf8"));
+-const port = Number(process.env.AGENTFLOW_PORT || config.port);
+-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("无效的 AgentFlow 端口。");
+-
+-const tokenFile = path.join(flow.runtimeDir, "mcp-token.txt");
+-let token;
+-try { token = fs.readFileSync(tokenFile, "utf8").trim(); }
+-catch {
+-  token = crypto.randomBytes(24).toString("hex");
+-  fs.writeFileSync(tokenFile, token, { encoding: "utf8", mode: 0o600 });
+-}
+-const MCP_PATH = `/mcp/${token}`;
+-
+ const INSTRUCTIONS = `
+ AgentFlow 只能由用户在 Codex 对话中明确要求运行时触发；普通开发请求不自动进入流程。先遵守项目 AGENTS.md 和 PROJECT_MEMORY.md。
+ 用户要求运行计划时：
+@@ -40,8 +23,9 @@ AgentFlow 只能由用户在 Codex 对话中明确要求运行时触发；普通
+ 2. 调用 agentflow_prepare_plan，在对话中用分阶段 - [ ] 清单解释每个节点的目标、依赖及验收条件；等待用户明确确认开始。执行中与收尾同步更新勾选状态。
+ 3. 确认后调用 agentflow_start。随后以返回的 cursor 调用 agentflow_wait，每次最多等待 25 秒；在对话中及时报告当前节点、执行者、轮次、进度和 Codex 验收结果。运行期间持续等待，直到 WAITING_USER、BLOCKED、COMPLETED、ERROR 或 STOPPED；不要只给后台链接或让用户自行查看。
+ 4. Antigravity 仅实施当前节点；Codex 独立验收。FAIL 会自动整改。PASS 到 WAITING_USER 后必须停下，在对话中说明验收结果，并请用户选择继续、重新验收或停止。只有用户明确选择后才调用 agentflow_control。
+-5. 用户询问进度时调用 agentflow_status；需要验收证据时调用 agentflow_details。用户说继续仅在 WAITING_USER 时使用 action=next；BLOCKED 后的继续整改使用 action=continue_fix。
+-6. 本机服务地址仅是 MCP 内部传输，不是用户操作入口。不要给用户网页控制台地址。
++5. 用户询问进度时调用 agentflow_status；需要验收证据时调用 agentflow_details。用户说继续仅在 WAITING_USER 时使用 action=next；BLOCKED 后仅在 allowedActions 包含 continue_fix 且用户确认时恢复当前节点，执行中断重试不代表验收通过。
++6. 用户操作入口始终是当前 Codex 对话，不要给用户网页控制台地址。
++7. 计划扫描只反映未勾选 Checklist（含缩进子项，排除代码示例）；候选缺失、零待办或本次运行节点结束均不得解释为整份方案已验收完成或可以归档。
+ `.trim();
+ 
+ function result(data, message) {
+@@ -54,12 +38,12 @@ function snapshotResult(snapshot) {
+ 
+ function makeServer() {
+   const server = new McpServer(
+-    { name: "agentflow", version: "1.1.0" },
++    { name: "agentflow", version: "1.1.1" },
+     { instructions: INSTRUCTIONS }
+   );
+ 
+   server.registerTool("agentflow_list_plans", {
+-    description: "列出活跃计划的名称、路径及未完成项；由 Codex 在当前对话中展示并等待用户选择。",
++    description: "列出活跃计划的名称、路径及未勾选Checklist标记数（含子项，排除代码示例）；扫描不证明整份方案已验收完成。由Codex在对话中展示并等待用户选择。",
+     inputSchema: {},
+     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
+   }, async () => {
+@@ -122,62 +106,5 @@ function makeServer() {
+   return server;
+ }
+ 
+-const http = createServer(async (req, res) => {
+-  if (!req.url) return res.writeHead(400).end();
+-  const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+-  if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${port}`) {
+-    return res.writeHead(403).end("Forbidden");
+-  }
+-  if (req.method === "GET" && url.pathname === "/") {
+-    res.writeHead(200, { "content-type": "application/json" });
+-    return res.end(JSON.stringify({ ok: true, projectRoot: flow.projectRoot }));
+-  }
+-  if (url.pathname === MCP_PATH && ["POST", "GET", "DELETE"].includes(req.method)) {
+-    const server = makeServer();
+-    const transport = new StreamableHTTPServerTransport({
+-      sessionIdGenerator: undefined,
+-      enableJsonResponse: true
+-    });
+-    res.on("close", () => {
+-      transport.close();
+-      server.close();
+-    });
+-    try {
+-      await server.connect(transport);
+-      await transport.handleRequest(req, res);
+-    } catch (error) {
+-      console.error(error);
+-      if (!res.headersSent) res.writeHead(500).end("Internal server error");
+-    }
+-    return;
+-  }
+-  res.writeHead(404).end("Not Found");
+-});
+-
+-http.on("error", (error) => {
+-  console.error(`AgentFlow 启动失败：${error.message}`);
+-  process.exitCode = 1;
+-});
+-
+-async function startStdio() {
+-  await flow.recoverInterruptedRuns();
+-  const server = makeServer();
+-  await server.connect(new StdioServerTransport());
+-}
+-
+-function startHttp() {
+-  http.listen(port, "127.0.0.1", async () => {
+-  try {
+-    await flow.recoverInterruptedRuns();
+-    console.log("AgentFlow MCP 已就绪，请在 Codex 对话中操作。");
+-    console.log(`MCP: http://127.0.0.1:${port}${MCP_PATH}`);
+-  } catch (error) {
+-    console.error(`AgentFlow 恢复状态失败：${error.message}`);
+-    http.close();
+-    process.exitCode = 1;
+-  }
+-  });
+-}
+-
+-if (process.env.AGENTFLOW_TRANSPORT === "stdio") await startStdio();
+-else startHttp();
++await flow.recoverInterruptedRuns();
++await makeServer().connect(new StdioServerTransport());
+diff --git a/agentflow/runner.mjs b/agentflow/runner.mjs
+index 0e15a51..25a21ed 100644
+--- a/agentflow/runner.mjs
++++ b/agentflow/runner.mjs
+@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
+ import path from "node:path";
+ import { reviewTask, runAntigravity, stopAgent } from "./agents.mjs";
+ import { implementationPrompt, snapshotGit } from "./engine-support.mjs";
++import { continueMode } from "./recovery.mjs";
+ 
+ async function stopped(flow, runId) {
+   return (await flow.getState(runId))?.phase === "STOPPED";
+@@ -41,7 +42,9 @@ export async function executeRun(flow, runId, extraRounds = 0) {
+       task,
+       round: state.round,
+       feedback: state.lastReview?.verdict === "FAIL" ? state.lastReview : null
+-    });
++    }) + (state.lastExecution && state.lastExecution.status !== "SUCCESS"
++      ? "\n\n上轮执行中断，工作区已有部分改动。请保留并核对这些改动，仅完成当前节点，重新核实测试与浏览器证据；上轮报告不是独立验收结论。"
++      : "");
+     await fs.writeFile(path.join(roundDir, "antigravity.prompt.txt"), prompt, "utf8");
+ 
+     const execution = await runAntigravity({
+@@ -85,7 +88,7 @@ export async function executeRun(flow, runId, extraRounds = 0) {
+       planPath: state.planPath,
+       task,
+       executionResponse: execution.response,
+-      before,
++      before: state.recoveryBaseline || before,
+       after,
+       outputFile: path.join(roundDir, "codex-review.json")
+     });
+@@ -157,7 +160,7 @@ export async function controlRun(flow, runId, action) {
+         s.currentTaskIndex = s.tasks.length;
+         s.completedTasks = s.tasks.length;
+         s.phase = "COMPLETED";
+-        s.activity = "全部节点完成";
++        s.activity = "本次运行节点完成";
+         s.gateReason = "";
+         return s;
+       });
+@@ -172,6 +175,7 @@ export async function controlRun(flow, runId, action) {
+       s.lastExecution = null;
+       s.lastReview = null;
+       s.lastRoundDir = "";
++      s.recoveryBaseline = null;
+       return s;
+     });
+     flow.launch(runId, () => flow.execute(runId));
+@@ -179,16 +183,31 @@ export async function controlRun(flow, runId, action) {
+   }
+ 
+   if (action === "continue_fix") {
+-    if (state.phase !== "BLOCKED" || state.lastReview?.verdict !== "FAIL") {
+-      throw new Error("CONTINUE_FIX 仅用于验收失败且自动循环已停止的节点。");
+-    }
+-    await flow.updateState(runId, (s) => {
++    let mode;
++    const queued = await flow.updateState(runId, (s) => {
++      // 在状态写入锁内再次校验，阻止连续点击重复启动恢复任务。
++      mode = continueMode(s);
++      if (!mode) throw new Error("CONTINUE_FIX 仅用于当前节点执行中断或验收失败后的恢复。");
++      const reason = s.gateReason;
++      if (mode === "retry_execution") {
++        // 独立验收沿用中断前的基线，纳入中断前已经写入的改动。
++        if (!s.recoveryBaseline && s.lastRoundDir) {
++          s.recoveryBaseline = {
++            statusFile: path.join(s.lastRoundDir, "before.status.txt"),
++            patchFile: path.join(s.lastRoundDir, "before.patch")
++          };
++        }
++        s.round += 1;
++      }
+       s.phase = "QUEUED";
+-      s.activity = "继续整改已进入队列";
++      s.ownerPid = process.pid;
++      s.activity = mode === "retry_execution" ? "当前节点执行中断重试已进入队列" : "继续整改已进入队列";
+       s.gateReason = "";
++      s.timeline.push({ at: new Date().toISOString(), type: "user_resume", message: `${reason}：恢复当前节点，第 ${s.round} 轮` });
+       return s;
+     });
+-    flow.launch(runId, () => flow.execute(runId, 3));
++    if (queued.phase === "STOPPED") throw new Error("已停止的运行不能恢复。");
++    flow.launch(runId, () => flow.execute(runId, mode === "continue_fix" ? 3 : 0));
+     return flow.status(runId);
+   }
+ 
+@@ -222,7 +241,7 @@ export async function recheckRun(flow, runId) {
+     planPath: state.planPath,
+     task,
+     executionResponse: state.lastExecution?.response,
+-    before: {
++    before: state.recoveryBaseline || {
+       statusFile: path.join(dir, "before.status.txt"),
+       patchFile: path.join(dir, "before.patch")
+     },
+diff --git a/agentflow/status.html b/agentflow/status.html
+deleted file mode 100644
+index 5e67b57..0000000
+--- a/agentflow/status.html
++++ /dev/null
+@@ -1,41 +0,0 @@
+-<!doctype html>
+-<html lang="zh-CN">
+-<meta charset="utf-8">
+-<meta name="viewport" content="width=device-width,initial-scale=1">
+-<style>
+-:root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light dark}
+-*{box-sizing:border-box}body{margin:0;padding:10px;background:transparent}
+-.c{border:1px solid #8884;border-radius:14px;padding:14px;background:#8881}
+-.h{display:flex;justify-content:space-between;gap:8px}.b{border:1px solid #8885;border-radius:99px;padding:3px 8px;font-size:12px}
+-.m{opacity:.65}.bar{height:6px;background:#8883;border-radius:99px;overflow:hidden;margin:11px 0 4px}.fill{height:100%;background:currentColor;opacity:.7}
+-.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.x{border:1px solid #8883;border-radius:10px;padding:9px;font-size:12px}
+-.a{margin-top:10px;padding:9px;border-radius:10px;background:#8882;font-size:12px;line-height:1.45}
+-button{margin:10px 6px 0 0;padding:7px 10px;border:1px solid #8885;border-radius:9px;background:transparent;color:inherit}
+-.t{font-size:11px;max-height:130px;overflow:auto;margin-top:10px}.e{padding:4px 0;border-top:1px solid #8882}
+-</style>
+-<div id="r" class="c">读取 AgentFlow 状态…</div>
+-<script>
+-(()=>{
+-let d=window.openai?.toolOutput?.snapshot||window.openai?.toolOutput||null,timer,busy=false;
+-const r=document.getElementById("r"),esc=s=>String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+-const label=p=>({QUEUED:"排队中",ANTIGRAVITY_EXECUTING:"Antigravity 执行中",CODEX_REVIEWING:"Codex 验收中",CODEX_RECHECKING:"Codex 重新验收",WAITING_USER:"等待你的决定",BLOCKED:"需要处理",STOPPED:"已停止",COMPLETED:"全部完成",ERROR:"错误"}[p]||p||"未知");
+-const active=p=>["QUEUED","ANTIGRAVITY_EXECUTING","CODEX_REVIEWING","CODEX_RECHECKING"].includes(p);
+-function unwrap(x){return x?.structuredContent?.snapshot||x?.structuredContent||x?.snapshot||x}
+-async function call(name,args){if(!window.openai?.callTool)throw Error("宿主未提供 tool bridge");return unwrap(await window.openai.callTool(name,args))}
+-function render(){
+- if(!d?.runId){r.textContent="没有运行状态";return}
+- const pct=d.totalTasks?Math.round((d.completedTasks||0)/d.totalTasks*100):0,acts=new Set(d.allowedActions||[]);
+- r.innerHTML=`<div class=h><strong>AgentFlow</strong><span class=b>${esc(label(d.phase))}</span></div>
+- <div style="margin-top:9px"><strong>${esc(d.plan?.title||"Plan")}</strong><br><span class=m style="font-size:11px">${esc(d.plan?.path||"")}</span></div>
+- <div class=bar><div class=fill style="width:${pct}%"></div></div><div class=m style="font-size:11px">${d.completedTasks||0} / ${d.totalTasks||0} 节点通过</div>
+- <div class=g><div class=x>当前节点<br><strong>${esc(d.currentTask?d.currentTask.id+" · "+d.currentTask.title:"—")}</strong></div><div class=x>当前执行者<br><strong>${esc(d.agent||"等待用户")}</strong></div><div class=x>Round<br><strong>${esc(d.round||1)}</strong></div><div class=x>最近验收<br><strong>${esc(d.lastReview?.verdict||"—")}</strong></div></div>
+- <div class=a>${esc(d.activity||"")}</div>
+- <div>${acts.has("next")?'<button data-a=next>继续下一节点</button>':""}${acts.has("recheck")?'<button data-a=recheck>重新验收</button>':""}${acts.has("continue_fix")?'<button data-a=continue_fix>继续整改</button>':""}${acts.has("stop")?'<button data-a=stop>停止</button>':""}</div>
+- <div class=t>${(d.timeline||[]).slice(-8).reverse().map(e=>`<div class=e>${esc(e.message||e.type||"")}</div>`).join("")}</div>`;
+- r.querySelectorAll("button").forEach(b=>b.onclick=async()=>{if(busy)return;busy=true;try{d=await call("agentflow_control",{runId:d.runId,action:b.dataset.a});render();schedule()}catch(e){d.activity="操作失败："+e.message;render()}finally{busy=false}})
+-}
+-async function poll(){if(!d?.runId||busy||!active(d.phase))return;try{d=await call("agentflow_status",{runId:d.runId});render()}catch{}}
+-function schedule(){clearInterval(timer);if(d?.runId&&active(d.phase))timer=setInterval(poll,2000)}
+-render();schedule()
+-})()
+-</script>
+diff --git a/app/src/components/aiAnalysis/QuestionsTab.tsx b/app/src/components/aiAnalysis/QuestionsTab.tsx
+index 4e7e769..54d5445 100644
+--- a/app/src/components/aiAnalysis/QuestionsTab.tsx
++++ b/app/src/components/aiAnalysis/QuestionsTab.tsx
+@@ -16,6 +16,8 @@ import {
+ } from '@ant-design/icons';
+ import {
+   generateQuantQuestions,
++  STAGE_LABELS,
++  RESONANCE_LABELS,
+   type AnalysisSnapshot,
+   type QuantMetrics,
+   type QuantStageResult,
+@@ -26,26 +28,6 @@ import { llmChat } from '../../api/llm';
+ 
+ const { Text, Paragraph } = Typography;
+ 
+-const STAGE_LABELS: Record<string, string> = {
+-  starting: '启动期',
+-  strengthening: '强化期',
+-  accelerating: '加速期',
+-  climax: '高潮期',
+-  weakening: '分化弱化期',
+-  retreating: '退潮期',
+-  range: '震荡整理',
+-  unknown: '常态震荡区间',
+-};
+-
+-const RESONANCE_LABELS: Record<string, string> = {
+-  stock_leads_sector: '个股领跑板块',
+-  sector_drives_stock: '板块带动个股',
+-  synchronous: '健康同步共振',
+-  independent: '个股独立走强',
+-  divergent: '走势明显背离',
+-  not_computable: '数据不足不可判断',
+-};
+-
+ interface QuestionsTabProps {
+   snapshot: AnalysisSnapshot;
+ }
+@@ -60,13 +42,16 @@ interface QAItem extends QuantQuestion {
+ function buildRuleDiagnosis(q: QAItem, snapshot: AnalysisSnapshot): string {
+   const m = snapshot.metrics || {};
+   const stage = snapshot.stage || 'unknown';
+-  const stageName = STAGE_LABELS[stage] || stage;
+-  const rs5d = typeof m.rs5d === 'number' ? m.rs5d : null;
+-  const vr = (m.volumeRatio5dClose as number) ?? (m.volumeRatioIntraday as number) ?? null;
+-  const leaderScore = typeof m.leaderScore === 'number' ? m.leaderScore : null;
+-  const centerScore = typeof m.centerScore === 'number' ? m.centerScore : null;
++  const stageName = (STAGE_LABELS as Record<string, string>)[stage] || '未定型';
++  const rs5d = typeof m.rs5d === 'number' && !Number.isNaN(m.rs5d) ? m.rs5d : null;
++  const vrRaw = snapshot.session === 'intraday'
++    ? (m.volumeRatioIntraday ?? null)
++    : (m.volumeRatio5dClose ?? m.volumeRatioIntraday ?? null);
++  const vr = typeof vrRaw === 'number' && !Number.isNaN(vrRaw) ? vrRaw : null;
++  const leaderScore = typeof m.leaderScore === 'number' && !Number.isNaN(m.leaderScore) ? m.leaderScore : null;
++  const centerScore = typeof m.centerScore === 'number' && !Number.isNaN(m.centerScore) ? m.centerScore : null;
+   const roleType = (m.roleType as string) || 'unknown';
+-  const resonance = (m.resonanceState as string) || 'synchronous';
++  const resonance = (m.resonanceState as string) || 'not_computable';
+ 
+   if (q.questionId === 'q_strength_reason' || q.category === 'strength') {
+     const rsText =
+@@ -77,31 +62,45 @@ function buildRuleDiagnosis(q: QAItem, snapshot: AnalysisSnapshot): string {
+           ? `近5日跑输基准 ${Math.abs(rs5d).toFixed(1)}pp，动能偏向防御或弱势蓄势`
+           : `近5日表现与基准持平`
+         : '基准数据暂不可用（暂无相对超额对比）';
+-    const stageDesc =
+-      stage === 'accelerating'
+-        ? '处于加速主升阶段，趋势连贯性强'
+-        : stage === 'strengthening'
+-        ? '处于形态强化期，多头均线发散，资金承接良性'
+-        : stage === 'starting'
+-        ? '处于底部启动期，新多资金初度建仓'
+-        : stage === 'climax'
+-        ? '处于量能高潮期，需谨防短期博弈过热与脉冲回落'
+-        : '处于常态震荡区间，量价结构中性';
+-    const vrDesc =
+-      vr !== null
+-        ? vr >= 1.5
+-          ? '成交量呈现放大承接特征，驱动逻辑偏向主力资金主动进攻。'
+-          : '量能平稳未出现异常脉冲，驱动偏向温和趋势跟随。'
+-        : '量比数据暂不可用（盘中待分钟数据就绪或盘后待完整日线到达）。';
++
++    let stageDesc = '';
++    if (stage === 'accelerating') {
++      stageDesc = '处于加速主升阶段，趋势连贯性强';
++    } else if (stage === 'strengthening') {
++      stageDesc = '处于形态强化期，多头均线发散，资金承接良性';
++    } else if (stage === 'starting') {
++      stageDesc = '处于底部启动期，新多资金初度建仓';
++    } else if (stage === 'climax') {
++      stageDesc = '处于量能高潮期，需谨防短期博弈过热与脉冲回落';
++    } else if (stage === 'weakening') {
++      stageDesc = '处于分化弱化期，多头动能减退，需注意分歧风险';
++    } else if (stage === 'retreating') {
++      stageDesc = '处于退潮期，趋势防守为主，严防破位下行';
++    } else if (stage === 'range') {
++      stageDesc = '处于震荡整理阶段，等待方向明确选择';
++    } else {
++      stageDesc = '处于形态未定型阶段，方向尚不明朗，建议保持观察';
++    }
++
++    let vrDesc = '';
++    if (vr === null) {
++      vrDesc = '量比数据暂不可用（数据不足，无法判断量价健康度，盘中待分钟数据就绪或收盘待完整日线到达）。';
++    } else if (vr >= 1.5) {
++      vrDesc = '成交量呈现放大承接特征，驱动逻辑偏向资金主动进攻。';
++    } else if (vr <= 0.6) {
++      vrDesc = '成交量处于收缩状态，驱动偏向缩量整理或观望。';
++    } else {
++      if (stage === 'unknown') {
++        vrDesc = '量能处于常态波动，但因形态未定型，建议保持观察防范盲目研判。';
++      } else {
++        vrDesc = '量能平稳处于常态波动区间，驱动偏向温和趋势跟随。';
++      }
++    }
++
+     return `【量化诊断结论】：当前标的${stageDesc}。${rsText}。量价配合上，${vrDesc}`;
+   }
+ 
+   if (q.questionId === 'q_resonance_relation' || q.category === 'sector') {
+-    if (resonance === 'not_computable' || !snapshot.sectorCode) {
+-      return `【联动与身位诊断】：当前标的（如行业 ETF 或跨界未分类标的）缺少确定所属板块的成分与基准表现数据，共振状态与身位打分处于【数据不足不可判断】。量化交易建议：直接依托标的自身日K均线多头形态、成交量比及 ATR 止损纪律执行独立研判与风控。`;
+-    }
+-    const resText = RESONANCE_LABELS[resonance] || '与所属板块保持健康同步共振';
+-
+     let roleText = '缺少全量横截面历史稳定性数据，身位评分显示不可计算';
+     if (typeof leaderScore === 'number' && typeof centerScore === 'number') {
+       roleText =
+@@ -115,19 +114,35 @@ function buildRuleDiagnosis(q: QAItem, snapshot: AnalysisSnapshot): string {
+     } else if (Array.isArray(m.roleScoreMissingFields) && m.roleScoreMissingFields.length > 0) {
+       roleText = `身位评分暂不可用（缺少数据项：${(m.roleScoreMissingFields as string[]).join('、')}）`;
+     }
++
++    if (resonance === 'not_computable' || !snapshot.sectorCode) {
++      return `【联动与身位诊断】：当前标的缺少确定所属板块的成分或基准联动数据，共振状态处于【数据不足不可判断】。身位结构方面：${roleText}。量化交易建议：直接依托标的自身日K形态、成交量比及 ATR 止损纪律执行独立研判与风控。`;
++    }
++
++    const resText = (RESONANCE_LABELS as Record<string, string>)[resonance] || RESONANCE_LABELS.not_computable;
++    if (stage === 'unknown') {
++      return `【联动与身位诊断】：当前共振状态显示为【${resText}】，但因个股处于未定型阶段，整体联动性仍需保持观察。身位结构方面：${roleText}。若板块整体成交能持续放量，该股联动持续性更具保障。`;
++    }
++
+     return `【联动与身位诊断】：当前共振状态为【${resText}】。身位结构方面：${roleText}。若板块整体成交能持续放量，该股联动持续性更具保障。`;
+   }
+ 
+   if (q.questionId === 'q_volume_health' || q.category === 'risk') {
+     if (vr === null) {
+-      return '【量价健康度诊断】：量比数据暂不可用（盘中待分钟数据完整或收盘待完整日线到达）。从持仓风控角度，建议结合标的自身 ATR 追踪止损位保护利润，防范盘中急跌分歧。';
++      return '【量价健康度诊断】：数据不足，无法判断量价健康度（量比数据暂不可用，盘中待分钟数据完整或收盘待完整日线到达）。从持仓风控角度，建议结合标的自身 ATR 追踪止损位执行独立风控，防范盘中急跌分歧。';
+     }
+     const vrVal = `${vr.toFixed(2)}倍`;
+-    let riskDesc = '量能温和匹配，未见明显筹码松动或顶背离迹象。';
++    let riskDesc = '';
+     if (vr >= 2.5) {
+       riskDesc = '全天量比超过2.5倍出现脉冲放量，若后续价格滞涨需警惕高位分歧与获利盘兑现。';
+     } else if (vr < 0.7) {
+-      riskDesc = '成交量处于缩量状态，短期进攻爆发力有限，多为空头乏力后的缩量整理。';
++      riskDesc = '成交量处于缩量状态，短期进攻爆发力有限，偏向缩量整理或观望。';
++    } else {
++      if (stage === 'unknown') {
++        riskDesc = '量能处于常态区间，但因标的形态未定型，建议保持观察防范误判，不可盲目推定量价健康。';
++      } else {
++        riskDesc = '量能处于常态波动区间，未见极端脉冲异动。';
++      }
+     }
+     return `【量价健康度诊断】：当前综合量比为 ${vrVal}。${riskDesc}从持仓风控角度，建议结合 ATR 追踪止损位保护利润，防范盘中急跌分歧。`;
+   }
+@@ -139,14 +154,22 @@ function buildRuleDiagnosis(q: QAItem, snapshot: AnalysisSnapshot): string {
+   // 自定义提问兜底诊断
+   const leaderDesc = typeof leaderScore === 'number' ? `${leaderScore}分` : '暂无数据';
+   const centerDesc = typeof centerScore === 'number' ? `${centerScore}分` : '暂无数据';
+-  const rsDesc = rs5d !== null ? `${rs5d > 0 ? '+' : ''}${rs5d}pp` : '暂无数据';
+-  const vrDesc = vr !== null ? `${vr}x` : '暂无数据';
+-  const healthDesc =
+-    vr !== null && vr >= 1.2
+-      ? '量能有所放大承接，建议密切跟踪趋势延续性'
+-      : vr !== null && vr <= 0.6
+-      ? '量能有所收缩，偏向缩量整理'
+-      : '量价表现常态中性';
++  const rsDesc = rs5d !== null ? `${rs5d > 0 ? '+' : ''}${rs5d.toFixed(1)}pp` : '暂无数据';
++  const vrDesc = vr !== null ? `${vr.toFixed(2)}x` : '暂无数据';
++
++  let healthDesc = '';
++  if (vr === null) {
++    healthDesc = '数据不足，无法判断量价健康度（量比数据暂不可用）';
++  } else if (stage === 'unknown') {
++    healthDesc = `量比为 ${vr.toFixed(2)}x，但标的处于未定型阶段，方向尚不明朗，建议保持观察，不可盲目推定量价健康`;
++  } else if (vr >= 1.5) {
++    healthDesc = '量能有所放大承接，建议密切跟踪趋势延续性';
++  } else if (vr <= 0.6) {
++    healthDesc = '量能处于收缩状态，偏向缩量整理或观望';
++  } else {
++    healthDesc = '量能处于常态波动区间，驱动偏向温和跟随';
++  }
++
+   return `【综合量化诊断分析】：针对「${q.question}」，当前标的处于【${stageName}】生命周期，5日相对基准超额为 ${rsDesc}，量比 ${vrDesc}。领涨身位评分：${leaderDesc} / 中军评分：${centerDesc}。${healthDesc}，建议严格执行止损纪律，防范追高下行风险。`;
+ }
+ 
+@@ -158,20 +181,18 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
+     const stageKey = snapshot.stage || 'unknown';
+     const stageRes: QuantStageResult = {
+       stage: stageKey,
+-      stageLabel: STAGE_LABELS[stageKey] || '当前阶段',
++      stageLabel: (STAGE_LABELS as Record<string, string>)[stageKey] || '未定型',
+       reasons: [],
+       session: snapshot.session,
+       volumeRatioSource: (snapshot.metrics?.volumeRatioSource as any) || 'close',
+     };
+-    const resState = (snapshot.metrics?.resonanceState as any) || undefined;
+-    const resonanceRes: QuantResonanceResult | undefined = resState
+-      ? {
+-          state: resState,
+-          stateLabel: RESONANCE_LABELS[resState] || String(resState),
+-          diffRs5d: null,
+-          reasons: [],
+-        }
+-      : undefined;
++    const resState = (snapshot.metrics?.resonanceState as any) || 'not_computable';
++    const resonanceRes: QuantResonanceResult = {
++      state: resState,
++      stateLabel: (RESONANCE_LABELS as Record<string, string>)[resState] || RESONANCE_LABELS.not_computable,
++      diffRs5d: null,
++      reasons: [],
++    };
+ 
+     return generateQuantQuestions(stageRes, m, resonanceRes);
+   }, [snapshot]);
+@@ -223,13 +244,13 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
+     setAiErrors((prev) => ({ ...prev, [aiKey]: '' }));
+ 
+     try {
+-      const stageName = STAGE_LABELS[snapshot.stage || 'unknown'] || '常态震荡区间';
++      const stageName = (STAGE_LABELS as Record<string, string>)[snapshot.stage || 'unknown'] || '未定型';
+       const prompt = `你是严谨的 A 股量化与技术面分析专家。
+ 个股代码：${snapshot.stockCode || snapshot.sectorCode || '未知'}，基准日期：${snapshot.tradeDate}。
+ 量化生命周期：${stageName}，5日超额RS：${snapshot.metrics?.rs5d !== null && snapshot.metrics?.rs5d !== undefined ? `${snapshot.metrics.rs5d}pp` : '暂无数据'}，量比：${snapshot.metrics?.volumeRatio5dClose ?? snapshot.metrics?.volumeRatioIntraday ?? '暂无数据'}。
+ 领涨身位评分：${snapshot.metrics?.leaderScore ?? '暂无数据'}，中军核心评分：${snapshot.metrics?.centerScore ?? '暂无数据'}。
+ 用户诊断问题：${q.question}
+-请基于上述量化特征，给出 120~200 字专业、客观、逻辑严密的诊断解答，包括动能解读、潜在风险与操作建议，不加免责套话。`;
++请基于上述量化特征，给出 120~200 字专业、客观、逻辑严密的诊断解答，包括动能解读、潜在风险与操作建议，不加免责套话。若量比或阶段数据缺失，请客观说明数据不足，严禁臆测健康度或虚构中性结论。`;
+ 
+       const res = await llmChat([
+         { role: 'system', content: '你是客观严谨的 A 股量化分析师，语言干练精准。' },
+diff --git "a/docs/\345\267\262\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/README.md" "b/docs/\345\267\262\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/README.md"
+index bd83baa..cc2958f 100644
+--- "a/docs/\345\267\262\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/README.md"
++++ "b/docs/\345\267\262\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/README.md"
+@@ -10,7 +10,7 @@
+ 
+ | 栏目一：待实现的计划（活跃 / 进行中 / 待确认） | 栏目二：已实现的计划（已落地 / 已收口归档） |
+ | :--- | :--- |
+-| 1. [设计方案_BS算法与样本研究路线图.md](<../待实现的计划/设计方案_BS算法与样本研究路线图.md>)<br>&emsp;↳ *活路线图；样本研究 §3.18~3.19 持续推进*<br>2. [进度_分时数据地基60日.md](<../待实现的计划/进度_分时数据地基60日.md>)<br>&emsp;↳ *进行中；40/60 有效交易日，预计 2026-10-28 达标*<br>3. [设计方案_实盘收益兑现总控与执行纪律闭环.md](<../待实现的计划/设计方案_实盘收益兑现总控与执行纪律闭环.md>)<br>&emsp;↳ *进行中 / 灰度观察期；已确立阶段值为写权限绝对上限；`core/rolloutStages.ts` 纯逻辑层 100% 剥离 DOM/window/Storage 依赖，存储适配器、应用内广播与 `window.setRolloutStage(1)` 统一收敛至 `hooks/useRolloutStage.ts` 浏览器适配层，驱动已打开弹窗按钮即时变灰禁用且展示只读横幅；弹窗提交前置 JIT 强拦截；澄清阶段 3 仅管控开盘价快照扩展注入；阶段 1~3 经 E2E 浏览器全矩阵严格通过，阶段 4 经 Node 原生测试覆盖；本机 `data/engine.json` 开启月报进入生产观察期，待自然月初首日（2026-10-08）长效验证，暂不归档* <br>4. [设计方案_AI诊断量化基准与时段身位口径修正.md](<../待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md>)<br>&emsp;↳ *强化修复验证中*<br>5. [设计方案_AgentFlow_Codex对话控制与项目接入.md](<../待实现的计划/设计方案_AgentFlow_Codex对话控制与项目接入.md>)<br>&emsp;↳ *已改为 Codex 对话控制，业务计划未启动* | 1. **设计方案（17 项：16 个顶层方案文件 + 1 个方案目录）**：分时洞察与强弱透视、实盘盈利率兑现与AI复盘闭环、轻量量化AI分析闭环v2.2、市场全景融合(v1.2-complete)、实盘执行偏差、V4.2组合层回测引擎、盘中异动监测、3I结构重估、板块强势确认等全量收口<br>2. **研究要求（1 项）**：V4.2进阶要求 P1~P6 全量收口<br>3. **研究报告（9 项）**：P1~P6组合层六批次、失败单诊疗、BS胜率审计全量收口<br>4. **进度台账（1 项）**：四组样本基建 TR 重建完成 |
++| 1. [设计方案_BS算法与样本研究路线图.md](<../待实现的计划/设计方案_BS算法与样本研究路线图.md>)<br>&emsp;↳ *活路线图；样本研究 §3.18~3.19 持续推进*<br>2. [进度_分时数据地基60日.md](<../待实现的计划/进度_分时数据地基60日.md>)<br>&emsp;↳ *进行中；40/60 有效交易日，预计 2026-10-28 达标*<br>3. [设计方案_实盘收益兑现总控与执行纪律闭环.md](<../待实现的计划/设计方案_实盘收益兑现总控与执行纪律闭环.md>)<br>&emsp;↳ *进行中 / 灰度观察期；已确立阶段值为写权限绝对上限；`core/rolloutStages.ts` 纯逻辑层 100% 剥离 DOM/window/Storage 依赖，存储适配器、应用内广播与 `window.setRolloutStage(1)` 统一收敛至 `hooks/useRolloutStage.ts` 浏览器适配层，驱动已打开弹窗按钮即时变灰禁用且展示只读横幅；弹窗提交前置 JIT 强拦截；澄清阶段 3 仅管控开盘价快照扩展注入；阶段 1~3 经 E2E 浏览器全矩阵严格通过，阶段 4 经 Node 原生测试覆盖；本机 `data/engine.json` 开启月报进入生产观察期，待自然月初首日（2026-10-08）长效验证，暂不归档* <br>4. [设计方案_AI诊断量化基准与时段身位口径修正.md](<../待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md>)<br>&emsp;↳ *复查未收口；654项测试与构建通过，刷新、缺项文案、严格同窗及身位展示仍有缺口，完整浏览器验收未通过*<br>5. [设计方案_AgentFlow_Codex对话控制与项目接入.md](<../待实现的计划/设计方案_AgentFlow_Codex对话控制与项目接入.md>)<br>&emsp;↳ *已改为 Codex 对话控制；Checklist扫描与完成语义修复经26项回归和新stdio MCP验证，当前桌面连接已加载新规则；业务计划未启动* | 1. **设计方案（17 项：16 个顶层方案文件 + 1 个方案目录）**：分时洞察与强弱透视、实盘盈利率兑现与AI复盘闭环、轻量量化AI分析闭环v2.2、市场全景融合(v1.2-complete)、实盘执行偏差、V4.2组合层回测引擎、盘中异动监测、3I结构重估、板块强势确认等全量收口<br>2. **研究要求（1 项）**：V4.2进阶要求 P1~P6 全量收口<br>3. **研究报告（9 项）**：P1~P6组合层六批次、失败单诊疗、BS胜率审计全量收口<br>4. **进度台账（1 项）**：四组样本基建 TR 重建完成 |
+ 
+ ---
+ 
+@@ -21,8 +21,8 @@
+ | [设计方案_BS算法与样本研究路线图.md](<../待实现的计划/设计方案_BS算法与样本研究路线图.md>) | 活路线图 | 进行中。长期活文档，指导样本研究 §3.18~3.19、假设排除与回测规范推进。 | 长期维护，永不归档 |
+ | [进度_分时数据地基60日.md](<../待实现的计划/进度_分时数据地基60日.md>) | 数据基建 | 进行中。分时清洗地基前向积累，当前进度 40/60 有效交易日。 | 预计 2026-10-28 达标后启动验证 |
+ | [设计方案_实盘收益兑现总控与执行纪律闭环.md](<../待实现的计划/设计方案_实盘收益兑现总控与执行纪律闭环.md>) | 执行闭环 | 进行中 / 灰度观察期。已确立阶段值为写权限绝对上限；`core/rolloutStages.ts` 纯逻辑层 100% 剥离 DOM/window/Storage 依赖，存储适配器、应用内广播与 `window.setRolloutStage(1)` 统一收敛至 `hooks/useRolloutStage.ts` 浏览器适配层，驱动已打开弹窗按钮即时变灰禁用且展示只读横幅；弹窗提交前置 JIT 强拦截；澄清阶段 3 仅管控开盘价快照扩展注入（基础闭环由底座保障）；阶段 1~3 经 E2E 浏览器全矩阵严格通过（Console Error = 0，仅排除外部行情源网络波动）；阶段 4 经 Node 24 原生测试覆盖；本机 `data/engine.json` 开启月报进入生产观察期，待自然月初首日（2026-10-08）长效验证，暂不归档。 | 生产灰度观察中，待月初首日闭环后评估归档 |
+-| [设计方案_AI诊断量化基准与时段身位口径修正.md](<../待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md>) | 量化诊断 | 进行中 / 强化修复验证，详见待实现方案与对应台账。 | 继续针对性单测与现场端到端复验 |
+-| [设计方案_AgentFlow_Codex对话控制与项目接入.md](<../待实现的计划/设计方案_AgentFlow_Codex对话控制与项目接入.md>) | 开发工作流 | 对话式 MCP 已注册；工具输出、定向测试及隔离仓库真实闭环通过，业务计划未启动。 | 新会话 GUI 具名工具待现场核验；由用户选择并确认业务计划，归档待确认 |
++| [设计方案_AI诊断量化基准与时段身位口径修正.md](<../待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md>) | 量化诊断 | 进行中 / 复查未收口（2026-09-30）。654项全量测试、76项定向测试及构建通过；已复现刷新持续加载、缺量比假中性与严格同窗缺基准问题，身位字段展示及加载分流仍有缺口。完整浏览器验收因600519报价超时未通过，大模型仍为503降级；详见原方案§六。 | 完成第十阶段修复与严格复验后再评估归档 |
++| [设计方案_AgentFlow_Codex对话控制与项目接入.md](<../待实现的计划/设计方案_AgentFlow_Codex对话控制与项目接入.md>) | 开发工作流 | 对话式 MCP 已注册；工具输出、定向测试及隔离仓库真实闭环通过，业务计划未启动。 Checklist扫描与完成语义已修复，26项回归及新启动真实stdio MCP通过；桌面当前连接已加载新规则，AI方案实测20个未勾选标记并明确不代表验收完成。 | 当前对话具名扫描工具调用已核验；由用户选择并确认业务计划，归档待确认 |
+ 
+ ---
+ 
+diff --git "a/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/README.md" "b/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/README.md"
+index ad1e2d5..b3abb93 100644
+--- "a/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/README.md"
++++ "b/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/README.md"
+@@ -12,5 +12,5 @@
+ | :--- | :--- | :--- | :--- |
+ | [设计方案_BS算法与样本研究路线图.md](<./设计方案_BS算法与样本研究路线图.md>) | 活路线图 | 进行中。长期活文档，指导样本研究 §3.18~3.19、假设排除与回测规范推进。 | 长期维护，永不归档 |
+ | [进度_分时数据地基60日.md](<./进度_分时数据地基60日.md>) | 数据基建 | 进行中。分时清洗地基前向积累，当前进度 40/60 有效交易日。 | 预计 2026-10-28 达标后启动验证 |
+-| [设计方案_AI诊断量化基准与时段身位口径修正.md](<./设计方案_AI诊断量化基准与时段身位口径修正.md>) | 量化诊断 | 进行中 / 强化修复验证。已完成板块数据源失败/无归属/成功三态分流与假分彻底清理、收盘落盘状态机严密化（移除15:30时钟误判、排除未完结日K、未收盘禁止正式快照落库）、数据版本键自动重算与换股立即隔离、Q&A无障碍按钮化与中文标签规范；正进行针对性单测与现场端到端三态复验。 | 推进准备→实现→严格复验收口 |
+-| [设计方案_AgentFlow_Codex对话控制与项目接入.md](<./设计方案_AgentFlow_Codex对话控制与项目接入.md>) | 开发工作流 | 对话式 MCP 已注册并通过工具输出、定向测试和真实隔离仓库闭环验收；业务计划尚未启动。 | 由用户选择并确认业务计划；新会话 GUI 具名工具待现场核验，归档待确认 |
++| [设计方案_AI诊断量化基准与时段身位口径修正.md](<./设计方案_AI诊断量化基准与时段身位口径修正.md>) | 量化诊断 | 进行中 / 复查未收口（2026-09-30）。654项全量测试、76项定向测试及构建通过；已复现刷新持续加载、缺量比假中性与严格同窗缺基准问题，身位字段展示及加载分流仍有缺口。完整浏览器验收因600519报价超时未通过，大模型仍为503降级；详见原方案§六。 | 完成第十阶段修复与严格复验后再评估归档 |
++| [设计方案_AgentFlow_Codex对话控制与项目接入.md](<./设计方案_AgentFlow_Codex对话控制与项目接入.md>) | 开发工作流 | 对话式 MCP 已注册并通过工具输出、定向测试和真实隔离仓库闭环验收；业务计划尚未启动。 Checklist扫描与完成语义已修复，26项回归及新启动真实stdio MCP通过；桌面当前连接已加载新规则，AI方案实测20个未勾选标记并明确不代表验收完成。 | 由用户选择并确认业务计划；当前对话具名扫描工具调用已核验，归档待确认 |
+diff --git "a/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/\350\256\276\350\256\241\346\226\271\346\241\210_AI\350\257\212\346\226\255\351\207\217\345\214\226\345\237\272\345\207\206\344\270\216\346\227\266\346\256\265\350\272\253\344\275\215\345\217\243\345\276\204\344\277\256\346\255\243.md" "b/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/\350\256\276\350\256\241\346\226\271\346\241\210_AI\350\257\212\346\226\255\351\207\217\345\214\226\345\237\272\345\207\206\344\270\216\346\227\266\346\256\265\350\272\253\344\275\215\345\217\243\345\276\204\344\277\256\346\255\243.md"
+index 677c301..487d9db 100644
+--- "a/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/\350\256\276\350\256\241\346\226\271\346\241\210_AI\350\257\212\346\226\255\351\207\217\345\214\226\345\237\272\345\207\206\344\270\216\346\227\266\346\256\265\350\272\253\344\275\215\345\217\243\345\276\204\344\277\256\346\255\243.md"
++++ "b/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/\350\256\276\350\256\241\346\226\271\346\241\210_AI\350\257\212\346\226\255\351\207\217\345\214\226\345\237\272\345\207\206\344\270\216\346\227\266\346\256\265\350\272\253\344\275\215\345\217\243\345\276\204\344\277\256\346\255\243.md"
+@@ -2,7 +2,7 @@
+ 
+ > **定位**：规范并修正 AI 量化诊断抽屉中超额收益口径、盘中/收盘时段与量比口径、快照固定与刷新机制、以及身位打分数据源与缺项规则。  
+ > **权威依据**：`AGENTS.md` §2 底线规范、`docs/规范/规范_需求与设计方案.md`、`docs/核心算法/算法_台账_证伪红线与决策总表.md`。  
+-> **当前状态**：待实现 / 进行中。创建日期：2026-09-29。
++> **当前状态**：进行中 / 复查未收口。创建日期：2026-09-29；完成度复查：2026-09-30。主要实现已存在，但仍有刷新状态、缺项文案、严格同窗与身位展示缺口，完整浏览器验收未通过，不能整体完成或归档。详见 §六。
+ 
+ ---
+ 
+@@ -111,6 +111,8 @@
+ 
+ ## 三、 Checklist 关键节点（分阶段任务清单）
+ 
++> 第一至九阶段记录前期实现进度；本轮发现的未收口项已重新取消勾选。其余勾选表示对应实现已存在，不能替代 §六 的当前验收结论。新增第十阶段登记剩余修复与验证依赖。
++
+ - [x] **准备阶段：方案设计与数据源确认**
+   - [x] 在 `docs/待实现的计划/` 编写本方案，同步更新 `docs/待实现的计划/README.md` 台账；
+   - [x] 确认東财基准指数日K接口与 `clist` 全量板块成分接口参数。
+@@ -125,20 +127,20 @@
+   - [x] `marketPanels.ts`：`fetchFullSectorConstituents` 实现按 `total` 真实翻页拉取全量成分，严格校验 `f6` 与 `f20`，去重去残；
+   - [x] `roleScoring.ts`：同交易日对齐计算板块同步率；解耦龙头分与中军分计算，支持中军分在字段齐全时独立计算展示；
+   - [x] `roleScoring.ts` & `SectorTab.tsx`：ETF 标的明确标记为 `not_applicable`（“个股身位评分不适用”），非暗示数据缺失。
+-- [x] **第三阶段：提问文案、中文状态与答案隔离**
++- [x] **第三阶段：提问文案、中文状态与答案隔离（复查已收口）**
+   - [x] `snapshot.ts`：`generateQuantQuestions` 依据 RS 符号区分跑赢/跑输/持平，`null` 不显示数字；
+   - [x] `QuestionsTab.tsx`：统一采用中文状态映射（`STAGE_LABELS`、`RESONANCE_LABELS`）；
+-  - [x] `QuestionsTab.tsx`：AI 答案与 `snapshotId + questionId` 绑定，刷新时隔离旧答案；清理“整体量价健康度良好”等无依据结论。
+-- [x] **第四阶段：收盘判定、异步防空、同窗对齐与成分完整性修复（深入收口）**
++  - [x] `QuestionsTab.tsx`：AI 答案与 `snapshotId + questionId` 绑定，刷新时隔离旧答案；清理全部无依据结论（已完成，量比缺失返回数据不足无法判断，未知阶段保持观察/未定型，缺共振默认 not_computable，见 §6.2 第2项）。
++- [ ] **第四阶段：收盘判定、异步防空、同窗对齐与成分完整性修复（复查重新打开）**
+   - [x] `core/quant/session.ts`：独立日历判定交易日与完结交易日，严格要求落盘确认（移除15:30时钟误判，支持 15:01 未完成、收盘确认完成、节假日及行情延迟判定）；
+   - [x] `marketPanels.ts` & `ResonanceCard.tsx`：实现数据源失败/无归属/成功三态分流，彻底清除 60 分等假数据，失败与无归属时零假分；
+   - [x] `AIAnalysisDrawer.tsx` & `StockDetail.tsx`：增强 `dataVersionKey` 纳入末根K线及收盘扫描标志，换股时立即清空隔离旧快照；
+   - [x] `QuestionsTab.tsx` & `SummaryTab.tsx`：全中文标签映射，折叠头改为语义化可访问 `<button>` 支持 Tab/Enter/Space 键盘展开；
+-  - [x] `benchmark.ts` & `roleScoring.ts`：以个股为准锁定 5 日实际交易日起止，板块/基准缺失则置空；同步率输出真实对齐天数；
+-- [x] **第五阶段：全面验证与收尾（已完成）**
++  - [ ] `benchmark.ts` & `roleScoring.ts`：以个股为准锁定 5 日实际交易日起止，板块/基准缺失则置空；同步率输出真实对齐天数（基准缺失仍保留板块收益并标为已对齐，见 §6.2 第3项）；
++- [ ] **第五阶段：全面验证与收尾（完整验收未通过）**
+   - [x] 针对独立日历、收盘未完成保护、日期同窗比对、成分股不完整状态、数据质量封顶补齐定向 Vitest 单元测试；
+   - [x] 运行全量单元测试与 `npm run build`，确保 0 Error；
+-  - [x] 浏览器端到端自动化深度复验（覆盖行业失败、无行业归属、完整板块三场景无伪造分数，Q&A 键盘展开，无头 Chrome 校验控制台零报错）。
++  - [ ] 浏览器端到端自动化深度复验（覆盖行业失败、无行业归属、完整板块三场景无伪造分数，Q&A 键盘展开，无头 Chrome 校验控制台零报错；本轮普通股票实时报价等待超时，完整回答仍为未配置 Key 降级，见 §6.3）。
+ - [x] **第六阶段：五项关键问题深入复查修复（已完成）**
+   - [x] **[P1] 收盘扫描自动更新**：抽屉保持打开且当日收盘未确认时轮询扫描状态，确认后重拉该股票日K，待新日K到达再生成并只保存一次最终快照；关闭抽屉或换股时取消轮询，异步结果校验股票代码；
+   - [x] **[P1] 统一评分日期窗口**：个股与板块统一从 `barsForMetrics` 取 T0、T-5 和历史指标（连续性、稳定性、同步率、新高），盘中实时价与成交单独保留；
+@@ -151,12 +153,21 @@
+   - [x] **测试与浏览器自动化验收**：补齐跨时段时钟、原子核验、空日 K 拒绝、换股隔离与内容指纹单测，真实 Chrome 端到端验收控制台零报错。
+ - [x] **第八阶段：换股在途隔离、滞后日 K 轮询保护与浏览器请求精准审计（已完成）**
+   - [x] **[P1] 手动刷新在途换股隔离**：`useCloseScanSync.ts` 添加 `currentCodeRef` 与 `reqSeqRef`，在途换股递增序号使旧请求失效，杜绝旧股票日 K 写入新股票；`StockDetail.tsx` 日 K 改造为代码绑定缓存 `dailyCache`，换股首轮渲染即派生为 `loading`；`AIAnalysisDrawer.tsx` 换股或 loading 态自增 `reqIdRef` 废弃在途旧快照，持久化严格核验 `thisReqId === reqIdRef.current && built.targetId === request?.targetId`；
+-  - [x] **[P1] 末根滞后日 K 轮询保护**：抽屉与刷新核验日 K 时增加 `checkTargetDailyKCompletion`，严格比对末根日期是否等于今日目标交易日且 OHLCV 有效；末根仍为昨日 K 时保留待更新状态，继续按 5 秒间隔自动重试，严禁提前终止轮询或误标收盘完成；
++  - [x] **[P1] 末根滞后日 K 轮询保护**：抽屉与刷新核验日 K 时增加 `checkTargetDailyKCompletion`，严格比对末根日期是否等于今日目标交易日且 OHLCV 有效；末根仍为昨日 K 时保留待更新状态，继续按 5 秒间隔持续重试，严禁提前终止轮询或误标收盘完成；
+   - [x] **[P2] 浏览器自动化脚本精准网络审计与 LLM 降级验收**：重构 `verify_ai_drawer_browser.mjs`，移除通配过滤，如实记录失败请求的 URL 与状态码（清晰区分内部接口与外部公共行情波动）；触发「获取大模型 AI 深度研判」，精准验收 503 场景下的明确降级提示横幅，区分完整通过与未配置 Key 降级通过。
+ - [x] **第九阶段：并发竞争解耦、日 K 写入版本控制与自动化严格裁定（已完成）**
+   - [x] **[P1] 手动刷新与收盘自动轮询并发竞争解耦**：彻底拆分 `useCloseScanSync.ts` 内部序号职责为 `scopeIdRef`（全域换股阻断）、`manualSeqRef`（专属手动刷新去重）与 `isConfirmedRef`（收盘完结共享门控）。自动轮询在挂起期间若用户手动刷新，响应后继续排定 5 秒定时器，永不意外中断；定时器执行自动检查时不改变手动刷新序号，慢手动刷新返回时不被误当作过期丢弃；
+   - [x] **[P1] 页面日 K 写入版本序号防倒灌**：在 `StockDetail.tsx` 中引入 `dailyReqSeqRef`，Hook 确认收盘新日 K 写入时推高版本，初始慢请求延迟返回时校验 `reqVer >= dailyReqSeqRef.current`，丢弃旧响应，杜绝将新收盘日 K 覆盖倒灌为旧日 K；
+   - [x] **[P2] 浏览器自动化脚本严格模式与裁定无假阳性**：`verify_ai_drawer_browser.mjs` 支持 `--strict` 命令行选项；在存在本地 503 降级时，严禁宣称“全部圆满通过”，而是如实判定为“⚠️ UI 交互与降级验收通过，完整端到端验收受限通过（未配置大模型 API Key）”；严格模式 `--strict` 下直接抛错并退出码为 1。
++- [ ] **第十阶段：完成度复查后的剩余修复与验收（2026-09-30）**
++  - [x] **准备 / 核查**：对照实现、方案与台账，重跑定向测试、全量测试、生产构建和严格浏览器脚本，登记可复现问题与验证缺口（证据见 §六）；
++  - [ ] **实现 / 刷新状态**：相同收盘数据、丢弃滞后响应及失败返回都正确结束刷新状态；主动重新诊断与日 K 写入去重分别控制；
++  - [x] **实现 / 缺项文案**：量比缺失、阶段未知及共振缺失保持不可判断，不输出“中性”“常态震荡”“健康同步”等假结论；
++  - [ ] **实现 / 严格同窗**：按 §2.7 对基准端点缺失返回不可判断；
++  - [ ] **实现 / 身位展示**：市值分位透传快照，真实特征在可评分和不可评分分支均可见；板块加载态显式展示骨架；
++  - [ ] **验证 / 定向回归**：为 §6.2 各项边界补充有效断言，确认修复后再勾选；
++  - [ ] **验证 / 完整浏览器验收**：在真实报价可用、大模型接口配置有效的条件下严格复验，补齐三态、键盘、快照版本、刷新结束与 Console Error 验收；
++  - [ ] **收尾 / 归档闸门**：补齐证据与反证清单、同步两栏台账和记忆，获用户明确归档确认后再迁移。
+ 
+ ---
+ 
+@@ -175,3 +186,89 @@
+ 1. **ETF 基准选择**：ETF 品种繁多，统一采用沪深300（`sh000300`）作为全市场基准以衡量系统性贝塔，若用户或上下文提供了行业板块则辅助比对；
+ 2. **午休时段归属**：11:30~13:00 判定为 `intraday`（盘中），保持盘中量比与最新价有效性；
+ 3. **数据缺项展示策略**：不直接报错隐藏面板，而是以 Warning 提示条明确展示“已就绪特征”与“缺失待补项”，保证用户知情权。
++
++---
++
++## 六、 完成度复查记录（2026-09-30）
++
++### 6.1 裁定与已有实现证据
++
++**裁定：整体未完成。** 主要功能已实现，现有测试通过，但方案仍有已复现缺陷及需求展示缺口，完整端到端验收未通过。此次只核查并修正文档状态，没有修改业务代码，没有归档。
++
++| 范围 | 对应实现与测试 | 本轮状态 |
++| :--- | :--- | :--- |
++| 第一阶段：字段、质量、量比与真实价格 | `core/quant/types.ts`、`snapshot.ts`、`session.ts`；`quant.test.ts`、`AIAnalysisRealtimePrice.test.tsx` | 现有覆盖路径通过；不代表缺项文案已清理完毕 |
++| 第二阶段：成分分页、评分拆分、ETF | `api/marketPanels.ts:fetchFullSectorConstituents`、`roleScoring.ts:evaluateStockRoleScores`、`SectorTab.tsx` | 实现已存在；ETF 浏览器展示已验证；普通股票完整现场验收受限 |
++| 第三阶段：问题标题与答案隔离 | `snapshot.ts:generateQuantQuestions`、`QuestionsTab.tsx:getAiKey` | 快照联合键已有实现；缺项假判断仍存在 |
++| 第四阶段：日历、同窗与五态 | `session.ts:checkDailyKCompletion`、`benchmark.ts:computeAlignedSectorRS`、`SectorTab.tsx` | 收盘保护现有测试通过；严格同窗和加载展示仍有缺口 |
++| 第六至九阶段：时序、换股、竞争与去重 | `hooks/useCloseScanSync.ts`、`core/quant/dailyFingerprint.ts`、`StockDetail.tsx:dailyReqSeqRef`；对应 Hook / 指纹 / 抽屉测试 | 现有测试通过；相同数据手动刷新仍可卡在加载态 |
++| 补充早盘保护 | `hooks/useDiagnosticIntradayCatchup.ts`、对应测试、产业链与实时价格测试 | 纳入本轮76项定向测试，覆盖路径通过 |
++
++历史横截面排名 `rankStability` 未提供而明确保持 `null`，属于本方案允许的缺项策略，不单独算作未实现；领涨分保持不可计算、中军分独立计算的方向符合要求。
++
++### 6.2 未收口问题、修法与验收
++
++1. **[P1] 相同收盘数据手动刷新后，按钮持续加载——仍存在，浏览器已复现。**
++   - 位置：`app/src/components/aiAnalysis/AIAnalysisDrawer.tsx:575–581`、`app/src/hooks/useCloseScanSync.ts:250–259`。
++   - 触发：当日收盘已确认，打开 `/stock/159242` 抽屉，等待自动同步完成后点击“刷新诊断”；接口返回相同指纹。
++   - 证据：数据请求结束8秒后，快照 ID 未变化，按钮仍带 `ant-btn-loading`。复现时拦截快照 POST，不写生产数据。
++   - 成因 / 影响：Hook 去重返回 `true`，没有递增 `refreshKey`；抽屉只在 `false` 返回时解除加载，成功分支等待一个不会发生的版本变更，用户持续看到刷新中。现有浏览器脚本 `scripts/verify_ai_drawer_browser.mjs:367–373` 只点击并等待后输出正常，没有断言刷新结束。
++   - 修法：分离“请求刷新中”与“快照生成中”；Hook 返回可区分 `updated / unchanged / failed` 的结果，无变化和丢弃滞后响应也结束按钮加载。若按 §2.3 主动重建诊断，单独递增诊断版本，与日 K 写入和收盘快照保存去重分别控制。
++   - 验收：相同指纹、变化指纹、已确认后的滞后响应、空日 K、接口失败及连续刷新均检查加载结束；无变化不重复落盘，变化使用新数据；定向组件 / Hook 测试和浏览器检查按钮可以再次操作。
++
++2. **[P1] 缺失量比与未知阶段仍被表述为中性震荡——仍存在，浏览器已复现。**
++   - 位置：`app/src/components/aiAnalysis/QuestionsTab.tsx:37`、`:144–150`；强度解答的默认阶段描述及共振默认值也需一并核对。
++   - 触发：当日收盘扫描尚未确认，两种量比都为 `null`，在诊断提问输入“现在量价健康吗”。
++   - 证据：快照 `stage=unknown`、两种量比为 `null`，实际答案同时出现“量比 暂无数据”“常态震荡区间”“量价表现常态中性”。复现只在浏览器模拟扫描未确认，不修改服务端状态。
++   - 成因 / 影响：缺量比落入健康描述的最后默认分支；`unknown` 被直接映射为震荡判断，违背 §2.3 清除“中性”等假默认值要求，使用户把不可判断理解为正常。
++   - 修法：量比为 `null` 时优先返回“数据不足，无法判断量价健康度”；未知阶段保持观察 / 未定型含义；缺共振默认 `not_computable`。复用权威中文标签，避免摘要与问答各自赋予不同判断。
++   - 验收：覆盖两种量比全空、仅盘中有效、仅收盘有效、正常数值与阈值边界；未知阶段或缺共振不得出现健康结论；浏览器自定义提问与刷新后的规则解答均保持缺项含义。
++
++3. **[P2] 严格同窗分支在基准缺失时仍返回板块收益和已对齐——仍存在，纯函数已复现。**
++   - 位置：`app/src/core/quant/benchmark.ts:206–207`、`:227`；对应需求 §2.7 第1条。
++   - 触发 / 证据：板块两端收盘价100、110，指定同窗日期，基准为空；`computeAlignedSectorRS(..., 1, alignmentDates)` 实际返回 `{sectorReturn:10, sectorRs:null, isAligned:true}`。
++   - 成因 / 影响：严格分支只检查板块两端，基准缺失时保留收益且提前声明已对齐，未达到本方案“任一日缺失则板块收益、RS与共振不可判断”的约定。当前共振函数会因 RS 为 `null` 挂起，因此未复现虚假共振评分；实际缺口为数据语义与对齐标志。
++   - 修法：在指定个股日期的严格分支先核验板块与基准四个端点，任一缺失返回三项不可判断；若需要保留独立板块原始收益，另设字段并明确标签，不能复用严格对齐结果。
++   - 验收：四端点齐全正常计算；板块 / 基准任一端缺失及无有效收盘价均不可判断；不足个股窗口不得退回板块自选窗口。补充 `quant.test.ts`，浏览器核验缺基准说明和共振挂起。
++
++4. **[P2] 真实身位特征没有完整进入快照和展示——仍存在，静态数据流确认，普通股票现场验证有缺口。**
++   - 位置：`app/src/components/aiAnalysis/AIAnalysisDrawer.tsx:299`、`:368–398`，`app/src/components/aiAnalysis/SectorTab.tsx:193–196`、`:256`。
++   - 触发 / 成因：板块成分齐全时，`marketCapPercentile` 仅作为局部变量传给评分函数，没有写入 `metrics`；`snapshot.ts:377` 因而保存为 `null`。`SectorTab` 没有展示市值分位与板块超额的字段入口；成交贡献只出现在双方均无分的分支，部分同步信息又只在可评分分支展示。
++   - 用户影响：用户无法按 §2.4 对照已取得的真实特征解释评分；部分字段已经算出却呈现缺失，评分是否可计算还会影响真实特征能否看到。
++   - 修法：将市值分位作为外层可空指标透传并保存；把成交贡献、市值分位、板块收益 / 超额、同步率及对齐天数放入两个评分分支共用的真实特征区，评分缺项单独展示。
++   - 验收：成分完整时快照 JSON 保留实际市值分位；龙头缺历史、中军独立可算时真实特征均可见；双方不可算时已取得字段仍可见；成分残缺、标的不在成分中和 ETF 不得制造数值。补充抽屉 / SectorTab 测试并以普通股票浏览器复验。
++
++5. **[P2] 板块加载态缺少独立骨架分支——仍存在，基于代码的可达分支判断，未完成现场复现。**
++   - 位置：`app/src/components/aiAnalysis/SectorTab.tsx:106–144`，对应 §2.7 五态要求。
++   - 触发 / 成因：日 K 已到达并生成快照，但行业解析仍为 `loading`、无板块代码和评分；视图没有处理 `loading`，可能落入 `isSourceError` 显示“板块数据源失败”。抽屉允许非必需行业数据后到，因此不能用整体初始骨架替代该状态。
++   - 用户影响：仍在加载可能被提前解释为失败，五态展示尚不完整。
++   - 修法：ETF 不适用优先，其后显式处理行业 / 成分加载状态，再按明确失败、残缺和空数据分流；避免用缺少板块代码直接推定加载失败。
++   - 验收：延迟行业或成分接口时显示骨架；最终成功、失败可重试、残缺与确无归属分别进入对应终态；定向组件测试和浏览器延迟请求测试，不得把骨架当作成功终态。
++
++### 6.3 本轮验证结果与限制
++
++- [x] **定向测试**：在 `app/` 使用 Node 24.14.1 运行 `node node_modules/vitest/vitest.mjs run src/core/quant/__tests__/quant.test.ts src/core/quant/__tests__/dailyFingerprint.test.ts src/hooks/__tests__/useCloseScanSync.test.ts src/hooks/__tests__/useDiagnosticIntradayCatchup.test.ts src/components/aiAnalysis/__tests__/AIAnalysisDrawer.test.tsx src/components/aiAnalysis/__tests__/AIAnalysisRealtimePrice.test.tsx src/components/aiAnalysis/__tests__/IndustryChainTab.test.tsx`，7文件 / 76项通过。只证明现有断言覆盖路径通过，§6.2 新发现问题尚未修复。
++- [x] **全量前端测试**：Node 24.14.1 执行 `node node_modules/vitest/vitest.mjs run`，52文件 / 654项通过；个别测试后台请求受沙箱限制产生连接日志，不作为真实接口可用性证明。
++- [x] **生产构建**：Node 24.14.1 执行 `node node_modules/typescript/bin/tsc -b` 与 `node node_modules/vite/bin/vite.js build`，通过；存在打包体积警告，无编译错误。默认 npm 启动链实际使用旧 Node，首次工具启动失败后已用明确 Node 24路径重跑成功。
++- [x] **ETF 局部浏览器覆盖与降级**：真实 Chrome 访问 `/stock/159242`，八个页签达到非骨架终态，ETF 身位不适用、规则解答与大模型未配置 Key 提示已验证；此为局部覆盖，不能算完整回答链路通过。
++- [ ] **完整浏览器验收**：Node 24.14.1 执行 `node scripts/verify_ai_drawer_browser.mjs --strict`，退出码1；在 `scripts/verify_ai_drawer_browser.mjs:388` 等待 `/stock/600519` 的 `.detail-price` 超过30秒，后续普通股票、产业链容灾和最终网络审计没有完成。尚不能确定报价超时根因；不能宣称普通股票矩阵或完整 Console Error 验收通过。
++- [ ] **大模型完整回答**：此次 `/api/llm` 返回未配置 Key 的503，降级提示有效，真实语义生成与刷新后回答隔离未完成现场验收。即使解决报价超时，仍需有效接口配置才能通过严格模式。
++- [x] **独立复现**：真实 Chrome 复现相同数据刷新按钮持续加载、缺量比自定义诊断假中性；Node 原生 TS 导入复现严格窗口下基准缺失仍返回板块收益和已对齐。临时诊断脚本即用即删，关键结果已留在 §6.2。
++
++### 6.4 当前归档反证与闸门
++
++- [ ] 所有功能阶段完成：§6.2 五项未收口问题尚未修复；
++- [ ] 页面 / 交互完整验收通过：普通股票实时报价超时，完整大模型回答未验证；
++- [ ] 已知未实现与未验证项为0：目前不满足；
++- [x] 方案、两栏台账、项目总索引与生产状态记忆同步为“复查未收口”；
++- [ ] 用户明确确认可归档：此次仅要求完成度核查，未授权归档。
++
++**归档反证清单**：未完成项为上述五项；未验证项包括普通股票完整矩阵、真实大模型回答、修复后回归及完整控制台审计；降级行为已登记，不能替代完整验收。方案继续保留在待实现目录。
++
++### 6.5 AgentFlow 扫描结果与完成判定核对（2026-09-30）
++
++- [x] **原因核对**：修改前的 Git HEAD 方案共46个已勾选标记、0个未勾选标记。`agentflow/engine.mjs:192–193` 只统计未勾选 Checklist；为0时直接跳过，不验证代码、浏览器或归档证据。扫描候选缺失只能说明“未扫描到待执行项”，不能说明“已验收完成”。
++- [x] **工具复验**：本节追加前，真实 `agentflow_list_plans` 已列出本方案，显示未完成10项；`agentflow_status` 返回“目前没有 AgentFlow 运行记录”。当前未发现该方案执行完成的运行证据；列表扫描实时读文件，编译缓存按文件内容哈希绑定，此次原因并非已确认的缓存问题。
++- [x] **解析边界复现**：本节追加前，文件有10个顶层未勾选标记、包含缩进子项后共20个未勾选标记（包括验收与归档闸门，并不等于20个实施节点）。`engine.mjs:192` 和 `:227` 使用行首 `^-` 规则，漏读缩进子项；最小用例“顶层已勾选、子项未勾选”会得到0，错误排除仍有待办的计划。
++- [x] **扫描器改进（2026-09-30已修复）**：`listPlans` 与 `readPlan` 共用 `agentflow/plan-checklist.mjs`，识别真实缩进子项并排除围栏及缩进代码示例；输出明确标记数不等于实施节点数或验收结论。零候选、零待办和本次运行结束均不得解释为整体验收或可归档；未启动业务实施节点。
++- [x] **改进验收**：`npm run agentflow:check` 3文件/26项通过，覆盖父项已勾/子项未勾、纯子项待办、全勾但待验收、代码块示例及归档排除；真实stdio MCP版本1.1.1计入子项并明确扫描不代表验收完成。已建立的桌面连接仍为旧进程，需要重新连接后加载修复；新启动服务已验证。详细实现与验收见AgentFlow方案§八。
+diff --git "a/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/\350\256\276\350\256\241\346\226\271\346\241\210_AgentFlow_Codex\345\257\271\350\257\235\346\216\247\345\210\266\344\270\216\351\241\271\347\233\256\346\216\245\345\205\245.md" "b/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/\350\256\276\350\256\241\346\226\271\346\241\210_AgentFlow_Codex\345\257\271\350\257\235\346\216\247\345\210\266\344\270\216\351\241\271\347\233\256\346\216\245\345\205\245.md"
+index da3f64f..325601c 100644
+--- "a/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/\350\256\276\350\256\241\346\226\271\346\241\210_AgentFlow_Codex\345\257\271\350\257\235\346\216\247\345\210\266\344\270\216\351\241\271\347\233\256\346\216\245\345\205\245.md"
++++ "b/docs/\345\276\205\345\256\236\347\216\260\347\232\204\350\256\241\345\210\222/\350\256\276\350\256\241\346\226\271\346\241\210_AgentFlow_Codex\345\257\271\350\257\235\346\216\247\345\210\266\344\270\216\351\241\271\347\233\256\346\216\245\345\205\245.md"
+@@ -6,7 +6,7 @@
+ 
+ 用户希望直接在 Codex 软件的当前对话中控制 AgentFlow：查看可执行计划、理解每个节点、收到实施和验收进度，并在每个节点 PASS 后决定下一步。此前交付的本地网页控制台不符合这一交互要求。
+ 
+-本次将 MCP 工具及 Codex 对话作为用户控制入口。后台仍可使用本机服务承载长时间运行的 Antigravity 和 Codex 验收，不要求用户访问网址。只读取 `docs/待实现的计划/` 的活跃计划；不修改 B/S 算法、不自动启动业务计划、不自动越过人工闸门，也不为 `.agentflow/` 或令牌增加 Git 忽略规则。
++本次将 MCP 工具及 Codex 对话作为用户控制入口。Codex 通过 stdio 启动 AgentFlow，承载 Antigravity 和 Codex 验收，不要求用户访问网址。只读取 `docs/待实现的计划/` 的活跃计划；不修改 B/S 算法、不自动启动业务计划、不自动越过人工闸门，也不为 `.agentflow/` 增加 Git 忽略规则。
+ 
+ ## 二、方案设计
+ 
+@@ -42,10 +42,66 @@
+ 
+ ## 五、评审要点
+ 
+-- 后台 MCP 服务可以使用本机地址作为内部传输，但该地址不是交互入口，不发给用户作为操作步骤。
++- AgentFlow 仅使用 stdio MCP；旧 HTTP 兼容入口、令牌和端口配置已清理。
+ - 当前 Codex 对话不会动态载入新注册的具名 MCP 工具；本轮可通过同一 MCP 服务完成对话控制。尝试读取 Codex GUI 时本机 UI 自动化内核异常退出，因此新会话的具名工具显示尚待现场核验。
+ - 本机 Codex CLI 继承桌面模型 `gpt-6.1-sol` 时收到账号不支持错误；已在 AgentFlow 中为 CLI 单独指定经本机验证可用的 `gpt-5.5`，可用环境变量覆盖。未启动任何业务计划。
+ 
+ ## 六、实施与验收记录
+ 
+ 2026-09-30：此前网页控制台及隔离仓库闭环验证完成，但用户指出网页入口与实际需求不符。已改为 Codex 对话式 MCP（stdio 自动启动），移除网页控制工具、页面和浏览器检查脚本。MCP 客户端实际获取 7 个工具，计划列表直接返回中文文件名与未完成项；Vitest 3/3 通过；真实隔离仓库再次经 Antigravity 实施与 Codex CLI 验收 PASS，状态为 `WAITING_USER`。真实项目业务计划尚未选定或启动；方案保留在待实现计划栏，后续是否归档由用户确认。
++
++## 七、旧入口清理（2026-09-30）
++
++用户要求删除此前网页控制方案留下的无关文件。保留对话式 MCP、执行引擎、定向测试和隔离演练脚本；移除无人使用的状态页、HTTP 传输与令牌、旧启动脚本。运行数据目录在后续正式执行时仍由引擎创建，不增加 Git 忽略规则。
++
++### 准备（依赖：确认 Codex 注册方式；验收点：无误删运行资产）
++
++- [x] 核对当前 MCP 为 stdio，确认 `status.html`、HTTP 入口、令牌及端口只服务旧界面。（证据：`codex mcp get agentflow`、`agentflow/index.mjs`、全库引用检索）
++
++### 实现（依赖：准备完成；验收点：只保留对话入口）
++
++- [x] 删除旧状态页和无用令牌，移除 HTTP 传输、端口配置与旧启动脚本。（证据：`agentflow/status.html` 与 `.agentflow/mcp-token.txt` 删除；`agentflow/index.mjs` 仅保留 stdio；`agentflow/config.json`、`package.json` 不再含端口和 HTTP 启动脚本）
++- [x] 同步接入说明和记忆，移除 `.gitignore` 中与用户要求冲突的 `.agentflow/` 忽略项。（证据：`agentflow/INTEGRATE.md`、`.gitignore`；`git check-ignore` 对运行目录返回未忽略）
++
++### 验证（依赖：实现完成；验收点：Codex 对话工具与执行逻辑可用）
++
++- [x] 复跑定向测试，检查 7 个 MCP 工具仍可列出计划并返回中文摘要。（证据：`npm run agentflow:check` 3/3；MCP stdio 客户端发现 7 个工具和候选计划）
++- [x] 检查文件引用、Codex MCP 注册及 Git 差异，确认无残留旧入口。（证据：`codex mcp get agentflow` 显示 enabled/stdio、无环境变量；`node --check agentflow/index.mjs` 与 `git diff --check` 通过；全库引用仅剩历史记录）
++
++2026-09-30 清理结果：旧状态页、HTTP 兼容接口、端口配置、旧启动脚本和令牌已移除；对话式 MCP 工具和执行引擎保留。运行目录以后会随真实流程生成并按用户要求显示在 Git 工作区中。未启动业务计划。
++
++## 八、Checklist 扫描与完成语义修复（2026-09-30）
++
++用户已要求修复缩进子项漏读及扫描结果被误解为整体完成的问题。本节是普通开发修复，不启动业务计划执行流程。
++
++### 准备（依赖：已复现解析缺陷；验收点：扫描与读取规则一致）
++
++- [x] 核对 `engine.mjs:listPlans/readPlan`、对话摘要和既有测试，确认顶层正则漏掉子项；方案全勾仅表示没有扫描到待办，不能代替独立验收。
++
++### 实现（依赖：准备完成；验收点：真实子项被纳入，代码示例被排除）
++
++- [x] 提取共享 Markdown Checklist 解析器，支持缩进及常见列表标记，排除围栏代码块与缩进代码示例；列表和读取共用该结果。（证据：`agentflow/plan-checklist.mjs`、`engine.mjs:listPlans/readPlan`；扫描/读取19组边界测试通过）
++- [x] 对话输出明确“未勾选标记数”与“已验收完成”的区别；零待办不声明完成，本次运行节点结束也不等于整份方案完成或可归档。（证据：`conversation.mjs`、`runner.mjs`、`index.mjs`、`agents.mjs`；空列表、候选计数与运行完成摘要3组测试通过）
++
++### 验证（依赖：实现完成；验收点：行为测试与真实 stdio MCP 通过）
++
++- [x] 定向覆盖父项已勾/子项未勾、纯子项待办、全勾但待验收、围栏/缩进代码示例、归档目录排除与读取拒绝；回归原有执行、停止和人工闸门。（证据：Node24执行 `npm run agentflow:check`，3文件/26项通过；新增行为测试修复前18失败/1通过，最终修复后22/22通过）
++- [x] 通过真实 stdio MCP 客户端读取工具列表、扫描当前 AI 诊断方案及核对摘要；不启动真实业务计划。（证据：`mcpScan.test.mjs` 真实传输测试通过，7工具、版本1.1.1、子项计数与文件修改后实时重扫正确；实际项目新服务读取AI方案含缩进标记并明确不代表验收完成，运行记录为空）
++- [x] 同步接入说明、AI方案相关修复状态与项目记忆，记录验证证据。（证据：`agentflow/INTEGRATE.md`、AI方案§6.5、`PROJECT_MEMORY.md`及实现/生产记忆）
++
++2026-09-30修复结论：解析与完成语义修复已通过上述回归及真实stdio传输验证；只改AgentFlow计划扫描、相关摘要和编译约束，不修改AI诊断业务逻辑，不启动业务计划，不归档方案。已建立的桌面MCP连接仍持有旧进程，须重新连接后加载1.1.1；新启动服务已验证新规则有效。此次没有浏览器界面改动，验收使用真实MCP协议；既有3项引擎回归使用隔离执行器验证控制流程，并非重新调用真实Antigravity/Codex业务实施。
++
++## 九、桌面对话连接复验（2026-09-30）
++
++- [x] 连接检查：当前对话实际调用具名 MCP 工具 `agentflow_list_plans` 正常响应。
++- [x] 规则复验：AI诊断量化基准方案返回20个未勾选标记（含缩进子项），输出明确“扫描只读取 Checklist 标记，不代表整份方案已验收完成；标记数不等于实施节点数，归档还须满足项目归档闸门”。此前旧连接仅返回10项及旧版文案，当前连接已加载修复规则。
++- [x] 状态同步：两栏台账、项目总索引与生产状态记忆更新为当前连接已验证；本次仅调用扫描工具，未启动业务计划，未执行归档。
++
++## 十、执行中断恢复入口（2026-09-30）
++
++首个业务运行 `run_munu6k4b_b7b97b73` 在 T001 第1轮因 Antigravity 服务返回 EOF 停在 `BLOCKED / ANTIGRAVITY_NOT_SUCCESS`，尚未进入独立验收。用户已明确授权修复恢复入口并继续本批。本节只补齐该中断类型的当前节点重试，不扩大到下一节点或自动归档。
++
++- [x] 准备：核对运行状态、控制入口和执行日志；确认原入口只接受验收失败，执行中断没有可用恢复操作。
++- [ ] 实现：共用恢复条件判定；执行中断允许 `continue_fix`，新增轮次保留原日志与当前节点；其他阻塞仍可停止。
++- [ ] 验证：隔离执行器覆盖中断、恢复、重复恢复拒绝、日志保留、未验收禁止下一节点及 PASS 人工闸门；复跑全部 AgentFlow 定向测试。
++- [ ] 恢复：通过新加载的 stdio MCP 对原运行执行恢复并等待 T001 验收；记录实际裁定，不将执行报告当作独立 PASS。
+diff --git "a/docs/\350\256\260\345\277\206/\350\256\260\345\277\206_\345\256\236\347\216\260\347\241\254\347\272\246\346\235\237.md" "b/docs/\350\256\260\345\277\206/\350\256\260\345\277\206_\345\256\236\347\216\260\347\241\254\347\272\246\346\235\237.md"
+index 4aa33bf..d198774 100644
+--- "a/docs/\350\256\260\345\277\206/\350\256\260\345\277\206_\345\256\236\347\216\260\347\241\254\347\272\246\346\235\237.md"
++++ "b/docs/\350\256\260\345\277\206/\350\256\260\345\277\206_\345\256\236\347\216\260\347\241\254\347\272\246\346\235\237.md"
+@@ -7,6 +7,8 @@
+ 
+ ## 工程实现硬约束清单
+ 
++- **AgentFlow 扫描与验收语义（2026-09-30修复）**：计划候选扫描只读未勾选Checklist，零待执行项或未出现在候选列表不等于代码已完成、浏览器验收通过或允许归档。`listPlans` / `readPlan` 已共用 `agentflow/plan-checklist.mjs`，支持真实缩进子项及常见列表标记，排除围栏与缩进代码示例；计数包含阶段、验收与归档标记，不能直接当作实施节点数。对话摘要和MCP指令明确零待办及本次运行节点结束不能替代整份方案验收。26项回归与真实stdio MCP验证通过，修复版本1.1.1；已建立连接须重新连接才能加载新代码。计划编译缓存按内容哈希绑定；文档状态、扫描结果和执行验收证据不能相互替代。
++
+ - **分时数据**：腾讯源必须过滤 >15:00 的盘后点，保持 242 个有效分钟点，防止视觉毛刺；前端 `fetchIntraday` 带 ≤15:00 时间过滤。
+ - **图表渲染**：全部周期（日/周/月/年/分时）用纯 SVG 手绘，禁用 G2（消除卡顿、闪烁、量柱错位）；分时图默认进入 `/stock/:id` 页面即展示，x 轴不显示刻度、量柱区不显示左侧 y 轴（含数字与网格线）且左边缘与上方分时图轴对齐，各周期间同步。
+ - **超标文件架构化调整（2026-09-21 追加）**：超过 600 行的存量文件不是禁止调整，而是禁止继续堆新增业务逻辑；需要调整时应按整体架构拆分到 `core/` 纯逻辑、`components/` 可复用组件、`api/` 接口或 `stores/` 状态模块，原文件只做必要的 import、props、事件挂接、旧逻辑替换/删除与胶水层。严禁为了少改文件而在 `KLineChartSVG.tsx`、`StockDetail.tsx` 等超标文件中追加大段代码块。
+diff --git "a/docs/\350\256\260\345\277\206/\350\256\260\345\277\206_\347\224\237\344\272\247\347\212\266\346\200\201\344\270\216\346\200\273\350\264\246.md" "b/docs/\350\256\260\345\277\206/\350\256\260\345\277\206_\347\224\237\344\272\247\347\212\266\346\200\201\344\270\216\346\200\273\350\264\246.md"
+index 1c71089..24f3bc6 100644
+--- "a/docs/\350\256\260\345\277\206/\350\256\260\345\277\206_\347\224\237\344\272\247\347\212\266\346\200\201\344\270\216\346\200\273\350\264\246.md"
++++ "b/docs/\350\256\260\345\277\206/\350\256\260\345\277\206_\347\224\237\344\272\247\347\212\266\346\200\201\344\270\216\346\200\273\350\264\246.md"
+@@ -7,7 +7,9 @@
+ 
+ ## 生产状态与配置清单
+ 
+-- **AgentFlow 开发工作流（2026-09-30，对话式接入）**：根目录 `agentflow/` 以 Codex stdio MCP 工具接入对话，只从 `docs/待实现的计划/` 选择活跃计划；用户选择文件、确认开始后，每节点由 Antigravity CLI 执行、Codex CLI 只读验收并在 PASS 后等待用户在对话中决定。工具输出和定向测试通过，真实隔离仓库 Antigravity→Codex 再次验收 PASS 且停在 `WAITING_USER`；Codex CLI 默认采用本机验证可用的 `gpt-5.5`，与桌面会话模型分开。业务计划尚未启动，方案保留在待实现计划栏。运行目录 `.agentflow/` 已加入 Git 忽略规则。
++- **AI诊断量化基准方案完成度（2026-09-30复查，未收口）**：真实基准、量比隔离、成分分页、ETF边界及收盘同步等主要实现已存在，全量前端654项、定向76项测试与构建通过。但仍有相同收盘数据手动刷新持续加载、缺量比/未知阶段输出假中性、严格同窗缺基准仍保留板块收益和已对齐、真实身位字段展示不全、板块加载态分流缺口。刷新与假中性已经真实Chrome复现，严格同窗已由纯函数复现；普通股票完整现场验证受报价超时限制。严格浏览器脚本在600519报价等待超时退出，大模型接口仍为未配置Key的503降级，完整验收未通过。方案已登记第十阶段及逐项修法和验收条件，继续保留待实现栏；只打勾不能替代对应实现与验收证据。
++
++- **AgentFlow 开发工作流（2026-09-30，对话式接入）**：根目录 `agentflow/` 以 Codex stdio MCP 工具接入对话，只从 `docs/待实现的计划/` 选择活跃计划；用户选择文件、确认开始后，每节点由 Antigravity CLI 执行、Codex CLI 只读验收并在 PASS 后等待用户在对话中决定。工具输出和定向测试通过，真实隔离仓库 Antigravity→Codex 再次验收 PASS 且停在 `WAITING_USER`；Codex CLI 默认采用本机验证可用的 `gpt-5.5`，与桌面会话模型分开。旧网页状态页、HTTP 兼容接口与令牌已清理；`.agentflow/` 不再被 Git 忽略。业务计划尚未启动，方案保留在待实现计划栏。 Checklist缩进子项漏读与完成语义已修复：列表与读取共享解析器，排除代码块示例，标记数不等于实施节点或验收结论；26项回归及真实stdio MCP通过，版本1.1.1。桌面当前连接已重新加载新规则；实际具名扫描工具返回AI方案20个未勾选标记，并明确扫描不代表整份方案已验收完成。
+ 
+ - **server 常驻**：当前开发机（node v22.16）启动用 `npm start`（start 脚本已带 `--experimental-strip-types` flag，2026-09-04 修复——此前不带 flag 会让常驻引擎加载失败：import indicators.ts 报 Unknown file extension，主服务 HTTP 不受影响仅引擎哑火，日志不显眼易漏察）；交易日 15:12 自动 sellproto 扫描（引擎加载失败时 side_map_cache.json 也不再更新）；停止用 Stop-Process <pid>；最近重启 2026-09-10 22:01——**9/9 server 又一次全天静默停机**（五项扫描全错过，22:02 backfill 补 22 只 5 分钟、9/10 当日靠重启 tick 补扫 25 只 1 分钟；8 月 31 日起 9/8、9/9 两次停机，静默死亡无告警的问题反复出现）。**硬动作：每个交易日晚间核对 `data/engine.json` 的 lastMinutesDate 是否为当日**（开盘前确认存活同样必要，当日 1 分钟源仅当天有效）。
+ - **分时数据地基进度（2026-09-20 当前）**：40/60 有效交易日（全 1 分钟日 4 · 含 5 分钟回补日 36），第 60 天预计 **2026-10-28**（09-20 已用 `backfill` 补齐 09-09、09-11~09-17 等 38 个缺口文件；此前 10-16 系节假日表空文件所致的错估，09-08 已补写修复：`data/holidays.json` 为纯手工维护文件不入 git，中秋 9/25 + 国庆 10/1~10/7 重新写入——该表同时被引擎 isTradingDay 与诊断脚本 isTrading 引用，丢失会导致假期照常扫描 + 进度错估，**2027 年前需按交易所公告重写**）。覆盖池 7 只（自选+持仓口径）；残留缺口仅 07-21~07-24 各缺 159242 一只（窗口边缘未补出，残缺日不占槽，不手工合成）。进度清单 `docs/待实现的计划/进度_分时数据地基60日.md` 诊断脚本自动同步勾选，日常一条命令 `node scripts/diag_minutes_progress.mjs` 看全部进度。
+diff --git a/package.json b/package.json
+index 49e3e1f..3482146 100644
+--- a/package.json
++++ b/package.json
+@@ -4,8 +4,7 @@
+   "scripts": {
+     "dev": "concurrently -n server,app -c blue,green \"npm --prefix server start\" \"npm --prefix app run dev\"",
+     "install:all": "npm --prefix server install && npm --prefix app install",
+-    "agentflow": "node agentflow/index.mjs",
+-    "agentflow:check": "vitest run agentflow/__tests__/engine.test.mjs --testTimeout 15000"
++    "agentflow:check": "vitest run agentflow/__tests__ --testTimeout 15000"
+   },
+   "devDependencies": {
+     "concurrently": "^9.1.0",
