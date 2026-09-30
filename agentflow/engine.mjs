@@ -7,6 +7,8 @@ import {
 } from "./agents.mjs";
 import { findExecutable } from "./engine-support.mjs";
 import { executeRun, controlRun, recheckRun } from "./runner.mjs";
+import { parsePlanChecklist } from "./plan-checklist.mjs";
+import { continueMode } from "./recovery.mjs";
 
 const UPDATE_LOCKS = new Map();
 const ACTIVE_RUNS = new Map();
@@ -61,8 +63,8 @@ function phaseAgent(phase) {
 
 function allowedActions(state) {
   if (state.phase === "WAITING_USER") return ["next", "recheck", "details", "stop"];
-  if (state.phase === "BLOCKED" && state.lastReview?.verdict === "FAIL") {
-    return ["continue_fix", "details", "stop"];
+  if (state.phase === "BLOCKED" || state.phase === "ERROR") {
+    return continueMode(state) ? ["continue_fix", "details", "stop"] : ["details", "stop"];
   }
   if (["QUEUED","ANTIGRAVITY_EXECUTING","CODEX_REVIEWING","CODEX_RECHECKING"].includes(state.phase)) {
     return ["details", "stop"];
@@ -189,7 +191,7 @@ export class AgentFlow {
           const rel = path.relative(this.projectRoot, full);
           if (!seen.has(rel)) {
             const text = await fs.readFile(full, "utf8");
-            const pendingCount = (text.match(/^- \[ \]/gm) || []).length;
+            const { pendingCount } = parsePlanChecklist(text);
             if (!pendingCount) continue;
             seen.add(rel);
             const st = await fs.stat(full);
@@ -224,7 +226,9 @@ export class AgentFlow {
       throw new Error("Plan 必须位于待实现的计划目录内。");
     }
     const text = await fs.readFile(real, "utf8");
-    if (!/^- \[ \]/m.test(text)) throw new Error("Plan 没有未完成的 Checklist。");
+    if (!parsePlanChecklist(text).pendingCount) {
+      throw new Error("Plan 没有未勾选的 Checklist；这不代表整份方案已验收完成。");
+    }
     const hash = crypto.createHash("sha256").update(text).digest("hex");
     return { full: real, text, hash };
   }
@@ -245,7 +249,7 @@ export class AgentFlow {
       defaultMaxRounds: this.config.maxReviewRounds
     });
     if (!Array.isArray(workflow.tasks) || !workflow.tasks.length) {
-      throw new Error("计划没有可执行的未完成节点。");
+      throw new Error("计划没有可执行的未完成节点；这不代表整份方案已验收完成。");
     }
 
     const prepared = {

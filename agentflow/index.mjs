@@ -1,11 +1,7 @@
-import { createServer } from "node:http";
-import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { AgentFlow } from "./engine.mjs";
 import {
@@ -20,19 +16,6 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const flow = new AgentFlow({ moduleDir: DIR });
 await flow.init();
 
-const config = JSON.parse(fs.readFileSync(path.join(DIR, "config.json"), "utf8"));
-const port = Number(process.env.AGENTFLOW_PORT || config.port);
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("无效的 AgentFlow 端口。");
-
-const tokenFile = path.join(flow.runtimeDir, "mcp-token.txt");
-let token;
-try { token = fs.readFileSync(tokenFile, "utf8").trim(); }
-catch {
-  token = crypto.randomBytes(24).toString("hex");
-  fs.writeFileSync(tokenFile, token, { encoding: "utf8", mode: 0o600 });
-}
-const MCP_PATH = `/mcp/${token}`;
-
 const INSTRUCTIONS = `
 AgentFlow 只能由用户在 Codex 对话中明确要求运行时触发；普通开发请求不自动进入流程。先遵守项目 AGENTS.md 和 PROJECT_MEMORY.md。
 用户要求运行计划时：
@@ -40,8 +23,9 @@ AgentFlow 只能由用户在 Codex 对话中明确要求运行时触发；普通
 2. 调用 agentflow_prepare_plan，在对话中用分阶段 - [ ] 清单解释每个节点的目标、依赖及验收条件；等待用户明确确认开始。执行中与收尾同步更新勾选状态。
 3. 确认后调用 agentflow_start。随后以返回的 cursor 调用 agentflow_wait，每次最多等待 25 秒；在对话中及时报告当前节点、执行者、轮次、进度和 Codex 验收结果。运行期间持续等待，直到 WAITING_USER、BLOCKED、COMPLETED、ERROR 或 STOPPED；不要只给后台链接或让用户自行查看。
 4. Antigravity 仅实施当前节点；Codex 独立验收。FAIL 会自动整改。PASS 到 WAITING_USER 后必须停下，在对话中说明验收结果，并请用户选择继续、重新验收或停止。只有用户明确选择后才调用 agentflow_control。
-5. 用户询问进度时调用 agentflow_status；需要验收证据时调用 agentflow_details。用户说继续仅在 WAITING_USER 时使用 action=next；BLOCKED 后的继续整改使用 action=continue_fix。
-6. 本机服务地址仅是 MCP 内部传输，不是用户操作入口。不要给用户网页控制台地址。
+5. 用户询问进度时调用 agentflow_status；需要验收证据时调用 agentflow_details。用户说继续仅在 WAITING_USER 时使用 action=next；BLOCKED 后仅在 allowedActions 包含 continue_fix 且用户确认时恢复当前节点，执行中断重试不代表验收通过。
+6. 用户操作入口始终是当前 Codex 对话，不要给用户网页控制台地址。
+7. 计划扫描只反映未勾选 Checklist（含缩进子项，排除代码示例）；候选缺失、零待办或本次运行节点结束均不得解释为整份方案已验收完成或可以归档。
 `.trim();
 
 function result(data, message) {
@@ -54,12 +38,12 @@ function snapshotResult(snapshot) {
 
 function makeServer() {
   const server = new McpServer(
-    { name: "agentflow", version: "1.1.0" },
+    { name: "agentflow", version: "1.1.1" },
     { instructions: INSTRUCTIONS }
   );
 
   server.registerTool("agentflow_list_plans", {
-    description: "列出活跃计划的名称、路径及未完成项；由 Codex 在当前对话中展示并等待用户选择。",
+    description: "列出活跃计划的名称、路径及未勾选Checklist标记数（含子项，排除代码示例）；扫描不证明整份方案已验收完成。由Codex在对话中展示并等待用户选择。",
     inputSchema: {},
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
   }, async () => {
@@ -122,62 +106,5 @@ function makeServer() {
   return server;
 }
 
-const http = createServer(async (req, res) => {
-  if (!req.url) return res.writeHead(400).end();
-  const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-  if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${port}`) {
-    return res.writeHead(403).end("Forbidden");
-  }
-  if (req.method === "GET" && url.pathname === "/") {
-    res.writeHead(200, { "content-type": "application/json" });
-    return res.end(JSON.stringify({ ok: true, projectRoot: flow.projectRoot }));
-  }
-  if (url.pathname === MCP_PATH && ["POST", "GET", "DELETE"].includes(req.method)) {
-    const server = makeServer();
-    const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true
-    });
-    res.on("close", () => {
-      transport.close();
-      server.close();
-    });
-    try {
-      await server.connect(transport);
-      await transport.handleRequest(req, res);
-    } catch (error) {
-      console.error(error);
-      if (!res.headersSent) res.writeHead(500).end("Internal server error");
-    }
-    return;
-  }
-  res.writeHead(404).end("Not Found");
-});
-
-http.on("error", (error) => {
-  console.error(`AgentFlow 启动失败：${error.message}`);
-  process.exitCode = 1;
-});
-
-async function startStdio() {
-  await flow.recoverInterruptedRuns();
-  const server = makeServer();
-  await server.connect(new StdioServerTransport());
-}
-
-function startHttp() {
-  http.listen(port, "127.0.0.1", async () => {
-  try {
-    await flow.recoverInterruptedRuns();
-    console.log("AgentFlow MCP 已就绪，请在 Codex 对话中操作。");
-    console.log(`MCP: http://127.0.0.1:${port}${MCP_PATH}`);
-  } catch (error) {
-    console.error(`AgentFlow 恢复状态失败：${error.message}`);
-    http.close();
-    process.exitCode = 1;
-  }
-  });
-}
-
-if (process.env.AGENTFLOW_TRANSPORT === "stdio") await startStdio();
-else startHttp();
+await flow.recoverInterruptedRuns();
+await makeServer().connect(new StdioServerTransport());

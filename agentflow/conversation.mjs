@@ -9,10 +9,12 @@ const ACTION_LABELS = {
 };
 
 export function summarizePlans(plans) {
-  if (!plans.length) return "目前没有带未完成 Checklist 的候选计划。";
+  const disclaimer = "扫描只读取 Checklist 标记，不代表整份方案已验收完成；标记数不等于实施节点数，归档还须满足项目归档闸门。";
+  if (!plans.length) return `目前未扫描到含未勾选 Checklist 的候选计划。${disclaimer}`;
   return [
     `找到 ${plans.length} 个候选计划，请让用户在对话中选择具体文件：`,
-    ...plans.map((plan) => `${plan.id}. ${plan.name}（未完成 ${plan.pendingCount} 项；${plan.path}）`)
+    ...plans.map((plan) => `${plan.id}. ${plan.name}（未勾选标记 ${plan.pendingCount} 项；${plan.path}）`),
+    disclaimer
   ].join("\n");
 }
 
@@ -69,7 +71,7 @@ export function summarizeSnapshot(snapshot) {
   } else if (snapshot.phase === "BLOCKED") {
     lines.push(`流程已阻塞。原因：${snapshot.gateReason || "未说明"}。`);
   } else if (snapshot.phase === "COMPLETED") {
-    lines.push("全部节点已完成。");
+    lines.push("本次运行的全部节点已完成；这不代表整份方案已验收完成或可以归档，仍须核对原方案和归档闸门。");
   } else if (snapshot.phase === "ERROR" || snapshot.phase === "STOPPED") {
     lines.push(`流程已${snapshot.phase === "ERROR" ? "出错" : "停止"}。`);
   }

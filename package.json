@@ -4,8 +4,7 @@
   "scripts": {
     "dev": "concurrently -n server,app -c blue,green \"npm --prefix server start\" \"npm --prefix app run dev\"",
     "install:all": "npm --prefix server install && npm --prefix app install",
-    "agentflow": "node agentflow/index.mjs",
-    "agentflow:check": "vitest run agentflow/__tests__/engine.test.mjs --testTimeout 15000"
+    "agentflow:check": "vitest run agentflow/__tests__ --testTimeout 15000"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

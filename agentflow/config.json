@@ -2,7 +2,6 @@
   "planRoots": [
     "docs/待实现的计划"
   ],
-  "port": 8787,
   "maxPlanResults": 30,
   "maxReviewRounds": 5,
   "antigravityAutoApprove": true

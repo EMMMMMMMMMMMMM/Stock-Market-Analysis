@@ -5,7 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { AgentFlow } from "../engine.mjs";
+import { continueMode } from "../recovery.mjs";
 import {
   cursorForSnapshot,
   summarizePlans,
@@ -34,6 +37,8 @@ async function fixture() {
   await fs.writeFile(codex, `#!/usr/bin/env node
 import fs from "node:fs";
 const output = process.argv[process.argv.indexOf("-o") + 1];
+const prompt = fs.readFileSync(0, "utf8");
+if (!output.includes("workflow")) fs.writeFileSync("review-input.txt", prompt);
 const workflow = { planTitle: "测试计划", tasks: [{ id: "T001", title: "实现文件", objective: "创建文件", sourceSections: ["测试计划"], acceptanceCriteria: [{ id: "A1", text: "文件存在", source: "测试计划" }], dependsOn: [], maxRounds: 2 }] };
 const review = { verdict: "PASS", summary: "文件已存在", criteriaResults: [{ id: "A1", status: "PASS", evidence: "implemented.txt" }], issues: [], nonBlockingNotes: [] };
 const failed = { verdict: "FAIL", summary: "重新验收失败", criteriaResults: [{ id: "A1", status: "FAIL", evidence: "模拟失败" }], issues: [{ id: "I1", severity: "high", criterionId: "A1", title: "重新验收失败", expected: "文件存在", actual: "模拟失败", evidence: "模拟失败", requiredAction: "重新验证文件" }], nonBlockingNotes: [] };
@@ -43,7 +48,14 @@ fs.writeFileSync(output, JSON.stringify(output.includes("workflow") ? workflow :
   await fs.writeFile(agy, `#!/usr/bin/env node
 import fs from "node:fs";
 await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_AGY_DELAY || 0)));
+if (process.argv.includes("--conversation")) fs.writeFileSync("reused-conversation.txt", "沿用旧会话");
 fs.writeFileSync("implemented.txt", "完成");
+if (process.env.FAKE_AGY_ERROR_ONCE && !fs.existsSync("interrupted-once.txt")) {
+  fs.writeFileSync("interrupted-once.txt", "保留中断前改动");
+  if (process.env.FAKE_AGY_EXIT_ONCE) process.exit(1);
+  console.log(JSON.stringify({ event: "result", result: { status: "ERROR", error: "模拟服务 EOF", response: "改动已保留，未验收", conversation_id: "test-conversation" } }));
+  process.exit(0);
+}
 console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "已创建文件", conversation_id: "test-conversation" } }));
 `, "utf8");
   await Promise.all([fs.chmod(codex, 0o755), fs.chmod(agy, 0o755)]);
@@ -158,4 +170,104 @@ test("重新验收失败会撤回通过进度并允许继续整改", async () =>
     }
     await fs.rm(f.root, { recursive: true, force: true });
   }
+});
+
+for (const exitOnce of [false, true]) test(`真实 stdio ${exitOnce ? "启动退出" : "服务中断"}恢复保留当前节点与原轮日志，重复恢复被拒绝且独立验收后停在人工闸门`, async () => {
+  const f = await fixture();
+  const client = new Client({ name: "agentflow-recovery-test", version: "1.0.0" });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(moduleDir, "index.mjs")],
+    env: { ...process.env, AGENTFLOW_PROJECT_ROOT: f.root, AGENTFLOW_CODEX_BIN: f.codex, AGENTFLOW_AGY_BIN: f.agy, FAKE_AGY_ERROR_ONCE: "1", FAKE_AGY_EXIT_ONCE: exitOnce ? "1" : "", FAKE_AGY_DELAY: "200" },
+    stderr: "pipe",
+  });
+  const call = async (name, args) => client.callTool({ name, arguments: args });
+  try {
+    await client.connect(transport);
+    const prepared = await call("agentflow_prepare_plan", { planPath: f.planPath });
+    const started = await call("agentflow_start", { preparedId: prepared.structuredContent.preparedId });
+    const runId = started.structuredContent.snapshot.runId;
+    let result = started;
+    for (let i = 0; i < 20 && result.structuredContent.snapshot.phase !== "BLOCKED"; i++) {
+      result = await call("agentflow_wait", { runId, afterCursor: result.structuredContent.cursor, timeoutMs: 1000 });
+    }
+    const blocked = result.structuredContent.snapshot;
+    assert.equal(blocked.phase, "BLOCKED");
+    assert.equal(blocked.gateReason, "ANTIGRAVITY_NOT_SUCCESS");
+    assert.equal(blocked.lastReview, null);
+    assert.equal(blocked.completedTasks, 0);
+    assert.equal(blocked.currentTaskIndex, 0);
+    assert.ok(blocked.allowedActions.includes("continue_fix"));
+    assert.ok(blocked.allowedActions.includes("stop"));
+    assert.equal((await call("agentflow_control", { runId, action: "next" })).isError, true);
+    assert.equal((await call("agentflow_control", { runId, action: "recheck" })).isError, true);
+
+    const priorDir = path.join(f.root, ".agentflow/runs", runId, "T001/round-01");
+    const priorResult = await fs.readFile(path.join(priorDir, "antigravity.result.json"), "utf8");
+    assert.equal(JSON.parse(priorResult).status, "ERROR");
+    const responses = await Promise.all([
+      call("agentflow_control", { runId, action: "continue_fix" }),
+      call("agentflow_control", { runId, action: "continue_fix" }),
+    ]);
+    assert.equal(responses.filter((r) => !r.isError).length, 1);
+    assert.equal(responses.filter((r) => r.isError).length, 1);
+    result = responses.find((r) => !r.isError);
+    for (let i = 0; i < 20 && result.structuredContent.snapshot.phase !== "WAITING_USER"; i++) {
+      result = await call("agentflow_wait", { runId, afterCursor: result.structuredContent.cursor, timeoutMs: 1000 });
+    }
+    const passed = result.structuredContent.snapshot;
+    assert.equal(passed.phase, "WAITING_USER");
+    assert.equal(passed.round, 2);
+    assert.equal(passed.currentTaskIndex, 0);
+    assert.equal(passed.completedTasks, 1);
+    assert.equal(passed.lastReview.verdict, "PASS");
+    assert.equal(await fs.readFile(path.join(priorDir, "antigravity.result.json"), "utf8"), priorResult);
+    assert.equal(await fs.readFile(path.join(f.root, "interrupted-once.txt"), "utf8"), "保留中断前改动");
+    await assert.rejects(fs.access(path.join(f.root, "reused-conversation.txt")));
+    assert.match(await fs.readFile(path.join(f.root, ".agentflow/runs", runId, "T001/round-02/antigravity.prompt.txt"), "utf8"), /上轮未验收报告/);
+    await fs.access(path.join(f.root, ".agentflow/runs", runId, "T001/round-02/codex-review.json"));
+    const reviewPrompt = await fs.readFile(path.join(f.root, "review-input.txt"), "utf8");
+    assert.ok(reviewPrompt.includes(path.join(priorDir, "before.patch")));
+    assert.equal((await call("agentflow_status", { runId })).structuredContent.snapshot.phase, "WAITING_USER");
+  } finally {
+    await client.close();
+    await transport.close();
+    await fs.rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("其他阻塞可停止，但不能伪装成执行中断恢复", async () => {
+  const f = await fixture();
+  const old = { root: process.env.AGENTFLOW_PROJECT_ROOT, codex: process.env.AGENTFLOW_CODEX_BIN, agy: process.env.AGENTFLOW_AGY_BIN };
+  Object.assign(process.env, { AGENTFLOW_PROJECT_ROOT: f.root, AGENTFLOW_CODEX_BIN: f.codex, AGENTFLOW_AGY_BIN: f.agy });
+  try {
+    const flow = new AgentFlow({ moduleDir });
+    await flow.init();
+    const prepared = await flow.prepare(f.planPath);
+    const started = await flow.start(prepared.preparedId);
+    await until(flow, started.runId, "WAITING_USER");
+    await flow.updateState(started.runId, (s) => {
+      s.phase = "BLOCKED";
+      s.gateReason = "CODEX_BLOCKED";
+      s.lastReview = { verdict: "BLOCKED" };
+      return s;
+    });
+    assert.deepEqual((await flow.status(started.runId)).allowedActions, ["details", "stop"]);
+    await assert.rejects(flow.control(started.runId, "continue_fix"), /仅用于/);
+    assert.equal((await flow.control(started.runId, "stop")).phase, "STOPPED");
+    await assert.rejects(flow.control(started.runId, "continue_fix"), /已停止/);
+  } finally {
+    for (const [name, value] of Object.entries({ AGENTFLOW_PROJECT_ROOT: old.root, AGENTFLOW_CODEX_BIN: old.codex, AGENTFLOW_AGY_BIN: old.agy })) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    await fs.rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("只兼容执行方启动退出的旧错误，不允许其他通用错误或无节点状态恢复", () => {
+  const state = { phase: "ERROR", gateReason: "UNEXPECTED_ERROR", activity: "Antigravity exited with code 1", tasks: [{ id: "T001" }], currentTaskIndex: 0 };
+  assert.equal(continueMode(state), "retry_execution");
+  assert.equal(continueMode({ ...state, activity: "其他未知错误" }), null);
+  assert.equal(continueMode({ ...state, tasks: [] }), null);
+  assert.equal(continueMode({ ...state, phase: "STOPPED" }), null);
 });

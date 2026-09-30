@@ -54,7 +54,6 @@ logs/
 tmp/
 temp/
 .cache/
-.agentflow/
 
 # ===== 敏感信息（密钥、令牌等，严禁入库）=====
 .env

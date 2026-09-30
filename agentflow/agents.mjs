@@ -172,6 +172,7 @@ export async function compilePlan({ cwd, planPath, planText, outputFile, default
 7. task id 使用 T001、T002、T003...
 8. maxRounds 默认 ${defaultMaxRounds}，复杂节点最多 8。
 9. “建议 / 以后优化 / 可选项”不得变成阻塞验收项；若计划中没有可执行的未完成项，不要虚构任务。
+10. 围栏代码块、缩进代码块和行内引用中的 Checklist 是示例，不能拆为 task；支持真实列表的缩进子项。未勾选标记数不等于实施节点数，没有可执行节点也不能据此宣称整份方案已验收完成。
 
 PLAN PATH:
 ${planPath}
@@ -320,7 +321,11 @@ export async function runAntigravity({
   await Promise.all([eventWrite, errorWrite, ...progressWrites]);
 
   if (!result && exit.code !== 0) {
-    throw new Error(`Antigravity exited with code ${exit.code}`);
+    return {
+      status: "ERROR",
+      error: `Antigravity exited with code ${exit.code}`,
+      conversation_id: seenConversationId
+    };
   }
 
   return {

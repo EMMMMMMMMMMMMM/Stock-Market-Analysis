@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { reviewTask, runAntigravity, stopAgent } from "./agents.mjs";
 import { implementationPrompt, snapshotGit } from "./engine-support.mjs";
+import { continueMode } from "./recovery.mjs";
 
 async function stopped(flow, runId) {
   return (await flow.getState(runId))?.phase === "STOPPED";
@@ -41,7 +42,9 @@ export async function executeRun(flow, runId, extraRounds = 0) {
       task,
       round: state.round,
       feedback: state.lastReview?.verdict === "FAIL" ? state.lastReview : null
-    });
+    }) + (state.lastExecution && state.lastExecution.status !== "SUCCESS"
+      ? `\n\n上轮执行中断，工作区已有部分改动。请保留并核对这些改动，仅完成当前节点，重新核实测试与浏览器证据；上轮报告不是独立验收结论。\n上轮未验收报告（仅供核查，不替代原方案）：\n${(state.lastExecution.response || "无报告").slice(0, 8000)}`
+      : "");
     await fs.writeFile(path.join(roundDir, "antigravity.prompt.txt"), prompt, "utf8");
 
     const execution = await runAntigravity({
@@ -85,7 +88,7 @@ export async function executeRun(flow, runId, extraRounds = 0) {
       planPath: state.planPath,
       task,
       executionResponse: execution.response,
-      before,
+      before: state.recoveryBaseline || before,
       after,
       outputFile: path.join(roundDir, "codex-review.json")
     });
@@ -157,7 +160,7 @@ export async function controlRun(flow, runId, action) {
         s.currentTaskIndex = s.tasks.length;
         s.completedTasks = s.tasks.length;
         s.phase = "COMPLETED";
-        s.activity = "全部节点完成";
+        s.activity = "本次运行节点完成";
         s.gateReason = "";
         return s;
       });
@@ -172,6 +175,7 @@ export async function controlRun(flow, runId, action) {
       s.lastExecution = null;
       s.lastReview = null;
       s.lastRoundDir = "";
+      s.recoveryBaseline = null;
       return s;
     });
     flow.launch(runId, () => flow.execute(runId));
@@ -179,16 +183,33 @@ export async function controlRun(flow, runId, action) {
   }
 
   if (action === "continue_fix") {
-    if (state.phase !== "BLOCKED" || state.lastReview?.verdict !== "FAIL") {
-      throw new Error("CONTINUE_FIX 仅用于验收失败且自动循环已停止的节点。");
-    }
-    await flow.updateState(runId, (s) => {
+    let mode;
+    const queued = await flow.updateState(runId, (s) => {
+      // 在状态写入锁内再次校验，阻止连续点击重复启动恢复任务。
+      mode = continueMode(s);
+      if (!mode) throw new Error("CONTINUE_FIX 仅用于当前节点执行中断或验收失败后的恢复。");
+      const reason = s.gateReason;
+      if (mode === "retry_execution") {
+        // 独立验收沿用中断前的基线，纳入中断前已经写入的改动。
+        if (!s.recoveryBaseline && s.lastRoundDir) {
+          s.recoveryBaseline = {
+            statusFile: path.join(s.lastRoundDir, "before.status.txt"),
+            patchFile: path.join(s.lastRoundDir, "before.patch")
+          };
+        }
+        s.round += 1;
+        // 中断会话可能累积旧错误，重试用新会话并通过提示保留待核查报告。
+        s.antigravityConversationId = "";
+      }
       s.phase = "QUEUED";
-      s.activity = "继续整改已进入队列";
+      s.ownerPid = process.pid;
+      s.activity = mode === "retry_execution" ? "当前节点执行中断重试已进入队列" : "继续整改已进入队列";
       s.gateReason = "";
+      s.timeline.push({ at: new Date().toISOString(), type: "user_resume", message: `${reason}：恢复当前节点，第 ${s.round} 轮` });
       return s;
     });
-    flow.launch(runId, () => flow.execute(runId, 3));
+    if (queued.phase === "STOPPED") throw new Error("已停止的运行不能恢复。");
+    flow.launch(runId, () => flow.execute(runId, mode === "continue_fix" ? 3 : 0));
     return flow.status(runId);
   }
 
@@ -222,7 +243,7 @@ export async function recheckRun(flow, runId) {
     planPath: state.planPath,
     task,
     executionResponse: state.lastExecution?.response,
-    before: {
+    before: state.recoveryBaseline || {
       statusFile: path.join(dir, "before.status.txt"),
       patchFile: path.join(dir, "before.patch")
     },
