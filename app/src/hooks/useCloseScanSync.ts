@@ -10,6 +10,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { dailyBarFingerprint, getShanghaiMarketSession, toShanghaiDate } from '../core/quant';
 import { fetchEngineStatus } from '../api/engine';
 import { fetchDailyKLine } from '../api/market';
+import { withRequestDeadline } from '../api/requestDeadline';
 import type { KLineItem } from '../core/types';
 
 export interface UseCloseScanSyncOptions {
@@ -112,7 +113,7 @@ export function useCloseScanSync({
         // 1. 周末或法定节假日（非交易日）
         if (!isTradingDay) {
           try {
-            const st = await fetchEngineStatus();
+            const st = await withRequestDeadline((signal) => fetchEngineStatus(signal), '收盘状态请求超时');
             if (cancelled || thisScopeId !== scopeIdRef.current || targetCode !== currentCodeRef.current) return;
             const scanDate = st?.persisted?.closeScanDate ?? null;
             if (scanDate) {
@@ -148,7 +149,7 @@ export function useCloseScanSync({
         }
 
         // 3. 工作日已进入收盘态（session === 'close'）
-        const st = await fetchEngineStatus();
+        const st = await withRequestDeadline((signal) => fetchEngineStatus(signal), '收盘状态请求超时');
         if (cancelled || thisScopeId !== scopeIdRef.current || targetCode !== currentCodeRef.current) return;
         if (confirmedKeyRef.current === currentConfirmKey) return;
 
@@ -157,7 +158,7 @@ export function useCloseScanSync({
 
         if (isScanConfirmed) {
           // 服务端已权威落盘：原子化拉取最新日 K 线并严格核验
-          const newBars = await fetchDailyKLine(targetCode, 320);
+          const newBars = await withRequestDeadline((signal) => fetchDailyKLine(targetCode, 320, signal), '日K请求超时');
           if (cancelled || thisScopeId !== scopeIdRef.current || targetCode !== currentCodeRef.current) return;
           if (confirmedKeyRef.current === currentConfirmKey) return;
 
@@ -219,8 +220,8 @@ export function useCloseScanSync({
 
       // 1. 并发请求最新服务端状态与最新日 K 线
       const [st, newBars] = await Promise.all([
-        fetchEngineStatus().catch(() => null),
-        fetchDailyKLine(targetCode, 320).catch(() => null),
+        withRequestDeadline((signal) => fetchEngineStatus(signal), '收盘状态请求超时').catch(() => null),
+        withRequestDeadline((signal) => fetchDailyKLine(targetCode, 320, signal), '日K请求超时').catch(() => null),
       ]);
 
       // 强校验：在途期间若换股或发起新的手动刷新，立刻丢弃，绝不写入新股票或旧状态！
@@ -251,11 +252,13 @@ export function useCloseScanSync({
         // 如果较慢的手动请求返回的不是今日有效日K（例如行情源返回滞后的昨日K）或扫描未就绪，
         // 说明该响应已陈旧过期，绝不能倒退覆盖页面日K，绝不能清空已确认的收盘日期，丢弃并保持已确认状态！
         if (!isScanConfirmed || !isTodayKArrived) {
-          return true;
+          return false;
         }
 
-        // 相同指纹直接去重防抖，避免重复递增 refreshKey 触发下游快照多余重建
+        // 相同日K仅跳过页面写入；主动刷新仍重新诊断其他数据源
         if (lastSyncedFingerprintRef.current === currentFp) {
+          onStateRef.current?.('ok');
+          setRefreshKey((k) => k + 1);
           return true;
         }
 

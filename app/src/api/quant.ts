@@ -2,6 +2,7 @@
  * 轻量量化 + AI 分析闭环 v2.2 - API 数据请求封装
  * 统一连接 Node 本地服务 (3210 端口)
  */
+import { withRequestDeadline } from './requestDeadline';
 
 import type {
   AnalysisSnapshot,
@@ -14,9 +15,10 @@ const FALLBACK_BASE = 'http://localhost:3210/api/quant';
 
 async function safeFetch(endpoint: string, options?: RequestInit): Promise<Response | null> {
   try {
-    const res = await fetch(`${API_BASE}${endpoint}`, options).catch(() =>
-      fetch(`${FALLBACK_BASE}${endpoint}`, options).catch(() => null)
-    );
+    const res = await fetch(`${API_BASE}${endpoint}`, options).catch(() => {
+      if (options?.signal?.aborted) return null;
+      return fetch(`${FALLBACK_BASE}${endpoint}`, options).catch(() => null);
+    });
     return res;
   } catch {
     return null;
@@ -28,14 +30,17 @@ async function safeFetch(endpoint: string, options?: RequestInit): Promise<Respo
  */
 export async function saveSnapshotApi(snapshot: AnalysisSnapshot): Promise<{ ok: boolean; snapshotId?: string }> {
   try {
-    const res = await safeFetch('/snapshot', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(snapshot),
-    });
-    if (!res || !res.ok) return { ok: false };
-    const data = await res.json();
-    return { ok: data.ok, snapshotId: data.data?.snapshotId };
+    return await withRequestDeadline(async (signal) => {
+      const res = await safeFetch('/snapshot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(snapshot),
+        signal,
+      });
+      if (!res || !res.ok) return { ok: false };
+      const data = await res.json();
+      return { ok: data.ok, snapshotId: data.data?.snapshotId };
+    }, '诊断快照保存超时');
   } catch {
     return { ok: false };
   }

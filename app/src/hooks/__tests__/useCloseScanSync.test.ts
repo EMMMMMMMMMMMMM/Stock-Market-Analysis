@@ -52,6 +52,29 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     expect(checkTargetDailyKCompletion(zeroVolBars, today)).toBe(false);
   });
 
+  it('主动刷新双源永久挂起8秒后结束加载，下一次源恢复可成功刷新', async () => {
+    vi.spyOn(quantModule, 'getShanghaiMarketSession').mockReturnValue({
+      session: 'close', isTradingDay: true, tradeDate: '2026-09-29', minuteOfDay: 920,
+      timeStr: '15:20', triggerPriceType: 'close', latestCompletedTradeDate: '2026-09-29',
+    });
+    const engine = vi.spyOn(engineApi, 'fetchEngineStatus').mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValue({ persisted: { closeScanDate: '2026-09-29' } } as never);
+    const daily = vi.spyOn(marketApi, 'fetchDailyKLine').mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValue(dummyTodayBars);
+    const { result, unmount } = renderHook(() => useCloseScanSync({ code: '600519', validCode: true, isOpen: false }));
+    let pending!: Promise<boolean>;
+    act(() => { pending = result.current.refreshDiagnostic(); });
+    expect(result.current.isChecking).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    expect(await pending).toBe(false);
+    expect(result.current.isChecking).toBe(false);
+    expect(engine.mock.calls[0][0]?.aborted).toBe(true);
+    expect(daily.mock.calls[0][2]?.aborted).toBe(true);
+    await act(async () => { expect(await result.current.refreshDiagnostic()).toBe(true); });
+    expect(result.current.engineCloseDate).toBe('2026-09-29');
+    unmount();
+  });
+
   it('14:59 盘中打开抽屉时安排定时器，并在进入收盘后持续轮询直到 15:05 扫描落盘且今日日 K 到达', async () => {
     const today = '2026-09-29';
     let currentSession: 'intraday' | 'close' = 'intraday';
@@ -113,7 +136,7 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
       vi.advanceTimersByTime(5000);
     });
 
-    expect(fetchDailySpy).toHaveBeenCalledWith('sh600519', 320);
+    expect(fetchDailySpy).toHaveBeenCalledWith('sh600519', 320, expect.any(AbortSignal));
     expect(onBars).toHaveBeenCalledWith(dummyTodayBars);
     expect(onState).toHaveBeenCalledWith('ok');
     expect(result.current.engineCloseDate).toBe('2026-09-29');
@@ -624,7 +647,7 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     expect(result.current.refreshKey).toBe(2);
   });
 
-  it('并发竞争场景C：自动轮询先完成收盘确认，慢手动请求后返回相同指纹时防抖，不重复递增 refreshKey', async () => {
+  it('并发竞争场景C：自动先确认，相同指纹的手动响应不重复写日K但主动刷新诊断', async () => {
     const today = '2026-09-29';
     vi.spyOn(quantModule, 'getShanghaiMarketSession').mockImplementation(() => ({
       session: 'close',
@@ -636,9 +659,17 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
       latestCompletedTradeDate: '2026-09-28',
     }));
 
-    vi.spyOn(engineApi, 'fetchEngineStatus').mockImplementation(async () => ({
-      persisted: { closeScanDate: today },
-    } as any));
+    let releaseAutomaticStatus: (() => void) | null = null;
+    let statusCalls = 0;
+    vi.spyOn(engineApi, 'fetchEngineStatus').mockImplementation(() => {
+      statusCalls++;
+      if (statusCalls === 1) {
+        return new Promise((resolve) => {
+          releaseAutomaticStatus = () => resolve({ persisted: { closeScanDate: today } } as any);
+        });
+      }
+      return Promise.resolve({ persisted: { closeScanDate: today } } as any);
+    });
 
     let resolveSlowManualDaily: ((bars: KLineItem[]) => void) | null = null;
     let callCount = 0;
@@ -646,13 +677,12 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     vi.spyOn(marketApi, 'fetchDailyKLine').mockImplementation(() => {
       callCount++;
       if (callCount === 1) {
-        // 自动轮询请求：立即返回今日完整日K
-        return Promise.resolve(dummyTodayBars);
+        // 手动刷新先取得服务端状态，日 K 请求保持挂起
+        return new Promise((resolve) => {
+          resolveSlowManualDaily = resolve;
+        });
       }
-      // 手动刷新发起的慢请求：网络延迟挂起
-      return new Promise((resolve) => {
-        resolveSlowManualDaily = resolve;
-      });
+      return Promise.resolve(dummyTodayBars);
     });
 
     const { result } = renderHook(() =>
@@ -669,7 +699,9 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
       manualPromise = result.current.refreshDiagnostic();
     });
 
-    // 2. 自动轮询先完成收盘确认
+    await act(async () => {});
+    // 2. 放行自动轮询，其日 K 后发先至并完成收盘确认
+    await act(async () => { releaseAutomaticStatus?.(); });
     await act(async () => {});
     expect(result.current.engineCloseDate).toBe(today);
     expect(result.current.refreshKey).toBe(1);
@@ -681,9 +713,9 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
       manualOk = await manualPromise;
     });
 
-    // 核心断言：手动刷新返回成功，但 refreshKey 保持为 1，不重复触发下游快照重建！
+    // 日K无变化仍刷新其他诊断源，避免基准或板块恢复后无法补齐
     expect(manualOk).toBe(true);
-    expect(result.current.refreshKey).toBe(1);
+    expect(result.current.refreshKey).toBe(2);
   });
 
   it('并发竞争场景D：自动确认今日日 K 后，较慢的手动请求随后返回滞后的昨日 K 时丢弃，日 K、确认日期与快照均不倒退', async () => {
@@ -698,9 +730,17 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
       latestCompletedTradeDate: '2026-09-28',
     }));
 
-    vi.spyOn(engineApi, 'fetchEngineStatus').mockImplementation(async () => ({
-      persisted: { closeScanDate: today },
-    } as any));
+    let releaseAutomaticStatus: (() => void) | null = null;
+    let statusCalls = 0;
+    vi.spyOn(engineApi, 'fetchEngineStatus').mockImplementation(() => {
+      statusCalls++;
+      if (statusCalls === 1) {
+        return new Promise((resolve) => {
+          releaseAutomaticStatus = () => resolve({ persisted: { closeScanDate: today } } as any);
+        });
+      }
+      return Promise.resolve({ persisted: { closeScanDate: today } } as any);
+    });
 
     let resolveSlowManualDaily: ((bars: KLineItem[]) => void) | null = null;
     let callCount = 0;
@@ -708,13 +748,12 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     vi.spyOn(marketApi, 'fetchDailyKLine').mockImplementation(() => {
       callCount++;
       if (callCount === 1) {
-        // 自动轮询请求：立即返回今日完整有效日 K
-        return Promise.resolve(dummyTodayBars);
+        // 手动日 K 请求先发，响应保持挂起
+        return new Promise((resolve) => {
+          resolveSlowManualDaily = resolve;
+        });
       }
-      // 手动刷新发起的慢请求：因网络延迟滞后返回昨日 K
-      return new Promise((resolve) => {
-        resolveSlowManualDaily = resolve;
-      });
+      return Promise.resolve(dummyTodayBars);
     });
 
     const onBars = vi.fn();
@@ -736,7 +775,9 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
       manualPromise = result.current.refreshDiagnostic();
     });
 
-    // 2. 自动轮询先完成收盘确认（写入今日有效日 K）
+    await act(async () => {});
+    // 2. 放行自动轮询，先完成收盘确认（写入今日有效日 K）
+    await act(async () => { releaseAutomaticStatus?.(); });
     await act(async () => {});
     expect(result.current.engineCloseDate).toBe(today);
     expect(result.current.refreshKey).toBe(1);
@@ -751,11 +792,11 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     });
 
     // 核心硬门槛断言：
-    // 1. 慢手动请求被强校验丢弃，不报错但返回 true；
+    // 1. 慢手动请求被强校验丢弃，返回无变化且不报错；
     // 2. onBars 绝未被再次调用（绝不被昨日滞后 K 覆盖）；
     // 3. engineCloseDate 牢固保持为今日已确认日期，绝不被清空为 null；
     // 4. refreshKey 保持为 1，下游快照绝不倒退！
-    expect(manualOk).toBe(true);
+    expect(manualOk).toBe(false);
     expect(onBars).toHaveBeenCalledTimes(1);
     expect(onBars).toHaveBeenLastCalledWith(dummyTodayBars);
     expect(result.current.engineCloseDate).toBe(today);

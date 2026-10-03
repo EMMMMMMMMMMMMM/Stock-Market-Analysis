@@ -121,6 +121,38 @@ describe('AIAnalysis 组件渲染验证', () => {
     expect(container.textContent).toContain('领涨标杆 (Leader)');
   });
 
+  it('板块共振缺项时不显示健康同步，已就绪特征在评分分支仍可见', () => {
+    const snapshot: AnalysisSnapshot = {
+      ...dummySnapshot,
+      metrics: {
+        ...dummySnapshot.metrics,
+        resonanceState: null,
+        marketCapPercentile: 8.5,
+        turnoverContributionPct: 12.5,
+        sectorReturn5d: 3.2,
+        sectorRs5d: 1.1,
+        sectorSync: 80,
+        sectorSyncAlignedDays: 4,
+      },
+    };
+    const { container } = render(<SectorTab snapshot={snapshot} sectorResolveStatus="success" />);
+    expect(container.textContent).toContain('不可判断');
+    expect(container.textContent).not.toContain('健康同步共振');
+    expect(container.textContent).toContain('板块内市值分位 8.5%');
+    expect(container.textContent).toContain('板块5日超额 1.1pp');
+    expect(container.textContent).toContain('有效对齐 4/5日');
+  });
+
+  it('行业仍在解析时板块身位显示骨架而非数据源失败', () => {
+    const snapshot: AnalysisSnapshot = {
+      ...dummySnapshot,
+      metrics: { ...dummySnapshot.metrics, leaderScore: null, centerScore: null },
+    };
+    const { container } = render(<SectorTab snapshot={snapshot} sectorResolveStatus="loading" />);
+    expect(container.querySelector('.ant-skeleton')).not.toBeNull();
+    expect(container.textContent).not.toContain('板块数据源失败');
+  });
+
   it('正确渲染 QuestionsTab 诊断提问与规则结论，且按钮具有可访问样式类并无 outline: none', () => {
     const { container } = render(<QuestionsTab snapshot={dummySnapshot} />);
     expect(container.textContent).toContain('输入量化诊断提问或选择引导式问题');

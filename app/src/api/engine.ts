@@ -52,8 +52,8 @@ async function jsonOf<T>(res: Response): Promise<T> {
 }
 
 /** 查询引擎运行状态 */
-export async function fetchEngineStatus(): Promise<EngineStatus> {
-  return jsonOf<EngineStatus>(await fetch('/api/engine/status'));
+export async function fetchEngineStatus(signal?: AbortSignal): Promise<EngineStatus> {
+  return jsonOf<EngineStatus>(await fetch('/api/engine/status', { signal }));
 }
 
 /** 手动触发引擎扫描（intraday 盘中 / close 收盘 / report 日报 / backfill 5分钟回补 / audit 分钟巡检 / sellproto 卖出协议 / all 全部） */

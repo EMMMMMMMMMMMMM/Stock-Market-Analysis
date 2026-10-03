@@ -5,6 +5,7 @@
  */
 import { emGet, fetchSector } from './market';
 import { matchIndustryBoard } from '../core/portfolioRisk';
+import { withRequestDeadline } from './requestDeadline';
 
 /** 板块成分成员（rank 为行业内总市值排名，total 为成分总数） */
 export interface BoardMember {
@@ -26,19 +27,22 @@ let boardMapPromise: Promise<Record<string, string>> | null = null;
 /** 行业板块列表（m:90+t:2 分页拉全约 500 个，失败清缓存供下次重试） */
 export function fetchIndustryBoardMap(): Promise<Record<string, string>> {
   if (!boardMapPromise) {
-    boardMapPromise = (async () => {
+    const request = withRequestDeadline(async (signal) => {
       const map: Record<string, string> = {};
       for (let pn = 1; pn <= 6; pn++) {
+        signal.throwIfAborted();
         const j = await emGet<{ data?: { diff?: { f12: string; f14: string }[]; total?: number } }>(
           `/api/qt/clist/get?pn=${pn}&pz=100&po=1&np=1&fltt=2&fid=f3&fs=m:90+t:2&fields=f12,f14`,
+          signal,
         );
         const diff = j.data?.diff ?? [];
         for (const s of diff) map[String(s.f14)] = String(s.f12);
         if (pn * 100 >= (j.data?.total ?? 0)) break;
       }
       return map;
-    })();
-    boardMapPromise.catch(() => { boardMapPromise = null; });
+    }, '行业板块映射请求超时');
+    boardMapPromise = request;
+    request.catch(() => { if (boardMapPromise === request) boardMapPromise = null; });
   }
   return boardMapPromise;
 }

@@ -13,9 +13,10 @@
 
 import puppeteer from 'puppeteer-core';
 
-const CHROME_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME_PATH = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const APP_URL = 'http://localhost:5173';
 const isStrict = process.argv.includes('--strict');
+const useQuoteFixture = process.argv.includes('--fixture-quote');
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -152,6 +153,23 @@ async function runTest() {
   });
 
   const page = await browser.newPage();
+  await page.setRequestInterception(true);
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().includes('/api/quant/snapshot')) {
+      req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { snapshotId: 'browser-verify' } }) });
+      return;
+    }
+    if (useQuoteFixture && req.url().includes('/api/qt/ulist.np/get') && req.url().includes('1.600519')) {
+      req.respond({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ data: { diff: [{ f12: '600519', f13: 1, f14: '贵州茅台', f2: 125862, f3: 180, f8: 120, f10: 150, f17: 124000, f22: 0 }] } }),
+      });
+      return;
+    }
+    req.continue();
+  });
 
   // 1. 网络请求与错误全面监控（不整类过滤，如实登记）
   const failedRequests = [];
@@ -370,7 +388,11 @@ async function runTest() {
       if (refreshBtn) refreshBtn.click();
     });
     await delay(1200);
-    console.log('   ✓ 刷新诊断触发后抽屉正常保持渲染，无崩溃');
+    await page.waitForFunction(() => {
+      const button = Array.from(document.querySelectorAll('button')).find((item) => item.innerText.includes('刷新诊断'));
+      return button && !button.classList.contains('ant-btn-loading') && !button.disabled;
+    }, { timeout: 30000 });
+    console.log('   ✓ 刷新诊断结束加载且按钮可再次操作');
 
     console.log('7. 关闭抽屉...');
     await page.evaluate(() => {
@@ -461,6 +483,14 @@ async function runTest() {
       // 自测 1：模拟产业链接口持续挂起（Hang），断言脚本必须超时报错，严禁将骨架屏计入成功
       console.log('1. [防高估自测 1/2] 模拟产业链接口持续挂起（Hang）...');
       const hangHandler = (req) => {
+        if (useQuoteFixture && req.url().includes('/api/qt/ulist.np/get') && req.url().includes('1.600519')) {
+          req.respond({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ data: { diff: [{ f12: '600519', f13: 1, f14: '贵州茅台', f2: 125862, f3: 180, f8: 120, f10: 150 }] } }) });
+          return;
+        }
+        if (req.method() === 'POST' && req.url().includes('/api/quant/snapshot')) {
+          req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { snapshotId: 'browser-verify' } }) });
+          return;
+        }
         if (req.url().includes('/api/quant/chain')) {
           // 不调用 req.respond 也不调用 req.abort，让其持续挂起在 loading 骨架屏
           return;
@@ -503,6 +533,14 @@ async function runTest() {
       console.log('2. [防高估自测 2/2] 模拟产业链接口返回 500 错误（Error）...');
       testPage.off('request', hangHandler);
       const errorHandler = (req) => {
+        if (useQuoteFixture && req.url().includes('/api/qt/ulist.np/get') && req.url().includes('1.600519')) {
+          req.respond({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ data: { diff: [{ f12: '600519', f13: 1, f14: '贵州茅台', f2: 125862, f3: 180, f8: 120, f10: 150 }] } }) });
+          return;
+        }
+        if (req.method() === 'POST' && req.url().includes('/api/quant/snapshot')) {
+          req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { snapshotId: 'browser-verify' } }) });
+          return;
+        }
         if (req.url().includes('/api/quant/chain')) {
           req.respond({
             status: 500,

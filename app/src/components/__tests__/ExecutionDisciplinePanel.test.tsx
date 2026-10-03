@@ -299,6 +299,8 @@ describe('ExecutionDisciplinePanel · 收益兑现总控面板', () => {
   });
 
   test('面板正常加载后正确统计并写入 Gauge 观测指标 (redOvernightCount 与 pendingClosureCrossMonth)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-23T12:00:00+08:00'));
     vi.spyOn(engineApi, 'fetchEngineStatus').mockResolvedValue({
       available: true,
       tradingDay: true,

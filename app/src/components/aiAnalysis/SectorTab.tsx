@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Card, Progress, Typography, Tag, Space, Alert } from 'antd';
+import { Card, Progress, Typography, Tag, Space, Alert, Skeleton } from 'antd';
 import { ApartmentOutlined, CrownOutlined } from '@ant-design/icons';
 import { isEtfCode, type AnalysisSnapshot } from '../../core/quant';
 
@@ -33,8 +33,17 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, s
   const centerScore: number | null = typeof m.centerScore === 'number' ? m.centerScore : null;
   const hasAnyScore = leaderScore !== null || centerScore !== null;
   const roleType = (m.roleType as string) || 'unknown';
-  const resonance = (m.resonanceState as string) || (isEtf ? 'not_computable' : 'synchronous');
+  const resonance = (m.resonanceState as string) || 'not_computable';
   const resonanceConfig = RESONANCE_MAP[resonance] || RESONANCE_MAP.not_computable;
+  const isSectorLoading = sectorResolveStatus === 'loading' || (!sectorResolveStatus && m.sectorResolveStatus === 'loading');
+  const readyFeatures = [
+    typeof m.turnoverContributionPct === 'number' ? `全板块成交额占比 ${m.turnoverContributionPct}%` : null,
+    typeof m.marketCapPercentile === 'number' ? `板块内市值分位 ${m.marketCapPercentile}%` : null,
+    typeof m.sectorReturn5d === 'number' ? `板块5日收益 ${m.sectorReturn5d}%` : null,
+    typeof m.sectorRs5d === 'number' ? `板块5日超额 ${m.sectorRs5d}pp` : null,
+    typeof m.sectorSync === 'number' ? `同步率 ${m.sectorSync}%` : null,
+    typeof m.sectorSyncAlignedDays === 'number' ? `有效对齐 ${m.sectorSyncAlignedDays}/5日` : null,
+  ].filter((value): value is string => value !== null);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -100,6 +109,8 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, s
               </Tag>
             </div>
           </div>
+        ) : isSectorLoading ? (
+          <div aria-label="板块身位数据加载中"><Skeleton active paragraph={{ rows: 3 }} title={false} /></div>
         ) : !hasAnyScore ? (
           <div style={{ padding: '8px 0' }}>
             {(() => {
@@ -188,11 +199,6 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, s
                           >
                             重试板块数据
                           </button>
-                        </div>
-                      )}
-                      {typeof m.turnoverContributionPct === 'number' && (
-                        <div style={{ marginTop: 8, fontSize: 12, color: '#a0aec0' }}>
-                          已就绪真实特征：全板块成交额占比 {m.turnoverContributionPct}%
                         </div>
                       )}
                     </div>
@@ -302,6 +308,11 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, s
                   : '目前量价与超额收益处于震荡蓄势或梯队跟随阶段，建议关注能否放量突破激活龙头属性。'}
               </div>
             </div>
+          </div>
+        )}
+        {!isEtf && !isSectorLoading && readyFeatures.length > 0 && (
+          <div style={{ marginTop: 12, padding: 10, background: '#141824', borderRadius: 6 }}>
+            <Text style={{ color: '#a0aec0', fontSize: 12 }}>已就绪真实特征：{readyFeatures.join(' · ')}</Text>
           </div>
         )}
       </Card>

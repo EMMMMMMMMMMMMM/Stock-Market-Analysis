@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Empty, Typography, Tag, Skeleton, List, Alert, Button } from 'antd';
+import { Card, Empty, Typography, Tag, Skeleton, Alert, Button } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import type { AnalysisSnapshot } from '../../core/quant';
 import { fetchStockNews } from '../../api/market';
@@ -98,12 +98,11 @@ export const NewsTab: React.FC<NewsTabProps> = ({ snapshot }) => {
       <Alert
         type="info"
         showIcon
-        message={`已关联 ${news.length} 条最新个股财经动态与舆情监测`}
+        title={`已关联 ${news.length} 条最新个股财经动态与舆情监测`}
         style={{ background: '#141824', borderColor: '#2d3748', color: '#a0aec0', fontSize: 12 }}
       />
-      <List
-        dataSource={news}
-        renderItem={(item) => (
+      <div>
+        {news.map((item) => (
           <Card
             key={item.id || item.title}
             size="small"
@@ -132,8 +131,8 @@ export const NewsTab: React.FC<NewsTabProps> = ({ snapshot }) => {
               </Tag>
             </div>
           </Card>
-        )}
-      />
+        ))}
+      </div>
     </div>
   );
 };

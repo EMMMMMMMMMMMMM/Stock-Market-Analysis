@@ -9,6 +9,7 @@ describe('resonance 个股与板块共振模型单测', () => {
       stockChangePct: 6.5,
       sectorChangePct: 3.2,
       volumeRatio: 1.9,
+      intradaySyncScore: 80,
       sectorUpRatio: 0.8,
       stockRole: 'emotion_core',
     });
@@ -25,6 +26,7 @@ describe('resonance 个股与板块共振模型单测', () => {
       stockChangePct: 2.8,
       sectorChangePct: 3.0,
       volumeRatio: 1.3,
+      intradaySyncScore: 70,
       sectorUpRatio: 0.75,
       stockRole: 'capacity_core',
     });
@@ -39,6 +41,8 @@ describe('resonance 个股与板块共振模型单测', () => {
       stockName: '平安银行',
       stockChangePct: 0.2,
       sectorChangePct: 3.8,
+      volumeRatio: 1.0,
+      intradaySyncScore: 70,
       sectorUpRatio: 0.8,
       stockRole: 'follower',
     });
@@ -53,6 +57,8 @@ describe('resonance 个股与板块共振模型单测', () => {
       stockName: '独立妖股',
       stockChangePct: 5.5,
       sectorChangePct: -0.5,
+      volumeRatio: 1.0,
+      intradaySyncScore: 70,
       sectorUpRatio: 0.3,
       stockRole: 'follower',
     });
@@ -69,6 +75,7 @@ describe('resonance 个股与板块共振模型单测', () => {
       highPct: 4.5, // 冲高回落 4pp
       sectorChangePct: 1.0,
       volumeRatio: 2.2, // 巨量
+      intradaySyncScore: 70,
       sectorUpRatio: 0.6,
       stockRole: 'trend_core',
       isHighPosition: true,
@@ -83,6 +90,8 @@ describe('resonance 个股与板块共振模型单测', () => {
       stockName: '某成分股',
       stockChangePct: 1.0,
       sectorChangePct: 2.5,
+      volumeRatio: 1.0,
+      intradaySyncScore: 70,
       sectorUpRatio: 0.35,
       stockRole: 'follower',
       isFakeBoom: true,

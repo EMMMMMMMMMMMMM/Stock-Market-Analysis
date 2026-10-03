@@ -766,10 +766,10 @@ interface EmStockResp {
  * 拉取个股板块归属（东财 push2 单股接口）
  * f127=行业, f128=地域, f129=概念（逗号分隔）, f3=涨跌幅%
  */
-export async function fetchSector(code: string): Promise<SectorInfo> {
+export async function fetchSector(code: string, signal?: AbortSignal): Promise<SectorInfo> {
   const secid = secidOf(code);
   const path = `/api/qt/stock/get?secid=${secid}&fields=f57,f58,f127,f128,f129,f3`;
-  const j = await emGet<EmStockResp>(path);
+  const j = await emGet<EmStockResp>(path, signal);
   const d = j.data;
   if (!d) throw new Error('板块数据为空');
   return {

@@ -63,7 +63,8 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ snapshot }) => {
   if (loading) {
     return (
       <div style={{ padding: '40px 0', textAlign: 'center' }}>
-        <Spin tip="正在回溯历史相似特征样本..." />
+        <Spin />
+        <div style={{ marginTop: 8 }}>正在回溯历史相似特征样本...</div>
       </div>
     );
   }
@@ -129,7 +130,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ snapshot }) => {
           </div>
         ) : (
           <Alert
-            message="快照后验数据排队收盘计算中"
+            title="快照后验数据排队收盘计算中"
             description="交易日 15:05 收盘后，引擎将自动根据后续日K线结算 T+1/3/5/10/20 收益与最大浮盈浮亏。"
             type="info"
             showIcon
@@ -196,7 +197,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ snapshot }) => {
           </div>
         ) : (
           <Alert
-            message="相似历史样本较少（< 10 笔）"
+            title="相似历史样本较少（< 10 笔）"
             description="依据量化防过拟合规范，样本规模不足 10 笔时启动保护机制，禁止展示虚假胜率统计。"
             type="warning"
             showIcon

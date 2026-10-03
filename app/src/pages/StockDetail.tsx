@@ -194,6 +194,9 @@ export default function StockDetail() {
   // 报价与代码绑定存储，仅当代码完全匹配时渲染，换股时立即清空旧报价
   const [quoteCache, setQuoteCache] = useState<{ code: string; quote: LiveQuote } | null>(null);
   const liveQuote = quoteCache?.code === rawCode ? quoteCache.quote : null;
+  const [quoteStatusCache, setQuoteStatusCache] = useState<{ code: string; status: 'loading' | 'ok' | 'fail' } | null>(null);
+  const quoteStatus = quoteStatusCache?.code === rawCode ? quoteStatusCache.status : 'loading';
+  const quoteRequestSeqRef = useRef(0);
 
   const validCode = /^\d{6}$/.test(code) || isGlobalCode(rawCode);
 
@@ -252,9 +255,26 @@ export default function StockDetail() {
     fetchIntraday(rawCode)
       .then((d) => { if (alive) { setRealIntraday(d); setIntradayState('ok'); } })
       .catch(() => { if (alive) setIntradayState('fail'); });
+    setQuoteStatusCache({ code: rawCode, status: 'loading' });
+    const quoteRequestSeq = ++quoteRequestSeqRef.current;
     fetchQuotes([rawCode])
-      .then((q) => { if (alive && q[rawCode]) setQuoteCache({ code: rawCode, quote: q[rawCode] }); })
-      .catch(() => {});
+      .then((q) => {
+        if (!alive || quoteRequestSeq !== quoteRequestSeqRef.current) return;
+        const quote = q[rawCode];
+        if (quote && Number.isFinite(quote.price) && quote.price > 0 && Number.isFinite(quote.changePct)) {
+          setQuoteCache({ code: rawCode, quote });
+          setQuoteStatusCache({ code: rawCode, status: 'ok' });
+        } else {
+          setQuoteCache(null);
+          setQuoteStatusCache({ code: rawCode, status: 'fail' });
+        }
+      })
+      .catch(() => {
+        if (alive && quoteRequestSeq === quoteRequestSeqRef.current) {
+          setQuoteCache(null);
+          setQuoteStatusCache({ code: rawCode, status: 'fail' });
+        }
+      });
     fetchOrderBook(rawCode)
       .then((ob) => { if (alive && ob) setOrderBook(ob); })
       .catch(() => {});
@@ -262,6 +282,9 @@ export default function StockDetail() {
   }, [rawCode, validCode, reloadKey]);
   // 失败重试：三态复位 + 周/月/资金流缓存清空后重拉
   const retryFetch = () => {
+    quoteRequestSeqRef.current++;
+    setQuoteCache(null);
+    setQuoteStatusCache({ code: rawCode, status: 'loading' });
     setDailyState('loading');
     setIntradayState('loading');
     setWeekCache(null);
@@ -273,8 +296,20 @@ export default function StockDetail() {
   useEffect(() => {
     if (!validCode) return;
     return startFreshPoll(async (signal) => {
-      const q = await fetchQuotes([rawCode], signal);
-      if (!signal.aborted && q[rawCode]) setQuoteCache({ code: rawCode, quote: q[rawCode] });
+      const quoteRequestSeq = ++quoteRequestSeqRef.current;
+      try {
+        const q = await fetchQuotes([rawCode], signal);
+        if (signal.aborted || quoteRequestSeq !== quoteRequestSeqRef.current) return;
+        const quote = q[rawCode];
+        if (!quote || !Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(quote.changePct)) throw new Error('实时报价为空');
+        setQuoteCache({ code: rawCode, quote });
+        setQuoteStatusCache({ code: rawCode, status: 'ok' });
+      } catch {
+        if (!signal.aborted && quoteRequestSeq === quoteRequestSeqRef.current) {
+          setQuoteCache(null);
+          setQuoteStatusCache({ code: rawCode, status: 'fail' });
+        }
+      }
     }, 3_000, { active: isMarketOpen });
   }, [rawCode, validCode]);
   // 盘中分时轮询：5s 节奏 + 新鲜度保底（分钟粒度数据源；停在分时 tab 时才刷新，离开即停）
@@ -447,8 +482,8 @@ export default function StockDetail() {
     [surgeMarkers],
   );
 
-  // 现价（压力线判断与持仓盈亏共用）
-  const curPrice = liveQuote?.price ?? daily[daily.length - 1]?.close ?? 0;
+  // 现价只接受本股有效实时报价，历史日 K 不参与实时盈亏与信号判断
+  const curPrice = liveQuote?.price ?? 0;
 
   /* ===== 3O 功能一：盘中预备信号（现价充当未收盘 K 线，零口径漂移） ===== */
   // 盘中累积高低（渲染期幂等极值合并，每日重置）：live bar 三处合成源之二
@@ -495,7 +530,7 @@ export default function StockDetail() {
   // 熄灭宽限期内的展示值取最近一次命中（渲染期幂等写 ref）
   const lastDailyPendRef = useRef<SignalPoint | null>(null);
   if (rawDailyPend.length > 0) lastDailyPendRef.current = rawDailyPend[0];
-  const dailyPend = dailyPendOn ? lastDailyPendRef.current : null;
+  const dailyPend = dailyPendOn && curPrice > 0 ? lastDailyPendRef.current : null;
   const lastIntraPendRef = useRef<IntradaySignalPoint | null>(null);
   if (rawIntraPend.length > 0) lastIntraPendRef.current = rawIntraPend[0];
   const intraPend = intraPendOn ? lastIntraPendRef.current : null;
@@ -514,7 +549,7 @@ export default function StockDetail() {
         qty -= t.qty;
       }
     }
-    return qty > 0 ? { qty, avgCost: +(cost / qty).toFixed(3), pnl: +((curPrice - cost / qty) * qty).toFixed(2) } : null;
+    return qty > 0 ? { qty, avgCost: +(cost / qty).toFixed(3), pnl: curPrice > 0 ? +((curPrice - cost / qty) * qty).toFixed(2) : null } : null;
   })();
   // 当前持仓期起点：qty 从 0 转正的买入日（卖出清零后重新起算），做T 锚定用
   const entryDate = (() => {
@@ -708,9 +743,9 @@ export default function StockDetail() {
     : dailySt !== 'ok'
       ? dailySt === 'loading' ? '日 K 加载中…' : dailySt === 'empty' ? '暂无日 K 数据' : '日 K 拉取失败'
       : chipDaily.length < 120 ? `日K 不够（需 ≥120 根，当前 ${chipDaily.length} 根）` : undefined;
-  const nearest = nearestRefLine(allLines, curPrice);
+  const nearest = curPrice > 0 ? nearestRefLine(allLines, curPrice) : null;
   // 行情不可达时头部价格回退 watchlist 存量：行情数字已不入库（仅旧 localStorage 残留可能带值），数字缺失时置 null 走不渲染分支
-  const headQuote = liveQuote ?? (info?.price != null && info.changePct != null ? { price: info.price, changePct: info.changePct } : null);
+  const headQuote = liveQuote;
 
   // 金叉信号
   const crosses = useMemo(() => crossSignals(daily), [daily]);
@@ -835,6 +870,7 @@ export default function StockDetail() {
   // 做T 状态文案（tone：buy 红=接刀买入提示 / sell 绿=平仓提示 / hold 蓝 / warn 橙 / 空=中性等待）
   const tStatus = (() => {
     if (!position) return null;
+    if (!(curPrice > 0)) return { tone: 'warn', text: '实时报价不可用，做T 状态暂不可判断' };
     if (dailySt !== 'ok') {
       return { tone: 'warn', text: dailySt === 'fail' ? '日K 拉取失败，做T 状态暂不可用' : dailySt === 'empty' ? '日K 无数据，做T 状态不可用' : '日K 加载中，做T 状态待就绪' };
     }
@@ -906,6 +942,9 @@ export default function StockDetail() {
                 {headQuote.changePct >= 0 ? '+' : ''}{headQuote.changePct.toFixed(2)}%
               </span>
             )}
+            {!headQuote && (quoteStatus === 'loading'
+              ? <span className="detail-price">现价加载中…</span>
+              : <span className="detail-price">现价拉取失败 <button className="ghost-btn" onClick={retryFetch}>重试</button></span>)}
           </div>
           <div className="page-sub">
             {sector
@@ -940,16 +979,20 @@ export default function StockDetail() {
         </div>
       </div>
 
-      {/* 持仓信息条（有买入且现价可用才显示：行情未就绪时现价为 0 会误导盈亏） */}
-      {position && curPrice > 0 && (
+      {/* 持仓数量与成本不依赖报价，实时盈亏仅在现价有效时展示 */}
+      {position && (
         <div className="panel pos-bar">
           <span className="tag tag-up">我的持仓</span>
           <span>持有 <b className="num">{position.qty}</b> 股</span>
           <span>成本价 <b className="num">{position.avgCost}</b></span>
-          <span>现价 <b className="num">{curPrice.toFixed(2)}</b></span>
-          <span className={`num ${position.pnl >= 0 ? 'up' : 'down'}`}>
-            浮动盈亏 {position.pnl >= 0 ? '+' : ''}{position.pnl.toLocaleString()}
-          </span>
+          {position.pnl == null
+            ? <span>现价与浮动盈亏：{quoteStatus === 'loading' ? '加载中…' : '报价失败，暂不可计算'}</span>
+            : <>
+              <span>现价 <b className="num">{curPrice.toFixed(2)}</b></span>
+              <span className={`num ${position.pnl >= 0 ? 'up' : 'down'}`}>
+                浮动盈亏 {position.pnl >= 0 ? '+' : ''}{position.pnl.toLocaleString()}
+              </span>
+            </>}
           {stopWatch && (
             <span
               className={`tag stop-badge ${stopWatch.kind === 'watch' ? '' : 'stop-alert'}`}
@@ -973,7 +1016,8 @@ export default function StockDetail() {
       <ResonanceCard
         stockCode={code}
         stockName={name}
-        stockChangePct={headQuote?.changePct ?? 0}
+        stockChangePct={headQuote?.changePct}
+        volumeRatio={headQuote && 'volumeRatio' in headQuote ? headQuote.volumeRatio : undefined}
         onSectorResolved={(sc, sn, resolution) => {
           setSectorCode(sc);
           setSectorName(sn);
@@ -1107,7 +1151,7 @@ export default function StockDetail() {
         </div>
         {/* 压力位图层开关与范围已迁入图表标注筛选器 */}
         <div className="res-filter-row">
-          <span className="res-period-hint">{showRes ? '压力线已开启' : '压力线已关闭'} · 范围：{RES_RANGE_OPTIONS.find((o) => o.value === resRange)?.label}</span>
+          <span className="res-period-hint">{showRes ? '压力线已开启' : '压力线已关闭'} · 范围：{RES_RANGE_OPTIONS.find((o) => o.value === resRange)?.label}{curPrice > 0 ? '' : ' · 报价不可用，距离按最近日 K 收盘价计算'}</span>
           {/* 分时档常驻提示：勾选/开关在分时图上无视觉反馈（按设计不叠加），明示原因避免误解为失效 */}
           {period === 'intraday' ? (
             <span className="res-period-hint">分时图不叠加压力线 · 切到日K/周K/月K/年K生效</span>
@@ -1143,7 +1187,7 @@ export default function StockDetail() {
             {dailySt === 'loading' ? '日 K 加载中…' : dailySt === 'empty' ? '暂无日 K 数据' : dailySt === 'fail' ? '日 K 拉取失败，无法计算压力位' : '数据不足（需 ≥25 根日K）'}
           </div>
         ) : resLevels.length === 0 ? (
-          <div className="res-empty">现价上方 15% 内未识别到显著压力位（强势突破形态）</div>
+          <div className="res-empty">{curPrice > 0 ? '现价上方 15% 内未识别到显著压力位（强势突破形态）' : '最近日 K 收盘价上方 15% 内未识别到显著压力位；实时报价不可用'}</div>
         ) : shownRes.length === 0 ? (
           <div className="res-empty">当前范围档位内无压力位（共识别 {resLevels.length} 条），可切换右上「中距/全部」查看更远压力</div>
         ) : (
@@ -1343,6 +1387,7 @@ export default function StockDetail() {
 
         {/* 单股仓位计算器（P3-2）：ATR 风险预算 + 分级口径对照；止损预填引擎持仓止损线 */}
         <PositionSizer
+          key={rawCode}
           code={rawCode}
           name={name}
           price={curPrice > 0 ? curPrice : null}

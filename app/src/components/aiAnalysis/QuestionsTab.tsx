@@ -217,7 +217,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
   const [aiErrors, setAiErrors] = useState<Record<string, string>>({});
   const [customText, setCustomText] = useState<string>('');
 
-  const getAiKey = (qId: string) => `${snapshot.snapshotId}_${qId}`;
+  const getAiKey = (qId: string) => `${snapshot.snapshotId}_${snapshot.contextId}_${qId}`;
 
   const categoryColor: Record<string, string> = {
     strength: 'blue',
@@ -417,7 +417,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
                   <Alert
                     type="info"
                     showIcon
-                    message={aiErr}
+                    title={aiErr}
                     style={{ marginTop: 10, background: '#141824', borderColor: '#4a5568', color: '#a0aec0', fontSize: 12 }}
                   />
                 )}

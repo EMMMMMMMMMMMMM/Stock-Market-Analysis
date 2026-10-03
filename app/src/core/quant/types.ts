@@ -216,6 +216,7 @@ export interface SnapshotMetrics {
   roleScoreMissingFields?: string[];
   turnoverContributionPct?: number | null;
   marketCapPercentile?: number | null;
+  sectorResolveStatus?: 'success' | 'source_failed' | 'no_sector' | 'loading' | null;
 
   resonanceState?: string | null;
   sectorReturn5d?: number | null;

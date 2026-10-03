@@ -3,7 +3,7 @@
  * 覆盖：收益/RS/量比双轨/Breadth/Role/Stage/Resonance/Snapshot冻结
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   computeReturn,
   computeRS,
@@ -228,6 +228,10 @@ describe('不可变快照与数据质量 (snapshot.ts)', () => {
     roleScoreMissingFields: ['跨日横截面历史排名时序序列'],
     turnoverContributionPct: 12.5,
     marketCapPercentile: 8.5,
+    sectorReturn5d: 3.2,
+    sectorRs5d: 1.1,
+    sectorSync: 80,
+    sectorSyncAlignedDays: 4,
   };
 
   const dummyStage: QuantStageResult = {
@@ -270,8 +274,27 @@ describe('不可变快照与数据质量 (snapshot.ts)', () => {
     expect(parsed.metrics.benchmarkCode).toBe('sh000300');
     expect(parsed.metrics.isBenchmarkAligned).toBe(true);
     expect(parsed.metrics.turnoverContributionPct).toBe(12.5);
+    expect(parsed.metrics.marketCapPercentile).toBe(8.5);
+    expect(parsed.metrics.sectorReturn5d).toBe(3.2);
+    expect(parsed.metrics.sectorRs5d).toBe(1.1);
+    expect(parsed.metrics.sectorSyncAlignedDays).toBe(4);
     expect(parsed.metrics.roleScoreMissingFields).toContain('跨日横截面历史排名时序序列');
     expect(parsed.sectorCode).toBe('BK0475');
+  });
+
+  it('同毫秒连续诊断的快照与上下文标识不碰撞', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    try {
+      const input = {
+        targetId: '000001', targetType: 'stock' as const, tradeDate: '2026-09-18',
+        session: 'close' as const, dataAsOf: '2026-09-18 15:00', trigger: 'stock' as const,
+        triggerPrice: 12.8, metrics: dummyMetrics, stageResult: dummyStage,
+      };
+      const first = buildAnalysisSnapshot(input);
+      const second = buildAnalysisSnapshot(input);
+      expect(second.snapshotId).not.toBe(first.snapshotId);
+      expect(second.contextId).not.toBe(first.contextId);
+    } finally { clock.mockRestore(); }
   });
 
   it('数据质量评分准确：区分收盘与盘中量比互斥要求', () => {
@@ -597,6 +620,18 @@ describe('严格同交易日窗口5日对齐与同步率 (benchmark.ts & roleSco
     expect(aligned.isAligned).toBe(true);
     expect(aligned.sectorReturn).toBe(10.0);
     expect(aligned.sectorRs).toBe(5.0); // 10% - 5% = 5pp
+  });
+
+  it('严格同窗缺少基准端点时不保留板块收益或已对齐标志', () => {
+    const sectorBars = [
+      { tradeDate: '2026-09-21', close: 100 },
+      { tradeDate: '2026-09-28', close: 110 },
+    ];
+    const dates = { stockT0Date: '2026-09-28', stockTkDate: '2026-09-21' };
+    const missing = computeAlignedSectorRS(sectorBars, [], 1, dates);
+    const oneEndpoint = computeAlignedSectorRS(sectorBars, [{ tradeDate: '2026-09-21', close: 1000 }], 1, dates);
+    expect(missing).toEqual({ sectorReturn: null, sectorRs: null, isAligned: false });
+    expect(oneEndpoint).toEqual({ sectorReturn: null, sectorRs: null, isAligned: false });
   });
 
   it('同步率正确输出有效对齐天数覆盖率', () => {

@@ -27,8 +27,8 @@ export interface ResonanceInput {
   stockName: string;
   stockChangePct: number;    // 个股涨跌幅 %
   sectorChangePct: number;   // 板块涨跌幅 %
-  volumeRatio?: number;      // 个股量比（如 1.5）
-  intradaySyncScore?: number;// 分时同步度 (0~100，默认 70)
+  volumeRatio: number;       // 个股真实量比（如 1.5）
+  intradaySyncScore: number; // 个股与板块真实分时同步度 (0~100)
   sectorUpRatio: number;     // 板块上涨家数占比 (0~1)
   stockRole: StockRoleType;  // 个股身位
   isHighPosition?: boolean;  // 是否处于近20日高位
@@ -52,8 +52,8 @@ export function computeResonance(input: ResonanceInput): ResonanceResult {
   const {
     stockChangePct,
     sectorChangePct,
-    volumeRatio = 1.0,
-    intradaySyncScore = 70,
+    volumeRatio,
+    intradaySyncScore,
     sectorUpRatio,
     stockRole,
     isHighPosition = false,

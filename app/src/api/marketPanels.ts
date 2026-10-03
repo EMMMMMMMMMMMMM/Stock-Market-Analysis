@@ -4,6 +4,7 @@
  */
 import { emGet, getJSON, fetchSector } from './market';
 import { fetchIndustryBoardMap } from './industryRank';
+import { withRequestDeadline } from './requestDeadline';
 import { getHistoricalBaseline, matchHistoricalBaselineTurnover } from './baselineApi';
 export { fetchDailyValidation, runTraderProfilerForCodes, type DailyValidationPayload } from './validationApi';
 import { matchIndustryBoard } from '../core/portfolioRisk';
@@ -35,6 +36,7 @@ import {
 } from '../core/resonance';
 import { fetchLimitTiers, type LimitTier } from './dashboard';
 import { fetchSectorBoardQuotes, type SectorBoardQuoteResult } from './sectorBoardQuotes';
+import { fetchIntradaySyncScore } from './sectorIntraday';
 
 /** 市场水温全景聚合数据 */
 export interface MarketBreadthFullData {
@@ -361,6 +363,7 @@ export async function fetchFullSectorConstituents(
     const seenCodes = new Set<string>();
 
     do {
+      signal?.throwIfAborted();
       const j = await emGet<ClistStockResp>(
         `/api/qt/clist/get?pn=${page}&pz=${pageSize}&po=1&np=1&fltt=2&invt=2&fid=f3&fs=b:${clean}&fields=f2,f3,f6,f12,f14,f20`,
         signal
@@ -454,7 +457,8 @@ export type StockResonanceResult =
       sectorCode: string;
       sectorScore: number;
       role: StockRoleResult;
-      resonance: ResonanceResult;
+      resonance: ResonanceResult | null;
+      resonanceMissingReason?: string;
     }
   | {
       status: 'no_sector';
@@ -474,13 +478,13 @@ export type StockResonanceResult =
  */
 export async function fetchStockResonanceData(
   stockCode: string,
-  stockChangePct: number,
-  volumeRatio = 1.2
+  stockChangePct?: number | null,
+  volumeRatio?: number | null
 ): Promise<StockResonanceResult> {
   // 1. 获取个股真实所属行业名（失败不掩盖）
   let sectorInfo: { industry: string | null };
   try {
-    sectorInfo = await fetchSector(stockCode);
+    sectorInfo = await withRequestDeadline((signal) => fetchSector(stockCode, signal), '个股所属行业请求超时');
   } catch (err: any) {
     return {
       status: 'source_failed',
@@ -500,7 +504,7 @@ export async function fetchStockResonanceData(
   // 2. 动态映射行业名称至东财板块 BK 编码
   let boardMap: Record<string, string>;
   try {
-    boardMap = await fetchIndustryBoardMap();
+    boardMap = await withRequestDeadline(() => fetchIndustryBoardMap(), '行业板块映射请求超时');
   } catch (err: any) {
     return {
       status: 'source_failed',
@@ -528,9 +532,9 @@ export async function fetchStockResonanceData(
   }
   let boardQuote: BoardQuoteResp | null = null;
   try {
-    boardQuote = await emGet<BoardQuoteResp>(
-      `/api/qt/stock/get?secid=90.${sectorCode}&fields=f3,f104,f105`
-    );
+    boardQuote = await withRequestDeadline((signal) => emGet<BoardQuoteResp>(
+      `/api/qt/stock/get?secid=90.${sectorCode}&fields=f3,f104,f105`, signal,
+    ), '板块实时行情请求超时');
   } catch (err: any) {
     return {
       status: 'source_failed',
@@ -550,14 +554,16 @@ export async function fetchStockResonanceData(
   }
 
   const sectorChangePct = boardQuote.data.f3;
-  const u = boardQuote.data.f104 ?? 0;
-  const d = boardQuote.data.f105 ?? 0;
-  const totalMembers = u + d;
-  const sectorUpRatio = totalMembers > 0 ? +(u / totalMembers).toFixed(2) : 0.5;
+  const u = boardQuote.data.f104;
+  const d = boardQuote.data.f105;
+  const totalMembers = typeof u === 'number' && Number.isInteger(u) && u >= 0
+    && typeof d === 'number' && Number.isInteger(d) && d >= 0 ? u + d : 0;
+  const sectorUpRatio = totalMembers > 0 ? +(u! / totalMembers).toFixed(2) : null;
   const sectorScore = sectorChangePct >= 3 ? 90 : sectorChangePct >= 1.5 ? 80 : sectorChangePct >= 0 ? 65 : 45;
 
   // 4. 获取真实板块全量成分股（严禁伪造 [30, 20, 10] 与固定成交额）
-  const fullSec = await fetchFullSectorConstituents(sectorCode).catch(() => null);
+  const fullSec = await withRequestDeadline((signal) => fetchFullSectorConstituents(sectorCode, signal),
+    '板块成分请求超时').catch(() => null);
   if (!fullSec || fullSec.completenessStatus === 'error' || fullSec.members.length === 0) {
     return {
       status: 'source_failed',
@@ -578,18 +584,23 @@ export async function fetchStockResonanceData(
 
   const cleanStockCode = stockCode.replace(/^(sh|sz|bj)/i, '');
   const member = fullSec.members.find((m) => m.code === cleanStockCode);
+  if (!member) {
+    return { status: 'source_failed', error: '标的不在所属板块的完整成分列表中', sectorName: industryName, sectorCode };
+  }
   const memberAmounts = fullSec.members.map((m) => m.amount);
   const memberMarketCaps = fullSec.members.map((m) => m.marketCap);
-  const stockAmount = member?.amount ?? 0;
-  const stockMarketCap = member?.marketCap ?? 0;
+  const stockAmount = member.amount;
+  const stockMarketCap = member.marketCap;
+  const effectiveChangePct = typeof stockChangePct === 'number' && Number.isFinite(stockChangePct)
+    ? stockChangePct : member.changePct;
 
-  const { isLimitUp: stockIsLimitUp } = computeDistanceToLimit(stockCode, stockChangePct);
+  const { isLimitUp: stockIsLimitUp } = computeDistanceToLimit(stockCode, effectiveChangePct);
 
   const role = identifyStockRole(
     {
       code: stockCode,
       name: stockCode,
-      changePct: stockChangePct,
+      changePct: effectiveChangePct,
       amount: stockAmount,
       marketCap: stockMarketCap,
       ladder: stockIsLimitUp ? 1 : 0,
@@ -604,15 +615,29 @@ export async function fetchStockResonanceData(
     }
   );
 
-  const resonance = computeResonance({
-    stockCode,
-    stockName: stockCode,
-    stockChangePct,
-    sectorChangePct,
-    volumeRatio,
-    sectorUpRatio,
-    stockRole: role.role,
-  });
+  const validVolumeRatio = typeof volumeRatio === 'number' && Number.isFinite(volumeRatio) && volumeRatio > 0;
+  const intradaySyncScore = validVolumeRatio && sectorUpRatio !== null
+    ? await fetchIntradaySyncScore(stockCode, sectorCode).catch(() => null)
+    : null;
+  const validIntradaySync = typeof intradaySyncScore === 'number' && Number.isFinite(intradaySyncScore)
+    && intradaySyncScore >= 0 && intradaySyncScore <= 100;
+  const missing = [
+    !validVolumeRatio ? '个股实时量比未就绪' : null,
+    sectorUpRatio === null ? '板块上涨与下跌家数未就绪' : null,
+    !validIntradaySync ? '个股与板块分时同步度未就绪' : null,
+  ].filter((item): item is string => item !== null);
+  const resonance = missing.length === 0
+    ? computeResonance({
+        stockCode,
+        stockName: stockCode,
+        stockChangePct: effectiveChangePct,
+        sectorChangePct,
+        volumeRatio: volumeRatio!,
+        intradaySyncScore: intradaySyncScore!,
+        sectorUpRatio: sectorUpRatio!,
+        stockRole: role.role,
+      })
+    : null;
 
   return {
     status: 'success',
@@ -621,6 +646,7 @@ export async function fetchStockResonanceData(
     sectorScore,
     role,
     resonance,
+    resonanceMissingReason: missing.length > 0 ? missing.join('、') : undefined,
   };
 }
 

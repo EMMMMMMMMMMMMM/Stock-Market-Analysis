@@ -323,8 +323,10 @@ export function buildAnalysisSnapshot(input: SnapshotBuilderInput): AnalysisSnap
 
   const generatedAt = new Date().toISOString();
   const timestamp = Date.now();
-  const contextId = `ctx_${targetId}_${tradeDate}_${timestamp}`;
-  const snapshotId = `snp_${targetId}_${tradeDate}_${timestamp}`;
+  const entropy = globalThis.crypto.getRandomValues(new Uint32Array(4));
+  const nonce = Array.from(entropy, (value) => value.toString(16).padStart(8, '0')).join('');
+  const contextId = `ctx_${targetId}_${tradeDate}_${timestamp}_${nonce}`;
+  const snapshotId = `snp_${targetId}_${tradeDate}_${timestamp}_${nonce}`;
 
   const dataQuality = evaluateDataQuality(metrics, dataAsOf, ['stockradar_local'], session);
   const keywordsObj = extractQuantKeywords(targetId, targetType, stageResult, metrics, resonanceResult);
@@ -375,7 +377,14 @@ export function buildAnalysisSnapshot(input: SnapshotBuilderInput): AnalysisSnap
     roleScoreMissingFields: metrics.roleScoreMissingFields ?? [],
     turnoverContributionPct: metrics.turnoverContributionPct ?? null,
     marketCapPercentile: metrics.marketCapPercentile ?? null,
+    sectorResolveStatus: metrics.sectorResolveStatus ?? null,
     resonanceState: resonanceResult?.state ?? null,
+    sectorReturn5d: metrics.sectorReturn5d ?? null,
+    sectorRs5d: metrics.sectorRs5d ?? null,
+    sectorSync: metrics.sectorSync ?? null,
+    sectorSyncAlignedDays: metrics.sectorSyncAlignedDays ?? null,
+    dataCutoffDate: metrics.dataCutoffDate ?? null,
+    dailyKCompletionStatus: metrics.dailyKCompletionStatus ?? null,
   };
 
   const snapshot: AnalysisSnapshot = {

@@ -204,7 +204,7 @@ export function computeAlignedSectorRS(
     }
 
     if (!benchmarkBars || benchmarkBars.length === 0) {
-      return { sectorReturn, sectorRs: null, isAligned: true };
+      return { sectorReturn: null, sectorRs: null, isAligned: false };
     }
 
     const benchDateMap = new Map<string, number>();
@@ -220,11 +220,11 @@ export function computeAlignedSectorRS(
 
     if (typeof benchCloseT0 === 'number' && typeof benchCloseTk === 'number' && benchCloseTk > 0) {
       const benchReturn = computeReturn(benchCloseT0, benchCloseTk);
-      const sectorRs = benchReturn !== null ? computeRS(sectorReturn, benchReturn) : null;
-      return { sectorReturn, sectorRs, isAligned: true };
+      if (benchReturn === null) return { sectorReturn: null, sectorRs: null, isAligned: false };
+      return { sectorReturn, sectorRs: computeRS(sectorReturn, benchReturn), isAligned: true };
     }
 
-    return { sectorReturn, sectorRs: null, isAligned: true };
+    return { sectorReturn: null, sectorRs: null, isAligned: false };
   }
 
   // 2. 未指定具体对齐日期时（向后兼容）：按末根和末 N 根推算

@@ -1,14 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircleOutlined, WarningOutlined, CalculatorOutlined, EyeOutlined, HistoryOutlined } from '@ant-design/icons';
-import type { StockResonanceResult } from '../api/marketPanels';
-import {
-  fetchStockResonanceData,
-} from '../api/marketPanels';
 import { useWatchlist } from '../stores/watchlist';
 import { antd } from '../antd-static';
 
 import { isEtfCode } from '../core/quant/roleScoring';
+import { useStockResonance } from '../hooks/useStockResonance';
+import ResonanceRetryButton from './ResonanceRetryButton';
 
 export interface SectorResolution {
   sectorCode: string | null;
@@ -20,7 +18,8 @@ export interface SectorResolution {
 interface Props {
   stockCode: string;
   stockName: string;
-  stockChangePct: number;
+  stockChangePct?: number;
+  volumeRatio?: number;
   onOpenProfiler?: (code: string) => void;
   onSectorResolved?: (sectorCode: string | null, sectorName: string, resolution?: SectorResolution) => void;
   retryTrigger?: number;
@@ -30,91 +29,29 @@ interface Props {
  * 个股与板块共振卡组件（设计方案 v1.1 第十一节、第十六节）
  * 放置于个股详情页 StockDetail 中，展示身位、共振状态、事实证据与快速操作
  */
-export default function ResonanceCard({ stockCode, stockName, stockChangePct, onOpenProfiler, onSectorResolved, retryTrigger = 0 }: Props) {
+export default function ResonanceCard({ stockCode, stockName, stockChangePct, volumeRatio, onOpenProfiler, onSectorResolved, retryTrigger = 0 }: Props) {
   const navigate = useNavigate();
   const addStock = useWatchlist((s) => s.addStock);
-  const [data, setData] = useState<StockResonanceResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isStale, setIsStale] = useState(false);
-  const [fetchFailed, setFetchFailed] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const prevCodeRef = useRef<string>('');
-  const lastResolvedRef = useRef<{ sectorCode: string | null; sectorName: string }>({ sectorCode: null, sectorName: '' });
-  const stockChangePctRef = useRef(stockChangePct);
-  stockChangePctRef.current = stockChangePct;
-
+  const hasVolumeRatio = typeof volumeRatio === 'number' && Number.isFinite(volumeRatio) && volumeRatio > 0;
   const isEtf = isEtfCode(stockCode);
+  const { data, pending: loading, retry } = useStockResonance(stockCode, stockChangePct, volumeRatio, !isEtf, retryTrigger);
+  const onResolvedRef = useRef(onSectorResolved);
+  onResolvedRef.current = onSectorResolved;
 
+  // 回调引用保鲜，父组件的内联回调不触发重复状态广播
   useEffect(() => {
-    // ETF 标的不适用个股身位与板块共振，直接阻断网络风暴并上报空板块
     if (isEtf) {
-      setLoading(false);
-      setData(null);
-      setIsStale(false);
-      setFetchFailed(false);
-      if (lastResolvedRef.current.sectorCode !== null || lastResolvedRef.current.sectorName !== '') {
-        lastResolvedRef.current = { sectorCode: null, sectorName: '' };
-        onSectorResolved?.(null, '', { sectorCode: null, sectorName: '', status: 'no_sector' });
-      }
+      onResolvedRef.current?.(null, '', { sectorCode: null, sectorName: '', status: 'no_sector' });
       return;
     }
-
-    let alive = true;
-    const isCodeChange = prevCodeRef.current !== stockCode;
-    prevCodeRef.current = stockCode;
-
-    // 仅在首次挂载或切换股票代码时显示加载骨架态
-    if (isCodeChange) {
-      setLoading(true);
-      setData(null);
-      setIsStale(false);
-      setFetchFailed(false);
-    }
-
-    // 仅依 stockCode、retryCount 和 retryTrigger 发起网络请求，杜绝 3s 现价轮询引发请求风暴与页面抖动
-    fetchStockResonanceData(stockCode, stockChangePctRef.current)
-      .then((res) => {
-        if (alive) {
-          setData(res);
-          setLoading(false);
-          setIsStale(false);
-          setFetchFailed(res.status === 'source_failed');
-          const resolvedSecCode = res.status === 'success' ? res.sectorCode : null;
-          const resolvedSecName = res.status === 'success' ? res.sectorName : (res.status === 'no_sector' ? res.sectorName : '');
-          const resolution: SectorResolution = {
-            sectorCode: resolvedSecCode,
-            sectorName: resolvedSecName,
-            status: res.status,
-            error: res.status === 'source_failed' ? res.error : undefined,
-          };
-          lastResolvedRef.current = { sectorCode: resolvedSecCode, sectorName: resolvedSecName };
-          onSectorResolved?.(resolvedSecCode, resolvedSecName, resolution);
-        }
-      })
-      .catch((err: any) => {
-        if (alive) {
-          setLoading(false);
-          setIsStale(true);
-          setFetchFailed(true);
-          const errorMsg = err?.message || '网络连接异常';
-          setData({
-            status: 'source_failed',
-            error: errorMsg,
-          });
-          const resolution: SectorResolution = {
-            sectorCode: null,
-            sectorName: '',
-            status: 'source_failed',
-            error: errorMsg,
-          };
-          lastResolvedRef.current = { sectorCode: null, sectorName: '' };
-          onSectorResolved?.(null, '', resolution);
-        }
-      });
-    return () => {
-      alive = false;
-    };
-  }, [stockCode, retryCount, retryTrigger, isEtf]);
+    if (!data) return;
+    const resolvedCode = data.status === 'success' ? data.sectorCode : null;
+    const resolvedName = data.status === 'source_failed' ? '' : data.sectorName;
+    onResolvedRef.current?.(resolvedCode, resolvedName, {
+      sectorCode: resolvedCode, sectorName: resolvedName, status: data.status,
+      error: data.status === 'source_failed' ? data.error : undefined,
+    });
+  }, [stockCode, data, isEtf]);
 
   const handleToWorkbench = () => {
     navigate(`/workbench?code=${stockCode}`);
@@ -138,7 +75,7 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, on
   }
 
   // 1. 数据源失败面板：明确显示错误原因与重试按钮，绝不伪造 60 分
-  if (data?.status === 'source_failed' || (fetchFailed && !data)) {
+  if (data?.status === 'source_failed') {
     const errorMsg = data?.status === 'source_failed' ? data.error : '数据接口请求失败';
     return (
       <div className="panel sec" style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -146,9 +83,7 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, on
           <WarningOutlined style={{ color: '#ed8936' }} />
           <span style={{ fontSize: 13, color: 'var(--text-faint)' }}>板块共振与身位数据源失败（{errorMsg}）</span>
         </div>
-        <button className="ghost-btn" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => setRetryCount((c) => c + 1)}>
-          重试
-        </button>
+        <ResonanceRetryButton pending={loading} onRetry={retry} />
       </div>
     );
   }
@@ -168,7 +103,8 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, on
 
   if (!data || data.status !== 'success') return null;
 
-  const { sectorName, sectorScore, role, resonance } = data;
+  const { sectorName, sectorScore, role, resonance: latestResonance } = data;
+  const resonance = hasVolumeRatio ? latestResonance : null;
 
   return (
     <div className="panel sec" style={{ marginBottom: 16 }}>
@@ -181,19 +117,6 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, on
           <span className="num" style={{ fontSize: 12, color: 'var(--text-faint)' }}>
             板块强度: {sectorScore}分
           </span>
-          {isStale && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <span className="tag tag-warn" style={{ fontSize: 11 }}>刷新受阻（保留上次数据）</span>
-              <button
-                className="ghost-btn"
-                style={{ padding: '1px 6px', fontSize: 11 }}
-                onClick={() => setRetryCount((c) => c + 1)}
-                title="重新拉取最新共振数据"
-              >
-                重试
-              </button>
-            </span>
-          )}
         </div>
 
         {/* 快捷加速操作区 */}
@@ -229,16 +152,17 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, on
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ fontSize: 13 }}>共振状态:</span>
           <span style={{ fontWeight: 'bold', fontSize: 14, color: 'var(--up-color)' }}>
-            {resonance.stateLabel}
+            {resonance?.stateLabel ?? '数据不足不可判断'}
           </span>
           <span className="num" style={{ fontSize: 12, color: 'var(--text-faint)' }}>
-            (共振得分: {resonance.score}分)
+            {resonance ? `(共振得分: ${resonance.score}分)` : `(${data.resonanceMissingReason || '量价数据未就绪'})`}
           </span>
+          {!resonance && <ResonanceRetryButton pending={loading} onRetry={retry} />}
         </div>
       </div>
 
       {/* 事实证据清单 */}
-      {resonance.evidence.length > 0 && (
+      {resonance && resonance.evidence.length > 0 && (
         <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-faint)', display: 'flex', flexDirection: 'column', gap: 4 }}>
           {resonance.evidence.map((ev, idx) => (
             <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -250,7 +174,7 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, on
       )}
 
       {/* 量价风险提示 */}
-      {resonance.riskAlerts.length > 0 && (
+      {resonance && resonance.riskAlerts.length > 0 && (
         <div style={{ marginTop: 8, padding: '6px 10px', background: 'rgba(255, 160, 0, 0.08)', borderRadius: 4, fontSize: 12, color: '#ffb300' }}>
           {resonance.riskAlerts.map((rk, idx) => (
             <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

@@ -38,6 +38,8 @@ import type { IntradayItem } from '../../core/types';
 import { saveSnapshotApi } from '../../api/quant';
 import { fetchBoardOverview, fetchSectorDailyKLine, fetchKLine } from '../../api/market';
 import { fetchFullSectorConstituents } from '../../api/marketPanels';
+import { useSnapshotPersistence } from '../../hooks/useSnapshotPersistence';
+import { withRequestDeadline } from '../../api/requestDeadline';
 
 import { AnalysisSkeleton } from './AnalysisSkeleton';
 import { AnalysisErrorState } from './AnalysisErrorState';
@@ -103,10 +105,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
   intradayBarsRef.current = intradayBars;
   const currentPriceRef = useRef<number | undefined>(currentPrice);
   currentPriceRef.current = currentPrice;
-  // 记录最近一次已持久化成功的收盘快照版本指纹（包含完整 OHLCV），防自动与手动重复落盘
-  const lastCommittedCloseKeyRef = useRef<string | null>(null);
-  // 记录当前正在持久化在途中的收盘快照版本指纹，防止并发重复提交
-  const savingCloseKeyRef = useRef<string | null>(null);
+  const persistCloseSnapshot = useSnapshotPersistence(request?.targetId);
 
   const generateOrLoadSnapshot = useCallback(async () => {
     if (!open) return;
@@ -200,7 +199,8 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       const benchInfo = resolveBenchmarkForTarget(request.targetId, request.targetType, secCode);
 
       // 拉取真实基准日线（同交易日严格对齐）
-      const benchBars = await fetchKLine(benchInfo.benchmarkCode, 'day', Math.max(35, n + 10)).catch(() => []);
+      const benchBars = await withRequestDeadline((signal) =>
+        fetchKLine(benchInfo.benchmarkCode, 'day', Math.max(35, n + 10), signal), '基准日K请求超时').catch(() => []);
 
       // 未确认收盘日K完结时，将未完结的末根当日K从收盘指标的输入中排除，按截至前一日完结线计算
       const barsForMetrics = (session === 'close' && !isFullDayArrived && latestBarDate === targetTradeDate && bars.length > 1)
@@ -250,6 +250,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       let realHasLeader = false;
       let roleScoreMissingFields: string[] = [];
       let turnoverContributionPct: number | null = null;
+      let marketCapPercentile: number | null = null;
       let leaderScore: number | null = null;
       let centerScore: number | null = null;
       let suggestedRole: 'leader' | 'center' | 'follower' | 'independent' | 'unknown' = 'unknown';
@@ -264,14 +265,16 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       } else if (secCode) {
         try {
           // 4.1 全量板块总览接口（覆盖全板块真实上涨/下跌家数，无分页偏斜）
-          const boardOverview = await fetchBoardOverview(secCode).catch(() => null);
+          const boardOverview = await withRequestDeadline((signal) => fetchBoardOverview(secCode, signal),
+            '板块总览请求超时').catch(() => null);
           if (boardOverview) {
             const totalMembers = boardOverview.upCount + boardOverview.downCount;
             realUpRatio = totalMembers > 0 ? Math.round((boardOverview.upCount / totalMembers) * 100) : null;
           }
 
           // 4.2 所属板块真实 5 日日K（以个股 T0 与 T-5 为准严格同交易日窗口对齐）
-          const sectorBars = await fetchSectorDailyKLine(secCode, 15).catch(() => []);
+          const sectorBars = await withRequestDeadline((signal) => fetchSectorDailyKLine(secCode, 15, signal),
+            '板块日K请求超时').catch(() => []);
           const stockT0Date = metricLatestBarDate;
           const stockT5Date = metricCount >= 6 ? ((barsForMetrics[metricCount - 6]?.tradeDate || (barsForMetrics[metricCount - 6] as any)?.date || '').slice(0, 10)) : '';
 
@@ -283,7 +286,8 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
           realSectorRs5d = alignedSector.sectorRs;
 
           // 4.3 全量板块成分股（依据 total 自动分页拉取，校验完整性）
-          const fullSec = await fetchFullSectorConstituents(secCode).catch(() => null);
+          const fullSec = await withRequestDeadline((signal) => fetchFullSectorConstituents(secCode, signal),
+            '板块成分请求超时').catch(() => null);
           if (!fullSec || fullSec.completenessStatus === 'error') {
             roleScoreMissingFields = ['板块成分数据接口异常'];
           } else if (fullSec.completenessStatus === 'empty') {
@@ -296,7 +300,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
             const stockAmt = member?.amount ?? 0;
             turnoverContributionPct = computeTurnoverContribution(stockAmt, fullSec.totalSectorAmount);
             const caps = fullSec.members.map((m) => m.marketCap);
-            const marketCapPercentile = member ? computeMarketCapPercentileFromMembers(member.marketCap, caps) : null;
+            marketCapPercentile = member ? computeMarketCapPercentileFromMembers(member.marketCap, caps) : null;
             const continuity10d = computeContinuity10dFromBars(barsForMetrics);
             const trendStability = computeTrendStabilityFromBars(barsForMetrics);
 
@@ -384,6 +388,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
         roleType: suggestedRole,
         roleScoreMissingFields,
         turnoverContributionPct,
+        marketCapPercentile,
         sectorResolveStatus,
         benchmarkCode: benchInfo.benchmarkCode,
         benchmarkName: benchInfo.benchmarkName,
@@ -429,31 +434,12 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       const shouldPersist = session === 'intraday' || (session === 'close' && isFullDayArrived);
       if (shouldPersist && thisReqId === reqIdRef.current && built.targetId === request?.targetId) {
         if (session === 'close') {
-          // 完整 OHLCV 指纹，避免遗漏 open/high/low 单独修正时误判为已保存
-          const closeCommitKey = `${built.targetId}_${dailyBarFingerprint(latestBar)}_scan:${serverCloseScanDate || 'none'}`;
-          if (lastCommittedCloseKeyRef.current === closeCommitKey) {
-            // 该完整 OHLCV 与扫描日期的收盘快照已成功持久化，跳过重复写入
-            return;
-          }
-          if (savingCloseKeyRef.current === closeCommitKey) {
-            // 正在保存中，防止并发重复提交
-            return;
-          }
-
-          savingCloseKeyRef.current = closeCommitKey;
-          saveSnapshotApi(built)
-            .then((res) => {
-              if (res && res.ok) {
-                // 仅在返回 ok: true 后记录完整 OHLCV 指纹
-                lastCommittedCloseKeyRef.current = closeCommitKey;
-              }
-            })
-            .catch(() => {})
-            .finally(() => {
-              if (savingCloseKeyRef.current === closeCommitKey) {
-                savingCloseKeyRef.current = null;
-              }
-            });
+          persistCloseSnapshot(built, dailyBarFingerprint(latestBar), serverCloseScanDate, (savedId) => {
+            if (thisReqId !== reqIdRef.current) return;
+            // 重用真实已存ID供历史查询，保留本次上下文ID隔离刷新前的答案
+            setSnapshot((current) => current?.contextId === built.contextId
+              ? Object.freeze({ ...current, snapshotId: savedId }) : current);
+          });
         } else {
           saveSnapshotApi(built).catch(() => {});
         }
@@ -467,7 +453,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
         setLoading(false);
       }
     }
-  }, [request, open, preloadedSnapshot, dailyState, serverCloseScanDate]);
+  }, [request, open, preloadedSnapshot, dailyState, serverCloseScanDate, persistCloseSnapshot]);
 
   // 数据版本键：记录标的代码、日K状态与长度、末根OHLCV指纹、收盘扫描确认标志、板块状态及刷新序号
   // 盘中有效分钟数据就绪状态：严格区分“无有效分钟点(0)”与“已有首个及以上有效分钟点(1)”；
@@ -503,8 +489,6 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
     // 换股隔离：若当前打开的代码与已有快照不一致，立即清空旧快照并使在途请求失效
     if (snapshot && targetKey && snapshot.targetId !== request?.targetId) {
       setSnapshot(null);
-      lastCommittedCloseKeyRef.current = null;
-      savingCloseKeyRef.current = null;
       reqIdRef.current++;
     }
     if (dataVersionKey && dataVersionKey !== currentTargetKeyRef.current) {
@@ -574,7 +558,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
                 try {
                   setLoading(true);
                   const ok = await onRefreshDiagnostic();
-                  // 若原子刷新返回 false（如日K为空或接口报错），解除 loading 并在状态面板提示；
+                  // 无变化、过期响应或请求失败时解除 loading；失败由 Hook 或此处提示
                   // 若成功，父组件已递增 refreshKey，触发 dataVersionKey 变更并由 useEffect 驱动重新生成快照，
                   // 严禁在此直接调用旧闭包 generateOrLoadSnapshot()，避免旧状态抢跑。
                   if (!ok) {

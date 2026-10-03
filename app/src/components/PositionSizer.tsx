@@ -28,14 +28,11 @@ export default function PositionSizer({ code, name, price, atr, stop, tier }: Si
   const accountsTotal = accounts.reduce((a, x) => a + x.total, 0);
   const capital = cfg.capital ?? accountsTotal;
 
-  // 本地可调输入：仅预填值「从无到有」时采纳一次，避免行情轮询刷新打断手动修改
-  const [px, setPx] = useState<number | null>(price ?? null);
+  // 自动预填始终跟随有效报价；手动改价后保留用户输入
+  const [manualPx, setManualPx] = useState<number | null | undefined>(undefined);
+  const px = manualPx === undefined ? price ?? null : manualPx;
   const [sp, setSp] = useState<number | null>(stop ?? null);
-  const priceSeen = useRef(price != null);
   const stopSeen = useRef(stop != null);
-  useEffect(() => {
-    if (price != null && !priceSeen.current) { setPx(price); priceSeen.current = true; }
-  }, [price]);
   useEffect(() => {
     if (stop != null && !stopSeen.current) { setSp(stop); stopSeen.current = true; }
   }, [stop]);
@@ -65,7 +62,7 @@ export default function PositionSizer({ code, name, price, atr, stop, tier }: Si
   const tierShares = tierSize != null && px != null && px > 0 ? Math.floor(capital * tierSize / px / 100) * 100 : null;
 
   const reset = () => {
-    setPx(price ?? null);
+    setManualPx(undefined);
     setSp(stop ?? null);
   };
 
@@ -89,7 +86,7 @@ export default function PositionSizer({ code, name, price, atr, stop, tier }: Si
         </label>
         <label className="sizer-field">
           <span>入场价</span>
-          <InputNumber className="num" min={0.01} step={0.01} value={px} onChange={(v) => setPx(typeof v === 'number' ? v : null)} />
+          <InputNumber className="num" min={0.01} step={0.01} value={px} onChange={(v) => setManualPx(typeof v === 'number' ? v : null)} />
         </label>
         <label className="sizer-field">
           <span>止损价{atr != null && sp == null ? '（入场 − 2.5ATR）' : ''}</span>
@@ -194,7 +191,7 @@ export function PositionSizerCard({ options, initialCode }: { options: { value: 
         {code && !loading && shown && <span className="tag tag-accent">{shown.tier ? `${shown.tier.level} 级` : '分级缺失'}</span>}
       </div>
       {code && shown ? (
-        <PositionSizer code={code} name={name?.replace(/\s*\(.*/, '')} price={shown.price} atr={shown.atr} stop={shown.stop} tier={shown.tier} />
+        <PositionSizer key={code} code={code} name={name?.replace(/\s*\(.*/, '')} price={shown.price} atr={shown.atr} stop={shown.stop} tier={shown.tier} />
       ) : (
         <div className="sizer-warn">{!code ? '选择股票后自动填入现价、周ATR 与引擎止损线' : '数据拉取中…'}</div>
       )}

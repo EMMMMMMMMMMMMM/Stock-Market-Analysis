@@ -20,7 +20,7 @@ type QueryResult = { status: 'ok'; quote: LiveQuote } | { status: 'notfound' } |
 /** 代码查询状态：idle 未满 6 位 / loading 查询中 / 其余为接口结果 */
 type QueryState = { status: 'idle' } | { status: 'loading' } | QueryResult;
 
-/** 行情数字安全格式化：存量自选记录可能缺数字字段（行情接口不可达时 rowOf 直接返回存量值），缺失/非有限值显示 — 占位 */
+/** 行情数字安全格式化：缺失、失效或非有限报价显示 — 占位，旧自选记录中的静态行情不得回退展示 */
 export function fmtNum(v: number | undefined, suffix = ''): string {
   return typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(2)}${suffix}` : '—';
 }
@@ -110,10 +110,10 @@ export default function StockCenter() {
 
   /** 实时行情覆盖展示字段（名称/分组等保留用户配置） */
   const rowOf = (s: StockInfo): StockInfo => {
-    const q = live[s.code];
+    const q = liveOk ? live[s.code] : undefined;
     return q
       ? { ...s, price: q.price, changePct: q.changePct, volumeRatio: q.volumeRatio, turnover: q.turnover }
-      : s;
+      : { ...s, price: undefined, changePct: undefined, volumeRatio: undefined, turnover: undefined };
   };
 
   // Tab 序列：全部 | 自定义分组（空分组也显示）| 未分组；未分组个股仅在「全部/未分组」出现
@@ -217,7 +217,7 @@ export default function StockCenter() {
           <div className="page-sub">
             共 {stocks.length} 只 · 行内迷你分时走势（盘中 10s 刷新）· 点击行跳转详情页查看完整分时图
             <span className={`tag ${liveOk ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
-              {liveOk ? (delayed ? '延迟行情 L15 · 3s 自动刷新' : '实时行情 · 3s 自动刷新') : '模拟数据（行情接口不可达）'}
+              {liveOk ? (delayed ? '延迟行情 L15 · 3s 自动刷新' : '实时行情 · 3s 自动刷新') : '行情接口不可达'}
             </span>
           </div>
         </div>
