@@ -330,11 +330,12 @@ export default function IntradayChartSVG({ data, height = 360, code, signals = [
             ))}
 
             {/* 底部时间刻度：轴规格的百分比位置 → 锚点对齐（首左对齐/中居中/末右对齐） */}
-            {axis.ticks.map((t) => {
+            {/* 窄图保留起止时刻，宽度足够时再显示中间刻度，避免侧栏挤占后文字重叠。 */}
+            {axis.ticks.filter((_, i, ticks) => W >= 420 || i === 0 || i === ticks.length - 1 || (W >= 260 && i === Math.floor(ticks.length / 2))).map((t) => {
               const cx = PLOT_PAD_LEFT + (t.left / 100) * geo.plotW;
               const anchor = t.tf === 'none' ? 'start' : t.tf === 'translateX(-100%)' ? 'end' : 'middle';
               return (
-                <text key={`tk-${t.text}`} x={cx} y={height - 5} textAnchor={anchor} fontSize={11} fill={LABEL}>{t.text}</text>
+                <text className="intraday-axis-tick" key={`tk-${t.text}`} x={cx} y={height - 5} textAnchor={anchor} fontSize={11} fill={LABEL}>{t.text}</text>
               );
             })}
 

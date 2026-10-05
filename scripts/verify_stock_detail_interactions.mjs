@@ -2,7 +2,7 @@
  * 个股详情与分时洞察、产业链拓扑、强弱反差透视全矩阵端到端浏览器自动化验收
  * 严格对拍 §七 A1~A10 验收标准矩阵：
  * A1. 路由与原有图表冒烟（分时/日K/周K/月K/年K 切换、手绘 SVG、十字光标、Console Error = 0）
- * A2. 图层筛选器模拟点击与本地偏好持久化（默认开 B/S 关洞察与动效、换股/刷新偏好保留、恢复默认）
+ * A2. 图层筛选器模拟点击与本地偏好持久化（默认开 B/S 关洞察，播放入口独立、换股/刷新偏好保留、恢复默认）
  * A3. 日 K 分时总结链路（点击日 K 柱呼出、弹窗三态、source/granularity/cacheHit 标签展示）
  * A4. 收盘后分时动效播放链路（14:59 不触发动效、15:01 动效触发与保护、周期切换自动停止）
  * A5. 强弱反差透视看板（A 侧自动填入、双曲线折线、承接力对比雷达、病灶诊断卡片、异常三态）
@@ -243,28 +243,24 @@ try {
   await waitText('分时走势');
 
   await clickButton('图表标注筛选');
-  await waitText('收盘后分时动效播放');
+  await waitText('最高/最低、量峰与均价线');
   assert.equal(await checkboxChecked('B/S 标记'), true, 'B/S 标记首次默认开启');
   assert.equal(await checkboxChecked('最高/最低、量峰与均价线'), false, '结构洞察首次默认关闭');
-  assert.equal(await checkboxChecked('收盘后分时动效播放'), false, '分时动效首次默认关闭');
 
   // 勾选偏好
   await clickCheckbox('最高/最低、量峰与均价线');
-  await clickCheckbox('收盘后分时动效播放');
 
   // 跨股票验证偏好持久化
   await page.goto(`${APP_URL}/stock/688256`, { waitUntil: 'domcontentloaded' });
   await waitText('分时走势');
   await clickButton('图表标注筛选');
-  await waitText('收盘后分时动效播放');
+  await waitText('最高/最低、量峰与均价线');
   assert.equal(await checkboxChecked('最高/最低、量峰与均价线'), true, '结构洞察跨股偏好保持');
-  assert.equal(await checkboxChecked('收盘后分时动效播放'), true, '动效开关跨股偏好保持');
 
   // 点击恢复默认
   await clickButton('恢复默认');
   assert.equal(await checkboxChecked('B/S 标记'), true, '恢复默认后 B/S 开启');
   assert.equal(await checkboxChecked('最高/最低、量峰与均价线'), false, '恢复默认后洞察关闭');
-  assert.equal(await checkboxChecked('收盘后分时动效播放'), false, '恢复默认后动效关闭');
   await page.screenshot({ path: join(tmpdir(), 'verify-a2-layers.png') });
   console.log('   ✓ 图层筛选器默认态合规、跨股跨刷新本地持久化生效、恢复默认正常');
 
@@ -281,13 +277,8 @@ try {
   await waitText('分时走势');
   await page.waitForSelector('.kline-chart-area svg');
 
-  // 开启收盘后动效开关
-  await clickButton('图表标注筛选');
-  await waitText('收盘后分时动效播放');
-  if (!(await checkboxChecked('收盘后分时动效播放'))) {
-    await clickCheckbox('收盘后分时动效播放');
-  }
-  await page.keyboard.press('Escape');
+  // 未收盘时独立播放按钮禁用，旧图表点击入口也不能启动。
+  assert.equal(await page.$eval('button[aria-label="收盘后分时播放动效"]', (button) => button.disabled), true, '14:59 播放按钮必须禁用');
 
   // 14:59 点击分时图主体不得触发播放
   const intradaySvg1459 = await page.$('.kline-chart-area svg');
@@ -308,9 +299,8 @@ try {
   await waitText('分时走势');
   await page.waitForSelector('.kline-chart-area svg');
 
-  const intradaySvg1505 = await page.$('.kline-chart-area svg');
-  const iBox1505 = await intradaySvg1505.boundingBox();
-  await page.mouse.click(iBox1505.x + iBox1505.width * 0.5, iBox1505.y + iBox1505.height * 0.5);
+  assert.equal(await page.$eval('button[aria-label="收盘后分时播放动效"]', (button) => button.disabled), false, '收盘后播放按钮应开放');
+  await page.click('button[aria-label="收盘后分时播放动效"]');
 
   // 强断言：15:05 点击后必须出现“暂停/停止”，若未触发则直接超时 fail，严禁任何跳过
   await page.waitForFunction(() => {
@@ -343,7 +333,7 @@ try {
   }, { timeout: 5000 });
 
   // 再次触发播放，然后切换到日 K，强断言播放被自动停止
-  await page.mouse.click(iBox1505.x + iBox1505.width * 0.5, iBox1505.y + iBox1505.height * 0.5);
+  await page.click('button[aria-label="收盘后分时播放动效"]');
   await page.waitForFunction(() => {
     const buttons = [...document.querySelectorAll('button')];
     return buttons.some((b) => (b.innerText || b.textContent || '').replace(/\s+/g, '').includes('暂停'));
@@ -733,7 +723,7 @@ try {
   await waitText('分时走势');
   await page.waitForSelector('.kline-chart-area svg', { timeout: 10000 });
   await clickButton('图表标注筛选');
-  await waitText('收盘后分时动效播放');
+  await waitText('最高/最低、量峰与均价线');
   await page.keyboard.press('Escape');
   await page.setViewport({ width: 1440, height: 900 });
   console.log('   ✓ 桌面宽屏与 768 窄屏切换下布局自适应稳定');

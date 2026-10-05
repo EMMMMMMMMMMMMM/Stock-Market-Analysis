@@ -70,6 +70,12 @@ function save(db) {
 const app = express();
 app.use(cors());
 app.use(express.json());
+const { createEtfHoldingsRouter } = require('./etfHoldingsRouter');
+const { createAnnouncementsRouter } = require('./companyAnnouncementsRouter');
+app.use('/api', createAnnouncementsRouter());
+const { createDetailMarketRouter } = require('./detailMarketRouter');
+app.use(createDetailMarketRouter());
+app.use(createEtfHoldingsRouter());
 const marketPanelsRouter = require('./marketPanelsRouter');
 app.use(marketPanelsRouter);
 const { createMinutesStreamRouter } = require('./minutesStreamRouter');

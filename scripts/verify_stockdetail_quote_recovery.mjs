@@ -30,7 +30,7 @@ try {
   await page.setRequestInterception(true);
   page.on('request', (request) => {
     const url = request.url();
-    if (url.includes('/api/qt/ulist.np/get') && new URL(url).searchParams.get('secids') === '1.600519') {
+    if (url.includes('/api/market/quotes') && new URL(url).searchParams.get('secids') === '1.600519') {
       quoteCalls++;
       const valid = recover || quoteCalls <= 2;
       request.respond({
@@ -38,7 +38,7 @@ try {
         contentType: 'application/json',
         headers: { 'Access-Control-Allow-Origin': '*' },
         body: JSON.stringify({ data: { diff: valid
-          ? [{ f12: '600519', f13: 1, f14: '贵州茅台', f2: 125862, f3: 180, f8: 120, f10: 150, f17: 124000, f22: 0 }]
+          ? [{ f12: '600519', f13: 1, f14: '贵州茅台', f2: 1258.62, f3: 1.8, f8: 1.2, f10: 1.5, f17: 1240, f22: 0 }]
           : [] } }),
       });
       return;

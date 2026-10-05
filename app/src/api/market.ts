@@ -1,11 +1,13 @@
 /**
  * 真实行情数据层（免鉴权公开接口，浏览器可直连）
  * - 日 K / 分时：腾讯行情（web.ifzq.gtimg.cn）
- * - 批量实时行情：东方财富（push2.eastmoney.com）
+ * - 国内批量行情：本地服务代理腾讯／东方财富；全球行情：东方财富
  * 均为按需拉取，失败抛错由调用方按三态渲染（加载中/数据/失败重试）
  */
 import type { FundFlowDay, IntradayItem, KLineItem } from '../core/types';
 import { llmChat, llmJson } from './llm';
+import { fetchDomesticQuotes } from './domesticQuotes';
+import type { QuoteSource } from './dataSources';
 
 /** 资金流类型再导出（types.ts 定义，供调用方从 market 统一引入） */
 export type { FundFlowDay } from '../core/types';
@@ -156,20 +158,24 @@ export interface OrderLevel {
   vol: number;
 }
 
-/** 实时行情快照（东财批量接口，f2/f3/f8/f10/f22 为放大 100 倍的定点数） */
+/** 实时行情快照，价格为元、涨跌和换手为百分点。 */
 export interface LiveQuote {
   name: string;
   price: number;
   changePct: number;
   volumeRatio: number;
   turnover: number;
+  amount?: number | null; // 成交额，单位元；源缺失保持空值
+  source?: string; // 真实报价来源
+  sourceId?: string; // 具体接口标识，用于切源一致性核验
+  asOf?: string | null; // 源报价时间，不以获取时间替代
   open?: number | null; // 当日开盘价（止损盯守跳空判定用；停牌/无此字段为 null，缺失按触及处理）
   vel5m?: number;       // 五分钟涨速 %（f22 交易所现算，异动检测用；全球品种无此字段缺省不设）
   bids?: OrderLevel[];
   asks?: OrderLevel[];
 }
 
-export async function fetchQuotes(codes: string[], signal?: AbortSignal): Promise<Record<string, LiveQuote>> {
+export async function fetchQuotes(codes: string[], signal?: AbortSignal, source: QuoteSource = 'auto'): Promise<Record<string, LiveQuote>> {
   if (codes.length === 0) return {};
   const out: Record<string, LiveQuote> = {};
   const jobs: Promise<void>[] = [];
@@ -192,29 +198,11 @@ export async function fetchQuotes(codes: string[], signal?: AbortSignal): Promis
         }
       }));
   }
-  // A 股（含带路由前缀）：定点模式（f2/f3/f8/f10/f22 放大 100 倍，f17 开盘价同定点）
-  // 匹配键用 secid（f13 市场 + f12 代码）：bareCode 在 sh000001 上证指数与 sz000001 平安银行
-  // 同码时后者覆盖前者（2026-09-07 实测实锤），secid 可消歧
-  const cns = codes.filter((c) => !isGlobalCode(c));
-  if (cns.length > 0) {
-    jobs.push(emGet<EmUlistResp>(`/api/qt/ulist.np/get?secids=${cns.map(secidOf).join(',')}&fields=f2,f3,f8,f10,f12,f13,f14,f17,f22`, signal)
-      .then((j) => {
-        const inputOf = new Map(cns.map((c) => [secidOf(c), c]));
-        for (const d of j.data?.diff ?? []) {
-          const input = inputOf.get(`${d.f13}.${d.f12}`);
-          if (!input || typeof d.f2 !== 'number' || d.f2 <= 0) continue; // 停牌/退市/已切换代码无有效报价
-          out[input] = {
-            name: String(d.f14 ?? input),
-            price: emPrice(bareCode(input), d.f2 as number),
-            changePct: (d.f3 as number) / 100,
-            volumeRatio: (d.f10 as number) / 100,
-            turnover: (d.f8 as number) / 100,
-            open: typeof d.f17 === 'number' && d.f17 > 0 ? emPrice(bareCode(input), d.f17 as number) : null,
-            vel5m: typeof d.f22 === 'number' ? d.f22 / 100 : 0,
-          };
-        }
-      }));
-  }
+  // 国内证券经本地多源报价，按市场与代码消歧，浮点元直取。
+  const cns = codes.filter(c => !isGlobalCode(c));
+  if (cns.length) jobs.push(fetchDomesticQuotes(cns.map(secidOf), signal, source).then(quotes => {
+    for (const code of cns) if (quotes[secidOf(code)]) out[code] = quotes[secidOf(code)];
+  }));
   await Promise.all(jobs);
   if (Object.keys(out).length === 0) throw new Error('行情数据为空');
   return out;
@@ -581,22 +569,23 @@ interface EmFflowResp {
  * 策略：先试 push2his（完整历史，浏览器可能不可达），
  * 失败则用 push2/push2delay（仅当日），历史 N-1 日由调用方按空态处理
  */
-export async function fetchFundFlow(code: string, lmt = 5): Promise<{ data: FundFlowDay[]; real: boolean }> {
+export async function fetchFundFlow(code: string, lmt = 5, signal?: AbortSignal): Promise<{ data: FundFlowDay[]; real: boolean }> {
   const secid = secidOf(code);
   const fields2 = 'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65';
   const path = `/api/qt/stock/fflow/daykline/get?secid=${secid}&lmt=${lmt}&klt=101&fields1=f1,f2,f3,f7&fields2=${fields2}`;
 
   // 尝试 push2his（完整历史）
   try {
-    const j = await getJSON<EmFflowResp>('https://push2his.eastmoney.com' + path);
+    const j = await getJSON<EmFflowResp>('https://push2his.eastmoney.com' + path, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) });
     const lines = j.data?.klines;
     if (Array.isArray(lines) && lines.length > 0) {
       return { data: parseFflowLines(lines), real: true };
     }
   } catch { /* 落到降级 */ }
+  if (signal?.aborted) throw new Error('资金请求已取消');
 
   // 降级：push2/push2delay（仅当日数据）
-  const j = await emGet<EmFflowResp>(path);
+  const j = await emGet<EmFflowResp>(path, signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000));
   const lines = j.data?.klines;
   if (Array.isArray(lines) && lines.length > 0) {
     return { data: parseFflowLines(lines), real: true };
@@ -628,7 +617,7 @@ function parseFflowLines(lines: string[]): FundFlowDay[] {
 /** 个股新闻条目（东财个股新闻列表，情感由关键词规则分类） */
 export interface StockNewsItem {
   id: string;        // Art_Code，唯一键
-  time: string;      // MM-DD HH:mm
+  time: string;      // YYYY-MM-DD HH:mm，避免跨年消息混淆
   title: string;
   sentiment: 'bull' | 'bear' | 'neutral';
   source: string;
@@ -678,19 +667,22 @@ function newsSourceOf(url: string): string {
  * 覆盖 Referer，不依赖 3210 服务）→ 本地服务代理（vite /api 代理 → server 3210 转发）
  * 返回空列表抛错，由调用方按三态渲染失败面板
  */
-export async function fetchStockNews(code: string, limit = 8): Promise<StockNewsItem[]> {
+export async function fetchStockNews(code: string, limit = 8, signal?: AbortSignal): Promise<StockNewsItem[]> {
   const mTypeAndCode = secidOf(code);
   const qs = `client=web&biz=web_news_list&mTypeAndCode=${mTypeAndCode}&pageSize=20&pageNumber=1&type=0`;
   let j: EmNewsResp;
+  const request = (url: string, init?: RequestInit) => getJSON<EmNewsResp>(url, { ...init, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) });
   try {
-    j = await getJSON<EmNewsResp>(`https://np-listapi.eastmoney.com/comm/web/getListInfo?${qs}`, {
+    j = await request(`https://np-listapi.eastmoney.com/comm/web/getListInfo?${qs}`, {
       referrerPolicy: 'no-referrer', // 浏览器默认带 localhost 来源会被东财 WAF 以 567 拒绝
     });
   } catch {
+    if (signal?.aborted) throw new Error('消息请求已取消');
     try {
-      j = await getJSON<EmNewsResp>(`/emnews/comm/web/getListInfo?${qs}`);
+      j = await request(`/emnews/comm/web/getListInfo?${qs}`);
     } catch {
-      j = await getJSON<EmNewsResp>(`/api/news/${code}`);
+      if (signal?.aborted) throw new Error('消息请求已取消');
+      j = await request(`/api/news/${code}`);
     }
   }
   const seen = new Set<string>();
@@ -702,7 +694,7 @@ export async function fetchStockNews(code: string, limit = 8): Promise<StockNews
     const t = n.Art_ShowTime ?? '';
     items.push({
       id: n.Art_Code,
-      time: t.length >= 16 ? `${t.slice(5, 10)} ${t.slice(11, 16)}` : t,
+      time: t.length >= 16 ? t.slice(0, 16) : t,
       title: n.Art_Title,
       sentiment: classifyNewsSentiment(n.Art_Title),
       source: newsSourceOf(n.Art_OriginUrl),

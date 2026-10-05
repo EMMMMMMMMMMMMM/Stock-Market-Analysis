@@ -1,16 +1,26 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { Button, Modal, Form, InputNumber, Select, Checkbox, Popconfirm, Segmented } from 'antd';
 import { ArrowLeftOutlined, BellOutlined, StarOutlined, StarFilled, ExperimentOutlined } from '@ant-design/icons';
 import { AIAnalysisDrawer } from '../components/aiAnalysis';
 import KLineChartSVG, { type PolyLine } from '../components/KLineChartSVG';
-import IntradayInsightChart from '../components/IntradayInsightChart';
+import IntradayInsightChart, { type IntradayInsightChartHandle } from '../components/IntradayInsightChart';
+import IntradayPlaybackButton from '../components/IntradayPlaybackButton';
 import IntradayInsightModal from '../components/IntradayInsightModal';
 import CapitalContrastModal from '../components/CapitalContrastModal';
 import ChartLayerControls, { loadChartLayers, saveChartLayers, type ChartLayers } from '../components/ChartLayerControls';
 import DataStateView from '../components/DataStateView';
+import FundFlowPanel from '../components/stockDetail/FundFlowPanel';
+import DataSourceSelector from '../components/stockDetail/DataSourceSelector';
+import { useDetailSources } from '../hooks/useDetailSources';
+import { useStockQuote } from '../hooks/useStockQuote';
+import { useDetailFundFlow } from '../hooks/useDetailFundFlow';
+import ResistancePanel from '../components/stockDetail/ResistancePanel';
+import NewsPanel from '../components/stockDetail/NewsPanel';
+import EtfHoldingsPanel from '../components/stockDetail/EtfHoldingsPanel';
+import '../components/stockDetail/detail.css';
 import EqualScrollPanel from '../components/EqualScrollPanel';
-import { resistanceLevels, resToRefLine, type ResLevel } from '../core/resistance';
+import { resistanceLevels, resToRefLine } from '../core/resistance';
 import { topDivergences, type DivergenceSignal } from '../core/divergence';
 import { detectTopPatterns, type TopPattern } from '../core/patterns';
 import { topSignal, type TopSignal } from '../core/top_scoring';
@@ -21,9 +31,9 @@ import ResonanceCard from '../components/ResonanceCard';
 import SectorMatrixPanel from '../components/SectorMatrixPanel';
 import TraderProfilerModal from '../components/TraderProfilerModal';
 import { buildChipLooseningEvents, supportsChipLooseningCode } from '../core/chipLoosening';
-import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type FundFlowDay, type TradeMark, type SurgeMarker } from '../core/types';
+import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type TradeMark, type SurgeMarker } from '../core/types';
 import { buildSellProtocol, REFLOW_PCT, windowRuleText, type RotationState, type SellProtocolView } from '../core/sellProtocol';
-import { fetchDailyKLine, fetchIntraday, fetchQuotes, fetchKLine, fetchOrderBook, fetchFundFlow, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type LiveQuote, type OrderLevel, type SectorInfo } from '../api/market';
+import { fetchDailyKLine, fetchIntraday, fetchKLine, fetchOrderBook, fetchSector, fetchStockNews, enhanceNewsSentiment, isMarketOpen, isGlobalCode, indexNameOf, globalNameOf, type OrderLevel, type SectorInfo } from '../api/market';
 import { startFreshPoll } from '../utils/poll';
 import { indicatorReadouts, refLines, nearestRefLine, crossSignals, realSignals, intradaySignals, tier41, atrRatioOf, atrSeries, tOverlay, isEtfCode, engineWeeklySignals, pendingDailySignal, injectLiveWeek, dateStrLocal, mondayOf, STOP_EXIT_REASONS, type RefLine, type SignalPoint, type SignalSource, type IntradaySignalPoint } from '../core/indicators';
 import { getChain, getChainAsync, hasLocalChain, type ChainResult, type StockNews } from '../core/sector';
@@ -51,19 +61,6 @@ const fmtDvVol = (v1: number, v2: number) =>
   v1 >= 10000
     ? `${(v1 / 10000).toFixed(1)}→${(v2 / 10000).toFixed(1)}万手`
     : `${Math.round(v1)}→${Math.round(v2)}手`;
-
-/** 压力位卡片左侧类型短标签：按名称前缀映射十路来源（两字宽对齐网格列） */
-const resTagOf = (l: ResLevel): string =>
-  l.name.startsWith('整数') ? '整数'
-    : l.name.startsWith('前高') ? '前高'
-      : l.name.startsWith('未回补') ? '缺口'
-        : l.name.startsWith('MA') ? '均线'
-          : l.name.startsWith('布林') ? '布林'
-            : l.name.startsWith('斐波') ? '斐波'
-              : l.name.startsWith('下降趋势') ? '趋势'
-                : l.name.startsWith('巨量') ? '巨量'
-                  : l.name.startsWith('持仓成本') ? '成本'
-                    : '量价';
 
 /** 压力位显示范围档位：控制卡片与图表叠加线的距离上限（评分仍用全量） */
 type ResRangeKey = 'near' | 'mid' | 'all';
@@ -139,11 +136,16 @@ export default function StockDetail() {
   // 路由可带市场前缀（sh000001）：上证指数 000001 与平安银行同码须消歧；个股纯 6 位代码行为不变
   const { code: rawCode = '' } = useParams();
   const code = /^(sh|sz)\d{6}$/.test(rawCode) ? rawCode.slice(2) : rawCode; // 展示/存储用纯代码
+  const [reloadKey, setReloadKey] = useState(0);
+  const supportsFunds = /^\d{6}$/.test(code) && !indexNameOf(rawCode) && !isGlobalCode(rawCode);
+  const canUseSina = supportsFunds && !isEtfCode(code) && !/^[489]|^92/.test(code);
+  const sourceSelection = useDetailSources(canUseSina);
   const navigate = useNavigate();
   const navType = useNavigationType();
   const { addRule } = useAlerts();
   // 默认落在分时 tab（盘中场景最常用），日/周/月 K 仍可手动切换
   const [period, setPeriod] = useState<TabKey>('intraday');
+  const intradayChartRef = useRef<IntradayInsightChartHandle>(null);
   const [layerSettings, setLayerSettings] = useState<Record<TabKey, ChartLayers>>(() => ({
     intraday: loadChartLayers('intraday'), day: loadChartLayers('day'), week: loadChartLayers('week'), month: loadChartLayers('month'), year: loadChartLayers('year'),
   }));
@@ -164,7 +166,6 @@ export default function StockDetail() {
     setDailyState('loading');
     setRealIntraday(null);
     setIntradayState('loading');
-    setQuoteCache(null);
     setOrderBook(null);
     setSectorState(null);
     setSectorCode(null);
@@ -191,14 +192,8 @@ export default function StockDetail() {
   const [realIntraday, setRealIntraday] = useState<IntradayItem[] | null>(null);
   // 日 K 请求版本序号：单调递增防御竞态倒灌，Hook 确认收盘新日 K 时递增，杜绝页面初始慢请求覆盖新日 K
   const dailyReqSeqRef = useRef(0);
-  // 报价与代码绑定存储，仅当代码完全匹配时渲染，换股时立即清空旧报价
-  const [quoteCache, setQuoteCache] = useState<{ code: string; quote: LiveQuote } | null>(null);
-  const liveQuote = quoteCache?.code === rawCode ? quoteCache.quote : null;
-  const [quoteStatusCache, setQuoteStatusCache] = useState<{ code: string; status: 'loading' | 'ok' | 'fail' } | null>(null);
-  const quoteStatus = quoteStatusCache?.code === rawCode ? quoteStatusCache.status : 'loading';
-  const quoteRequestSeqRef = useRef(0);
-
   const validCode = /^\d{6}$/.test(code) || isGlobalCode(rawCode);
+  const { quote: liveQuote, state: quoteStatus } = useStockQuote(rawCode, validCode, sourceSelection.quoteSource, reloadKey);
 
   // 收盘扫描跨时段持续监听、日 K 原子核验与诊断刷新生命周期
   const {
@@ -229,7 +224,6 @@ export default function StockDetail() {
   const [dailyState, setDailyState] = useState<'loading' | 'ok' | 'fail'>('loading');
   const [intradayState, setIntradayState] = useState<'loading' | 'ok' | 'fail'>('loading');
   // 失败重试计数：递增触发日K/分时/现价/资金流全量重拉，并清空周/月 K 缓存
-  const [reloadKey, setReloadKey] = useState(0);
   // 周/月 K 由腾讯接口拉取，缓存与代码绑定（渲染期派生，切换股票不串台）：
   // undefined 未加载 / null 失败回退聚合 / 数组成功
   const [weekCache, setWeekCache] = useState<{ code: string; data: KLineItem[] | null } | null>(null);
@@ -249,32 +243,13 @@ export default function StockDetail() {
       })
       .catch(() => {
         if (alive && reqVer >= dailyReqSeqRef.current) {
+          setDailyCache({ code: rawCode, data: [] });
           setDailyState('fail');
         }
       });
     fetchIntraday(rawCode)
       .then((d) => { if (alive) { setRealIntraday(d); setIntradayState('ok'); } })
       .catch(() => { if (alive) setIntradayState('fail'); });
-    setQuoteStatusCache({ code: rawCode, status: 'loading' });
-    const quoteRequestSeq = ++quoteRequestSeqRef.current;
-    fetchQuotes([rawCode])
-      .then((q) => {
-        if (!alive || quoteRequestSeq !== quoteRequestSeqRef.current) return;
-        const quote = q[rawCode];
-        if (quote && Number.isFinite(quote.price) && quote.price > 0 && Number.isFinite(quote.changePct)) {
-          setQuoteCache({ code: rawCode, quote });
-          setQuoteStatusCache({ code: rawCode, status: 'ok' });
-        } else {
-          setQuoteCache(null);
-          setQuoteStatusCache({ code: rawCode, status: 'fail' });
-        }
-      })
-      .catch(() => {
-        if (alive && quoteRequestSeq === quoteRequestSeqRef.current) {
-          setQuoteCache(null);
-          setQuoteStatusCache({ code: rawCode, status: 'fail' });
-        }
-      });
     fetchOrderBook(rawCode)
       .then((ob) => { if (alive && ob) setOrderBook(ob); })
       .catch(() => {});
@@ -282,36 +257,12 @@ export default function StockDetail() {
   }, [rawCode, validCode, reloadKey]);
   // 失败重试：三态复位 + 周/月/资金流缓存清空后重拉
   const retryFetch = () => {
-    quoteRequestSeqRef.current++;
-    setQuoteCache(null);
-    setQuoteStatusCache({ code: rawCode, status: 'loading' });
     setDailyState('loading');
     setIntradayState('loading');
     setWeekCache(null);
     setMonthCache(null);
-    setFundCache(null);
     setReloadKey((k) => k + 1);
   };
-  // 盘中现价轮询：3s 节奏 + 新鲜度保底（常规超时立即取消换新 / 替补宽限一轮 / 两周期强制重发；休市跳过）
-  useEffect(() => {
-    if (!validCode) return;
-    return startFreshPoll(async (signal) => {
-      const quoteRequestSeq = ++quoteRequestSeqRef.current;
-      try {
-        const q = await fetchQuotes([rawCode], signal);
-        if (signal.aborted || quoteRequestSeq !== quoteRequestSeqRef.current) return;
-        const quote = q[rawCode];
-        if (!quote || !Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(quote.changePct)) throw new Error('实时报价为空');
-        setQuoteCache({ code: rawCode, quote });
-        setQuoteStatusCache({ code: rawCode, status: 'ok' });
-      } catch {
-        if (!signal.aborted && quoteRequestSeq === quoteRequestSeqRef.current) {
-          setQuoteCache(null);
-          setQuoteStatusCache({ code: rawCode, status: 'fail' });
-        }
-      }
-    }, 3_000, { active: isMarketOpen });
-  }, [rawCode, validCode]);
   // 盘中分时轮询：5s 节奏 + 新鲜度保底（分钟粒度数据源；停在分时 tab 时才刷新，离开即停）
   useEffect(() => {
     if (!validCode || period !== 'intraday') return;
@@ -433,18 +384,20 @@ export default function StockDetail() {
   const readouts = useMemo(() => indicatorReadouts(daily), [daily]);
   // 个股消息面：真实东财新闻列表（关键词情感分类）；data 为 null 表示拉取失败（不再回退模拟数据）
   // 缓存与代码绑定（切换股票不串台），与周/月 K 缓存同款模式
+  const [newsReload, setNewsReload] = useState(0);
   const [newsState, setNewsState] = useState<{ code: string; data: StockNews[] | null } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetchStockNews(rawCode)
+    const ctrl = new AbortController();
+    fetchStockNews(rawCode, 20, ctrl.signal)
       .then((items) => { if (!cancelled) setNewsState({ code: rawCode, data: items }); })
       .catch(() => { if (!cancelled) setNewsState({ code: rawCode, data: null }); });
-    return () => { cancelled = true; };
-  }, [rawCode]);
+    return () => { cancelled = true; ctrl.abort(); };
+  }, [rawCode, newsReload]);
   // undefined = 加载中（含切换股票）/ null = 失败 / 数组 = 数据
   const news = newsState?.code === rawCode ? newsState.data : undefined;
   const newsReal = news != null;
-  const retryNews = () => setNewsState(null);
+  const retryNews = () => { setNewsState(null); setNewsReload(n => n + 1); };
   // AI 情感增强（#5C）：关键词结果先展示，LLM 批量分类返回后原地更新标签（失败静默保持规则结果）
   const newsRef = useRef<StockNews[]>([]);
   newsRef.current = news ?? [];
@@ -661,28 +614,15 @@ export default function StockDetail() {
   );
   // 逐条显隐：卡片前复选框控制单条压力线是否叠加到日K（取消勾选后卡片淡化保留、图线移除）
   const [hiddenRes, setHiddenRes] = useState<Set<string>>(() => new Set());
-  const toggleRes = (key: string) =>
-    setHiddenRes((prev) => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
+  const toggleRes = (key: string) => setHiddenRes(prev => {
+    const next = new Set(prev);
+    next.has(key) ? next.delete(key) : next.add(key);
+    return next;
+  });
   // 图上实际叠加的压力线：范围档位 + 逐条复选框双重过滤
   const chartRes = useMemo(() => shownRes.filter((l) => !hiddenRes.has(l.key)), [shownRes, hiddenRes]);
   // 悬浮高亮联动：悬浮图表压力线或左侧卡片时，其他压力线与形态骨架降半透明、命中线加亮
   const [hoverResKey, setHoverResKey] = useState<string | null>(null);
-  // 压力位列表内部滚动（三栏等高，超出部分滚）：提示条在未滚到底时显示
-  const resScrollRef = useRef<HTMLDivElement>(null);
-  const [resMore, setResMore] = useState(false);
-  useLayoutEffect(() => {
-    const el = resScrollRef.current;
-    if (!el) { setResMore(false); return; }
-    const check = () => setResMore(el.scrollTop + el.clientHeight < el.scrollHeight - 2);
-    check();
-    const ro = new ResizeObserver(check);  // 面板宽度变化导致卡片换行/scrollHeight 变化
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [shownRes, resRange, dailySt]);
   // V4.2 P1 顶背离 + 顶部形态：均基于日 K（形态是周期级结构，分时图已决策不纳入）
   const divergences = useMemo(() => topDivergences(daily), [daily]);
   const topPatterns = useMemo(() => detectTopPatterns(daily), [daily]);
@@ -759,22 +699,8 @@ export default function StockDetail() {
       : klineView.state === 'fail' ? { cls: 'tag-warn', text: '拉取失败' }
       : { cls: '', text: klineView.state === 'empty' ? '暂无数据' : '加载中' };
 
-  // 买入资金信息：真实东财资金流（缓存与代码绑定，切换股票不串台；三态占位：加载中骨架/失败面板，不再回退模拟）
-  // 拉取 20 日：前 5 日供卖出协议吸筹判定、信号后 2 日供熔断判定，展示仍取最近 5 日
-  const [fundCache, setFundCache] = useState<{ code: string; data: FundFlowDay[] | null } | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetchFundFlow(rawCode, 20)
-      .then(({ data }) => { if (!cancelled) setFundCache({ code: rawCode, data }); })
-      .catch(() => { if (!cancelled) setFundCache({ code: rawCode, data: null }); });
-    return () => { cancelled = true; };
-  }, [rawCode, reloadKey]);
-  const fundFlow = fundCache?.code === rawCode ? fundCache.data : null;
-  const fundState: 'loading' | 'ok' | 'fail' = !validCode
-    ? 'fail'
-    : fundFlow ? 'ok' : fundCache?.code === rawCode ? 'fail' : 'loading';
-  const todayFlow = fundFlow?.at(-1);
-  const flowSum5 = fundFlow?.slice(-5).reduce((a, d) => a + d.main, 0) ?? 0;
+  const { data: fundDetails, state: fundState } = useDetailFundFlow(code, validCode && supportsFunds, sourceSelection.fundSource, reloadKey);
+  const fundFlow = fundDetails?.protocolData ?? null;
 
   // 轮动状态（引擎每日 15:12 落盘；服务未启动或未生成为 null，卖出协议走通用分支）
   const [rotCache, setRotCache] = useState<{ got: boolean; data: RotationState | null }>({ got: false, data: null });
@@ -937,7 +863,7 @@ export default function StockDetail() {
             {name} <span className="num detail-code">{code}</span>
             {headQuote && (
               <span className={`num detail-price ${headQuote.changePct >= 0 ? 'up' : 'down'}`}>
-                {headQuote.price.toFixed(2)}
+                {headQuote.price.toFixed(etf ? 3 : 2)}
                 {' '}
                 {headQuote.changePct >= 0 ? '+' : ''}{headQuote.changePct.toFixed(2)}%
               </span>
@@ -946,8 +872,14 @@ export default function StockDetail() {
               ? <span className="detail-price">现价加载中…</span>
               : <span className="detail-price">现价拉取失败 <button className="ghost-btn" onClick={retryFetch}>重试</button></span>)}
           </div>
+          <div className="detail-meta">
+            成交额 {headQuote?.amount != null ? `${(headQuote.amount / 100000000).toFixed(2)} 亿` : '—'}
+            {headQuote?.source && ` · ${headQuote.source}`}
+            {' · '}行情时间 {headQuote?.asOf ? new Date(headQuote.asOf).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '源未提供'}
+          </div>
+          {!isGlobalCode(rawCode) && <DataSourceSelector selection={sourceSelection} canUseSina={canUseSina} supportsFunds={supportsFunds} actualQuote={liveQuote?.source} actualFund={fundDetails?.source} />}
           <div className="page-sub">
-            {sector
+            {etf ? 'ETF · 查看下方披露持仓与各股表现' : sector
               ? `${sector.industry}${sector.region ? ` · ${sector.region}` : ''}`
               : sector === null ? '行业信息获取失败' : '行业加载中'}
           </div>
@@ -1012,30 +944,7 @@ export default function StockDetail() {
         </div>
       )}
 
-      {/* 所属板块与个股共振分析卡 */}
-      <ResonanceCard
-        stockCode={code}
-        stockName={name}
-        stockChangePct={headQuote?.changePct}
-        volumeRatio={headQuote && 'volumeRatio' in headQuote ? headQuote.volumeRatio : undefined}
-        onSectorResolved={(sc, sn, resolution) => {
-          setSectorCode(sc);
-          setSectorName(sn);
-          if (resolution) {
-            setSectorResolveStatus(resolution.status);
-            setSectorResolveError(resolution.error || null);
-          } else {
-            setSectorResolveStatus(sc ? 'success' : 'no_sector');
-            setSectorResolveError(null);
-          }
-        }}
-        retryTrigger={sectorRetryTrigger}
-        onOpenProfiler={(c) => {
-          setProfilerTarget(c);
-          setProfilerOpen(true);
-        }}
-      />
-
+      <div className="detail-chart-panel">
       {/* K 线区 + 周期切换 + 参考线勾选 */}
       <section className="panel sec" style={{ marginBottom: 16 }}>
         <div className="kline-head">
@@ -1056,6 +965,7 @@ export default function StockDetail() {
               {hiddenRes.size > 0 && <Button size="small" onClick={() => setHiddenRes(new Set())}>恢复全部压力线</Button>}
               {shownRes.map((l) => <div key={l.key}><Checkbox checked={!hiddenRes.has(l.key)} onChange={() => toggleRes(l.key)}>{l.name} {l.value.toFixed(2)}</Checkbox></div>)}
             </div>} />
+            {period === 'intraday' && <IntradayPlaybackButton data={intraday} available={intradaySt === 'ok'} onPlay={() => intradayChartRef.current?.play()} />}
             <Button size="small" onClick={() => setContrastOpen(true)}>强弱对比</Button>
             {PERIODS.map((p) => (
               <button
@@ -1106,12 +1016,12 @@ export default function StockDetail() {
         </div>
         )}
         {/* V4.2 P2 顶部预警状态条：登顶概率 ≥ 中时显示，点击锚点滚动到评分面板 */}
-        <TopWarningBadge signal={topSig} />
+
         <div className="kline-ob-wrap">
           <div className="kline-chart-area" style={{ flex: 1, minWidth: 0 }}>
             {period === 'intraday'
               ? intradaySt === 'ok'
-                ? <IntradayInsightChart key={rawCode} data={intraday} code={code} signals={layers.signals ? intradaySigs : []} formingTime={marketOpen ? intraday[intraday.length - 1]?.time ?? null : null} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} tradeMarks={layers.trades ? intradayMarks : []} surgeMarkers={layers.events ? intradaySurge : []} showInsight={layers.insight} playbackEnabled={layers.playback} />
+                ? <IntradayInsightChart ref={intradayChartRef} key={rawCode} data={intraday} code={code} signals={layers.signals ? intradaySigs : []} formingTime={marketOpen ? intraday[intraday.length - 1]?.time ?? null : null} stopLine={position && stopWatch ? { value: stopWatch.stop } : null} tradeMarks={layers.trades ? intradayMarks : []} surgeMarkers={layers.events ? intradaySurge : []} showInsight={layers.insight} />
                 : <DataStateView state={intradaySt} kind="chart" height={420} onRetry={retryFetch} emptyText="今日暂无分时成交" />
               : klineView.state === 'ok' && klineView.data && klineView.data.length > 0
                 // 四周期全用纯 SVG 版（V4.2 方案 A 完成）：无 G2 实例重建开销，形态标注可原生叠加；
@@ -1119,37 +1029,53 @@ export default function StockDetail() {
                 ? <KLineChartSVG key={period} period={period} data={klineView.data} signals={layers.signals ? signals : []} tradeMarks={layers.trades ? tradeMarks : []} surgeMarkers={layers.events ? surgeMarkers : []} lines={overlayLines} polylines={patternPolylines} height={420} activeLineKey={hoverResKey} onLineHover={setHoverResKey} onBarClick={period === 'day' ? (bar) => setInsightEntry({ code: rawCode, date: bar.date }) : undefined} />
                 : <DataStateView state={klineView.state === 'ok' ? 'empty' : klineView.state} kind="chart" height={420} onRetry={retryFetch} emptyText="暂无 K 线数据" />}
           </div>
-          {period === 'day' && insightEntry && insightEntry.code === rawCode && <Button onClick={() => setInsightDate(insightEntry.date)}>分时总结 · {insightEntry.date}</Button>}
           {orderBook && (
             <div className="kline-ob-side">
               <div className="ob-side-title">
                 五档买卖盘
                 <span className="tag tag-accent" style={{ marginLeft: 6 }}>实时 · 5s</span>
               </div>
-              <OrderBook
-                bids={orderBook.bids}
-                asks={orderBook.asks}
-                currentPrice={liveQuote?.price}
-                layout="vertical"
-              />
+              <OrderBook bids={orderBook.bids} asks={orderBook.asks} currentPrice={liveQuote?.price} layout="vertical" />
             </div>
           )}
         </div>
+        {period === 'day' && insightEntry && insightEntry.code === rawCode && <Button onClick={() => setInsightDate(insightEntry.date)}>分时总结 · {insightEntry.date}</Button>}
       </section>
-      <IntradayInsightModal code={code} date={insightDate} onClose={() => setInsightDate(null)} />
-      <CapitalContrastModal code={code} open={contrastOpen} onClose={() => setContrastOpen(false)} />
+      </div>
+      <div className="detail-focus-grid">
+        <FundFlowPanel key={`fund-${rawCode}`} data={fundDetails} state={fundState} onRetry={retryFetch} etf={etf} supported={supportsFunds} />
+        <ResistancePanel key={`pressure-${rawCode}`} levels={resLevels} state={dailySt} barCount={daily.length} livePrice={curPrice > 0} basisDate={daily.at(-1)?.date} period={period} activeKey={hoverResKey} onHover={setHoverResKey} onRetry={retryFetch} />
+      </div>
+      {etf && <EtfHoldingsPanel key={rawCode} code={code} />}
+      <NewsPanel key={`news-${rawCode}`} news={news} onRetry={retryNews} companyCode={!etf && !indexNameOf(rawCode) && /^\d{6}$/.test(rawCode) ? rawCode : undefined} />
+      <details className="panel detail-more" key={`more-${rawCode}`}>
+        <summary>更多分析<span>技术指标 · 形态 · 仓位与做 T · 产业链 · 预警记录</span></summary>
+        <div className="detail-more-content">
+      {/* 所属板块与个股共振分析卡 */}
+      <ResonanceCard
+        stockCode={code}
+        stockName={name}
+        stockChangePct={headQuote?.changePct}
+        volumeRatio={headQuote && 'volumeRatio' in headQuote ? headQuote.volumeRatio : undefined}
+        onSectorResolved={(sc, sn, resolution) => {
+          setSectorCode(sc);
+          setSectorName(sn);
+          if (resolution) {
+            setSectorResolveStatus(resolution.status);
+            setSectorResolveError(resolution.error || null);
+          } else {
+            setSectorResolveStatus(sc ? 'success' : 'no_sector');
+            setSectorResolveError(null);
+          }
+        }}
+        retryTrigger={sectorRetryTrigger}
+        onOpenProfiler={(c) => {
+          setProfilerTarget(c);
+          setProfilerOpen(true);
+        }}
+      />
 
-      {/* V4.2 P0+P1+P2 三栏并排：上方压力位（数据）| 登顶概率评分（结论）| 顶背离与顶部形态（风险），
-          grid stretch 等高（上限 480px 内部滚动），窄屏折叠单列 */}
-      <div className="v42-pair v42-trio">
-        {/* V4.2 P0 压力位：现价上方压力带（十路来源），与 K 线图橙色虚线联动；范围档位过滤展示密度；
-            内容超出面板高度时列表区内部滚动，底部提示条明示剩余内容 */}
-        <section className="panel sec res-panel">
-        <div className="sec-title">
-          上方压力位
-          <span className="tag tag-warn">V4.2 P0</span>
-        </div>
-        {/* 压力位图层开关与范围已迁入图表标注筛选器 */}
+        <TopWarningBadge signal={topSig} />
         <div className="res-filter-row">
           <span className="res-period-hint">{showRes ? '压力线已开启' : '压力线已关闭'} · 范围：{RES_RANGE_OPTIONS.find((o) => o.value === resRange)?.label}{curPrice > 0 ? '' : ' · 报价不可用，距离按最近日 K 收盘价计算'}</span>
           {/* 分时档常驻提示：勾选/开关在分时图上无视觉反馈（按设计不叠加），明示原因避免误解为失效 */}
@@ -1182,61 +1108,12 @@ export default function StockDetail() {
             </div>
           ) : null}
         </div>
-        {dailySt !== 'ok' || daily.length < 25 ? (
-          <div className="res-empty">
-            {dailySt === 'loading' ? '日 K 加载中…' : dailySt === 'empty' ? '暂无日 K 数据' : dailySt === 'fail' ? '日 K 拉取失败，无法计算压力位' : '数据不足（需 ≥25 根日K）'}
-          </div>
-        ) : resLevels.length === 0 ? (
-          <div className="res-empty">{curPrice > 0 ? '现价上方 15% 内未识别到显著压力位（强势突破形态）' : '最近日 K 收盘价上方 15% 内未识别到显著压力位；实时报价不可用'}</div>
-        ) : shownRes.length === 0 ? (
-          <div className="res-empty">当前范围档位内无压力位（共识别 {resLevels.length} 条），可切换右上「中距/全部」查看更远压力</div>
-        ) : (
-          <div
-            className="res-scroll"
-            ref={resScrollRef}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              setResMore(el.scrollTop + el.clientHeight < el.scrollHeight - 2);
-            }}
-          >
-            <div className="res-list">
-            {shownRes.map((l: ResLevel) => {
-              const off = hiddenRes.has(l.key);
-              return (
-              <div
-                key={l.key}
-                className={`res-item${hoverResKey === l.key ? ' res-item-active' : ''}${off ? ' res-item-off' : ''}`}
-                onMouseEnter={() => setHoverResKey(l.key)}
-                onMouseLeave={() => setHoverResKey(null)}
-              >
-                <span className="res-check" title={off ? '已在图表标注筛选器中隐藏' : '已在图表标注筛选器中开启'}>{off ? '○' : '●'}</span>
-                <span className={`res-tag t-${l.type}`}>{resTagOf(l)}</span>
-                <b className="num res-val">{l.value.toFixed(2)}</b>
-                <span className="num res-dist">{l.distPct.toFixed(2)}%</span>
-                <div className="res-bar" title={`强度 ${l.strength}/100${l.touches > 0 ? ` · 触及 ${l.touches} 次${l.touchDates?.length ? `，最近：${l.touchDates.join('、')}` : ''}` : ''}`}>
-                  <div className="res-bar-fill" style={{ width: `${l.strength}%` }} />
-                </div>
-                <span className="res-name">{l.name}{l.touchDates?.length ? ` · 近触${l.touchDates[0].slice(5)}` : ''}</span>
-              </div>
-              );
-            })}
-            <div className="res-note num">
-              显示 {chartRes.length}/{shownRes.length} 条叠加（复选框逐条控制，范围档位可调）· 悬浮卡片或图中压力线可高亮对应线 · 十路来源：前高/整数/缺口 · 均线/布林/斐波/趋势线 · 密集区/巨量K线/成本线 · 强度经 49 股 15 年回测校准（=历史守住率）· 仅供参考非交易指令
-            </div>
-            </div>
-          </div>
-        )}
-        {resMore && (
-          <button
-            type="button"
-            className="res-scroll-hint"
-            onClick={() => resScrollRef.current?.scrollTo({ top: resScrollRef.current.scrollHeight, behavior: 'smooth' })}
-          >
-            ↓ 下方还有压力位（共 {shownRes.length} 条）· 点击滚动到底
-          </button>
-        )}
-        </section>
+      <IntradayInsightModal code={code} date={insightDate} onClose={() => setInsightDate(null)} />
+      <CapitalContrastModal code={code} open={contrastOpen} onClose={() => setContrastOpen(false)} />
 
+      {/* V4.2 P0+P1+P2 三栏并排：上方压力位（数据）| 登顶概率评分（结论）| 顶背离与顶部形态（风险），
+          grid stretch 等高（上限 480px 内部滚动），窄屏折叠单列 */}
+      <div className="v42-pair v42-trio">
         {/* V4.2 P2 登顶概率评分：五因子加权（形态30%/压力位20%/背离20%/动量15%/量能15%），可折叠 */}
         <TopWarningPanel signal={topSig} stateText={topSigStateText} />
 
@@ -1434,9 +1311,9 @@ export default function StockDetail() {
         )}
       </section>
 
-      {/* 金叉信号 + 买入资金 两栏 */}
-      <div className="dash-grid-2">
-        <section className="panel sec">
+      {/* 金叉信号与卖出协议并排展示 */}
+      <div className="detail-signal-grid">
+        <section className="panel sec" aria-label="金叉信号">
           <div className="sec-title">金叉信号</div>
           {dailySt === 'ok' ? (
             <div className="ind-list">
@@ -1453,60 +1330,9 @@ export default function StockDetail() {
           )}
         </section>
 
-        <section className="panel sec">
-          <div className="sec-title">
-            买入资金信息
-            <span className={`tag ${fundState === 'ok' ? 'tag-accent' : fundState === 'fail' ? 'tag-warn' : ''}`} style={{ marginLeft: 8 }}>
-              {fundState === 'ok' ? '真实' : fundState === 'fail' ? '拉取失败' : '加载中'}
-            </span>
-          </div>
-          {fundState === 'ok' && fundFlow && todayFlow ? (
-            <>
-              <div className="fund-head">
-                <div className="fund-cell">
-                  <div className="stat-label">今日主力净流入</div>
-                  <div className={`num stat-value ${todayFlow.main >= 0 ? 'up' : 'down'}`}>
-                    {todayFlow.main >= 0 ? '+' : ''}{(todayFlow.main / 10000).toFixed(2)} 亿
-                  </div>
-                </div>
-                <div className="fund-cell">
-                  <div className="stat-label">近 5 日主力合计</div>
-                  <div className={`num stat-value ${flowSum5 >= 0 ? 'up' : 'down'}`}>
-                    {flowSum5 >= 0 ? '+' : ''}{(flowSum5 / 10000).toFixed(2)} 亿
-                  </div>
-                </div>
-              </div>
-              <table className="mini-table">
-                <thead>
-                  <tr><th>日期</th><th>主力</th><th>主力占比</th><th>超大单</th><th>大单</th><th>中单</th><th>小单</th></tr>
-                </thead>
-                <tbody>
-                  {fundFlow.slice().reverse().map((d, i) => (
-                    <tr key={`${d.date}-${i}`}>
-                      <td className="num">{d.date}</td>
-                      <td className={`num ${d.main >= 0 ? 'up' : 'down'}`}>{d.main >= 0 ? '+' : ''}{d.main}</td>
-                      <td className={`num ${d.mainPct != null && d.mainPct > REFLOW_PCT ? 'up' : ''}`}>
-                        {d.mainPct != null ? `${d.mainPct >= 0 ? '+' : ''}${d.mainPct.toFixed(1)}%` : '—'}
-                      </td>
-                      <td className={`num ${d.superLarge >= 0 ? 'up' : 'down'}`}>{d.superLarge >= 0 ? '+' : ''}{d.superLarge}</td>
-                      <td className={`num ${d.large >= 0 ? 'up' : 'down'}`}>{d.large >= 0 ? '+' : ''}{d.large}</td>
-                      <td className="num">{d.mid >= 0 ? '+' : ''}{d.mid}</td>
-                      <td className="num">{d.small >= 0 ? '+' : ''}{d.small}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="ph-sub" style={{ marginTop: 6 }}>单位：万元 · 红色流入 / 绿色流出 · 占比红色为超熔断阈值（&gt;{REFLOW_PCT}%）</div>
-            </>
-          ) : (
-            <DataStateView state={fundState === 'ok' ? 'empty' : fundState} onRetry={retryFetch} emptyText="暂无资金流数据" />
-          )}
-        </section>
-      </div>
-
       {/* S 信号卖出协议：近 10 个交易日内有日K S 信号才渲染（分批卖出 + 轮动门控 + 资金流熔断） */}
       {sellProto && (
-        <section className="panel sec sell-protocol-panel">
+        <section className="panel sec sell-protocol-panel" aria-label="S 信号卖出协议">
           <div className="sec-title">
             S 信号卖出协议
             <span className={`tag ${sellProto.phase === 'halt' || sellProto.phase === 'passed-halt' ? 'tag-up' : ''}`}>
@@ -1566,6 +1392,7 @@ export default function StockDetail() {
           </div>
         </section>
       )}
+      </div>
 
       {/* 指标解读 + 板块产业链 两栏 */}
       <div className="dash-grid-2">
@@ -1651,47 +1478,6 @@ export default function StockDetail() {
 
       {/* 消息面 + 该股预警记录 两栏：grid stretch 自动等高（上限 480），超出时内部滚动 + 底部提示条 */}
       <div className="dash-grid-2" style={{ marginTop: 16 }}>
-        <EqualScrollPanel
-          count={news?.length ?? 0}
-          unit="消息"
-          titleExtra={(
-            <>
-              个股消息面
-              <span className={`tag ${newsReal ? 'tag-accent' : news === null ? 'tag-warn' : ''}`} style={{ marginLeft: 8 }}>
-                {newsReal ? '真实' : news === null ? '获取失败' : '加载中'}
-              </span>
-            </>
-          )}
-        >
-          {news == null ? (
-            <DataStateView
-              state={news === null ? 'fail' : 'loading'}
-              kind="list"
-              onRetry={retryNews}
-              emptyText="暂无新闻"
-            />
-          ) : news.length === 0 ? (
-            <DataStateView state="empty" kind="list" onRetry={retryNews} emptyText="暂无相关新闻" />
-          ) : (
-            <ul className="news-list">
-              {news.map((n, i) => (
-                <li key={n.id ?? `${n.time}-${i}`} className="news-item" style={{ alignItems: 'flex-start' }}>
-                  <span className="num news-time" style={{ width: 92 }}>{n.time}</span>
-                  <span className={`tag ${n.sentiment === 'bull' ? 'tag-up' : n.sentiment === 'bear' ? 'tag-down' : 'tag-accent'}`}>
-                    {n.sentiment === 'bull' ? '利多' : n.sentiment === 'bear' ? '利空' : '中性'}
-                  </span>
-                  <span className="news-title">
-                    {n.url
-                      ? <a className="news-link" href={n.url} target="_blank" rel="noreferrer">{n.title}</a>
-                      : n.title}
-                    <em className="news-src">{n.source}</em>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </EqualScrollPanel>
-
         <EqualScrollPanel count={stockEvents.length} unit="触发记录" titleExtra="该股预警与触发记录">
           {stockEvents.length === 0 ? (
             <div className="placeholder-box" style={{ padding: 20 }}>
@@ -1743,6 +1529,9 @@ export default function StockDetail() {
           </div>
         </section>
       )}
+
+        </div>
+      </details>
 
       <Modal title={`设置预警 · ${name}`} open={alertOpen} onOk={addAlert} onCancel={() => setAlertOpen(false)} okText="创建" cancelText="取消">
         <Form form={form} layout="vertical">

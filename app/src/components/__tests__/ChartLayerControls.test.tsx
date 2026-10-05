@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * ChartLayerControls 组件与图层存储单测：
- * 覆盖默认图层偏好、周期分支条件渲染（分时动效 vs 压力形态）、
+ * 覆盖默认图层偏好、周期分支条件渲染（分时洞察与压力形态）、
  * 本地持久化与异常回退、勾选回调以及恢复默认。
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -26,32 +26,36 @@ describe('ChartLayerControls · loadChartLayers & saveChartLayers 本地持久�
     expect(layers).toEqual(defaultLayers);
     expect(layers.signals).toBe(true);
     expect(layers.insight).toBe(false);
-    expect(layers.playback).toBe(false);
   });
 
   test('保存特定周期偏好后能正确读取', () => {
     const custom: ChartLayers = {
       ...defaultLayers,
       insight: true,
-      playback: true,
       signals: true,
     };
     saveChartLayers('intraday', custom);
 
     const loaded = loadChartLayers('intraday');
     expect(loaded.insight).toBe(true);
-    expect(loaded.playback).toBe(true);
 
     // 其他周期不受影响，保持默认
     const daily = loadChartLayers('day');
     expect(daily.insight).toBe(false);
-    expect(daily.playback).toBe(false);
   });
 
   test('localStorage 数据损坏时安全回退到默认图层', () => {
     localStorage.setItem('stock-chart-layer-settings-v1', 'invalid-json{{{');
     const loaded = loadChartLayers('day');
     expect(loaded).toEqual(defaultLayers);
+  });
+
+  test('旧播放偏好被丢弃，原有图层偏好继续保留', () => {
+    localStorage.setItem('stock-chart-layer-settings-v1', JSON.stringify({ intraday: { playback: true, insight: true } }));
+    const loaded = loadChartLayers('intraday');
+    expect(loaded).toEqual({ ...defaultLayers, insight: true });
+    saveChartLayers('intraday', loaded);
+    expect(JSON.parse(localStorage.getItem('stock-chart-layer-settings-v1')!).intraday).not.toHaveProperty('playback');
   });
 });
 
@@ -74,7 +78,7 @@ describe('ChartLayerControls · 组件交互与条件渲染', () => {
     expect(screen.getByText('B/S 标记')).toBeInTheDocument();
   });
 
-  test('分时周期（intraday）：展示结构洞察与分时动效，不展示压力线', () => {
+  test('分时周期（intraday）：展示结构洞察，播放动作已移出筛选器', () => {
     render(
       <ChartLayerControls
         period="intraday"
@@ -86,7 +90,8 @@ describe('ChartLayerControls · 组件交互与条件渲染', () => {
     fireEvent.click(screen.getByRole('button', { name: '图表标注筛选' }));
 
     expect(screen.getByText('最高/最低、量峰与均价线')).toBeInTheDocument();
-    expect(screen.getByText('收盘后分时动效播放')).toBeInTheDocument();
+    expect(screen.queryByText('收盘后分时动效播放')).toBeNull();
+    expect(screen.queryByText('收盘后分时播放动效')).toBeNull();
     expect(screen.queryByText('压力线')).toBeNull();
     expect(screen.queryByText('形态骨架')).toBeNull();
   });
@@ -136,7 +141,6 @@ describe('ChartLayerControls · 组件交互与条件渲染', () => {
       ...defaultLayers,
       signals: false,
       insight: true,
-      playback: true,
     };
     render(
       <ChartLayerControls
