@@ -4,6 +4,18 @@ export function continueMode(state) {
   // 兼容旧服务将执行方启动失败记为通用错误的既有运行，其他错误不得盲目重试。
   if (state.phase === "ERROR" && state.gateReason === "UNEXPECTED_ERROR"
     && /^Antigravity exited with code \d+$/.test(state.activity || "")) return "retry_execution";
+  // Codex 验收进程异常时保留已成功的实施轮，只重试该轮的独立验收。
+  if (state.phase === "ERROR" && state.gateReason === "UNEXPECTED_ERROR"
+    && state.lastExecution?.status === "SUCCESS" && state.lastRoundDir
+    && (state.failedPhase === "CODEX_REVIEWING"
+      || (!state.failedPhase && /^Codex failed:\n/.test(state.activity || "")))) return "retry_review";
+  // 服务在独立验收阶段重启时，已成功的实施轮同样只需重试验收。
+  if (state.phase === "ERROR" && state.gateReason === "SERVICE_RESTARTED"
+    && state.lastExecution?.status === "SUCCESS" && state.lastRoundDir
+    && (!state.failedPhase || state.failedPhase === "CODEX_REVIEWING")) return "retry_review";
+  if (state.phase === "BLOCKED" && state.gateReason === "CODEX_BLOCKED"
+    && state.lastReview?.verdict === "BLOCKED"
+    && state.lastExecution?.status === "SUCCESS" && state.lastRoundDir) return "retry_review";
   if (state.phase !== "BLOCKED") return null;
   if (state.gateReason === "ANTIGRAVITY_NOT_SUCCESS") return "retry_execution";
   if (state.lastReview?.verdict === "FAIL") return "continue_fix";

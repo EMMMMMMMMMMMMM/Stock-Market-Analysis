@@ -126,6 +126,7 @@ export class AgentFlow {
       const state = await this.getState(entry.name);
       if (!state || !BUSY_PHASES.has(state.phase)) continue;
       if (processAlive(state.ownerPid)) continue;
+      state.failedPhase = state.phase;
       state.phase = "ERROR";
       state.gateReason = "SERVICE_RESTARTED";
       state.activity = "服务重启中断了执行，请检查工作区后重新选择计划";
@@ -319,6 +320,7 @@ export class AgentFlow {
       .catch(async (error) => {
         await this.updateState(runId, (s) => {
           if (s.phase === "STOPPED") return s;
+          s.failedPhase = s.phase;
           s.phase = "ERROR";
           s.gateReason = "UNEXPECTED_ERROR";
           s.activity = String(error.message || error);

@@ -198,6 +198,7 @@ export async function reviewTask({
   const prompt = `
 你是 AgentFlow 的独立验收 Agent（Codex），不是实现者。先读取项目根目录 AGENTS.md、PROJECT_MEMORY.md，并按关键词路由读取相关规范。
 本次必须只读检查项目，禁止修改项目文件。
+最终输出格式约束不妨碍你先调用只读工具。请先实际读取文件和检查代码，再输出结构化结论；不要仅因存在输出格式约束就提前返回 BLOCKED。
 
 原始 Plan：
 ${planPath}
