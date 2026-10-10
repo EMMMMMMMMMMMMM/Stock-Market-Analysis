@@ -1,0 +1,86 @@
+你是当前项目唯一实现 Agent（Antigravity）。
+
+先读取项目根目录 AGENTS.md、PROJECT_MEMORY.md、原始 Plan，并按 AGENTS.md 的关键词路由读取相关专项规范和记忆分卷。原始 Plan 路径：docs/待实现的计划/设计方案_个股ETF产业链与板块行情跳转.md
+
+当前只执行：
+{
+  "id": "T002",
+  "title": "实现全量目录与板块行情接口",
+  "objective": "实现共享全量目录解析、真实板块行情读取和独立失败重试。",
+  "sourceSections": [
+    "四、分阶段 Checklist / 阶段二：实现 / 实现共享全量目录解析、真实板块行情和独立失败重试。",
+    "三、方案设计 / 3.2 分层与映射规则",
+    "三、方案设计 / 3.3 数据与错误边界"
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC001",
+      "text": "api/sectorNavigation.ts 共享分页获取行业/概念全量目录，并按真实名称解析 BK 代码。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC002",
+      "text": "目录解析具备有限超时、失败清缓存和重试能力。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC003",
+      "text": "不能只查涨幅前20/40名导致非热门板块无法跳转。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC004",
+      "text": "api/sectorDetail.ts 复用 fetchBoardQuotes 和现有成分接口，并补齐请求限时及缺项处理。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC005",
+      "text": "行情时间语义不足时标注“获取时间”，不能把本机请求时间冒充源报价时间。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC006",
+      "text": "板块目录、行情、成分股和产业链分别维护加载、正常、失败重试状态。",
+      "source": "三、方案设计 / 3.3 数据与错误边界"
+    }
+  ],
+  "dependsOn": [
+    "T001"
+  ],
+  "maxRounds": 8
+}
+
+Round：4
+
+上一轮 Codex 验收未通过。优先处理以下阻塞问题：
+[
+  {
+    "id": "ISSUE-001",
+    "severity": "high",
+    "criterionId": "AC002",
+    "title": "全量目录超时后迟到成功仍可能写回缓存",
+    "expected": "目录请求超时或失败后必须清理缓存，并确保该次失败请求的迟到响应不能再污染 `cachedCatalog`；下一次调用应重新发起真实重试。",
+    "actual": "`cachedCatalog = result` 写在 `withRequestDeadline` 的 request callback 内。`withRequestDeadline` 只让外层 Promise 超时返回；如果底层请求忽略 abort 或延迟完成，callback 仍会继续执行并写缓存。",
+    "evidence": "`app/src/api/requestDeadline.ts:1-16` 明确是 Promise.race 超时；`app/src/api/sectorNavigation.ts:138-155` 在被 race 的 callback 内写缓存；`159-166` 的 catch 只在超时当刻清理，无法阻止之后的迟到写入。",
+    "requiredAction": "给 `fetchSectorCatalog` 增加请求代际/任务 token，只允许当前有效任务写缓存；或把 `cachedCatalog = result` 移到 `task.then` 且用 token 校验。补测试：两个分页请求在 10 秒后超时，再让旧请求完整 resolve，断言 `cachedCatalog` 仍为空且下一次调用会重新请求。"
+  },
+  {
+    "id": "ISSUE-002",
+    "severity": "high",
+    "criterionId": "AC006",
+    "title": "四资源状态管理未丢弃旧请求结果，换板块时可能被迟到响应覆盖",
+    "expected": "目录、行情、成分股、产业链各资源应独立维护当前目标的加载/成功/失败/重试状态；换股或换板块后，旧请求应被取消或其迟到结果应被丢弃。",
+    "actual": "`SectorResourceManager.load()` 没有目标 key 或请求序号校验；同一资源连续 load 时，较慢的旧请求完成后仍会覆盖较新的状态。`inFlight` map 存在但未参与提交判断。",
+    "evidence": "`app/src/api/sectorState.ts:152` 定义 `inFlight`，`196-207` 无条件提交 success/error，`214` 仅记录 task，`210` 仅删除 task；`sectorState.test.ts:107-205` 只覆盖顺序加载/失败隔离，未覆盖慢旧请求覆盖快新请求。",
+    "requiredAction": "为每个 `SectorResourceKey` 增加请求序号或记录当前 task，提交前校验 `this.inFlight.get(key) === task`；换目标时支持 abort 或 scopeId。补测试：第一次 quote load 挂起，第二次 quote load 成功后，再 resolve 第一次，断言最终状态仍为第二次数据。"
+  }
+]
+
+规则：
+1. 只执行当前节点，不提前做后续节点；若当前节点已完成，应提供证据，不重复改动。
+2. 保留现有工作区改动，不执行 git reset、git clean 或覆盖无关文件。
+3. 先确认原 Plan 的未完成 checklist、依赖、验收条件和归档状态；不得将已勾选项重新实施。
+4. 可以修改代码并运行必要测试与浏览器验证，必须确认调用链真实接通。
+5. 遵守项目分层、中文注释、算法权威源和数据三态要求；不做无关重构。
+6. 验收完成后停止，不自行进入下一节点，不自行归档计划。
+7. 最终回复包含实现内容、修改文件、测试证据和未验证项。

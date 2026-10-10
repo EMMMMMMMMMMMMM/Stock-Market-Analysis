@@ -1,0 +1,86 @@
+你是当前项目唯一实现 Agent（Antigravity）。
+
+先读取项目根目录 AGENTS.md、PROJECT_MEMORY.md、原始 Plan，并按 AGENTS.md 的关键词路由读取相关专项规范和记忆分卷。原始 Plan 路径：docs/待实现的计划/设计方案_个股ETF产业链与板块行情跳转.md
+
+当前只执行：
+{
+  "id": "T002",
+  "title": "实现全量目录与板块行情接口",
+  "objective": "实现共享全量目录解析、真实板块行情读取和独立失败重试。",
+  "sourceSections": [
+    "四、分阶段 Checklist / 阶段二：实现 / 实现共享全量目录解析、真实板块行情和独立失败重试。",
+    "三、方案设计 / 3.2 分层与映射规则",
+    "三、方案设计 / 3.3 数据与错误边界"
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC001",
+      "text": "api/sectorNavigation.ts 共享分页获取行业/概念全量目录，并按真实名称解析 BK 代码。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC002",
+      "text": "目录解析具备有限超时、失败清缓存和重试能力。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC003",
+      "text": "不能只查涨幅前20/40名导致非热门板块无法跳转。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC004",
+      "text": "api/sectorDetail.ts 复用 fetchBoardQuotes 和现有成分接口，并补齐请求限时及缺项处理。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC005",
+      "text": "行情时间语义不足时标注“获取时间”，不能把本机请求时间冒充源报价时间。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC006",
+      "text": "板块目录、行情、成分股和产业链分别维护加载、正常、失败重试状态。",
+      "source": "三、方案设计 / 3.3 数据与错误边界"
+    }
+  ],
+  "dependsOn": [
+    "T001"
+  ],
+  "maxRounds": 8
+}
+
+Round：3
+
+上一轮 Codex 验收未通过。优先处理以下阻塞问题：
+[
+  {
+    "id": "ISSUE-001",
+    "severity": "high",
+    "criterionId": "AC004",
+    "title": "真实行情缺项会被底层 helper 伪造成 0 或直接过滤，sectorDetail 无法正确缺项处理",
+    "expected": "api/sectorDetail.ts 应在真实调用链中把涨跌幅、上涨家数、下跌家数等缺项保留为 null，并只在源真实给出 0 时显示 0。",
+    "actual": "fetchBoardQuotes 先过滤掉 f3 非 number 的记录，并把缺失 f104/f105 写成 0；sectorDetail 只能读到已归一后的 BoardQuote，无法判断缺项。当前测试直接 mock fetchBoardQuotes，未覆盖真实 helper 行为。",
+    "evidence": "app/src/api/dashboard.ts:447-456；app/src/api/sectorDetail.ts:136-140；app/src/api/__tests__/sectorDetail.test.ts:60-75。",
+    "requiredAction": "调整真实数据边界：要么让 fetchBoardQuotes 返回 nullable 字段且不默认 0 / 不因 f3 缺失丢弃有 code/name 的板块，要么在 sectorDetail 中直接读取板块 ulist 原始字段并完成 null 归一；随后补一条不 mock fetchBoardQuotes 的测试，覆盖 f3、f104、f105 缺失时返回 null 而不是 0 或整条失败。"
+  },
+  {
+    "id": "ISSUE-002",
+    "severity": "high",
+    "criterionId": "AC006",
+    "title": "未实际维护四类资源的独立加载/正常/失败重试状态",
+    "expected": "板块目录、行情、成分股、产业链应各自具备 loading/success/error 状态和可重试入口，失败互不污染。",
+    "actual": "当前只导出 AsyncResourceState 类型和 idle 初始态；行情/成分股只返回 Promise 结果与错误字段，目录和产业链没有资源状态封装或重试状态承载，页面/Hook 也未接入。",
+    "evidence": "app/src/api/sectorNavigation.ts:34-52；app/src/api/sectorDetail.ts:207-231；rg 仅发现 sectorNavigation/sectorDetail 新 API 被测试引用，没有实际状态接入。",
+    "requiredAction": "为本节点补齐可验证的状态层契约，例如提供目录、行情、成分股、产业链各自的状态 reducer/hook/helper，明确 loading/success/error、retry 回调与失败隔离；补测试覆盖单项失败、单项重试、已有成功数据不被其他资源失败覆盖。若决定状态接入放到 T003，则不得把 AC006 标记为 T002 完成。"
+  }
+]
+
+规则：
+1. 只执行当前节点，不提前做后续节点；若当前节点已完成，应提供证据，不重复改动。
+2. 保留现有工作区改动，不执行 git reset、git clean 或覆盖无关文件。
+3. 先确认原 Plan 的未完成 checklist、依赖、验收条件和归档状态；不得将已勾选项重新实施。
+4. 可以修改代码并运行必要测试与浏览器验证，必须确认调用链真实接通。
+5. 遵守项目分层、中文注释、算法权威源和数据三态要求；不做无关重构。
+6. 验收完成后停止，不自行进入下一节点，不自行归档计划。
+7. 最终回复包含实现内容、修改文件、测试证据和未验证项。

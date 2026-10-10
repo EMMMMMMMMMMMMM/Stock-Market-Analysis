@@ -1,0 +1,15 @@
+{
+  "conversation_id": "6613d15b-c5b8-4fa5-a34b-c4dddb64132d",
+  "status": "ERROR",
+  "response": "",
+  "error": "agent executor error: generating and executing: request failed: Post \"https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse\": write tcp 198.18.0.1:51972->198.18.0.34:443: write: broken pipe",
+  "duration_seconds": 84912.679409,
+  "num_turns": 4,
+  "usage": {
+    "input_tokens": 1278067,
+    "output_tokens": 103923,
+    "thinking_tokens": 53724,
+    "cache_read_tokens": 17576490,
+    "total_tokens": 1381990
+  }
+}

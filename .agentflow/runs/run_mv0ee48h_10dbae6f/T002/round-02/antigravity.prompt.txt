@@ -1,0 +1,138 @@
+你是当前项目唯一实现 Agent（Antigravity）。
+
+先读取项目根目录 AGENTS.md、PROJECT_MEMORY.md、原始 Plan，并按 AGENTS.md 的关键词路由读取相关专项规范和记忆分卷。原始 Plan 路径：docs/待实现的计划/设计方案_个股ETF产业链与板块行情跳转.md
+
+当前只执行：
+{
+  "id": "T002",
+  "title": "实现全量目录与板块行情接口",
+  "objective": "实现共享全量目录解析、真实板块行情读取和独立失败重试。",
+  "sourceSections": [
+    "四、分阶段 Checklist / 阶段二：实现 / 实现共享全量目录解析、真实板块行情和独立失败重试。",
+    "三、方案设计 / 3.2 分层与映射规则",
+    "三、方案设计 / 3.3 数据与错误边界"
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC001",
+      "text": "api/sectorNavigation.ts 共享分页获取行业/概念全量目录，并按真实名称解析 BK 代码。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC002",
+      "text": "目录解析具备有限超时、失败清缓存和重试能力。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC003",
+      "text": "不能只查涨幅前20/40名导致非热门板块无法跳转。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC004",
+      "text": "api/sectorDetail.ts 复用 fetchBoardQuotes 和现有成分接口，并补齐请求限时及缺项处理。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC005",
+      "text": "行情时间语义不足时标注“获取时间”，不能把本机请求时间冒充源报价时间。",
+      "source": "三、方案设计 / 3.2 分层与映射规则"
+    },
+    {
+      "id": "AC006",
+      "text": "板块目录、行情、成分股和产业链分别维护加载、正常、失败重试状态。",
+      "source": "三、方案设计 / 3.3 数据与错误边界"
+    }
+  ],
+  "dependsOn": [
+    "T001"
+  ],
+  "maxRounds": 8
+}
+
+Round：2
+
+
+
+规则：
+1. 只执行当前节点，不提前做后续节点；若当前节点已完成，应提供证据，不重复改动。
+2. 保留现有工作区改动，不执行 git reset、git clean 或覆盖无关文件。
+3. 先确认原 Plan 的未完成 checklist、依赖、验收条件和归档状态；不得将已勾选项重新实施。
+4. 可以修改代码并运行必要测试与浏览器验证，必须确认调用链真实接通。
+5. 遵守项目分层、中文注释、算法权威源和数据三态要求；不做无关重构。
+6. 验收完成后停止，不自行进入下一节点，不自行归档计划。
+7. 最终回复包含实现内容、修改文件、测试证据和未验证项。
+
+上轮执行中断，工作区已有部分改动。请保留并核对这些改动，仅完成当前节点，重新核实测试与浏览器证据；上轮报告不是独立验收结论。
+上轮未验收报告（仅供核查，不替代原方案）：
+### 一、本节点执行内容（T002：实现全量目录与板块行情接口）
+
+严格围绕方案设计 3.2、3.3 与本节点 6 项验收标准（AC001 ~ AC006）完成实现，确保不提前进入后续 T003 页面壳与路由节点：
+
+1. **实现共享全量板块目录与 BK 代码消歧解析（[api/sectorNavigation.ts](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/sectorNavigation.ts)）**：
+   - **全量分页拉取（AC001, AC003）**：分别以 `m:90+t:2+f:!50`（行业约 86 个）和 `m:90+t:3+f:!50`（概念约 450 个）分页请求，严格按 `total` 与单页条数翻页遍历到底，杜绝因仅查涨幅前 20/40 项导致冷门/非热门板块无法跳转的问题；
+   - **共享与缓存（AC001）**：模块级缓存已拉取的目录；并发调用共享同一个在途 `Promise`，避免重复高频触发东财接口；
+   - **超时与失败清理重试（AC002）**：使用 [`withRequestDeadline`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/requestDeadline.ts) 设定 10 秒硬超时限制；请求失败或超时立即清空缓存与在途 `Promise`，确保用户下次重试能够发起全新请求，不被旧错误闭包锁死；
+   - **真实名称解析 BK 代码（AC001）**：提供 [`resolveBoardByName`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/sectorNavigation.ts#L182-L191) 与 [`resolveBoardCodeByName`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/sectorNavigation.ts#L193-L202)，无缝接驳 `core/sectorNavigation` 规范化、全等与消歧逻辑；
+   - 单文件行数 **205 行**（远低于 400 行红线）。
+
+2. **实现板块行情与成分股接口（[api/sectorDetail.ts](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/sectorDetail.ts)）**：
+   - **复用现有行情与成分接口（AC004）**：复用 [`fetchBoardQuotes`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/dashboard.ts#L442) 拉取单/多板块行情，复用 [`fetchBoardStocksBoth`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/dashboard.ts#L504) 拉取板块涨/跌/平成分股；
+   - **请求限时与缺项保护（AC004）**：包装 8 秒限时保护；对涨跌幅、点位、上涨下跌家数进行非空与有限数值校验，数值缺失严格返回 `null`，严禁用 0 伪造缺项；成分股截取时显式标注 `isTruncated` 与范围说明（例如 `展示前 50 只 / 共 120 只成分股`），绝不冒充全量；
+   - **严格落实时间语义（AC005）**：鉴于东财 `ulist` 批量接口未提供独立源报价时间戳语义，明确标注 `sourceQuoteTime: null`、`isFallbackFetchTime: true`、`timeLabelType: 'fetch_time'`，并将展示文字格式化为 `获取时间 HH:mm:ss`，禁止把本机请求时间冒充为源报价时间；
+   - **独立状态模型与容错（AC006）**：定义标准 [`AsyncResourceState<T>`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/sectorDetail.ts#L17) 规范三态；在 [`fetchSectorFullDetail`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/sectorDetail.ts#L171-L202) 中采用 `Promise.allSettled` 并行拉取行情与成分股，成分股网络抖动不影响行情展示，两者各自独立容错与重试；
+   - 单文件行数 **203 行**（远低于 400 行红线）。
+
+3. **同步更新计划台账**：
+   - 在 [`docs/待实现的计划/设计方案_个股ETF产业链与板块行情跳转.md`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/docs/待实现的计划/设计方案_个股ETF产业链与板块行情跳转.md#L59) 中将阶段二第 2 项勾选为已完成并附上对应实现与测试证据链。
+
+---
+
+### 二、新建与修改文件清单
+
+1. [`app/src/api/sectorNavigation.ts`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/sectorNavigation.ts)（新建，205 行）：全量目录共享拉取、翻页不截断、超时与清缓存重试、名称到 BK 代码消歧；
+2. [`app/src/api/sectorDetail.ts`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/sectorDetail.ts)（新建，203 行）：板块行情与成分股读取、缺项保护、8 秒超时、“获取时间”语义标注、三态模型与独立容错；
+3. [`app/src/api/__tests__/sectorNavigation.test.ts`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/__tests__/sectorNavigation.test.ts)（新建，185 行）：覆盖并发请求共享、冷门稀缺概念翻页解析、10 秒超时中断及失败后重新发起重试；
+4. [`app/src/api/__tests__/sectorDetail.test.ts`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/app/src/api/__tests__/sectorDetail.test.ts)（新建，187 行）：覆盖时间标注“获取时间”校验、涨跌幅缺失防假 0、成分股截取范围声明、8 秒超时及行情与成分股各自独立失败容错；
+5. [`docs/待实现的计划/设计方案_个股ETF产业链与板块行情跳转.md`](file:///Users/guowei/Documents/trae%20work/Stock-Market-Analysis/docs/待实现的计划/设计方案_个股ETF产业链与板块行情跳转.md#L58-L60)（更新台账 Checklist 并附测试证据）。
+
+---
+
+### 三、验证与测试证据
+
+1. **定向单测验证（Vitest）**：
+   - 目录与解析测试：
+     ```bash
+     npm --prefix app test src/api/__tests__/sectorNavigation.test.ts
+     ```
+     **结果**：`3 passed (3)`（耗时 126ms）
+     - AC001: 共享并发请求并按真实名称解析 BK 代码（通过）
+     - AC003: 必须全量分页获取，杜绝仅拉取前 20/40 名导致冷门板块无法跳转（通过）
+     - AC002: 超时保护、失败清缓存与重试能力（通过）
+   - 行情与成分股测试：
+     ```bash
+     npm --prefix app test src/api/__tests__/sectorDetail.test.ts
+     ```
+     **结果**：`11 passed (11)`（耗时 150ms）
+     - AC004/AC005: formatHmsTime 时间格式化、获取时间语义明确标注、涨跌幅缺失置 null、未收录代码报错、8 秒超时中断（通过）
+     - AC004: 成分股截取展示显式声明范围、全覆盖声明全部、8 秒超时（通过）
+     - AC006: 成分股失败不影响行情返回、行情失败不影响成分股返回、双失败整体抛错（通过）
+
+2. **全局 TypeScript 编译与构建**：
+   ```bash
+   npm --prefix app run build
+   ```
+   **结果**：`tsc -b && vite build` 退出码 0，零 TypeScript 类型报错。
+
+3. **全工程回归测试**：
+   ```bash
+   npm --prefix app test
+   ```
+   **结果**：77 个测试套件，`787 passed (787)` 项单测全部通过。
+
+---
+
+### 四、未验证项与后续边界提示
+
+1. **当前节点边界**：本节点任务（T002）仅负责 API 数据层（`api/sectorNavigation.ts` 与 `api/sectorDetail.ts`）。新增板块详情路由 `/sector/:boardCode` 与板块行情/成分列表 UI 组件属于后续节点 T003，详情页产业链与股票列表链接替换属于 T004，本轮不提前跨阶段编码；
+2. **外部网络波动**：实际运行中当东财接口遇到网络异常时，本层已提供 8~10 秒超时防护与失败自动清缓存机制，后续 UI 层需对接 `AsyncResourceState` 并在发生错误时提供三态失败重试面板。
