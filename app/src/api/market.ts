@@ -8,6 +8,7 @@ import type { FundFlowDay, IntradayItem, KLineItem } from '../core/types';
 import { llmChat, llmJson } from './llm';
 import { fetchDomesticQuotes } from './domesticQuotes';
 import type { QuoteSource } from './dataSources';
+import { fetchIndustrySectorChangePct } from './sectorDetail';
 
 /** 资金流类型再导出（types.ts 定义，供调用方从 market 统一引入） */
 export type { FundFlowDay } from '../core/types';
@@ -745,8 +746,8 @@ export interface SectorInfo {
   region: string;
   /** 概念板块列表 */
   concepts: string[];
-  /** 所属行业今日涨跌幅 % */
-  sectorChangePct: number;
+  /** 所属行业今日涨跌幅 %（从 90.BK... 板块行情读取，缺失为 null，禁止以 0 补齐，AC005） */
+  sectorChangePct: number | null;
 }
 
 /** 东财个股详情响应（f127 行业, f128 地域, f129 概念, f3 涨跌幅） */
@@ -755,8 +756,10 @@ interface EmStockResp {
 }
 
 /**
- * 拉取个股板块归属（东财 push2 单股接口）
- * f127=行业, f128=地域, f129=概念（逗号分隔）, f3=涨跌幅%
+ * 拉取个股板块归属（东财 push2 单股接口 + 90.BK 板块行情）
+ * f127=行业, f128=地域, f129=概念（逗号分隔）
+ * 修复 AC005：旧版将 stock/get 返回的单股自身 f3 赋给 sectorChangePct 并以 0 补齐；
+ * 现改为：通过行业解析对应 BK 代码，从 90.BK... 读取真实板块涨跌幅 %；缺失或解析失败返回 null，禁止以 0 补齐。
  */
 export async function fetchSector(code: string, signal?: AbortSignal): Promise<SectorInfo> {
   const secid = secidOf(code);
@@ -764,12 +767,16 @@ export async function fetchSector(code: string, signal?: AbortSignal): Promise<S
   const j = await emGet<EmStockResp>(path, signal);
   const d = j.data;
   if (!d) throw new Error('板块数据为空');
+
+  const industry = String(d.f127 ?? '').trim();
+  const sectorChangePct = industry ? await fetchIndustrySectorChangePct(industry, signal) : null;
+
   return {
     code,
     name: String(d.f58 ?? code),
-    industry: String(d.f127 ?? ''),
+    industry,
     region: String(d.f128 ?? ''),
     concepts: String(d.f129 ?? '').split(',').filter(Boolean),
-    sectorChangePct: typeof d.f3 === 'number' ? d.f3 / 100 : 0,
+    sectorChangePct,
   };
 }

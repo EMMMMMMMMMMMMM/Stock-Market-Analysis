@@ -431,11 +431,11 @@ interface EmUlistBoardResp {
 
 /** 细分板块行情条目（板块观察用，轻量：不含领涨股） */
 export interface BoardQuote {
-  code: string;       // 板块代码（BKxxxx）
+  code: string;              // 板块代码（BKxxxx）
   name: string;
-  changePct: number;  // 板块指数涨跌幅 %
-  upCount: number;    // 成分上涨家数
-  downCount: number;  // 成分下跌家数
+  changePct: number | null;  // 板块指数涨跌幅 %（缺项为 null，禁止虚构为 0）
+  upCount: number | null;    // 成分上涨家数（缺项为 null）
+  downCount: number | null;  // 成分下跌家数（缺项为 null）
 }
 
 /** 批量拉取指定板块行情（东财 ulist：secids=90.BKxxxx，行业/概念板块可混合，一次请求） */
@@ -446,11 +446,13 @@ export async function fetchBoardQuotes(codes: string[]): Promise<Record<string, 
   const out: Record<string, BoardQuote> = {};
   for (const d of j.data?.diff ?? []) {
     const code = String(d.f12 ?? '');
-    if (!code || !d.f14 || typeof d.f3 !== 'number') continue;
+    if (!code || !d.f14) continue;
     out[code] = {
-      code, name: String(d.f14), changePct: d.f3,
-      upCount: typeof d.f104 === 'number' ? d.f104 : 0,
-      downCount: typeof d.f105 === 'number' ? d.f105 : 0,
+      code,
+      name: String(d.f14),
+      changePct: typeof d.f3 === 'number' && Number.isFinite(d.f3) ? d.f3 : null,
+      upCount: typeof d.f104 === 'number' && Number.isFinite(d.f104) ? d.f104 : null,
+      downCount: typeof d.f105 === 'number' && Number.isFinite(d.f105) ? d.f105 : null,
     };
   }
   if (Object.keys(out).length === 0) throw new Error('板块行情数据为空');

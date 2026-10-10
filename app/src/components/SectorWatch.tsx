@@ -19,8 +19,14 @@ const LS_CODES = 'sr-sectorwatch-codes';
 const LS_OPEN = 'sr-sectorwatch-open';
 
 /** 涨跌幅着色：红涨绿跌 */
-function pctClass(v: number) { return v >= 0 ? 'up' : 'down'; }
-function pctText(v: number) { return `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`; }
+function pctClass(v: number | null | undefined) {
+  if (v == null || !Number.isFinite(v)) return '';
+  return v >= 0 ? 'up' : 'down';
+}
+function pctText(v: number | null | undefined) {
+  if (v == null || !Number.isFinite(v)) return '—';
+  return `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+}
 
 function lsGet(key: string): string[] | null {
   try {

@@ -746,19 +746,24 @@ export default function StockDetail() {
       : `属${sellProto.side === 'bank' ? '银行' : '科技'}侧${sideSrc} · 当前轮动${sellProto.rotation.side === 'bank' ? '银行侧' : sellProto.rotation.side === 'tech' ? '科技侧' : '均衡'}（20 日动量差 ${sellProto.rotation.rot >= 0 ? '+' : ''}${sellProto.rotation.rot.toFixed(1)}%）`;
 
   const concepts = sector?.concepts ?? [];
-  // 产业链（#4B）：AI 缓存 → 本地字典 → LLM 生成（按概念缓存 localStorage）→ 空兜底
+  const industry = sector?.industry || null;
   const conceptKey = concepts.join(',');
+  const chainInput = useMemo(
+    () => ({ industry, concepts, stockName: name }),
+    [industry, conceptKey, name]
+  );
+  // 产业链（#4B）：已知行业 + 概念统一输入，AI 缓存 → 本地字典 → LLM 生成 → 空兜底
   const [chainRes, setChainRes] = useState<{ code: string; data: ChainResult } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    getChainAsync(conceptKey ? conceptKey.split(',') : [])
+    getChainAsync({ industry, concepts, stockName: name })
       .then((data) => { if (!cancelled) setChainRes({ code: rawCode, data }); })
       .catch(() => {/* 理论不可达（内部已兜底）*/});
     return () => { cancelled = true; };
-  }, [rawCode, conceptKey]);
+  }, [rawCode, industry, conceptKey, name]);
   const chainLoaded = chainRes?.code === rawCode ? chainRes.data : null;
   const chain = chainLoaded?.chain
-    ?? (sector && hasLocalChain(concepts) ? getChain(concepts) : []);
+    ?? (sector && hasLocalChain(chainInput) ? getChain(chainInput) : []);
 
   // AI 指标综合研判（#3B）：当日同股 sessionStorage 缓存；LLM 不可用/无 key 时整段隐藏
   const lastClose = daily[daily.length - 1]?.close ?? 0;
@@ -1437,8 +1442,8 @@ export default function StockDetail() {
                 {concepts.map((c) => (
                   <span className="tag tag-accent" key={c}>{c}</span>
                 ))}
-                <span className={`num sector-pct ${sector.sectorChangePct >= 0 ? 'up' : 'down'}`}>
-                  板块今日 {sector.sectorChangePct >= 0 ? '+' : ''}{sector.sectorChangePct}%
+                <span className={`num sector-pct ${sector.sectorChangePct != null ? (sector.sectorChangePct >= 0 ? 'up' : 'down') : 'flat'}`}>
+                  板块今日 {sector.sectorChangePct != null ? `${sector.sectorChangePct >= 0 ? '+' : ''}${sector.sectorChangePct.toFixed(2)}%` : '—'}
                 </span>
               </>
             ) : (
