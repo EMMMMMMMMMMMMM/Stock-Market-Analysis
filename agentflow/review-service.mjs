@@ -1,0 +1,160 @@
+import path from "node:path";
+import crypto from "node:crypto";
+import { snapshotGit } from "./engine-support.mjs";
+import { validateReview } from "./contracts.mjs";
+import { renderRepairPlan } from "./repair-plan.mjs";
+import fs from "node:fs/promises";
+import { rotationReason, advanceNode, requireController } from "./progression.mjs";
+import { prepareHandoff } from "./handoff-service.mjs";
+import { activeTask, receipt, invalidateChanged, dispatch, refreshPassed } from "./node-history.mjs";
+import { requireRepository } from "./repository-guard.mjs";
+import { recordFailure, budgetReason, blockBudget } from "./budget.mjs";
+import { sameExecution } from "./execution-identity.mjs";
+
+export async function requestReview(flow, runId, { before, after, roundDir, recheck = false, identity }) {
+  return flow.updateState(runId, async (state) => {
+    if (identity && !sameExecution(state, identity)) return state;
+    const task = activeTask(state);
+    state.repository = await requireRepository(flow, state, { allowHeadChange: true, allowProgressUpdate: state.phase === "ANTIGRAVITY_EXECUTING" });
+    await invalidateChanged(flow.projectRoot, state);
+    state.reviewRequest = {
+      requestId: crypto.randomUUID(), taskId: task.id, round: state.round,
+      before, after, roundDir, recheck,
+      executionFile: state.lastRoundDir ? path.join(state.lastRoundDir, "antigravity.result.json") : null
+    };
+    state.phase = "AWAITING_REVIEW";
+    state.ownerPid = process.pid;
+    state.gateReason = "DIALOGUE_REVIEW_REQUIRED";
+    state.activity = `等待当前 Codex 对话独立验收 ${task.id}，请读取验收上下文并提交裁定`;
+    const reason = rotationReason(state);
+    if (reason) await prepareHandoff(flow, state, "review", reason);
+    return state;
+  });
+}
+
+export async function reviewContext(flow, runId, controllerToken) {
+  const state = await flow.getState(runId);
+  if (state?.phase !== "AWAITING_REVIEW" || !state.reviewRequest) throw new Error("当前没有等待对话验收的请求。");
+  requireController(state, controllerToken);
+  const request = state.reviewRequest;
+  const current = await snapshotGit(flow.projectRoot, request.roundDir, `context-${crypto.randomUUID()}`, { baseHead: request.before?.head });
+  const updated = await flow.updateState(runId, async (s) => {
+    requireController(s, controllerToken);
+    await requireRepository(flow, s);
+    if (s.phase !== "AWAITING_REVIEW" || s.reviewRequest?.requestId !== request.requestId) {
+      throw new Error("验收请求已变化，请重新读取上下文。");
+    }
+    if (s.reviewRequest.after.fingerprint !== current.fingerprint) {
+      s.reviewRequest = { ...s.reviewRequest, requestId: crypto.randomUUID(), after: current };
+    }
+    return s;
+  });
+  if (updated.phase !== "AWAITING_REVIEW") throw new Error("验收请求已停止。");
+  return {
+    runId, mode: "conversation", planPath: updated.planPath,
+    approvedPlanFile: updated.approvedPlanFile || null,
+    planProgressChanged: !!updated.approvedPlanContractHash && (updated.verifiedPlanContractHash || updated.approvedPlanContractHash) !== updated.repository?.planContractHash,
+    task: activeTask(updated),
+    previousNodes: (updated.nodeReceipts || []).map(({ taskId, valid, reviewFile, version }) => ({ taskId, valid, reviewFile, version })),
+    ...updated.reviewRequest,
+    previousReview: updated.lastReview ? { verdict: updated.lastReview.verdict, summary: updated.lastReview.summary, issues: updated.lastReview.issues } : null,
+    repairPlanFile: updated.lastRepairPlanFile || null,
+    policy: updated.policy || null,
+    instructions: "当前 Codex 独立只读验收：核对原计划相关章节、真实代码与调用链，按需运行必要测试；执行报告仅作线索。逐项给 PASS/FAIL/UNKNOWN 与证据，全部必须项通过且无阻塞才能PASS。FAIL的repairPlan须覆盖全部阻塞问题，包含文件／行号／函数、触发／成因／影响、具体步骤、正常／异常／边界验收及验证命令；建议放nonBlockingNotes。提交本requestId及领取后的controllerToken；PASS按本运行autoAdvance授权推进，否则停人工闸门。"
+  };
+}
+
+export async function submitReview(flow, runId, requestId, input, controllerToken) {
+  const state = await flow.getState(runId);
+  if (state?.phase !== "AWAITING_REVIEW" || state.reviewRequest?.requestId !== requestId) {
+    throw new Error("验收请求已失效或已提交。");
+  }
+  requireController(state, controllerToken);
+  const task = activeTask(state);
+  const review = validateReview(input, task, !!state.policy?.detailedFixes);
+  let accepted = false;
+  const updated = await flow.updateState(runId, async (s) => {
+    requireController(s, controllerToken);
+    const request = s.reviewRequest;
+    if (s.phase !== "AWAITING_REVIEW" || request?.requestId !== requestId
+      || request.taskId !== activeTask(s)?.id || request.round !== s.round) {
+      throw new Error("验收请求已失效或已提交。");
+    }
+    await requireRepository(flow, s);
+    // 取得状态锁后读取版本，拒绝等待锁期间产生的外部修改。
+    const current = await snapshotGit(flow.projectRoot, request.roundDir, `submit-${crypto.randomUUID()}`, { baseHead: request.before?.head });
+    if (request.after.fingerprint !== current.fingerprint) {
+      throw new Error("工作区内容已变化，请重新读取验收上下文并核查变化后再提交。");
+    }
+    const reviewFile = path.join(request.roundDir, `dialogue-review-${requestId}.json`);
+    if (review.verdict === "PASS" && s.approvedPlanContractHash && (s.verifiedPlanContractHash || s.approvedPlanContractHash) !== s.repository?.planContractHash && !review.planUpdateVerified) {
+      throw new Error("实施更新了计划文档，请对照approvedPlanFile确认仅为进度／记录更新，PASS须提供planUpdateVerified证据；需求或验收标准变更不能沿用旧授权。");
+    }
+    await flow.writeRunJson(reviewFile, review);
+    if (review.verdict === "FAIL" && review.repairPlan) {
+      s.lastRepairPlanFile = path.join(request.roundDir, `repair-${requestId}.md`);
+      await fs.writeFile(s.lastRepairPlanFile, renderRepairPlan(review, task, s.round), "utf8");
+    }
+    s.chatStats ||= { reviews: 0, failureStreak: 0 };
+    s.chatStats.reviews += 1;
+    s.chatStats.failureStreak = review.verdict === "FAIL" ? s.chatStats.failureStreak + 1 : 0;
+    s.lastReview = review;
+    s.reviewRequest = null;
+    s.timeline.push({ at: new Date().toISOString(), type: "codex_review", message: `${review.verdict}: ${review.summary}` });
+    if (review.verdict === "PASS") {
+      s.verifiedPlanContractHash = s.repository?.planContractHash;
+      s.phase = "WAITING_USER";
+      s.gateReason = "NODE_PASSED";
+      s.activity = `${task.id} 已通过当前 Codex 对话独立验收，等待用户决定`;
+      s.acceptedVersion = { fingerprint: current.fingerprint, head: current.head, at: new Date().toISOString() };
+      s.nodeReceipts ||= [];
+      const previous = request.recheck ? s.nodeReceipts.find((item) => item.taskId === task.id) : null;
+      s.nodeReceipts = s.nodeReceipts.filter((item) => item.taskId !== task.id);
+      if (!s.finalizing) s.nodeReceipts.push(await receipt(flow.projectRoot, s, task, reviewFile, current, previous));
+      else {
+        s.finalReviewFile = reviewFile;
+        await refreshPassed(flow.projectRoot, s, current, reviewFile);
+      }
+      s.completedTasks = s.nodeReceipts.filter((item) => item.valid).length;
+      s.failureProgress = null;
+      if (s.policy?.autoAdvance) {
+        advanceNode(s);
+        const reason = rotationReason(s);
+        if (s.phase === "QUEUED" && reason) await prepareHandoff(flow, s, s.pendingAction || "execute", reason);
+      }
+    } else {
+      for (const item of s.nodeReceipts || []) if (item.taskId === task.id) item.valid = false;
+      await invalidateChanged(flow.projectRoot, s);
+      if (review.verdict === "BLOCKED") {
+        s.phase = "BLOCKED";
+        s.gateReason = "CODEX_BLOCKED";
+        s.activity = review.summary;
+      } else {
+        s.round += 1;
+        const limit = s.roundLimit || task.maxRounds || flow.config.maxReviewRounds;
+        s.phase = s.round > limit ? "BLOCKED" : "QUEUED";
+        s.pendingAction = "execute";
+        s.gateReason = s.round > limit ? "MAX_REVIEW_ROUNDS" : "";
+        s.activity = s.round > limit ? "达到自动整改上限，等待用户决定" : `Codex 未通过，自动进入第 ${s.round} 轮整改`;
+        if (recordFailure(s, review, current.fingerprint) && s.phase === "QUEUED") {
+          s.failureProgress.snapshot = current;
+          s.failureProgress.relevantFiles = review.repairPlan?.changes?.map((item) => item.file) || [];
+          s.phase = "BLOCKED"; s.gateReason = "STALLED_FAILURES";
+          s.activity = "相同代码与阻塞问题反复失败，停止自动返工，需先分析根因";
+        }
+        const budget = budgetReason(s);
+        if (budget) blockBudget(s, budget);
+        const reason = rotationReason(s);
+        if (s.phase === "QUEUED" && reason) await prepareHandoff(flow, s, "execute", reason);
+      }
+    }
+    const committed = await snapshotGit(flow.projectRoot, request.roundDir, `commit-${crypto.randomUUID()}`);
+    if (committed.fingerprint !== current.fingerprint) throw new Error("工作区内容已变化，裁定未提交，请重新验收。");
+    accepted = true;
+    if (s.phase === "QUEUED") s.ownerPid = process.pid;
+    return s;
+  });
+  if (!accepted) throw new Error("验收请求已停止。");
+  if (updated.phase === "QUEUED") dispatch(flow, runId);
+  return flow.status(runId);
+}

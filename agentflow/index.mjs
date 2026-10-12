@@ -4,6 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { AgentFlow } from "./engine.mjs";
+import { workflowSchema, reviewSchema, policySchema } from "./contracts.mjs";
 import {
   cursorForSnapshot,
   summarizePlans,
@@ -20,12 +21,16 @@ const INSTRUCTIONS = `
 AgentFlow 只能由用户在 Codex 对话中明确要求运行时触发；普通开发请求不自动进入流程。先遵守项目 AGENTS.md 和 PROJECT_MEMORY.md。
 用户要求运行计划时：
 1. 调用 agentflow_list_plans，在对话中列出 docs/待实现的计划/ 内仍有未完成 Checklist 的文件；等待用户选定具体文件，不得代选。
-2. 调用 agentflow_prepare_plan，在对话中用分阶段 - [ ] 清单解释每个节点的目标、依赖及验收条件；等待用户明确确认开始。执行中与收尾同步更新勾选状态。
-3. 确认后调用 agentflow_start。随后以返回的 cursor 调用 agentflow_wait，每次最多等待 25 秒；在对话中及时报告当前节点、执行者、轮次、进度和 Codex 验收结果。运行期间持续等待，直到 WAITING_USER、BLOCKED、COMPLETED、ERROR 或 STOPPED；不要只给后台链接或让用户自行查看。
-4. Antigravity 仅实施当前节点；Codex 独立验收。FAIL 会自动整改。PASS 到 WAITING_USER 后必须停下，在对话中说明验收结果，并请用户选择继续、重新验收或停止。只有用户明确选择后才调用 agentflow_control。
+2. 调用 agentflow_prepare_plan。默认对话模式先返回计划路径与哈希，当前 Codex 读取原文并用同一工具提交 workflow 与 planHash，无额外编译模型调用。节点只包含未完成实施项，排除代码示例、已完成项、未来观察和可选项。用分阶段 - [ ] 清单解释节点的目标、依赖与验收条件，等待用户确认开始。
+3. 确认后调用 agentflow_start。用户明确要求整批连续推进时传policy.autoAdvance=true；用户指定总整改轮数时传policy.maxRounds，默认保留计划上限。用户于2026-10-12要求失败／长上下文时自动新开Work对话，按policy.rotateChats执行。以cursor调用agentflow_wait；未发生阶段变化只续等。AWAITING_REVIEW时由当前Codex只读核查原文、代码、调用链和必要测试，逐项提交agentflow_submit_review，不再启动额外Codex CLI。
+4. FAIL必须提供repairPlan：每个阻塞问题的文件／行号／函数、触发条件、成因、影响、具体步骤、正常／异常／边界验收及验证命令。服务生成整改Checklist给Anti；只整改阻塞问题，建议放nonBlockingNotes。PASS在已授权autoAdvance批次自动进入下一项，否则WAITING_USER停人工闸门。所有恢复、换对话都保留总轮次上限，不自动扩展。
 5. 用户询问进度时调用 agentflow_status；需要验收证据时调用 agentflow_details。用户说继续仅在 WAITING_USER 时使用 action=next；BLOCKED 后仅在 allowedActions 包含 continue_fix 且用户确认时恢复当前节点，执行中断重试不代表验收通过。
 6. 用户操作入口始终是当前 Codex 对话，不要给用户网页控制台地址。
 7. 计划扫描只反映未勾选 Checklist（含缩进子项，排除代码示例）；候选缺失、零待办或本次运行节点结束均不得解释为整份方案已验收完成或可以归档。
+8. HANDOFF_REQUIRED时调用agentflow_handoff(action=context)和reserve；通过桌面list_projects找到相同projectRoot，用create_thread创建本地项目新对话，只传交接prompt，不fork旧历史、不另建worktree。拿到threadId后bind登记并展示新任务入口，旧对话结束控制。结果不明先检查已有对话，确认失败才creation_failed；缺少桌面工具时如实停在交接状态。不要使用普通CLI进程冒充桌面新对话。
+9. 接手对话读交接文件，先生成并在.agentflow/claims/保存claimRequestId与receiverToken两个UUID；用它们及handoffId、claimToken调用claim，取得controllerToken。应答丢失或接手服务重启，用同一请求凭据重试；不能重新生成。后续验收和控制带controllerToken，不重新start或编译、不清零预算，不向旧对话发消息或复制历史。
+10. 多节点批次默认最后进入TFINAL，只读核查全部前序与实际共用调用链的组合冒烟，提交原任务前缀条件及COMPOSITION裁定；整批通过才完成。planProgressChanged时对照approvedPlanFile核查仅更新进度与记录，PASS附planUpdateVerified证据；更改需求或验收标准需重新确认，不能替换原授权。
+11. 总执行次数、Anti供应商total_tokens及墙钟时长有独立上限，重复失败无进展会阻塞；换对话不清零。Token用量不含本Codex聊天，也不是计费金额。STOPPING必须等待退出确认。recheck可指定历史taskId；REPOSITORY_CHANGED须用户核查差异后accept_changes(confirmChanges=true)，不能自行接纳需求变化。旧运行未登记执行器时必须核实退出，用户确认后才stop(confirmLegacyExit=true)。
 `.trim();
 
 function result(data, message) {
@@ -38,7 +43,7 @@ function snapshotResult(snapshot) {
 
 function makeServer() {
   const server = new McpServer(
-    { name: "agentflow", version: "1.1.1" },
+    { name: "agentflow", version: "1.4.0" },
     { instructions: INSTRUCTIONS }
   );
 
@@ -52,19 +57,21 @@ function makeServer() {
   });
 
   server.registerTool("agentflow_prepare_plan", {
-    description: "解析用户选定的计划，返回节点、依赖、验收条件；Codex 在对话中说明后等待用户确认开始。",
-    inputSchema: { planPath: z.string().min(1) },
+    description: "准备用户选定计划：默认先返回原文路径及哈希，由当前 Codex 读取并提交 workflow 与 planHash；返回节点后等待用户确认开始。无需额外模型调用。",
+    inputSchema: {
+      planPath: z.string().min(1), planHash: z.string().optional(), workflow: workflowSchema.optional()
+    },
     annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }
-  }, async ({ planPath }) => {
-    const prepared = await flow.prepare(planPath);
+  }, async ({ planPath, workflow, planHash }) => {
+    const prepared = await flow.prepare(planPath, { workflow, planHash });
     return result(prepared, summarizePrepared(prepared));
   });
 
   server.registerTool("agentflow_start", {
     description: "仅在用户明确确认开始后调用；启动 Antigravity 实施与 Codex 独立验收。",
-    inputSchema: { preparedId: z.string().min(1) },
+    inputSchema: { preparedId: z.string().min(1), policy: policySchema.optional() },
     annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }
-  }, async ({ preparedId }) => snapshotResult(await flow.start(preparedId)));
+  }, async ({ preparedId, policy }) => snapshotResult(await flow.start(preparedId, policy)));
 
   server.registerTool("agentflow_status", {
     description: "读取当前运行状态，并在 Codex 对话中报告。",
@@ -82,17 +89,19 @@ function makeServer() {
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
   }, async ({ runId, afterCursor, timeoutMs }) => {
     const waited = await waitForSnapshot(flow, runId, afterCursor, timeoutMs);
-    return result(waited, summarizeSnapshot(waited.snapshot));
+    return result(waited, waited.snapshot ? summarizeSnapshot(waited.snapshot) : "状态未变化，沿用 cursor 继续等待。");
   });
 
   server.registerTool("agentflow_control", {
-    description: "只按用户在对话中的明确决定操作人工闸门：next / recheck / continue_fix / stop。",
+    description: "按用户决定next / recheck / continue_fix / stop；recheck可指定历史taskId。版本漂移仅用户核查后accept_changes(confirmChanges=true)；无进展阻塞仅相关文件改变并提交remediation后resolve_stalled；旧执行器身份未知仅用户核实退出后stop(confirmLegacyExit=true)。",
     inputSchema: {
       runId: z.string().min(1),
-      action: z.enum(["next", "recheck", "continue_fix", "stop"])
+      action: z.enum(["next", "recheck", "continue_fix", "stop", "accept_changes", "resolve_stalled"]),
+      controllerToken: z.string().uuid().optional(), taskId: z.string().optional(), confirmChanges: z.boolean().optional(), confirmLegacyExit: z.boolean().optional(),
+      remediation: z.object({ summary: z.string().min(10), steps: z.array(z.string().min(5)).min(1), verification: z.string().min(5) }).strict().optional()
     },
     annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }
-  }, async ({ runId, action }) => snapshotResult(await flow.control(runId, action)));
+  }, async ({ runId, action, controllerToken, ...options }) => snapshotResult(await flow.control(runId, action, controllerToken, options)));
 
   server.registerTool("agentflow_details", {
     description: "读取执行与 Codex 验收证据，供对话中解释 PASS、FAIL 或阻塞原因。",
@@ -100,8 +109,32 @@ function makeServer() {
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
   }, async ({ runId }) => {
     const details = await flow.details(runId || null);
-    return result({ details }, details ? JSON.stringify(details, null, 2) : "目前没有运行记录。");
+    return result({ details }, details ? "详细证据见结构化结果；完整执行报告按 executionFile 读取。" : "目前没有运行记录。");
   });
+
+  server.registerTool("agentflow_review_context", {
+    description: "在 AWAITING_REVIEW 读取当前节点、验收条件和证据文件路径；当前 Codex 独立验收，代码变化会刷新请求编号。",
+    inputSchema: { runId: z.string().min(1), controllerToken: z.string().uuid().optional() },
+    annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  }, async ({ runId, controllerToken }) => result(await flow.reviewContext(runId, controllerToken), "按结构化上下文独立验收，完成后用 requestId 提交逐项裁定；FAIL必须附详细repairPlan。"));
+
+  server.registerTool("agentflow_submit_review", {
+    description: "提交当前 Codex 的独立验收；FAIL须附repairPlan具体整改，拒绝缺项或陈旧裁定。PASS按显式批次授权推进，否则停人工闸门；重复失败／累计验收过多交接新对话，总预算不清零。",
+    inputSchema: { runId: z.string().min(1), requestId: z.string().uuid(), review: reviewSchema, controllerToken: z.string().uuid().optional() },
+    annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  }, async ({ runId, requestId, review, controllerToken }) => snapshotResult(await flow.submitReview(runId, requestId, review, controllerToken)));
+
+  server.registerTool("agentflow_handoff", {
+    description: "新对话交接协议：context读取短交接、reserve预约桌面创建、bind登记实际threadId、claim由新对话一次性接手；创建确实失败才creation_failed。由当前Codex调用桌面create_thread，服务不会自行创建聊天。",
+    inputSchema: {
+      runId: z.string().min(1), action: z.enum(["context", "reserve", "bind", "claim", "creation_failed"]),
+      handoffId: z.string().uuid().optional(), claimToken: z.string().uuid().optional(),
+      controllerToken: z.string().uuid().optional(), reservationId: z.string().uuid().optional(),
+      claimRequestId: z.string().uuid().optional(), receiverToken: z.string().uuid().optional(),
+      threadId: z.string().min(1).optional(), error: z.string().min(1).optional()
+    },
+    annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  }, async ({ runId, ...input }) => result(await flow.handoff(runId, input), "按交接协议继续；创建新对话必须使用桌面工具，领取成功后旧对话停止控制。"));
 
   return server;
 }

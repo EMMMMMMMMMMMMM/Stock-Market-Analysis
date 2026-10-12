@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 import crossSpawn from "cross-spawn";
+import { startManaged, stopManaged } from "./execution-service.mjs";
 
 const ACTIVE = new Map();
 const CANCELED = new Set();
@@ -105,10 +106,11 @@ function spawn(command, args, options = {}) {
   });
 }
 
-export function runCapture(command, args, { cwd, input = null, key = null } = {}) {
-  return new Promise((resolve, reject) => {
+export async function runCapture(command, args, { cwd, input = null, key = null, identity = null } = {}) {
+  const managed = key ? await startManaged(command, args, { cwd, key, identity }) : null;
+  try { return await new Promise((resolve, reject) => {
     if (key && CANCELED.has(key)) return reject(new Error("运行已停止。"));
-    const child = spawn(command, args, {
+    const child = managed?.child || spawn(command, args, {
       cwd,
       stdio: ["pipe", "pipe", "pipe"]
     });
@@ -127,12 +129,12 @@ export function runCapture(command, args, { cwd, input = null, key = null } = {}
       resolve({ code, signal, stdout, stderr });
     });
 
-    if (input !== null) child.stdin.write(input);
-    child.stdin.end();
-  });
+    if (managed) managed.begin(input);
+    else { if (input !== null) child.stdin.write(input); child.stdin.end(); }
+  }); } finally { if (managed) await managed.release(); }
 }
 
-async function codexJson({ cwd, prompt, schema, outputFile, key }) {
+async function codexJson({ cwd, prompt, schema, outputFile, key, identity }) {
   await fs.mkdir(path.dirname(outputFile), { recursive: true });
   const schemaFile = `${outputFile}.schema.json`;
   await fs.writeFile(schemaFile, JSON.stringify(schema), "utf8");
@@ -147,7 +149,7 @@ async function codexJson({ cwd, prompt, schema, outputFile, key }) {
       "-o", outputFile,
       "-"
     ],
-    { cwd, input: prompt, key }
+    { cwd, input: prompt, key, identity }
   );
 
   if (r.code !== 0) {
@@ -170,7 +172,7 @@ export async function compilePlan({ cwd, planPath, planText, outputFile, default
 5. acceptanceCriteria 只能来自原文明确要求、Checklist、验收条件或该节点不可缺少的直接完成条件。
 6. sourceSections 必须能定位回原 MD。
 7. task id 使用 T001、T002、T003...
-8. maxRounds 默认 ${defaultMaxRounds}，复杂节点最多 8。
+8. maxRounds 默认 ${defaultMaxRounds}，不得超过该上限。
 9. “建议 / 以后优化 / 可选项”不得变成阻塞验收项；若计划中没有可执行的未完成项，不要虚构任务。
 10. 围栏代码块、缩进代码块和行内引用中的 Checklist 是示例，不能拆为 task；支持真实列表的缩进子项。未勾选标记数不等于实施节点数，没有可执行节点也不能据此宣称整份方案已验收完成。
 
@@ -193,7 +195,7 @@ ${planText}
 
 export async function reviewTask({
   cwd, runId, planPath, task, executionResponse,
-  before, after, outputFile, recheck = false
+  before, after, outputFile, recheck = false, identity
 }) {
   const prompt = `
 你是 AgentFlow 的独立验收 Agent（Codex），不是实现者。先读取项目根目录 AGENTS.md、PROJECT_MEMORY.md，并按关键词路由读取相关规范。
@@ -239,7 +241,7 @@ ${recheck ? "重新独立验收，不沿用上次结论。" : "正常验收"}
     prompt,
     schema: REVIEW_SCHEMA,
     outputFile,
-    key: `${runId}:codex`
+    key: `${runId}:codex`, identity
   });
 }
 
@@ -256,7 +258,7 @@ function summarizeStep(step) {
 
 export async function runAntigravity({
   cwd, runId, prompt, conversationId,
-  logDir, autoApprove, onProgress
+  logDir, autoApprove, onProgress, identity
 }) {
   await fs.mkdir(logDir, { recursive: true });
 
@@ -272,10 +274,8 @@ export async function runAntigravity({
 
   const key = `${runId}:agy`;
   if (CANCELED.has(key)) return { status: "CANCELED", error: "运行已停止。" };
-  const child = spawn(process.env.AGENTFLOW_AGY_BIN || "agy", args, {
-    cwd,
-    stdio: ["ignore", "pipe", "pipe"]
-  });
+  const managed = await startManaged(process.env.AGENTFLOW_AGY_BIN || "agy", args, { cwd, key, identity });
+  const child = managed.child;
   ACTIVE.set(key, child);
 
   const eventsFile = path.join(logDir, "antigravity.events.jsonl");
@@ -313,10 +313,8 @@ export async function runAntigravity({
     errorWrite = errorWrite.then(() => fs.appendFile(stderrFile, text, "utf8"));
   });
 
-  const exit = await new Promise((resolve, reject) => {
-    child.on("error", reject);
-    child.on("close", (code, signal) => resolve({ code, signal }));
-  });
+  managed.begin();
+  const exit = await managed.closed.finally(() => managed.release());
   ACTIVE.delete(key);
   await Promise.all([eventWrite, errorWrite, ...progressWrites]);
 
@@ -335,8 +333,9 @@ export async function runAntigravity({
   };
 }
 
-export async function stopAgent(key) {
+export async function stopAgent(key, cwd) {
   CANCELED.add(key);
+  if (cwd) return stopManaged(cwd, key);
   const child = ACTIVE.get(key);
   if (!child?.pid) return false;
   ACTIVE.delete(key);

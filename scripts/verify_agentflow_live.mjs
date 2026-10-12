@@ -10,6 +10,7 @@ const planPath = "docs/待实现的计划/设计方案_流程演练.md";
 let flow;
 let runId;
 process.env.AGENTFLOW_PROJECT_ROOT = root;
+process.env.AGENTFLOW_MODE = "cli";
 
 try {
   await fs.mkdir(path.join(root, "docs", "待实现的计划"), { recursive: true });

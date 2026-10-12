@@ -2,20 +2,27 @@ import fs from "node:fs/promises";
 import fssync from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import {
-  compilePlan
-} from "./agents.mjs";
-import { findExecutable } from "./engine-support.mjs";
+import { findExecutable, snapshotGit } from "./engine-support.mjs";
+import { preparePlan } from "./preparation.mjs";
+import { reviewContext, submitReview } from "./review-service.mjs";
 import { executeRun, controlRun, recheckRun } from "./runner.mjs";
 import { parsePlanChecklist } from "./plan-checklist.mjs";
-import { continueMode } from "./recovery.mjs";
+import { publicState, brief } from "./state-view.mjs";
+import { withStateLock } from "./state-lock.mjs";
+import { policySchema } from "./contracts.mjs";
+import { handoffAction } from "./handoff-service.mjs";
+import { repositoryVersion, guardOperation } from "./repository-guard.mjs";
+import { stopManaged } from "./execution-service.mjs";
+import { activeTask, restoreNode } from "./node-history.mjs";
+import { executionIdentity, sameExecution } from "./execution-identity.mjs";
+import { assertRepositoryAvailable } from "./repository-lease.mjs";
 
 const UPDATE_LOCKS = new Map();
 const ACTIVE_RUNS = new Map();
 let START_QUEUE = Promise.resolve();
 const RUN_ID = /^run_[a-z0-9]+_[a-f0-9]{8}$/;
 const PREPARED_ID = /^plan_[a-f0-9]{16}$/;
-const BUSY_PHASES = new Set(["QUEUED", "ANTIGRAVITY_EXECUTING", "CODEX_REVIEWING", "CODEX_RECHECKING"]);
+const BUSY_PHASES = new Set(["QUEUED", "ANTIGRAVITY_EXECUTING", "CODEX_REVIEWING", "CODEX_RECHECKING", "STOPPING", "PAUSING"]);
 
 function now() { return new Date().toISOString(); }
 function processAlive(pid) {
@@ -55,45 +62,6 @@ function inside(root, candidate) {
   return rel && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
-function phaseAgent(phase) {
-  if (phase === "ANTIGRAVITY_EXECUTING") return "Antigravity";
-  if (phase === "CODEX_REVIEWING" || phase === "CODEX_RECHECKING") return "Codex";
-  return null;
-}
-
-function allowedActions(state) {
-  if (state.phase === "WAITING_USER") return ["next", "recheck", "details", "stop"];
-  if (state.phase === "BLOCKED" || state.phase === "ERROR") {
-    return continueMode(state) ? ["continue_fix", "details", "stop"] : ["details", "stop"];
-  }
-  if (["QUEUED","ANTIGRAVITY_EXECUTING","CODEX_REVIEWING","CODEX_RECHECKING"].includes(state.phase)) {
-    return ["details", "stop"];
-  }
-  return ["details"];
-}
-
-function publicState(state) {
-  const total = state.tasks?.length || 0;
-  const task = state.currentTaskIndex < total ? state.tasks[state.currentTaskIndex] : null;
-  return {
-    runId: state.runId,
-    plan: { title: state.planTitle, path: state.planPath },
-    phase: state.phase,
-    agent: phaseAgent(state.phase),
-    completedTasks: state.completedTasks || 0,
-    totalTasks: total,
-    currentTaskIndex: state.currentTaskIndex,
-    currentTask: task,
-    round: state.round,
-    activity: state.activity || "",
-    gateReason: state.gateReason || "",
-    allowedActions: allowedActions(state),
-    lastReview: state.lastReview || null,
-    timeline: (state.timeline || []).slice(-30),
-    updatedAt: state.updatedAt
-  };
-}
-
 export class AgentFlow {
   constructor({ moduleDir }) {
     this.moduleDir = moduleDir;
@@ -106,6 +74,8 @@ export class AgentFlow {
     this.config = JSON.parse(
       await fs.readFile(path.join(this.moduleDir, "config.json"), "utf8")
     );
+    this.config.mode = process.env.AGENTFLOW_MODE || this.config.mode || "cli";
+    if (!["conversation", "cli"].includes(this.config.mode)) throw new Error("AGENTFLOW_MODE 必须为 conversation 或 cli。");
     this.projectRoot =
       process.env.AGENTFLOW_PROJECT_ROOT ||
       findGitRoot(this.moduleDir) ||
@@ -113,7 +83,7 @@ export class AgentFlow {
 
     if (!this.projectRoot) throw new Error("找不到项目 Git 根目录。");
 
-    this.projectRoot = path.resolve(this.projectRoot);
+    this.projectRoot = await fs.realpath(path.resolve(this.projectRoot));
     this.runtimeDir = path.join(this.projectRoot, ".agentflow");
     await ensureDir(path.join(this.runtimeDir, "prepared"));
     await ensureDir(path.join(this.runtimeDir, "runs"));
@@ -126,11 +96,25 @@ export class AgentFlow {
       const state = await this.getState(entry.name);
       if (!state || !BUSY_PHASES.has(state.phase)) continue;
       if (processAlive(state.ownerPid)) continue;
-      state.phase = "ERROR";
-      state.gateReason = "SERVICE_RESTARTED";
-      state.activity = "服务重启中断了执行，请检查工作区后重新选择计划";
-      state.updatedAt = now();
-      await writeJson(this.stateFile(entry.name), state);
+      if (state.stopNeedsLegacyConfirmation || (!state.protocolVersion && ["ANTIGRAVITY_EXECUTING", "CODEX_REVIEWING", "CODEX_RECHECKING"].includes(state.phase))) {
+        await this.updateState(entry.name, (s) => { s.phase = "BLOCKED"; s.gateReason = "LEGACY_EXECUTOR_UNVERIFIED"; s.stopNeedsLegacyConfirmation = true; s.activity = "旧运行未登记执行器身份，须核实旧服务及执行器退出，不能盲目重启"; return s; });
+        continue;
+      }
+      if (state.phase === "STOPPING") {
+        const confirmed = await stopManaged(this.projectRoot, `${state.runId}:${state.executor?.kind || "agy"}`);
+        if (confirmed) await this.updateState(entry.name, (s) => { s.phase = "STOPPED"; s.activity = "重启后已确认原停止请求完成"; return s; });
+        continue;
+      }
+      await this.updateState(entry.name, (current) => {
+        if (!BUSY_PHASES.has(current.phase) || processAlive(current.ownerPid)) return current;
+        current.phase = "ERROR";
+        current.interruptedPhase = state.phase;
+        current.interruptedAction = ["CODEX_REVIEWING", "CODEX_RECHECKING", "PAUSING"].includes(state.phase) || state.pendingAction === "review" ? "review" : "execute";
+        if (state.phase === "PAUSING" && current.pendingRecheck) restoreNode(current, current.pendingRecheck);
+        current.gateReason = "SERVICE_RESTARTED";
+        current.activity = "服务重启中断了执行，请检查工作区后恢复当前节点";
+        return current;
+      });
     }
   }
 
@@ -146,13 +130,16 @@ export class AgentFlow {
   async preflight() {
     const agy = await findExecutable(process.env.AGENTFLOW_AGY_BIN || "agy");
     const codex = await findExecutable(process.env.AGENTFLOW_CODEX_BIN || "codex");
+    const python = await findExecutable(process.env.AGENTFLOW_PYTHON_BIN || "python3");
     return {
-      ready: !!agy && !!codex,
+      ready: process.platform !== "win32" && !!python && !!agy && (this.config.mode === "conversation" || !!codex),
+      python: python || null,
       agy: agy || null,
       codex: codex || null,
       model: "gemini-3.8-flash-high",
       autoApprove: !!this.config.antigravityAutoApprove,
-      projectRoot: this.projectRoot
+      projectRoot: this.projectRoot,
+      mode: this.config.mode
     };
   }
 
@@ -162,15 +149,15 @@ export class AgentFlow {
 
   async updateState(runId, fn) {
     const previous = UPDATE_LOCKS.get(runId) || Promise.resolve();
-    const next = previous.then(async () => {
+    const file = this.stateFile(runId);
+    const next = previous.then(() => withStateLock(file, async () => {
       const state = await this.getState(runId);
       if (!state) throw new Error(`Unknown run: ${runId}`);
       if (state.phase === "STOPPED") return state;
       const updated = (await fn(structuredClone(state))) || state;
       updated.updatedAt = now();
-      await writeJson(this.stateFile(runId), updated);
       return updated;
-    });
+    }, { file, serialize: (value) => JSON.stringify(value, null, 2) }));
     UPDATE_LOCKS.set(runId, next.catch(() => {}));
     return next;
   }
@@ -233,52 +220,36 @@ export class AgentFlow {
     return { full: real, text, hash };
   }
 
-  async prepare(planPath) {
-    const plan = await this.readPlan(planPath);
-    const preparedId = `plan_${crypto.createHash("sha256").update(planPath + "\0" + plan.hash).digest("hex").slice(0, 16)}`;
-    const file = path.join(this.runtimeDir, "prepared", `${preparedId}.json`);
-    const cached = await readJson(file);
-    if (cached?.planHash === plan.hash && cached.planPath === planPath) return cached;
-
-    const workflowFile = path.join(this.runtimeDir, "prepared", `${preparedId}.workflow.json`);
-    const workflow = await compilePlan({
-      cwd: this.projectRoot,
-      planPath,
-      planText: plan.text,
-      outputFile: workflowFile,
-      defaultMaxRounds: this.config.maxReviewRounds
-    });
-    if (!Array.isArray(workflow.tasks) || !workflow.tasks.length) {
-      throw new Error("计划没有可执行的未完成节点；这不代表整份方案已验收完成。");
-    }
-
-    const prepared = {
-      preparedId,
-      planPath,
-      planHash: plan.hash,
-      planTitle: workflow.planTitle,
-      tasks: workflow.tasks
-    };
-    await writeJson(file, prepared);
-    return prepared;
+  async prepare(planPath, options) {
+    return preparePlan(this, planPath, options);
   }
 
-  async start(preparedId) {
-    const job = START_QUEUE.then(() => this.startRun(preparedId));
+  async start(preparedId, policy) {
+    const latestFile = path.join(this.runtimeDir, "latest-run.txt");
+    const job = START_QUEUE.then(async () => {
+      const started = await withStateLock(latestFile, () => this.startRun(preparedId, policy),
+        { file: latestFile, serialize: (state) => state.runId });
+      this.launch(started.runId, () => this.execute(started.runId));
+      return started;
+    });
     START_QUEUE = job.catch(() => {});
     return job;
   }
 
-  async startRun(preparedId) {
+  async startRun(preparedId, inputPolicy) {
     if (!PREPARED_ID.test(preparedId)) throw new Error("无效的计划编号。");
-    const preflight = await this.preflight();
-    if (!preflight.ready) throw new Error(`缺少执行命令：${!preflight.agy ? "agy " : ""}${!preflight.codex ? "codex" : ""}`.trim());
     const latest = await this.status();
-    if (latest && !["STOPPED", "COMPLETED", "ERROR"].includes(latest.phase)) {
+    if (latest && !["STOPPED", "COMPLETED"].includes(latest.phase)) {
       throw new Error(`已有未结束的流程：${latest.runId}（${latest.phase}）`);
     }
     const prepared = await readJson(path.join(this.runtimeDir, "prepared", `${preparedId}.json`));
     if (!prepared) throw new Error("找不到已准备的 Plan。");
+    const preflight = await this.preflight();
+    const mode = prepared.mode || "cli";
+    const policy = mode === "conversation" ? policySchema.parse(inputPolicy || {}) : null;
+    if (mode !== "conversation" && inputPolicy) throw new Error("对话轮换及批次连续授权仅支持对话模式。");
+    if (!preflight.python || process.platform === "win32" || !preflight.agy || (mode === "cli" && !preflight.codex)) throw new Error("缺少当前模式执行命令；状态锁需要POSIX系统与Python3。");
+    await assertRepositoryAvailable(this.projectRoot);
 
     const current = await this.readPlan(prepared.planPath);
     if (current.hash !== prepared.planHash) {
@@ -288,13 +259,17 @@ export class AgentFlow {
     const runId = id("run");
     const state = {
       runId,
+      protocolVersion: "1.4.0",
       ownerPid: process.pid,
       createdAt: now(),
       updatedAt: now(),
       planPath: prepared.planPath,
       planTitle: prepared.planTitle,
       planHash: prepared.planHash,
-      tasks: prepared.tasks,
+      mode,
+      policy,
+      chatStats: { reviews: 0, failureStreak: 0 },
+      tasks: policy?.maxRounds ? prepared.tasks.map((task) => ({ ...task, maxRounds: policy.maxRounds })) : prepared.tasks,
       currentTaskIndex: 0,
       completedTasks: 0,
       round: 1,
@@ -305,22 +280,34 @@ export class AgentFlow {
       lastExecution: null,
       lastReview: null,
       lastRoundDir: "",
+      dispatchEpoch: 0,
+      pendingAction: "execute",
+      budget: { executions: 0 },
+      budgetDeadline: policy ? Date.now() + policy.maxDurationMs : null,
+      authorization: { at: now(), source: policy?.authorizationSource || "用户在当前Codex对话选定计划并确认开始", autoAdvance: !!policy?.autoAdvance },
       timeline: [{ at: now(), type: "run_started", message: "AgentFlow 已启动" }]
     };
+    state.repository = await repositoryVersion(this, state);
+    state.approvedPlanContractHash = state.repository.planContractHash;
+    state.approvedPlanFile = path.join(this.runtimeDir, "runs", runId, "approved-plan.md");
+    await ensureDir(path.dirname(state.approvedPlanFile));
+    await fs.writeFile(state.approvedPlanFile, current.text);
     await writeJson(this.stateFile(runId), state);
-    await fs.writeFile(path.join(this.runtimeDir, "latest-run.txt"), runId, "utf8");
-    this.launch(runId, () => this.execute(runId));
     return publicState(state);
   }
 
   launch(runId, fn) {
+    const captured = this.getState(runId).then((s) => executionIdentity(s));
     const previous = ACTIVE_RUNS.get(runId);
-    const run = () => Promise.resolve().then(fn)
+    const run = () => captured.then(() => fn())
       .catch(async (error) => {
+        const identity = await captured.catch(() => null);
         await this.updateState(runId, (s) => {
+          if (!sameExecution(s, identity)) return s;
           if (s.phase === "STOPPED") return s;
+          if (["STOPPED", "STOPPING", "PAUSING"].includes(s.phase)) return s;
           s.phase = "ERROR";
-          s.gateReason = "UNEXPECTED_ERROR";
+          s.gateReason = String(error.message).startsWith("REPOSITORY_CHANGED") ? "REPOSITORY_CHANGED" : "UNEXPECTED_ERROR";
           s.activity = String(error.message || error);
           s.timeline.push({ at: now(), type: "error", message: String(error.stack || error) });
           return s;
@@ -342,7 +329,14 @@ export class AgentFlow {
     const idToUse = runId || await this.latestRunId();
     if (!idToUse) return null;
     const state = await this.getState(idToUse);
-    return state ? publicState(state) : null;
+    if (!state) return null;
+    const result = publicState(state);
+    if (["COMPLETED", "WAITING_USER"].includes(state.phase) && state.acceptedVersion) {
+      const current = await snapshotGit(this.projectRoot, path.dirname(this.stateFile(idToUse)), "status-current", { persist: false });
+      result.currentVersionMatchesPassed = current.fingerprint === state.acceptedVersion.fingerprint;
+      if (!result.currentVersionMatchesPassed) result.activity = "代码在通过后已变化，需要重新验收；历史PASS仅对应已记录版本";
+    }
+    return result;
   }
 
   async details(runId = null) {
@@ -352,15 +346,24 @@ export class AgentFlow {
     if (!state) return null;
     return {
       snapshot: publicState(state),
-      lastExecution: state.lastExecution,
+      task: activeTask(state) || null,
+      nodeReceipts: (state.nodeReceipts || []).map(({ taskId, valid, version, reviewFile }) => ({ taskId, valid, version, reviewFile })),
+      timeline: (state.timeline || []).slice(-10).map((event) => ({ ...event, message: brief(event.message) })),
+      stateFile: this.stateFile(idToUse),
+      executionFile: state.lastRoundDir ? path.join(state.lastRoundDir, "antigravity.result.json") : null,
       lastReview: state.lastReview,
+      reviewRequest: state.reviewRequest || null,
       lastRoundDir: state.lastRoundDir
     };
   }
 
-  async progress(runId, activity) {
+  async progress(runId, activity, identity) {
     await this.updateState(runId, (s) => {
+      if (identity && !sameExecution(s, identity)) return s;
       if (s.phase === "STOPPED") return s;
+      const timestamp = Date.now();
+      if (s.activity === activity || timestamp - (s.lastProgressAt || 0) < (this.config.progressIntervalMs || 15000)) return s;
+      s.lastProgressAt = timestamp;
       s.activity = activity;
       s.timeline.push({ at: now(), type: "antigravity_step", message: activity });
       s.timeline = s.timeline.slice(-120);
@@ -372,11 +375,17 @@ export class AgentFlow {
     return executeRun(this, runId, extraRounds);
   }
 
-  async control(runId, action) {
-    return controlRun(this, runId, action);
+  async control(runId, action, controllerToken, options = {}) {
+    return guardOperation(this, runId, () => controlRun(this, runId, action, controllerToken, options), { action, taskId: options.taskId });
   }
 
   async recheck(runId) {
     return recheckRun(this, runId);
   }
+
+  async reviewContext(runId, token) { return guardOperation(this, runId, () => reviewContext(this, runId, token)); }
+
+  async submitReview(runId, requestId, review, token) { return guardOperation(this, runId, () => submitReview(this, runId, requestId, review, token)); }
+
+  async handoff(runId, input) { return guardOperation(this, runId, () => handoffAction(this, runId, input)); }
 }

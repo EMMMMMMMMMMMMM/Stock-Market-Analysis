@@ -79,6 +79,7 @@ test("只选择活跃计划并完成节点人工 Gate", async () => {
   try {
     const flow = new AgentFlow({ moduleDir });
     await flow.init();
+    flow.config.mode = "cli";
     const plans = await flow.listPlans();
     assert.equal(plans.length, 1);
     assert.equal(plans[0].path, f.planPath);
@@ -125,8 +126,11 @@ test("立刻停止后不会启动迟到的执行或覆盖停止状态", async ()
   try {
     const flow = new AgentFlow({ moduleDir });
     await flow.init();
+    flow.config.mode = "cli";
     const prepared = await flow.prepare(f.planPath);
     const started = await flow.start(prepared.preparedId);
+    await assert.rejects(flow.control(started.runId, "recheck"), /RECHECK/);
+    assert.notEqual((await flow.status(started.runId)).phase, "PAUSING");
     assert.equal((await flow.control(started.runId, "stop")).phase, "STOPPED");
     await new Promise((resolve) => setTimeout(resolve, 550));
     assert.equal((await flow.status(started.runId)).phase, "STOPPED");
@@ -146,6 +150,7 @@ test("重新验收失败会撤回通过进度并允许继续整改", async () =>
   try {
     const flow = new AgentFlow({ moduleDir });
     await flow.init();
+    flow.config.mode = "cli";
     const prepared = await flow.prepare(f.planPath);
     const started = await flow.start(prepared.preparedId);
     await until(flow, started.runId, "WAITING_USER");
@@ -178,7 +183,7 @@ for (const exitOnce of [false, true]) test(`真实 stdio ${exitOnce ? "启动退
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [path.join(moduleDir, "index.mjs")],
-    env: { ...process.env, AGENTFLOW_PROJECT_ROOT: f.root, AGENTFLOW_CODEX_BIN: f.codex, AGENTFLOW_AGY_BIN: f.agy, FAKE_AGY_ERROR_ONCE: "1", FAKE_AGY_EXIT_ONCE: exitOnce ? "1" : "", FAKE_AGY_DELAY: "200" },
+    env: { ...process.env, AGENTFLOW_MODE: "cli", AGENTFLOW_PROJECT_ROOT: f.root, AGENTFLOW_CODEX_BIN: f.codex, AGENTFLOW_AGY_BIN: f.agy, FAKE_AGY_ERROR_ONCE: "1", FAKE_AGY_EXIT_ONCE: exitOnce ? "1" : "", FAKE_AGY_DELAY: "200" },
     stderr: "pipe",
   });
   const call = async (name, args) => client.callTool({ name, arguments: args });
@@ -189,7 +194,8 @@ for (const exitOnce of [false, true]) test(`真实 stdio ${exitOnce ? "启动退
     const runId = started.structuredContent.snapshot.runId;
     let result = started;
     for (let i = 0; i < 20 && result.structuredContent.snapshot.phase !== "BLOCKED"; i++) {
-      result = await call("agentflow_wait", { runId, afterCursor: result.structuredContent.cursor, timeoutMs: 1000 });
+      const waited = await call("agentflow_wait", { runId, afterCursor: result.structuredContent.cursor, timeoutMs: 1000 });
+      if (waited.structuredContent.snapshot) result = waited;
     }
     const blocked = result.structuredContent.snapshot;
     assert.equal(blocked.phase, "BLOCKED");
@@ -213,7 +219,8 @@ for (const exitOnce of [false, true]) test(`真实 stdio ${exitOnce ? "启动退
     assert.equal(responses.filter((r) => r.isError).length, 1);
     result = responses.find((r) => !r.isError);
     for (let i = 0; i < 20 && result.structuredContent.snapshot.phase !== "WAITING_USER"; i++) {
-      result = await call("agentflow_wait", { runId, afterCursor: result.structuredContent.cursor, timeoutMs: 1000 });
+      const waited = await call("agentflow_wait", { runId, afterCursor: result.structuredContent.cursor, timeoutMs: 1000 });
+      if (waited.structuredContent.snapshot) result = waited;
     }
     const passed = result.structuredContent.snapshot;
     assert.equal(passed.phase, "WAITING_USER");
@@ -243,6 +250,7 @@ test("其他阻塞可停止，但不能伪装成执行中断恢复", async () =>
   try {
     const flow = new AgentFlow({ moduleDir });
     await flow.init();
+    flow.config.mode = "cli";
     const prepared = await flow.prepare(f.planPath);
     const started = await flow.start(prepared.preparedId);
     await until(flow, started.runId, "WAITING_USER");
