@@ -11,6 +11,7 @@ import { prepareHandoff } from "./handoff-service.mjs";
 import { activeTask, restoreNode, dispatch, invalidateChanged } from "./node-history.mjs";
 import { requireRepository, repositoryVersion } from "./repository-guard.mjs";
 import { stopManaged } from "./execution-service.mjs";
+import { acknowledgeNativeExit } from "./native-scope.mjs";
 import { budgetReason, blockBudget } from "./budget.mjs";
 import { executionIdentity, executionStopped as stopped, updateExecution as activeUpdate } from "./execution-identity.mjs";
 import { assertRepositoryAvailable } from "./repository-lease.mjs";
@@ -186,9 +187,12 @@ export async function controlRun(flow, runId, action, controllerToken, options =
     await flow.updateState(runId, (s) => {
       s.phase = "STOPPING";
       s.gateReason = "USER_STOPPED";
+      s.stopRequested = true;
+      delete s.cleanupIntent;
       s.activity = "正在确认执行器及其子进程退出";
       return s;
     });
+    if (options.confirmNativeExit && state.executor?.scope) await acknowledgeNativeExit(state.executor);
     const confirmed = await stopAgent(`${runId}:${state.executor?.kind || "agy"}`, flow.projectRoot);
     if (confirmed) await flow.updateState(runId, (s) => { s.phase = "STOPPED"; s.stopNeedsLegacyConfirmation = false; s.activity = "已停止，执行器退出已确认"; return s; });
     return flow.status(runId);

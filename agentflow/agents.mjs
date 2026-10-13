@@ -98,6 +98,10 @@ const REVIEW_SCHEMA = {
 };
 
 function spawn(command, args, options = {}) {
+  if (process.platform === "win32" && /\.mjs$/i.test(command)) {
+    args = [command, ...args];
+    command = process.execPath;
+  }
   return crossSpawn(command, args, {
     ...options,
     shell: false,
@@ -290,6 +294,7 @@ export async function runAntigravity({
   const outRl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
   outRl.on("line", (line) => {
     eventWrite = eventWrite.then(() => fs.appendFile(eventsFile, `${line}\n`, "utf8"));
+    eventWrite.catch(() => {});
     let event;
     try { event = JSON.parse(line); } catch { return; }
 
@@ -311,6 +316,7 @@ export async function runAntigravity({
   child.stderr.on("data", (x) => {
     const text = x.toString();
     errorWrite = errorWrite.then(() => fs.appendFile(stderrFile, text, "utf8"));
+    errorWrite.catch(() => {});
   });
 
   managed.begin();

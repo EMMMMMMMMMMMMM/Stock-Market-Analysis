@@ -1,85 +1,119 @@
 import fs from "node:fs/promises";
-import { spawn } from "node:child_process";
-import { mutateFile } from "./execution-service.mjs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { mutateFile } from "./execution-service.mjs";
 import { writeMarker } from "./atomic-marker.mjs";
+import { startExecutorGroup } from "./executor-group.mjs";
+import { confirmScopeEmpty, markerPrefix, requestScopeStop } from "./native-scope.mjs";
 
-// 实施命令独占进程组；监督者正常退出和中断都先确认后代清理。
+// 监督者只负责启动闸门和输出转发；所有结束路径共用原生作用域退出确认。
 const [executionId, stateFile, parent] = process.argv.slice(2);
-const markerDir = path.join(path.dirname(stateFile), "executors");
-await fs.mkdir(markerDir, { recursive: true });
-const heartbeatFile = path.join(markerDir, `agentflow-${executionId}.heartbeat`);
-const groupFile = fileURLToPath(new URL("./executor-group.mjs", import.meta.url));
-const doneFile = path.join(markerDir, `agentflow-${executionId}.done`);
-const groupHeartbeat = path.join(markerDir, `agentflow-${executionId}.group-heartbeat`);
+const initial = JSON.parse(await fs.readFile(stateFile, "utf8"));
+const record = { executionId, markerDir: initial.executor?.markerDir };
+if (initial.executor?.executionId !== executionId || !record.markerDir) process.exit(125);
+await fs.mkdir(record.markerDir, { recursive: true });
+const prefix = markerPrefix(record);
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let stopping = false;
+let startup;
+let scope;
+let attempted = false;
+let cleaning;
+let ticking = false;
 async function heartbeat() {
-  await writeMarker(heartbeatFile, { executionId, pid: process.pid, at: Date.now() });
+  await writeMarker(`${prefix}.heartbeat`, { executionId, pid: process.pid, at: Date.now() });
 }
 await heartbeat();
-let child;
-let stopping = false;
-let done = false;
-let timer;
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-function groupExists(pid) {
-  try { process.kill(-pid, 0); return true; }
-  catch (error) { return error.code === "EPERM"; }
-}
 async function cleanup(code = 1) {
-  if (done) return;
-  done = true;
+  if (cleaning) return cleaning;
   stopping = true;
-  clearInterval(timer);
-  if (child?.pid) {
-    try { process.kill(-child.pid, "SIGTERM"); } catch (error) { if (error.code !== "ESRCH") throw error; }
-    for (let i = 0; i < 10 && groupExists(child.pid); i++) await pause(30);
-    if (groupExists(child.pid)) {
-      try { process.kill(-child.pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; }
+  cleaning = (async () => {
+    await requestScopeStop(record);
+    await startup?.catch(() => {});
+    if (!record.scope) {
+      if (attempted) throw new Error("原生作用域尚未登记，保留执行身份");
+      await writeMarker(`${prefix}.launch-closed`, { executionId, unstarted: true });
+    } else {
+      let confirmed = false;
+      for (let i = 0; i < 70; i++) {
+        await scope?.flush();
+        if (await confirmScopeEmpty(record)) { confirmed = true; break; }
+        await pause(30);
+      }
+      if (!confirmed) throw new Error("原生作用域退出未确认，保留执行身份与租约");
     }
-    for (let i = 0; i < 20 && groupExists(child.pid); i++) await pause(30);
-    if (groupExists(child.pid)) { console.error("实施进程组退出尚未确认"); process.exitCode = 125; return; }
-  }
-  await fs.rm(heartbeatFile, { force: true });
-  await fs.rm(doneFile, { force: true });
-  await fs.rm(groupHeartbeat, { force: true });
-  process.exit(code);
+    await scope?.flush();
+    process.exit(code);
+  })().catch(async (error) => {
+    console.error(error.message);
+    await mutateFile(stateFile, (s) => {
+      if (s.executor?.executionId === executionId) {
+        s.cleanupIntent ||= s.phase;
+        s.phase = "STOPPING";
+        s.activity = error.message;
+      }
+    }).catch(() => {});
+    process.exit(125);
+  });
+  return cleaning;
 }
-process.on("SIGTERM", () => { cleanup().catch((error) => { console.error(error); process.exitCode = 1; }); });
-process.on("SIGINT", () => { cleanup().catch((error) => { console.error(error); process.exitCode = 1; }); });
-timer = setInterval(async () => {
+process.on("SIGTERM", () => { void cleanup(); });
+process.on("SIGINT", () => { void cleanup(); });
+setInterval(async () => {
+  if (ticking || stopping) return;
+  ticking = true;
   try {
     await heartbeat();
-    const finished = await fs.readFile(doneFile, "utf8").then(JSON.parse).catch(() => null);
-    if (finished) { await cleanup(finished.code); return; }
+    await scope?.flush();
+    const finished = await fs.readFile(`${prefix}.done`, "utf8").then(JSON.parse).catch(() => null);
+    if (finished?.executionId === executionId) { await cleanup(finished.code); return; }
+    const failed = await fs.readFile(`${prefix}.scope-error`, "utf8").then(JSON.parse).catch(() => null);
+    if (failed?.executionId === executionId) {
+      // 探测缺口立即封闭实施闸门，后续清理等待不得延后STOPPING写回。
+      await mutateFile(stateFile, (s) => {
+        if (s.executor?.executionId === executionId) {
+          s.cleanupIntent ||= s.phase;
+          s.phase = "STOPPING";
+          s.activity = failed.error;
+        }
+      });
+      await cleanup(); return;
+    }
     process.kill(Number(parent), 0);
     const s = JSON.parse(await fs.readFile(stateFile, "utf8"));
     if (s.executor?.executionId !== executionId || ["STOPPING", "STOPPED", "PAUSING"].includes(s.phase)
       || (s.budgetDeadline && Date.now() >= s.budgetDeadline)) await cleanup();
-  } catch { await cleanup().catch((error) => { console.error(error); process.exitCode = 1; }); }
+  } catch { await cleanup(); }
+  finally { ticking = false; }
 }, 75);
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
 if (!stopping) {
-  const spec = JSON.parse(input);
-  const s = JSON.parse(await fs.readFile(stateFile, "utf8"));
-  const same = s.executor?.executionId === executionId && (!s.executor.identity ||
-    Object.entries(s.executor.identity).every(([key, value]) => {
-      const current = key === "taskId" ? (s.finalizing ? "TFINAL" : s.tasks?.[s.currentTaskIndex]?.id) : key === "runId" ? s.runId : (s[key] || 0);
-      return current === value;
-    }));
-  if (!same || ["STOPPING", "STOPPED", "PAUSING"].includes(s.phase)) await cleanup();
-  else {
-    child = spawn(process.execPath, [groupFile, executionId, String(process.pid), markerDir],
-      { cwd: spec.cwd, detached: true, stdio: ["pipe", "inherit", "inherit"] });
-    const exited = new Promise((resolve) => child.once("exit", (code) => resolve(code ?? 1)));
-    child.on("error", (error) => { console.error(error.message); cleanup().catch(() => {}); });
+  startup = (async () => {
+    const spec = JSON.parse(input);
+    const s = JSON.parse(await fs.readFile(stateFile, "utf8"));
+    const same = s.executor?.executionId === executionId && (!s.executor.identity ||
+      Object.entries(s.executor.identity).every(([key, value]) => {
+        const current = key === "taskId" ? (s.finalizing ? "TFINAL" : s.tasks?.[s.currentTaskIndex]?.id)
+          : key === "runId" ? s.runId : (s[key] || 0);
+        return current === value;
+      }));
+    if (!same || stopping || ["STOPPING", "STOPPED", "PAUSING"].includes(s.phase)) return;
+    attempted = true;
+    scope = await startExecutorGroup(record, spec);
+    record.scope = scope.scope;
+    record.guardian = scope.identity;
     await mutateFile(stateFile, (current) => {
       if (current.executor?.executionId !== executionId) throw new Error("执行身份已失效。");
-      current.executor.groupPid = child.pid;
+      Object.assign(current.executor, { scope: record.scope, guardian: record.guardian, groupPid: scope.identity.pid });
     });
-    exited.then((code) => cleanup(code).catch((error) => { console.error(error); process.exitCode = 1; }));
-    child.stdin.end(JSON.stringify(spec));
-    child.stdin.on("error", () => {});
-  }
+    await mutateFile(stateFile, (current) => {
+      if (current.executor?.executionId !== executionId) throw new Error("执行身份已失效。");
+      if (!stopping && !["STOPPING", "STOPPED", "PAUSING"].includes(current.phase)) {
+        // 状态锁内发放许可，停止和启动之间不存在未登记的写入者。
+        return writeMarker(`${prefix}.permit`, { executionId, scope: record.scope });
+      }
+    });
+  })();
+  try { await startup; if (!attempted) await cleanup(); }
+  catch (error) { console.error(error.message); await cleanup(); }
 }

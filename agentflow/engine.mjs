@@ -102,7 +102,18 @@ export class AgentFlow {
       }
       if (state.phase === "STOPPING") {
         const confirmed = await stopManaged(this.projectRoot, `${state.runId}:${state.executor?.kind || "agy"}`);
-        if (confirmed) await this.updateState(entry.name, (s) => { s.phase = "STOPPED"; s.activity = "重启后已确认原停止请求完成"; return s; });
+        if (confirmed) await this.updateState(entry.name, (s) => {
+          if (s.cleanupIntent && s.cleanupIntent !== "STOPPING" && !s.stopRequested) {
+            s.interruptedPhase = s.cleanupIntent;
+            s.interruptedAction = ["CODEX_REVIEWING", "CODEX_RECHECKING", "PAUSING"].includes(s.cleanupIntent)
+              || s.pendingAction === "review" ? "review" : "execute";
+            if (s.cleanupIntent === "PAUSING" && s.pendingRecheck) restoreNode(s, s.pendingRecheck);
+            s.phase = "ERROR"; s.gateReason = "SERVICE_RESTARTED";
+            s.activity = "遗留作用域已清理，请按原中断动作恢复当前节点";
+            delete s.cleanupIntent;
+          } else { s.phase = "STOPPED"; s.activity = "重启后已确认原停止请求完成"; }
+          return s;
+        });
         continue;
       }
       await this.updateState(entry.name, (current) => {
@@ -130,9 +141,9 @@ export class AgentFlow {
   async preflight() {
     const agy = await findExecutable(process.env.AGENTFLOW_AGY_BIN || "agy");
     const codex = await findExecutable(process.env.AGENTFLOW_CODEX_BIN || "codex");
-    const python = await findExecutable(process.env.AGENTFLOW_PYTHON_BIN || "python3");
+    const python = await findExecutable(process.env.AGENTFLOW_PYTHON_BIN || (process.platform === "win32" ? "python" : "python3"));
     return {
-      ready: process.platform !== "win32" && !!python && !!agy && (this.config.mode === "conversation" || !!codex),
+      ready: ["win32", "darwin"].includes(process.platform) && !!python && !!agy && (this.config.mode === "conversation" || !!codex),
       python: python || null,
       agy: agy || null,
       codex: codex || null,
@@ -248,7 +259,7 @@ export class AgentFlow {
     const mode = prepared.mode || "cli";
     const policy = mode === "conversation" ? policySchema.parse(inputPolicy || {}) : null;
     if (mode !== "conversation" && inputPolicy) throw new Error("对话轮换及批次连续授权仅支持对话模式。");
-    if (!preflight.python || process.platform === "win32" || !preflight.agy || (mode === "cli" && !preflight.codex)) throw new Error("缺少当前模式执行命令；状态锁需要POSIX系统与Python3。");
+    if (!preflight.python || !["win32", "darwin"].includes(process.platform) || !preflight.agy || (mode === "cli" && !preflight.codex)) throw new Error("缺少当前模式执行命令；原生监管需要Windows／macOS与Python3。");
     await assertRepositoryAvailable(this.projectRoot);
 
     const current = await this.readPlan(prepared.planPath);
@@ -317,7 +328,7 @@ export class AgentFlow {
     ACTIVE_RUNS.set(runId, next);
     next.finally(() => {
       if (ACTIVE_RUNS.get(runId) === next) ACTIVE_RUNS.delete(runId);
-    });
+    }).catch(() => {});
   }
 
   async latestRunId() {

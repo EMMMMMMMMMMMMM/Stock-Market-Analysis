@@ -93,11 +93,12 @@ function makeServer() {
   });
 
   server.registerTool("agentflow_control", {
-    description: "按用户决定next / recheck / continue_fix / stop；recheck可指定历史taskId。版本漂移仅用户核查后accept_changes(confirmChanges=true)；无进展阻塞仅相关文件改变并提交remediation后resolve_stalled；旧执行器身份未知仅用户核实退出后stop(confirmLegacyExit=true)。",
+    description: "按用户决定next / recheck / continue_fix / stop；recheck可指定历史taskId。版本漂移仅用户核查后accept_changes(confirmChanges=true)；无进展阻塞仅相关文件改变并提交remediation后resolve_stalled；旧执行器身份未知仅用户核实退出后stop(confirmLegacyExit=true)。macOS原生成员未接入安全终止时，stop(confirmNativeExit=true)须通过内核仅剩原守护者的核验，不能跳过活动成员。",
     inputSchema: {
       runId: z.string().min(1),
       action: z.enum(["next", "recheck", "continue_fix", "stop", "accept_changes", "resolve_stalled"]),
       controllerToken: z.string().uuid().optional(), taskId: z.string().optional(), confirmChanges: z.boolean().optional(), confirmLegacyExit: z.boolean().optional(),
+      confirmNativeExit: z.boolean().optional(),
       remediation: z.object({ summary: z.string().min(10), steps: z.array(z.string().min(5)).min(1), verification: z.string().min(5) }).strict().optional()
     },
     annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }

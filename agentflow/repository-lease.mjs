@@ -18,7 +18,8 @@ async function busyOwner(root, prior) {
   if (!prior?.executionId) return false;
   const stateFile = path.join(root, ".agentflow", "runs", prior.runId, "state.json");
   const state = await fs.readFile(stateFile, "utf8").then(JSON.parse).catch(() => null);
-  return state?.executor?.executionId === prior.executionId || ownerAlive(prior.ownerPid);
+  return prior.requiresConfirmation === true
+    || state?.executor?.executionId === prior.executionId || ownerAlive(prior.ownerPid);
 }
 export async function assertRepositoryAvailable(cwd, runId = null) {
   const root = await fs.realpath(cwd);
@@ -40,7 +41,8 @@ export async function acquireImplementationLease(cwd, runId, executionId) {
         throw new Error(`REPOSITORY_BUSY：运行 ${prior.runId} 持有实施租约。`);
       }
     }
-    return { runId, executionId, ownerPid: process.pid, acquiredAt: new Date().toISOString() };
+    return { runId, executionId, ownerPid: process.pid, requiresConfirmation: true,
+      acquiredAt: new Date().toISOString() };
   }, { file, serialize: JSON.stringify });
 }
 export async function releaseImplementationLease(cwd, executionId) {

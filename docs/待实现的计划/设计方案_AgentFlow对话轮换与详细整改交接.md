@@ -255,6 +255,7 @@
 - [x] 第二阶段：S7锁所有者提交＋S2完整进程树清理及探测三态；证据：`state-lock.mjs`、`executor-supervisor.mjs`、`executor-group.mjs`、`seamEdges.test.mjs`，持锁进程退出不提交，监督进程崩溃与正常退出均阻断后代写入。
 - [x] 第三阶段：S4最终阶段初始化＋S6单调历史＋S5按阻塞原因恢复；证据：`progression.mjs`、`runner.mjs`、`stalled-recovery.mjs`、`seams.test.mjs`和`seamEdges.test.mjs`，最终使用整批基线，旧报告字节不变，无进展须相关文件实际变化和具体整改策略。
 - [x] 第四阶段：八个原诊断场景转为正确行为回归；原 AgentFlow 回归与新增故障时序、CLI 受控冒烟通过，命令与数量见下表。
+- [ ] 第五阶段：修复 S2 主动脱离进程组的后代在 `STOPPED` 后仍可写文件；完成跨进程组身份跟踪、停止确认和隔离故障时序回归，验收点见下方补充复查。
 - [ ] 生产补验：用户明确选择并启动业务后，验证真实桌面 Work 接力和同类任务 Token 对照；当前未创建测试对话、未调用真实模型，不据受控测试宣称生产全链路完成或归档。
 
 ### 本轮修复逐项复查（2026-10-12）
@@ -264,7 +265,7 @@
 | 项目 | 状态、实现位置与修法 | 验收证据与剩余边界 |
 | :--- | :--- | :--- |
 | S1 旧任务隔离 | **已解决**。`execution-identity.mjs:1–33`统一运行／节点／轮次／派发代次／控制代次；`runner.mjs:17–170`和`engine.mjs:299–320`在进度、结果及迟到异常写入前核对，`execution-service.mjs:42–58`在模型登记前核对。 | S1a／S1b与过期进度、预算测试通过；正常节点、返工、暂停及接力见原回归。真实模型启动前的供应商内部行为未测试，接入时仍须观察。 |
-| S2 进程树退出 | **已解决（受管进程组）**。`executor-supervisor.mjs:1–85`与`executor-group.mjs:1–41`监督独立实施进程组，正常、停止和监督进程崩溃均清理；`execution-service.mjs:28–133`保留身份至确认，探测区分存活／退出／未知，身份不明不杀无关 PID。`atomic-marker.mjs:1–11`原子替换心跳和完成标记，心跳容差为3秒，避免并行读到半截JSON而误杀。 | S2、监督进程崩溃、忽略TERM、PID不匹配、探测权限失败和原R1测试通过；修复并行误判后全套回归连续两轮通过，受控后代在STOPPED后未写入。长期驻留服务须在流程外独立管理；主动脱离进程组的外部程序及真实第三方进程树待生产观察。测试沙箱无法枚举系统进程，已清理本轮匹配的临时仓库；停止确认由记录的执行身份及进程组探测完成。 |
+| S2 进程树退出 | **本机受控范围已修复，整体待验收**。独立内核作用域、统一清理确认、未知保留身份与租约已编码；Windows Job及锁适配尚未实机验证。 | macOS13最终113项／CLI7项通过，正式脱组复现通过；逐文件行号、异常及边界矩阵见本节最新实施记录。Windows、真实供应商与桌面链路待验；第五阶段保持未勾选。 |
 | S3 仓库唯一实施 | **已解决**。`repository-lease.mjs:1–53`按真实路径持久租约，`engine.mjs:227–252`、`runner.mjs:219–280`、`handoff-service.mjs:106–116`在启动／恢复／历史复验／领取时预检，`execution-service.mjs:42–58`在实际登记时再次原子领取。 | S3使用不同MCP／本地控制器，当前实施时旧运行复验被拒；释放后旧运行可继续。原跨服务领取重试与CLI回归通过。非协作外部写进程不受租约控制，仍由版本保护发现。 |
 | S7 锁事务 | **已解决**。`state-lock.mjs:5–71`由持锁Python进程完成规范状态原子替换；`engine.mjs:150–163`、`execution-service.mjs:19–26`及仓库租约均只提交候选，持锁者死亡则拒绝旧提交。 | S7、锁超时重试、原四进程互斥与父进程强退测试通过；不把辅助进程存活检查当作提交保证。Python3／POSIX仍为运行前提。 |
 | S4 最终阶段 | **已解决**。`progression.mjs:23–39`独立初始化TFINAL轮次上限、会话、请求与整批基线；`runner.mjs:35–125`和`runner.mjs:344–382`的最终执行／复验沿用`batchBaseline`。 | S4末节点上限1而最终上限3、最终FAIL返工不传旧会话且基线不变；原批次／接力测试通过。真实业务Token仍待对照。 |
@@ -272,3 +273,104 @@
 | S5 接纳变化 | **已解决**。`runner.mjs:301–335`的`accept_changes`只接受确有漂移的`REPOSITORY_CHANGED`；`stalled-recovery.mjs:10–54`另设`resolve_stalled`，要求相关文件哈希改变、具体根因／步骤／验证并保留原阻塞审计和累计预算。 | S5原复现、无变化、仅无关文件变化、缺少策略、总预算耗尽、有效相关变化与重复请求均通过；交接上限和旧身份未知仍各走原阻塞入口。整改内容是否真正有效须由后续独立验收裁定，真实模型流程待验。 |
 
 受控回归命令：`npx vitest run agentflow/__tests__ --testTimeout 20000`（11文件／99项，心跳原子化后连续两轮通过）；CLI模式单独冒烟：`npx vitest run agentflow/__tests__/engine.test.mjs --testTimeout 20000`（7项）。八个原复现均保留在`scripts/diag_agentflow_seams.mjs`，由`agentflow/__tests__/seams.test.mjs`以正确行为断言执行；退出成功现在表示受控修复路径通过。真实桌面新 Work 对话和实际 Token 计费没有在本轮调用，归档闸门仍未满足。
+
+### S2 补充复查：脱组后代越过停止确认（2026-10-12）
+
+- **P1／已复现**：隔离仓库的受控模型创建`detached: true`后代，模型正常返回；调用停止后状态为`STOPPED`，1.8秒后该后代仍写入`escaped-after-stop.txt`。临时仓库已删除；未调用真实模型。原99项测试未包含脱组后代，不能据此认定整个实施进程树已退出。
+- **成因与影响**：`executor-supervisor.mjs:29–46`仅向守护者的负进程组ID发信号并确认该组消失；脱组后代拥有新进程组，不在清理范围。停止确认可早于后代退出，之后的写入可能污染下一运行及仓库版本判断。
+- **修法顺序**：先建立覆盖子进程主动脱组的可靠执行身份与监管机制，并记录需要保留的服务及显式交接；再让正常退出、异常退出、暂停和停止共用同一清理确认。若无法可靠确认全部受管后代退出，应保留`STOPPING`及仓库租约，不得报告`STOPPED`或启动下一个实施者；清理必须核对身份，避免误杀PID复用或无关进程。
+- **验收**：正常场景为模型正常退出且脱组后代延迟写入，预期停止前清理、无迟到写入；异常场景为后代忽略TERM、监督进程崩溃或探测失败，预期强制清理或保持未知阻塞；边界场景为PID复用、独立保留服务、跨MCP恢复及并发新批次，预期不误杀无关进程、不提前释放租约。补正式回归后重跑99项原测试和CLI冒烟。
+
+
+### S2 正式失败回归与跨平台前提（2026-10-13，尚未修复）
+
+本轮用户授权直接修复S2，并追加要求兼容Windows与macOS；保留`codex/agentflow-1-4-seams`及已有未提交改动，不启动业务计划、真实Work对话或真实模型，不提交或推送。当前仅完成失败回归与运行能力核实，**执行实现尚未修改，S2仍为P1待修**，第五阶段不得打勾。
+
+#### 准备证据
+
+- [x] 阅读`AGENTS.md`、`PROJECT_MEMORY.md`、需求规范及用户偏好；检查`executor-group.mjs`、`executor-supervisor.mjs`、`execution-service.mjs`和停止／暂停／恢复／领取／租约链路。
+- [x] 新增正式回归`agentflow/__tests__/detachedSafety.test.mjs`：临时Git仓库的受控模型创建独立进程组后代，确认模型PID已退出，再停止运行；返回`STOPPED`后等待2秒，断言迟到文件不存在。定向测试在该文件的迟到写入断言失败，明确复现P1，未把等待验收超时当作缺陷证据。
+- [x] 运行全量`npx vitest run agentflow/__tests__ --testTimeout 20000`：12文件，原99项通过，新增1项失败；CLI隔离冒烟`engine.test.mjs`7项通过。复现进一步增加模型退出检查后定向及全量重跑，仍为原99项通过、新增1项在同一迟到写入断言失败（全量33.09秒）。没有删除、跳过或削弱原场景。
+- [x] 核实本机为macOS 13／Darwin 22、普通用户：SDK`sys/event.h`说明`NOTE_TRACK`自10.5不支持，不能用kqueue递归追踪替代进程组；本机`coalition_create`返回EPERM，`task_for_pid`及附加追踪也被拒绝。独立launchd临时任务在沙盒外可注册并获得独立resource coalition，测试后已移除；这只证明独立归属能力，尚不能替代可靠身份固定及完整清理证明。
+
+#### 跨平台实现约束与下一步
+
+- [ ] 实现前置：确定并落地能在Windows、macOS分别提供内核监管及进程实例身份的原生运行层。Windows候选为Job Objects：通过`PROC_THREAD_ATTRIBUTE_JOB_LIST`在创建时原子加入Job，禁用breakaway，持有进程句柄及Job退出确认；只先挂起再分配仍存在监督者在分配前崩溃的窗口，不能算完整保证；macOS候选需独立内核归属和具备必要系统授权的原生监管服务。本轮核实的普通Node／Python能力尚未提供满足全部条件的实现，不能换成环境变量标记、事后PPID轮询或裸PID信号并宣称解决。
+- [ ] 实现：统一`create/start/probe/terminate/confirmEmpty`接口；先持久化作用域和启动许可，登记完成后放行模型。正常返回、停止、暂停、MCP退出、监督进程死亡和恢复都走同一确认逻辑；只有权威作用域为空才能清执行身份和租约。未知保持`STOPPING`，暂停保存原复验意图，不允许新实施者。
+- [ ] 跨平台锁：现有`state-lock.mjs`仅支持POSIX flock，`engine.mjs`明确拒绝Windows。Windows适配还必须提供持有者提交与崩溃自动释放的原生锁，不能只新增Job接口而声称整个AgentFlow支持Windows。
+- [ ] 身份与移交：信号必须绑定进程实例；可保留服务须经独立服务管理入口启动，持久保存执行身份、负责人、停止方式、移交时间和新监管作用域。不能凭子进程自行声称“服务”免清理，也不能用原执行作用域内尚存的服务替代确认为空。
+- [ ] 验证：在两个系统的真实本地进程中覆盖模型正常退出、用户停止、忽略TERM、监督进程强退、探测失败、快速多层脱组、PID复用、显式服务移交、跨MCP恢复、并发启动和重复停止；迟到写入为0，未确认退出时状态／身份／租约都保留，且无第二个写入者。
+- [ ] 收口：所有停止确认标准满足并完成全量测试、CLI冒烟和差异检查后，才能将S2改为已解决；真实桌面Work与供应商计费仍按原计划另行验收。
+
+#### 验证限制
+
+当前没有实现跨组监管修复；异常／边界的原99项通过仅证明旧覆盖，不能证明脱组后的忽略TERM、崩溃、PID复用或跨MCP恢复已满足要求。未在Windows执行测试，未安装长期原生监管服务、申请签名授权或改变系统安全设置。测试后代仅运行短定时器并等待自然退出，不用落盘旧PID发清理信号，避免测试收尾自身引入PID复用误杀。S2仍未解决，方案继续留在待实现栏。
+
+平台机制参考：[Microsoft Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)、[Microsoft 创建时加入Job](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute)、[Apple Endpoint Security授权](https://developer.apple.com/documentation/endpointsecurity)、[Apple XNU对NOTE_TRACK的拒绝](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_event.c)。这些是候选设计依据，不能替代本项目实现与真实系统验证。
+
+
+### S2继续实施（2026-10-13，用户再次授权修复）
+
+目标为可靠覆盖脱组后代并共用清理确认；仅隔离仓库和受控本地进程，保持分支与原改动。原生作用域适配采用macOS独立launchd资源coalition、Windows禁止breakaway的Job Objects；Node监督器只转发输出和管理持久启动闸门，Python原生辅助负责作用域探测与清理。作用域先登记、参数文件以私有权限保存、后放行模型。清理确认须由调用方重新查询原生作用域，完成标记不能独自释放身份／租约。未知记录保留STOPPING；服务移交必须记录负责人、停止方式且转到独立作用域。Windows状态锁补齐持有者提交与退出自动释放。
+
+- [x] 准备：重跑正式失败复现并核对全部调用链，修复前在迟到写入断言失败。
+- [x] 实现：原生作用域、启动闸门、实例身份核对、统一清理确认及跨平台锁已编码；Windows实机验证另列待办。
+- [ ] 验证：正常／异常／边界矩阵、原回归及CLI冒烟；Windows无法在本机实测时据实保留验证缺口。
+- [x] 收尾：协议、记忆与两份台账已同步；整体S2仍待验收，不将第五阶段打勾或迁移归档。
+
+评审边界：macOS按uniqueid核对进程实例后发送信号的检查与发送竞态必须明确审计，不能以受控PID不匹配测试代替原子身份保证；Windows必须以创建时Job属性消除分配前监督者崩溃窗口。
+
+### S2实施与隔离复查结果（2026-10-13，本机通过、全平台待验收）
+
+本次继续直接修复，保留`codex/agentflow-1-4-seams`和原未提交改动。正式失败复现先证明旧实现返回STOPPED后仍写文件，再进入实现。最终命令`npx vitest run agentflow/__tests__ --testTimeout 20000`为13文件／113项通过（61.37秒）；CLI冒烟`npx vitest run agentflow/__tests__/engine.test.mjs --testTimeout 20000`为7项通过（16.24秒）。原99项、断言及等待条件保留；文件级并行数为3，场景内真实并发保留。无真实模型、业务计划、Work创建、提交或推送。`git diff --check`通过；3份Python辅助源码语法检查通过，不代表Windows内核已验收。
+
+| 修改文件及定位 | 具体行为 |
+| --- | --- |
+| `agentflow/executor-group.mjs:4` | 原生作用域启动及输出转发，移除进程组退出证明。 |
+| `agentflow/executor-supervisor.mjs:26,69,100` | 所有结束路径共用清理；探测失败立即STOPPING；登记作用域后在状态锁内发许可。 |
+| `agentflow/execution-service.mjs:22,39,80,153` | 确认监督者／守护者退出与成员为零才清空身份及租约；异常保留，登记失败回收私有目录。 |
+| `agentflow/native-scope.mjs:13,35,59,67` | 实例身份三态、调用方独立清空确认、孤儿清理；私有配置、Node入口及禁止重启的launchd任务。 |
+| `agentflow/native-broker.mjs:9,44` | 复用本机原生查询进程，失败／超时拒绝确认。 |
+| `agentflow/native-scope.py:37,142` | 系统守护者、内核Unix连接归属核验、许可消费、统一清理与查询分发。 |
+| `agentflow/native_macos.py:34,52,87,119,131` | 出生唯一身份＋启动身份、coalition计数、Node自终止；未接入成员阻塞，显式确认仍核对内核。 |
+| `agentflow/native_windows.py:81,100,144,184` | 原生进程句柄身份、禁止breakaway的Job、Job强制结束及创建时原子分配。 |
+| `agentflow/executor-node-watch.mjs:11,28,46,56` | 预加载核对真实内核归属；Node后代空环境仍继承；自终止避免给复用PID发信号；独立服务解除临时入口。 |
+| `agentflow/executor-windows-child.mjs:5` | Job内执行真实命令与标准输入。 |
+| `agentflow/repository-lease.mjs:17,34` | 需清理确认的租约不因所有者死亡或状态丢失而被接管。 |
+| `agentflow/state-lock.mjs:9,53` | POSIX flock／Windows字节锁共用持锁者提交，避免持锁进程死亡后旧候选落盘。 |
+| `agentflow/service-handoff.mjs:6` | 独立范围服务的负责人、停止方式、原因、实例和执行身份持久记录；原范围不可豁免。 |
+| `agentflow/engine.mjs:103,141,328` | 按清理前动作恢复、平台运行前置、异步队列错误回收。 |
+| `agentflow/runner.mjs:181` | 用户停止与中断清理意图区分，显式原生成员退出确认后仍走共同清理。 |
+| `agentflow/index.mjs:96,101` | 暴露confirmNativeExit及其内核核验限制。 |
+| `agentflow/agents.mjs:100,297,319` | Windows受控mjs入口、异步日志错误按原链回收。 |
+| `agentflow/__tests__/detachedSafety.test.mjs:9` | 原缺陷正式红→绿回归，确认父进程正常退出后仍检验STOPPED后的延迟写入。 |
+| `agentflow/__tests__/nativeScopeSafety.test.mjs:75` | 13个新增真实本地进程场景，矩阵见下。 |
+| `vitest.config.mjs:4` | 限制集成文件资源峰值；场景内部并发不变。 |
+| `agentflow/INTEGRATE.md:72,78,97` | 运行前提、统一退出协议、原生确认参数、服务移交和平台限制。 |
+| `PROJECT_MEMORY.md:38` | S2当前状态、运行约束与未验边界索引。 |
+| `docs/记忆/记忆_生产状态与总账.md:108` | 实施结论、原生停止硬约束和受控证据。 |
+| `docs/待实现的计划/README.md:13` | 当前方案保持待实现，追加实机验收待办。 |
+| `docs/已实现的计划/README.md:13,26` | 两栏状态与待实现台账一致，未归档。 |
+| 本方案§九`:268,323` | 当前S2逐项复查、逐文件行号、矩阵与限制写回，保留历史失败证据。 |
+
+| 分类／测试定位 | 最终结果及证据 |
+| --- | --- |
+| 正常／`detachedSafety:9`、`nativeScopeSafety:75` | 通过：正常退出及快速多层脱组、空环境后代，无迟到文件；作用域为零、清理时间记录存在，租约才释放。 |
+| 正常停止／`nativeScopeSafety:91` | 通过：忽略TERM后代结束，重复并发停止均STOPPED，模型启动次数1，无迟到文件。 |
+| 异常／`nativeScopeSafety:104,117` | 通过：监督者／守护者强退后确认旧实例退出，独立守护者或跨调用清理同一作用域，无迟到文件。Windows名称消失无退出证明须保留STOPPING，此分支未实机运行。 |
+| 异常／`nativeScopeSafety:136,240` | 通过：探测阻断或未接入的真实`/bin/sleep`保持STOPPING与原身份／租约；拒绝新MCP实施者；sleep活动时拒绝人工确认，退出后经内核核实才可解除。 |
+| 边界／`nativeScopeSafety:164,210` | 通过：MCP崩溃后并发恢复仅一次，旧作用域先空；复验暂停旧后代，节点和写入计数无旧结果污染。 |
+| 边界／`nativeScopeSafety:189,262` | 通过：缺负责人拒绝移交、范围内成员拒绝豁免；独立服务停止后存活，临时监管目录删除后仍能创建自己的后代。 |
+| 边界／`nativeScopeSafety:234,290,303` | 通过：真实PID的错误出生身份不会被接纳，旧系统启动范围不发送PID信号；状态丢失也不能抢占未经确认租约。未强迫系统实际复用指定PID，原子性依据自终止／Job句柄设计而非仅靠该模拟。 |
+| 原回归／`processSafety`、`seams`、`seamEdges`等 | 原99项全部通过，含总时长终止、持锁者死亡拒绝提交、真实跨MCP并发、原停止／恢复及CLI场景。 |
+
+- [x] 准备与实现：上述文件已落地，正式失败复现及本机正常／异常／边界通过。
+- [x] 验证：本机完整113项、CLI7项通过；移交服务后代断言补强后再次完整回归通过。
+- [x] 收尾：INTEGRATE、生产记忆、PROJECT_MEMORY与两份台账同步；保留历史失败证据，不迁移归档。
+- [ ] 全平台停止标准：Windows10及以上真实Job、忽略TERM、守护者强退、msvcrt锁及跨MCP恢复需实机运行；不能用Python语法检查代替内核验收。
+
+**仍无法验证／限制**：macOS验证限于本机13，Node预加载安全终止是受控Node通道；其他原生成员不能被裸PID强杀，持续存活时保留STOPPING。未验证任意第三方原生执行器、外部服务代理创建的进程、真实供应商、launchd访问Documents等受保护目录授权、真实Work与计费；Linux尚无本标准后端，入口拒绝启动。资源coalition负责内核归属与确认，不等于拥有任意成员的原子强杀权限。S2整体仍为P1待验收，第五阶段保持未勾选。
+
+原生接口参考：[Apple内核coalition实现](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/coalition.c)、[Microsoft禁止Job脱离的规则](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)、[创建时Job分配](https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812)。本机计数及归属是实际测试证据；对其他平台版本的适用性仍须实测。
+
+收尾核验：保留当前分支和未提交改动；只清理已核实的失败测试任务注册，按launchd标签操作且确认没有其他作用域成员，不用缓存PID杀进程。复查时无活动遗留守护者；1个无对应私有目录、已退出的旧任务注册身份不完整，保留未作接管或清理。

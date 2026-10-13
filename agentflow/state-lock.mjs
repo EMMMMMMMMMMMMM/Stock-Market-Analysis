@@ -1,17 +1,33 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import readline from "node:readline";
+import { pythonCommand } from "./native-scope.mjs";
 
 // 规范状态由持有内核锁的进程提交；辅助进程死亡时，旧候选变更不能落盘。
 const LOCKER = `
-import fcntl, json, os, sys, time, uuid
+import errno, json, os, sys, time, uuid
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 with open(sys.argv[1], "a+") as lock:
+    if os.name == "nt":
+        lock.seek(0, os.SEEK_END)
+        if lock.tell() == 0:
+            lock.write(" ")
+            lock.flush()
     deadline = time.monotonic() + float(os.environ.get("AGENTFLOW_LOCK_TIMEOUT_MS", "10000")) / 1000
     while True:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if os.name == "nt":
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             break
-        except BlockingIOError:
+        except OSError as error:
+            if error.errno not in (errno.EAGAIN, errno.EACCES, errno.EDEADLK):
+                raise
             if time.monotonic() >= deadline:
                 sys.exit(2)
             time.sleep(0.02)
@@ -35,7 +51,6 @@ with open(sys.argv[1], "a+") as lock:
 `;
 
 export async function withStateLock(stateFile, operation, commit = null) {
-  if (process.platform === "win32") throw new Error("当前状态锁需要支持flock的本地系统与Python3。");
   const legacy = await fs.readFile(`${stateFile}.lock`, "utf8").catch(() => "");
   try {
     const owner = JSON.parse(legacy);
@@ -44,7 +59,7 @@ export async function withStateLock(stateFile, operation, commit = null) {
       catch (error) { if (!error.code || error.code === "EPERM") throw error; }
     }
   } catch (error) { if (!(error instanceof SyntaxError)) throw error; }
-  const child = spawn(process.env.AGENTFLOW_PYTHON_BIN || "python3", ["-u", "-c", LOCKER, `${stateFile}.mutex`], { stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(pythonCommand(), ["-X", "utf8", "-u", "-c", LOCKER, `${stateFile}.mutex`], { stdio: ["pipe", "pipe", "pipe"] });
   const lines = readline.createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += chunk; });
