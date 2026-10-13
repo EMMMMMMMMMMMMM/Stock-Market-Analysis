@@ -3,6 +3,8 @@
     "docs/待实现的计划"
   ],
   "maxPlanResults": 30,
-  "maxReviewRounds": 5,
+  "mode": "conversation",
+  "maxReviewRounds": 3,
+  "progressIntervalMs": 15000,
   "antigravityAutoApprove": true
 }

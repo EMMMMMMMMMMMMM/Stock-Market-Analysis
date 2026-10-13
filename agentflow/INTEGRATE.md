@@ -16,9 +16,9 @@ codex mcp add agentflow -- node "/Users/guowei/Documents/trae work/Stock-Market-
 ## 对话流程
 
 1. 用户说“运行 AgentFlow”或“执行计划”后，Codex 从 `docs/待实现的计划/` 列出带未完成 Checklist 的文件，等待用户选择具体文件。
-2. Codex 解析被选文件，在对话中说明各节点目标、依赖与验收条件；用户明确确认开始后才启动。
-3. Codex 在对话中报告当前节点、实施进度和验收结论。Antigravity 只做当前节点；Codex 独立验收，FAIL 自动整改。
-4. 节点 PASS 后停在人工闸门。Codex 解释结果，用户在对话中回复“继续”“重新验收”或“停止”，再进入下一步。
+2. `agentflow_prepare_plan` 默认先返回原计划路径与内容哈希。当前 Codex 读取原文，再用同一工具提交 `workflow` 与 `planHash`；程序校验结构、顺序依赖和哈希后保存节点，不启动额外编译模型。Codex 说明目标、依赖与验收条件；用户明确确认开始后才启动。
+3. Antigravity 只做当前节点；实施完成进入 `AWAITING_REVIEW`。当前 Codex 调用 `agentflow_review_context`，按原计划相关章节、真实代码和必要测试独立验收，再调用 `agentflow_submit_review` 提交 `runId`、`requestId` 和逐项裁定。FAIL 必须附结构化 `repairPlan`，服务生成中文分阶段整改文件交给 Anti。执行报告仅作线索；默认沿用计划的 3 轮上限，启动时可按用户明确要求调整 `policy.maxRounds`。
+4. 未授权批次在 PASS 后停人工闸门，用户选择继续、重新验收或停止；用户明确要求批次连续推进时，启动保存 `policy.autoAdvance=true`，PASS 自动下一节点。新多节点批次最后还须TFINAL组合验收，全部通过才结束运行。
 5. 用户随时可以问“AgentFlow 现在进度如何”，Codex 读取权威状态回答。
 
 ### 执行中断后恢复当前节点
@@ -27,7 +27,7 @@ Antigravity 返回错误状态或启动退出后，流程停在 `BLOCKED / ANTIG
 
 该入口还保留原有验收失败整改能力；其他阻塞类型可以停止，但不能直接按执行中断重试。已建立的旧 stdio 连接持有旧代码，修复后须重新加载服务；可通过同一 stdio MCP 服务建立新连接恢复原运行，不需重编译计划或改写运行状态文件。
 
-Codex 独立验收进程异常时，若当前轮 Antigravity 已成功且实施快照完整，运行会停在 `ERROR / UNEXPECTED_ERROR`。用户明确要求重试后，同样使用 `action=continue_fix`；此时只重新执行当前轮的只读独立验收，保留实施结果、轮次和原始 Git 基线。验收 PASS 后停在人工闸门，FAIL 则按原流程自动进入下一轮整改。其他通用错误不开放此入口。
+Codex 独立验收进程异常时，若当前轮 Antigravity 已成功且实施快照完整，运行会停在 `ERROR / UNEXPECTED_ERROR`。用户明确要求重试后，同样使用 `action=continue_fix`；此时只重新执行当前轮的只读独立验收，保留实施结果、轮次和原始 Git 基线。验收 PASS 后停在人工闸门；FAIL 按复验流程撤回通过进度，用户确认继续整改后再进入实施。其他通用错误不开放此入口。
 
 若服务在当前轮 Codex 验收中重启，且已记录该轮 Antigravity 成功结果和实施快照，`ERROR / SERVICE_RESTARTED` 也允许相同的只读验收恢复。进入下一节点或重新验收时会刷新运行所属进程，防止上一服务退出后误判新节点已中断。
 
@@ -35,16 +35,79 @@ Codex 独立验收进程异常时，若当前轮 Antigravity 已成功且实施�
 
 普通开发请求不会自动触发 AgentFlow。业务计划必须由用户选定并确认开始。
 
+### 对话验收与用量
+
+新运行默认 `mode=conversation`，计划理解与独立验收都由当前对话完成，额外 Codex CLI 调用为 0。`AWAITING_REVIEW` 是程序等待 Codex 核查的阶段，不是已通过；Codex 应继续验收，只有未开启批次连续推进的 `WAITING_USER / NODE_PASSED` 才停在用户闸门。当前对话暂停或服务重启时，请求保留，可重新读取上下文。
+
+每个裁定绑定节点、轮次、请求编号及 Git 内容指纹（包含未跟踪文件内容和 HEAD）。代码变化后旧裁定被拒绝，重新读取上下文获得新请求并核查变化。验收条件必须完整且证据非空；UNKNOWN、遗漏或阻塞问题不能 PASS；重复提交及停止后的提交会被拒绝。BLOCKED 后用户明确要求恢复时，`continue_fix` 只重做对话验收，不再次实施。重新验收 FAIL 会撤销原通过进度并进入整改。
+
+同节点整改继续原 Antigravity 会话，只发送当前阻塞反馈；进入下一节点清空会话，避免跨节点历史不断累积。状态默认只含短摘要，时间线、验收条件与问题按需读取。`agentflow_wait` 在没有阶段变化时返回 `snapshot=null` 和续等 cursor，细碎工具进度不会反复唤醒对话；要查即时进度可调用 `agentflow_status`。`agentflow_details` 返回执行报告文件路径，不重复灌入全文；完整错误和历史可按 `stateFile` 读取。
+
+`tokenUsage` 仅累计 Antigravity 实际返回的 `inputTokens / outputTokens / thinkingTokens / cacheReadTokens / totalTokens`，缺失表示未知。缓存和思考单列，不再加进供应商 total；该字段不含当前 Codex 对话，也不是计费金额。实际节省需要同类真实任务对比，输出字符量只用于衡量上下文大小。
+
+### 详细整改与全新对话接力
+
+默认新对话模式要求 FAIL 的 `repairPlan` 对应全部阻塞问题。每个改动项含 `issueId / file / line / symbol / trigger / cause / impact / steps`，`acceptance` 含正常、异常、边界，`verification` 含实际验证操作及预期结果；不能用“优化一下”代替修法。文件位置使用项目相对路径。程序生成 `repair-<请求编号>.md`，Anti读取后按准备／实现／验证清单整改；旧CLI裁定保持兼容。
+
+默认 `policy.rotateChats=true`、`rotateAfterFailures=2`、`maxReviewsPerChat=3`、`maxHandoffs=6`。连续2次FAIL或单对话累计3次验收时，在下一次执行／验收前进入 `HANDOFF_REQUIRED`，总轮次先检查上限，换对话不会让失败预算归零。验收次数是上下文长度的代理，程序无法读取当前聊天的精确上下文Token；阈值可按任务调整。
+
+1. 当前 Codex 调用 `agentflow_handoff(action=context)` 获取交接提示与文件路径，再 `reserve` 领取一次桌面创建预约。
+2. 调用桌面 `list_projects` 找到交接文件内 `projectRoot` 对应项目，`create_thread` 创建本地项目新对话，只传短提示。不 fork、不复制旧历史、不另建 worktree；没有桌面能力则保留交接状态如实说明。服务端只提供协议，不自行操作桌面。
+3. 得到桌面实际 `threadId` 后 `bind` 登记，`wait_threads` 核实接手进度，再展示新对话入口并结束旧对话控制。创建结果不明时先查询已有对话，确认失败才能 `creation_failed` 释放预约重试；不能盲目连开对话。
+4. 新对话读取项目规范与交接 JSON，以文件内 `runId / handoffId / claimToken` 调用 `claim`。领取一次性交接后服务自动恢复当前节点，返回 `controllerToken`；后续验收和控制带此凭据。不能重新 start、重新编译、清零总轮次或重做已通过节点。
+5. 新对话继续相同循环；接手同时清空 Anti 会话。代码变化仍需重新取得验收请求；有足够证据才能PASS。没有批次连续授权仍停在人工闸门。
+
+不同对话通常对应不同 MCP 进程，运行状态使用文件锁协调；一次交接只领取一次，控制代次更新后旧凭据失效。凭据用于协调任务，服务无法独立验证调用者的桌面身份；创建成功与否以桌面工具返回为准。完整状态、整改及证据保存在 `.agentflow/runs/`，交接文件只传当前任务和必要前序证据引用。
+
+### 兼容原 CLI 流程
+
+设置 `AGENTFLOW_MODE=cli` 可显式采用额外 Codex CLI 编译与验收。没有 `mode` 字段的旧运行及旧准备记录继续采用 CLI 流程，避免执行中改变验收方式；旧运行沿用原任务上限。历史真实双 CLI 演练脚本 `scripts/verify_agentflow_live.mjs` 显式选择 CLI，手动运行仍会调用真实模型。
+
 ## 扫描口径与完成状态
 
 计划列表统计真实 Markdown 中的未勾选 Checklist 标记，包含缩进子项，排除围栏与缩进代码示例。标记数包含阶段、子项、验收与归档条件，不等于编译后的实施节点数。
 
 没有候选计划、没有未勾选标记或本次运行节点全部通过，都不能替代整份方案的验收与归档证据。全勾但仍待验收的方案必须先据实恢复待办；AgentFlow 不会通过扫描自动认定其完成。
 
-本次修复版本为 `1.1.1`。stdio 服务在连接建立时加载代码；已建立的旧连接需要重新连接才会使用新解析器与工具文案。修复已通过新启动服务的真实 MCP 扫描验证。
+当前版本为 `1.4.0`，提供 10 个 MCP 工具。stdio 服务在连接建立时加载代码；升级须关闭旧连接并重新连接，避免同时运行不同锁协议的服务。新启动服务的扫描及对话闭环经真实 stdio 隔离验证，执行器采用受控替身，未启动生产业务计划。
 
 ## 执行环境
 
-`agy` 与 `codex` CLI 必须可用。可用 `AGENTFLOW_AGY_BIN` 和 `AGENTFLOW_CODEX_BIN` 指定绝对路径。Codex CLI 独立验收默认使用本机已验证可用的 `gpt-5.5`，可用 `AGENTFLOW_CODEX_MODEL` 覆盖；桌面会话当前模型可能与 CLI 登录支持的模型不同。Antigravity 使用 `gemini-3.8-flash-high`、`effort=high`，并开启自动批准权限。
+模型执行命令：默认对话模式使用`agy`，CLI兼容模式另需`codex`。可用 `AGENTFLOW_AGY_BIN` 和 `AGENTFLOW_CODEX_BIN` 指定绝对路径。CLI 验收默认使用本机已验证可用的 `gpt-5.5`，可用 `AGENTFLOW_CODEX_MODEL` 覆盖。Antigravity 使用 `gemini-3.8-flash-high`、`effort=high`，并开启自动批准权限；状态锁的本机要求见下文。
+
+1.4状态锁由Python3持有并提交规范状态及项目租约：macOS使用flock，Windows使用msvcrt字节范围锁。持锁进程死亡时Node候选变更不会落盘，锁随进程退出释放；`.mutex`持久保留，不按PID删除文件。当前监管入口支持macOS／Windows，需Node20及Python3，可用`AGENTFLOW_PYTHON_BIN`指定绝对路径；Linux尚无此次标准的监管后端，明确拒绝启动。Windows实现尚未经过实机验收，不能视为已验证兼容。
 
 运行状态和日志保存在项目根目录 `.agentflow/`。按照项目要求，该目录没有加入 Git 忽略规则；Git 快照验收会排除运行目录。
+
+## 1.4异常恢复与最终验收
+
+- **停止确认**：实施与CLI验收先取得仓库租约、登记唯一执行身份与原生作用域，再发放一次性启动许可。正常退出、停止、暂停、超时、监督者崩溃及跨MCP恢复共用清理确认：监督者和原生守护者均退出，调用方重新核实全部受管成员为零，才能清空executor、释放租约并转为STOPPED。未知保持STOPPING。旧版本未知身份不能自动重跑；confirmLegacyExit仍只用于旧协议，不可绕过新原生作用域。
+- **重启恢复**：SERVICE_RESTARTED区分待执行和待验收，continue_fix保留原基线、节点、总预算与部分改动；QUEUED未派发时保留轮次，已实施中断递增轮次。旧停止意图不会因重启变为实施；重复恢复只派发一次。
+- **可重试领取**：接收方在调用claim前生成claimRequestId与receiverToken两个UUID，保存到`.agentflow/claims/`，领取时同时提供。应答丢失或接手服务重启，用同一对凭据重试；返回同一controllerToken／代次，不重新领取或清零预算。服务确认中断执行器退出后恢复原动作。旧调用缺少这两个字段仍支持一次领取，但不能重取结果；新对话按新协议操作。
+- **版本保护**：交接与派发核对真实仓库路径、分支／detached状态、HEAD和计划；领取同时校验暂停时的完整代码指纹。REPOSITORY_CHANGED须先核查差异；用户确认代码变化后control(action=accept_changes, confirmChanges=true)。计划内容变化必须重新解析和确认，不能借接纳代码绕过。按规范更新勾选不会误判；实施追加计划记录时保留approved-plan.md，Codex对照批准原文核查仅为进度／记录更新，PASS附planUpdateVerified证据。实施自己的Git提交也纳入原基线至当前的差异。
+- **裁定与复验**：提交在状态锁内检查代码指纹，并在状态落盘前再次核对；报告只有被权威运行状态引用后才是有效裁定。PASS记录fingerprint／HEAD，之后的外部修改在status中显示currentVersionMatchesPassed=false。control(action=recheck, taskId=...)支持历史节点；执行中先暂停旧代次，旧执行结果不能覆盖复验状态。FAIL／BLOCKED撤销目标及依赖节点的有效PASS，无关节点保留。人工继续前发现前序已变动时先复验，不直接启动后序。
+- **整批验收**：新多节点对话批次默认finalReview=true，最后进入TFINAL只读复验，包含T001:A1等原节点条件及COMPOSITION组合冒烟。所有条件在同一版本通过才结束；失败仅实施整批回归阻塞项。单节点及旧CLI保持原闸门。当前对话完成最终验收，无新增Codex CLI调用。
+- **总预算**：默认maxExecutions=30、maxTotalTokens=1000000、maxDurationMs=3600000、maxStalledFailures=3，可在启动policy按用户要求调整。执行次数覆盖运行内模型进程；Token阈值使用Anti供应商返回的total_tokens，不含缓存的额外重复加总、当前Codex聊天或计费金额；缺失total标记budget.unknownUsage=true。墙钟时长包含等待阶段。累计达到预算后停止自动实施，换对话不清零；同一代码及阻塞问题连续无进展会STALLED_FAILURES，不继续烧调用次数。
+- **交接约束**：policy.userConstraints与authorizationSource保存实际本批授权、日期和额外限制，约束同时进入Anti提示和交接包；不是固定日期的通用授权声明。
+
+真实桌面create_thread→绑定→领取与真实供应商计费仍须在用户选定并确认的业务批次实测。程序提供持久交接协议和当前Codex的操作指令；旧聊天关闭之前尚未创建新聊天时，不存在代替它运行的后台桌面代理。
+
+### 1.4衔接修复后的控制边界
+
+- 每次实施绑定运行、节点、轮次、派发代次及控制代次；旧代次的进度、结果、异常和执行登记均不能改变新状态或启动模型。新批次启动、恢复、接力领取、历史复验和CLI实施共享真实仓库路径的持久实施租约；别名路径归并，已有实施者时明确拒绝，停止确认后才能转移。
+- macOS使用独立launchd资源coalition确认归属，脱组与清空环境不会改变内核归属。任务配置禁止自动重启；进程出生唯一身份及系统启动身份用于核对实例。Node预加载在内核归属核验后接入自终止通道，不给缓存后代PID发送信号；未接入通道的原生成员、探测失败或持续存活均阻止清理确认。Windows在CreateProcess内部原子加入禁止breakaway的Job，清理使用Job句柄与活动成员计数；守护者退出导致Job名称消失时，不能单凭缺名判为已清空。
+- TFINAL独立使用自己的轮次上限、请求、会话与整批基线，保留已通过节点证据和总预算。历史暂停快照只消费一次，实施报告使用持久递增的尝试编号且不覆盖已有报告。`accept_changes`只接纳确有漂移且原阻塞为`REPOSITORY_CHANGED`的情况。`STALLED_FAILURES`只能经`resolve_stalled`恢复，须提交根因、整改步骤、验证方法，且上次失败涉及的文件确实改变；原阻塞审计与总预算保留。交接上限及旧执行器身份未知不可借此解除。
+- 修复验证为临时仓库、受控执行器与真实本地进程：`npx vitest run agentflow/__tests__ --testTimeout 20000`共11文件／99项通过，包含原8个缺陷时序；CLI隔离冒烟`engine.test.mjs` 7项通过。真实Work接力与实际业务Token对照尚未测试，仍按原计划保持待实现，不据此认定生产全链路完成。
+
+
+### S2原生监管接入与平台边界（2026-10-13）
+
+正式回归先在旧实现复现STOPPED后的迟到写入，修复后通过。最终完整回归13文件／113项通过；CLI隔离冒烟7项通过。测试只使用临时Git仓库、受控执行器和真实本地进程，未调用真实模型或创建Work聊天；原99项场景、断言及等待条件保留。文件级并行数限制为3，场景内部的并发启动／恢复／停止仍是真实多进程。
+
+macOS需能在当前桌面gui域注册launchd任务并读取内核coalition信息；配置与辅助代码放在私有临时目录，参数文件0600，确认清空后回收。launchd对子进程访问Documents等受保护目录的实际授权、真实供应商执行器尚未验证。Windows需要支持PROC_THREAD_ATTRIBUTE_JOB_LIST的系统版本（Windows10及以上）、Node20与Python3；Job、跨MCP恢复和msvcrt锁尚未在真实Windows执行。Linux入口拒绝启动，不回退进程组清理。
+
+macOS未接入终止通道的原生成员会留下阻塞标记，即使之后自然退出也不自动解除。用户已独立核实其退出后，可调用`agentflow_control(action="stop", confirmNativeExit=true)`；后端必须核实同一出生身份的原守护者仍在同一作用域，且内核只剩该守护者。活动成员尚存时拒绝确认；成功解除阻塞后仍等待守护者退出和作用域成员为零。该参数不能跳过内核探测，也不适用于Windows或身份未知运行。
+
+长期服务必须在独立服务管理入口启动，调用`service-handoff.mjs`的`recordServiceHandoff`保存执行身份、原生实例身份、负责人、原因、停止方式与移交时间。原作用域成员不能靠登记豁免；本轮验证的是独立服务登记，不是把既有原生成员迁出coalition。作用域外服务不会被本次清理触及，其继承的临时Node入口会解除。
+
+整体S2保持待验收，未标为已解决：本机macOS13受控矩阵通过，但Windows实机与真实供应商／桌面链路尚缺证据。具体修改行号、正常／异常／边界结果见原方案§九最新实施记录。

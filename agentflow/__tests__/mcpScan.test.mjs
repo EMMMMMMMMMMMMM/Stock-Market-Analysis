@@ -33,8 +33,8 @@ test("真实 stdio 工具包含未勾子项，排除示例和归档，且扫描�
     const status = await client.callTool({ name: "agentflow_status", arguments: {} });
 
     // 验收传输层输出、实时重扫和无真实业务执行的边界。
-    assert.equal(client.getServerVersion().version, "1.1.1");
-    assert.equal(tools.tools.length, 7);
+    assert.equal(client.getServerVersion().version, "1.4.0");
+    assert.equal(tools.tools.length, 10);
     assert.match(client.getInstructions(), /零待办.*不得解释为.*验收完成/);
     assert.match(tools.tools.find((tool) => tool.name === "agentflow_list_plans").description, /扫描不证明.*验收完成/);
     assert.equal(listed.isError, undefined);
