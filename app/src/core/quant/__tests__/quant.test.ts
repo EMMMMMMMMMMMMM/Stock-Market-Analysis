@@ -186,6 +186,8 @@ describe('Quant 共振模型 (resonance.ts)', () => {
       sectorReturn5d: -2.0,
       stockRs5d: 7.0,
       sectorRs5d: -1.0,
+      stockVolumeRatio: 1.2,
+      sectorVolumeRatio: 0.9,
     });
     expect(res.state).toBe('independent');
     expect(res.diffRs5d).toBe(8.0);
@@ -197,9 +199,60 @@ describe('Quant 共振模型 (resonance.ts)', () => {
       sectorReturn5d: null,
       stockRs5d: 7.0,
       sectorRs5d: null,
+      stockVolumeRatio: 1.2,
+      sectorVolumeRatio: 0.9,
     });
     expect(res.state).toBe('not_computable');
     expect(res.diffRs5d).toBeNull();
+  });
+
+  it('I001 & AC004: 缺少双边量比或任一量比时严格返回不可计算 (not_computable)', () => {
+    // 1. 双边量比均为 null
+    const resBothNull = determineQuantResonance({
+      stockReturn5d: 3.0,
+      sectorReturn5d: 2.5,
+      stockRs5d: 2.0,
+      sectorRs5d: 1.5,
+      stockVolumeRatio: null,
+      sectorVolumeRatio: null,
+    });
+    expect(resBothNull.state).toBe('not_computable');
+    expect(resBothNull.diffRs5d).toBeNull();
+    expect(resBothNull.reasons[0]).toContain('缺少个股或板块真实量比数据');
+
+    // 2. 双边量比均为 undefined（未传）
+    const resBothUndefined = determineQuantResonance({
+      stockReturn5d: 3.0,
+      sectorReturn5d: 2.5,
+      stockRs5d: 2.0,
+      sectorRs5d: 1.5,
+    });
+    expect(resBothUndefined.state).toBe('not_computable');
+    expect(resBothUndefined.diffRs5d).toBeNull();
+
+    // 3. 仅个股量比为 null
+    const resStockNull = determineQuantResonance({
+      stockReturn5d: 3.0,
+      sectorReturn5d: 2.5,
+      stockRs5d: 2.0,
+      sectorRs5d: 1.5,
+      stockVolumeRatio: null,
+      sectorVolumeRatio: 1.2,
+    });
+    expect(resStockNull.state).toBe('not_computable');
+    expect(resStockNull.diffRs5d).toBeNull();
+
+    // 4. 仅板块量比为 null
+    const resSectorNull = determineQuantResonance({
+      stockReturn5d: 3.0,
+      sectorReturn5d: 2.5,
+      stockRs5d: 2.0,
+      sectorRs5d: 1.5,
+      stockVolumeRatio: 1.2,
+      sectorVolumeRatio: null,
+    });
+    expect(resSectorNull.state).toBe('not_computable');
+    expect(resSectorNull.diffRs5d).toBeNull();
   });
 });
 

@@ -7,14 +7,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, act, cleanup } from '@testing-library/react';
 import { QuestionsTab } from '../QuestionsTab';
-import {
-  buildAnalysisSnapshot,
-  type AnalysisSnapshot,
-  type QuantMetrics,
-  type QuantStageResult,
-} from '../../../core/quant';
+import { baseMetrics, createSnapshot } from './questionsFixture';
 
-// Mock LLM API
+// 隔离外部大模型接口
 vi.mock('../../../api/llm', () => ({
   llmChat: vi.fn().mockImplementation(async () => {
     return '【大模型研判】：基于当前量化指标，主力资金呈现温和承接，后续需重点跟踪均线多头支撑。';
@@ -26,73 +21,6 @@ describe('QuestionsTab 问答答案快照隔离与缺项假结论清理验证 (T
     cleanup();
     vi.restoreAllMocks();
   });
-
-  const baseMetrics: QuantMetrics = {
-    return1d: 1.2,
-    return3d: 2.5,
-    return5d: 4.8,
-    return10d: 7.2,
-    return20d: 11.0,
-    rs1d: 0.8,
-    rs3d: 1.5,
-    rs5d: 3.2,
-    rs10d: 4.5,
-    rs20d: 6.0,
-    volumeRatio5dClose: 1.35,
-    volumeRatioIntraday: null,
-    volumeRatioSource: 'close',
-    upRatio: 65,
-    benchmarkCode: 'sh000300',
-    isBenchmarkAligned: true,
-  };
-
-  const baseStage: QuantStageResult = {
-    stage: 'strengthening',
-    stageLabel: '强化期',
-    reasons: ['均线多头排列', '超额收益为正'],
-    session: 'close',
-    volumeRatioSource: 'close',
-  };
-
-  const createSnapshot = (
-    overrides?: Partial<Parameters<typeof buildAnalysisSnapshot>[0]> & {
-      snapshotId?: string;
-      stage?: any;
-    }
-  ): AnalysisSnapshot => {
-    const stageResult = overrides?.stageResult ?? (overrides?.stage ? { ...baseStage, stage: overrides.stage } : baseStage);
-    const resonanceResult = overrides?.resonanceResult ?? (
-      overrides?.metrics?.resonanceState
-        ? {
-            state: overrides.metrics.resonanceState as any,
-            stateLabel: (overrides.metrics.resonanceState as string),
-            diffRs5d: null,
-            reasons: [],
-          }
-        : undefined
-    );
-    const snap = buildAnalysisSnapshot({
-      targetId: '600519',
-      targetType: 'stock',
-      sectorCode: 'BK0475',
-      tradeDate: '2026-09-30',
-      session: 'close',
-      dataAsOf: '2026-09-30 15:00:00',
-      trigger: 'manual',
-      triggerPrice: 1650.0,
-      triggerPriceType: 'close',
-      metrics: { ...baseMetrics, ...(overrides?.metrics || {}) },
-      stageResult,
-      resonanceResult,
-      signals: ['放量突破'],
-      ...overrides,
-    });
-    return {
-      ...snap,
-      ...(overrides?.snapshotId ? { snapshotId: overrides.snapshotId } : {}),
-      ...(overrides?.stage ? { stage: overrides.stage } : {}),
-    };
-  };
 
   // =========================================================================
   // AC001: AI 答案与 snapshotId + questionId 绑定，刷新时旧答案被隔离
@@ -467,6 +395,50 @@ describe('QuestionsTab 问答答案快照隔离与缺项假结论清理验证 (T
     expect(resCardText).toContain('不可盲目推定');
   });
 
+  it('AC004 & I001: stage=strengthening + sectorCode 存在 + resonanceState=synchronous + 两种量比 null 时，压制健康型共振标签，断言共振卡片全文不含“健康”“健康同步共振”，且包含量比数据不足与观察含义', async () => {
+    const snap = createSnapshot({
+      snapshotId: 'snp_strengthening_sync_novr',
+      stage: 'strengthening',
+      sectorCode: 'BK0475',
+      metrics: {
+        ...baseMetrics,
+        resonanceState: 'synchronous',
+        volumeRatio5dClose: null,
+        volumeRatioIntraday: null,
+        rs5d: 3.2,
+      },
+    });
+
+    const { container } = render(<QuestionsTab snapshot={snap} />);
+
+    // 1. 引导问题卡片标题校验：压制了“健康同步共振”，转为“同步波动（量能待确认）”
+    expect(container.textContent).toContain('同步波动（量能待确认）');
+    expect(container.textContent).not.toContain('健康同步共振');
+
+    // 2. 找到共振问题卡片并展开
+    const buttons = Array.from(container.querySelectorAll('.ai-question-card-btn'));
+    const resBtn = buttons.find((b) => b.textContent?.includes('同步波动（量能待确认）'));
+    expect(resBtn).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(resBtn!);
+    });
+
+    // 3. 定位共振卡片容器
+    const resCard = resBtn!.closest('.ant-card') as HTMLElement;
+    expect(resCard).toBeTruthy();
+    const resCardText = resCard.textContent || '';
+
+    // 4. 严格断言：共振卡片全文不含“健康同步共振”，不含“健康”
+    expect(resCardText).not.toContain('健康同步共振');
+    expect(resCardText).not.toContain('健康');
+
+    // 5. 严格断言：共振卡片全文包含“量比数据不足”、“无法判断量能配合度”与“量能待确认”
+    expect(resCardText).toContain('量比数据不足');
+    expect(resCardText).toContain('无法判断量能配合度');
+    expect(resCardText).toContain('同步波动（量能待确认）');
+  });
+
   it('AC004: 未知阶段 (stage=unknown) 即使存在正常量比，也绝不输出健康结论，提示不可盲目推定量价健康', async () => {
     const snapUnknownWithVr = createSnapshot({
       snapshotId: 'snp_unknown_vr1',
@@ -495,4 +467,6 @@ describe('QuestionsTab 问答答案快照隔离与缺项假结论清理验证 (T
     expect(container.textContent).not.toContain('健康良好');
     expect(container.textContent).not.toContain('常态中性');
   });
+
+
 });

@@ -16,6 +16,7 @@ import {
 } from '@ant-design/icons';
 import {
   generateQuantQuestions,
+  resolveSessionVolumeRatio,
   STAGE_LABELS,
   RESONANCE_LABELS,
   type AnalysisSnapshot,
@@ -43,11 +44,8 @@ function buildRuleDiagnosis(q: QAItem, snapshot: AnalysisSnapshot): string {
   const m = snapshot.metrics || {};
   const stage = snapshot.stage || 'unknown';
   const stageName = (STAGE_LABELS as Record<string, string>)[stage] || '未定型';
-  const rs5d = typeof m.rs5d === 'number' && !Number.isNaN(m.rs5d) ? m.rs5d : null;
-  const vrRaw = snapshot.session === 'intraday'
-    ? (m.volumeRatioIntraday ?? null)
-    : (m.volumeRatio5dClose ?? m.volumeRatioIntraday ?? null);
-  const vr = typeof vrRaw === 'number' && !Number.isNaN(vrRaw) ? vrRaw : null;
+  const rs5d = typeof m.rs5d === 'number' && Number.isFinite(m.rs5d) ? m.rs5d : null;
+  const vr = resolveSessionVolumeRatio(m, snapshot.session);
   const leaderScore = typeof m.leaderScore === 'number' && !Number.isNaN(m.leaderScore) ? m.leaderScore : null;
   const centerScore = typeof m.centerScore === 'number' && !Number.isNaN(m.centerScore) ? m.centerScore : null;
   const roleType = (m.roleType as string) || 'unknown';
@@ -123,6 +121,11 @@ function buildRuleDiagnosis(q: QAItem, snapshot: AnalysisSnapshot): string {
       return `【联动与身位诊断】：当前标的处于形态未定型阶段，方向尚不明朗，与板块联动性仍需保持观察，不可盲目推定走势持续性。身位结构方面：${roleText}。量化交易建议：直接依托标的自身日K形态、成交量比及 ATR 止损纪律执行独立研判与风控。`;
     }
 
+    if (vr === null) {
+      const resText = resonance === 'synchronous' ? '同步波动（量能待确认）' : ((RESONANCE_LABELS as Record<string, string>)[resonance] || RESONANCE_LABELS.not_computable);
+      return `【联动与身位诊断】：当前量比数据不足（无法判断量能配合度），与板块共振处于【${resText}】观察阶段。身位结构方面：${roleText}。量化交易建议：量能未获确认前不宜盲目推定走势持续性，建议依托标的自身日K及 ATR 止损纪律执行独立风控。`;
+    }
+
     const resText = (RESONANCE_LABELS as Record<string, string>)[resonance] || RESONANCE_LABELS.not_computable;
     return `【联动与身位诊断】：当前共振状态为【${resText}】。身位结构方面：${roleText}。若板块整体成交能持续放量，该股联动持续性更具保障。`;
   }
@@ -180,6 +183,8 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
   const autoQuestions = React.useMemo(() => {
     const stageKey = snapshot.stage || 'unknown';
     const isUnknownStage = stageKey === 'unknown';
+    const vr = resolveSessionVolumeRatio(m, snapshot.session);
+    const isVrMissing = vr === null;
     const stageRes: QuantStageResult = {
       stage: stageKey,
       stageLabel: (STAGE_LABELS as Record<string, string>)[stageKey] || '未定型',
@@ -189,9 +194,9 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
     };
     const resState = (snapshot.metrics?.resonanceState as any) || 'not_computable';
     const rawResLabel = (RESONANCE_LABELS as Record<string, string>)[resState] || RESONANCE_LABELS.not_computable;
-    // 当标的处于未定型阶段 (unknown) 时，严禁出现“健康同步共振”等健康型结论，压制为未定型观察描述
-    const safeResLabel = isUnknownStage && resState === 'synchronous'
-      ? '同步波动（未定型观察）'
+    // 当标的处于未定型阶段 (unknown) 或量比缺失时，严禁出现“健康同步共振”等健康型结论，压制为未定型观察或量能待确认描述
+    const safeResLabel = (isUnknownStage || isVrMissing) && resState === 'synchronous'
+      ? (isUnknownStage ? '同步波动（未定型观察）' : '同步波动（量能待确认）')
       : rawResLabel;
 
     const resonanceRes: QuantResonanceResult = {
@@ -252,9 +257,12 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
 
     try {
       const stageName = (STAGE_LABELS as Record<string, string>)[snapshot.stage || 'unknown'] || '未定型';
+      const volumeRatio = resolveSessionVolumeRatio(snapshot.metrics, snapshot.session);
+      const sessionName = snapshot.session === 'intraday' ? '盘中' : snapshot.session === 'close' ? '收盘' : '盘前';
       const prompt = `你是严谨的 A 股量化与技术面分析专家。
 个股代码：${snapshot.stockCode || snapshot.sectorCode || '未知'}，基准日期：${snapshot.tradeDate}。
-量化生命周期：${stageName}，5日超额RS：${snapshot.metrics?.rs5d !== null && snapshot.metrics?.rs5d !== undefined ? `${snapshot.metrics.rs5d}pp` : '暂无数据'}，量比：${snapshot.metrics?.volumeRatio5dClose ?? snapshot.metrics?.volumeRatioIntraday ?? '暂无数据'}。
+诊断时段：${sessionName}（${snapshot.session}）。
+量化生命周期：${stageName}，5日超额RS：${snapshot.metrics?.rs5d !== null && snapshot.metrics?.rs5d !== undefined ? `${snapshot.metrics.rs5d}pp` : '暂无数据'}，量比：${volumeRatio ?? '数据不足，无法判断量价健康度'}。
 领涨身位评分：${snapshot.metrics?.leaderScore ?? '暂无数据'}，中军核心评分：${snapshot.metrics?.centerScore ?? '暂无数据'}。
 用户诊断问题：${q.question}
 请基于上述量化特征，给出 120~200 字专业、客观、逻辑严密的诊断解答，包括动能解读、潜在风险与操作建议，不加免责套话。若量比或阶段数据缺失，请客观说明数据不足，严禁臆测健康度或虚构中性结论。`;

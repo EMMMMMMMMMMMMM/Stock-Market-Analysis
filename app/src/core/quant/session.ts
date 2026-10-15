@@ -297,3 +297,87 @@ export function evaluateVolumeRatios(input: VolumeRatioEvaluationInput): VolumeR
     volumeRatioSource: 'baseline',
   };
 }
+
+/**
+ * 严格按交易时段选择当前有效量比并校验有限非负数
+ * 盘中 (intraday) 仅取 volumeRatioIntraday，收盘 (close) 仅取 volumeRatio5dClose，不跨时段借用
+ * 非有限数 (NaN/Infinity) 或负数均视作缺项返回 null
+ */
+export function resolveSessionVolumeRatio(
+  metrics: { volumeRatioIntraday?: number | null; volumeRatio5dClose?: number | null } | null | undefined,
+  session?: QuantMarketSession | string | null
+): number | null {
+  if (!metrics) return null;
+  const raw =
+    session === 'intraday'
+      ? metrics.volumeRatioIntraday
+      : session === 'close'
+      ? metrics.volumeRatio5dClose
+      : (metrics.volumeRatio5dClose ?? metrics.volumeRatioIntraday);
+
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+    return raw;
+  }
+  return null;
+}
+
+export interface SectorCloseVolumeRatioInput {
+  session?: QuantMarketSession | string | null;
+  sectorBars: { tradeDate?: string; date?: string; volume?: number }[];
+  targetTradeDate: string;
+  isFullDayArrived?: boolean;
+}
+
+/**
+ * 计算板块收盘量比（纯函数）：
+ * - 仅在 session === 'close' 且 isFullDayArrived === true 时计算，未完结或非收盘返回 null；
+ * - 校验末根板块日K日期必须与 targetTradeDate 严格一致，旧日/未来日均返回 null；
+ * - 校验前5根历史完整日K日期单调递增，每一根成交量必须为正有限数，不得补0；
+ * - 若不足样本或任一量无效，返回 null。
+ */
+export function computeSectorCloseVolumeRatio(input: SectorCloseVolumeRatioInput): number | null {
+  const { session, sectorBars, targetTradeDate, isFullDayArrived } = input;
+  if (session !== 'close' || isFullDayArrived !== true) {
+    return null;
+  }
+  const n = sectorBars?.length || 0;
+  if (n < 6 || !targetTradeDate) {
+    return null;
+  }
+
+  const cleanTargetDate = targetTradeDate.slice(0, 10);
+  const latestBar = sectorBars[n - 1];
+  const lastBarDate = (latestBar.tradeDate || latestBar.date || '').slice(0, 10);
+  if (lastBarDate !== cleanTargetDate) {
+    return null;
+  }
+
+  const latestVol = latestBar.volume;
+  if (typeof latestVol !== 'number' || !Number.isFinite(latestVol) || latestVol <= 0) {
+    return null;
+  }
+
+  const prev5Bars = sectorBars.slice(n - 6, n - 1);
+  let prevDate = '';
+  let sumVol = 0;
+
+  for (const bar of prev5Bars) {
+    const curDate = (bar.tradeDate || bar.date || '').slice(0, 10);
+    // 日期必须单调递增且不得重复，且必须早于目标交易日
+    if (!curDate || (prevDate && curDate <= prevDate) || curDate >= cleanTargetDate) {
+      return null;
+    }
+    prevDate = curDate;
+
+    const vol = bar.volume;
+    if (typeof vol !== 'number' || !Number.isFinite(vol) || vol <= 0) {
+      return null;
+    }
+    sumVol += vol;
+  }
+
+  const avgVol = sumVol / 5;
+  if (avgVol <= 0) return null;
+
+  return computeVolumeRatioClose(latestVol, avgVol);
+}

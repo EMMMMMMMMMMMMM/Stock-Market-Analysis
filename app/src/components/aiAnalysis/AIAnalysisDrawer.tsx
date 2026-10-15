@@ -6,10 +6,7 @@
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Drawer, Tabs, Tag, Button, Space } from 'antd';
-import {
-  ExperimentOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons';
+import { ExperimentOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   buildAnalysisSnapshot,
   determineQuantStage,
@@ -21,6 +18,8 @@ import {
   toShanghaiDate,
   checkDailyKCompletion,
   evaluateVolumeRatios,
+  computeSectorCloseVolumeRatio,
+  resolveSessionVolumeRatio,
   evaluateStockRoleScores,
   computeTurnoverContribution,
   computeMarketCapPercentileFromMembers,
@@ -73,23 +72,12 @@ export interface AIAnalysisDrawerProps {
 }
 
 export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
-  open,
-  onClose,
-  request,
-  targetName,
-  currentPrice,
-  dailyBars = [],
-  dailyState = 'ok',
-  sectorState = 'ok',
-  intradayBars = null,
-  serverCloseScanDate = null,
-  preloadedSnapshot = null,
-  refreshKey = 0,
-  onRefreshDiagnostic,
-  industryName = null,
-  sectorResolveStatus = 'loading',
-  sectorResolveError = null,
-  onRetrySectorResolve,
+  open, onClose, request, targetName, currentPrice,
+  dailyBars = [], dailyState = 'ok', sectorState = 'ok',
+  intradayBars = null, serverCloseScanDate = null,
+  preloadedSnapshot = null, refreshKey = 0, onRefreshDiagnostic,
+  industryName = null, sectorResolveStatus = 'loading',
+  sectorResolveError = null, onRetrySectorResolve,
 }) => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -247,6 +235,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       let realUpRatio: number | null = null;
       let realSectorReturn5d: number | null = null;
       let realSectorRs5d: number | null = null;
+      let realSectorVolumeRatio: number | null = null;
       let realHasLeader = false;
       let roleScoreMissingFields: string[] = [];
       let turnoverContributionPct: number | null = null;
@@ -284,6 +273,12 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
           });
           realSectorReturn5d = alignedSector.sectorReturn;
           realSectorRs5d = alignedSector.sectorRs;
+          realSectorVolumeRatio = computeSectorCloseVolumeRatio({
+            session,
+            sectorBars,
+            targetTradeDate,
+            isFullDayArrived,
+          });
 
           // 4.3 全量板块成分股（依据 total 自动分页拉取，校验完整性）
           const fullSec = await withRequestDeadline((signal) => fetchFullSectorConstituents(secCode, signal),
@@ -348,17 +343,20 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       }
 
       // 5. 量化共振判定
+      const stockVolumeRatio = resolveSessionVolumeRatio(vrEval, session);
       const resonanceRes = determineQuantResonance({
         stockReturn5d: ret5d,
         sectorReturn5d: realSectorReturn5d,
         stockRs5d: rs5d,
         sectorRs5d: realSectorRs5d,
+        stockVolumeRatio,
+        sectorVolumeRatio: realSectorVolumeRatio,
       });
 
       // 6. 生命周期阶段判定
       const stageRes = determineQuantStage({
         session,
-        volumeRatio: vrEval.volumeRatio5dClose ?? vrEval.volumeRatioIntraday,
+        volumeRatio: stockVolumeRatio,
         volumeRatioSource: vrEval.volumeRatioSource,
         rs5d,
         rankPercentile: null, // 个股诊断模式无全市场板块强弱分位，严格传 null
