@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import readline from "node:readline";
-import { pythonCommand } from "./native-scope.mjs";
+import { pythonCommand } from "./native-broker.mjs";
 
 // 规范状态由持有内核锁的进程提交；辅助进程死亡时，旧候选变更不能落盘。
 const LOCKER = `
@@ -45,6 +45,18 @@ with open(sys.argv[1], "a+") as lock:
                 output.flush()
                 os.fsync(output.fileno())
             os.replace(temporary, destination)
+            marker = request.get("marker")
+            if marker:
+                # 状态先持久化，再在同一内核锁中发放许可，崩溃不能让预算落后于模型。
+                marker_temporary = marker["file"] + "." + uuid.uuid4().hex + ".tmp"
+                try:
+                    with open(marker_temporary, "w", encoding="utf-8") as output:
+                        json.dump(marker["value"], output)
+                        output.flush()
+                        os.fsync(output.fileno())
+                    os.replace(marker_temporary, marker["file"])
+                finally:
+                    if os.path.exists(marker_temporary): os.unlink(marker_temporary)
         finally:
             if os.path.exists(temporary): os.unlink(temporary)
     print("committed", flush=True)
@@ -73,6 +85,7 @@ export async function withStateLock(stateFile, operation, commit = null) {
     const result = await operation();
     if (child.exitCode !== null || child.signalCode !== null) throw failed();
     const request = commit ? { action: "commit", file: commit.file, content: commit.serialize(result) } : { action: "done" };
+    if (commit?.marker) request.marker = commit.marker(result);
     child.stdin.end(JSON.stringify(request) + "\n");
     const acknowledged = await lines.next();
     if (acknowledged.done || acknowledged.value !== "committed") throw failed();

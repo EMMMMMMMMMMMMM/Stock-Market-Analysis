@@ -88,7 +88,8 @@ console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", respo
 }
 export async function ready(call, runId) {
   let last;
-  for (let i = 0; i < 100; i++) {
+  // 首次本地编译原生入口会增加启动耗时，仍要求真实状态进入验收且不接受错误。
+  for (let i = 0; i < 200; i++) {
     const { snapshot } = await call("agentflow_status", { runId });
     last = snapshot;
     if (snapshot.phase === "AWAITING_REVIEW") return snapshot;

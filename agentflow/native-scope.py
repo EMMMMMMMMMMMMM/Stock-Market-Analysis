@@ -7,6 +7,8 @@ import time
 import threading
 import socket
 import uuid
+from project_access import check as check_access
+from heartbeat_clock import fresh
 
 if sys.platform == 'darwin':
     import native_macos as backend
@@ -32,6 +34,25 @@ def write(file, value):
 def read(file):
     with open(file, encoding='utf-8') as source:
         return json.load(source)
+
+
+def stop_primary(model):
+    # 仅操作本守护者尚未回收的直接子进程，退出后的僵尸仍占据PID；禁止用于缓存后代PID。
+    # 子进程的poll／wait均在本线程，Popen确认已回收时send_signal不会向复用PID发信号。
+    if not model or model.poll() is not None:
+        return
+    model.terminate()
+    try:
+        model.wait(timeout=.5)
+    except subprocess.TimeoutExpired:
+        model.kill()
+        model.wait()
+
+
+def owner_healthy(spec, owner):
+    if sys.platform == 'darwin':
+        return fresh(owner, spec['executionId'], backend.awake_ms(), backend.BOOT, time.time() * 1000)
+    return fresh(owner, spec['executionId'], None, None, time.time() * 1000)
 
 
 def guard(spec):
@@ -60,10 +81,11 @@ def guard(spec):
                 pid = int.from_bytes(connection.getsockopt(0, 2, 4), 'little')
                 who = backend.identity(pid)
                 member = backend.is_member(pid, scope)
-                if member and who:
+                if member and who and data.get('action') != 'lease':
                     write(prefix + '.node-' + str(pid) + '-' + who['birth'],
                           {'executionId': spec['executionId'], 'identity': who})
-                result = {'ok': True, 'identity': who, 'member': member}
+                result = {'ok': True, 'identity': who, 'member': member,
+                          'ownerHealthy': owner_healthy(spec, read(prefix + '.heartbeat'))}
             except Exception as error:
                 result = {'ok': False, 'error': str(error)}
             try:
@@ -78,8 +100,11 @@ def guard(spec):
 
         threading.Thread(target=accept_nodes, daemon=True).start()
     me = backend.identity(os.getpid())
+    # 先登记独立作用域，再做可能等待系统授权的预检；等待中也有完整清理身份。
     write(prefix + '.ready', {'executionId': spec['executionId'], 'scope': scope, 'identity': me})
-    stopping = False
+    access = check_access(spec)
+    write(prefix + '.access', {'executionId': spec['executionId'], 'result': access})
+    stopping = not access['ok']
 
     def stop(*_):
         nonlocal stopping
@@ -88,13 +113,15 @@ def guard(spec):
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     model = None
-    code = 1
+    code = 1 if access['ok'] else 78
     while True:
         try:
             owner = read(prefix + '.heartbeat')
-            if owner['executionId'] != spec['executionId'] or time.time() * 1000 - owner['at'] > 1500:
+            if not owner_healthy(spec, owner):
                 stopping = True
             if backend.identity(spec['supervisor']['pid']) != spec['supervisor']:
+                stopping = True
+            if scope.get('nativeHost') and backend.identity(scope['nativeHost']['pid']) != scope['nativeHost']:
                 stopping = True
             if os.path.exists(prefix + '.stop'):
                 stopping = True
@@ -123,6 +150,8 @@ def guard(spec):
                 code = model.returncode
                 stopping = True
             if stopping:
+                if sys.platform == 'darwin':
+                    stop_primary(model)
                 if os.path.exists(prefix + '.probe-block'):
                     raise RuntimeError('监管探测被阻断')
                 exclude = os.getpid() if sys.platform == 'darwin' else None
@@ -147,6 +176,8 @@ def request(data):
         return {'identity': backend.identity(data['pid'])}
     if action == 'coalition':
         return {'id': backend.coalition(data['pid'])}
+    if action == 'clock' and sys.platform == 'darwin':
+        return {'awakeMs': backend.awake_ms(), 'boot': backend.BOOT, 'pid': os.getpid()}
     scope = data['scope']
     if scope['platform'] != sys.platform:
         raise RuntimeError('监管作用域与当前系统不匹配')

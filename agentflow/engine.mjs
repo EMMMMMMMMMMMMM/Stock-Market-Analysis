@@ -144,6 +144,7 @@ export class AgentFlow {
     const python = await findExecutable(process.env.AGENTFLOW_PYTHON_BIN || (process.platform === "win32" ? "python" : "python3"));
     return {
       ready: ["win32", "darwin"].includes(process.platform) && !!python && !!agy && (this.config.mode === "conversation" || !!codex),
+      projectAccess: "CHECKED_IN_NATIVE_GUARD_BEFORE_MODEL_PERMIT",
       python: python || null,
       agy: agy || null,
       codex: codex || null,
@@ -318,8 +319,9 @@ export class AgentFlow {
           if (s.phase === "STOPPED") return s;
           if (["STOPPED", "STOPPING", "PAUSING"].includes(s.phase)) return s;
           s.failedPhase = s.phase;
-          s.phase = "ERROR";
-          s.gateReason = String(error.message).startsWith("REPOSITORY_CHANGED") ? "REPOSITORY_CHANGED" : "UNEXPECTED_ERROR";
+          s.phase = error.code === "PROJECT_ACCESS_DENIED" ? "BLOCKED" : "ERROR";
+          s.gateReason = error.code === "PROJECT_ACCESS_DENIED" ? error.code
+            : String(error.message).startsWith("REPOSITORY_CHANGED") ? "REPOSITORY_CHANGED" : "UNEXPECTED_ERROR";
           s.activity = String(error.message || error);
           s.timeline.push({ at: now(), type: "error", message: String(error.stack || error) });
           return s;

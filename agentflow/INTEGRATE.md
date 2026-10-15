@@ -73,7 +73,23 @@ Codex 独立验收进程异常时，若当前轮 Antigravity 已成功且实施�
 
 ## 执行环境
 
-模型执行命令：默认对话模式使用`agy`，CLI兼容模式另需`codex`。可用 `AGENTFLOW_AGY_BIN` 和 `AGENTFLOW_CODEX_BIN` 指定绝对路径。CLI 验收默认使用本机已验证可用的 `gpt-5.5`，可用 `AGENTFLOW_CODEX_MODEL` 覆盖。Antigravity 使用 `gemini-3.8-flash-high`、`effort=high`，并开启自动批准权限；状态锁的本机要求见下文。
+### macOS项目目录授权核查（2026-10-13）
+
+本机已复现：当前桌面进程能读Documents下的项目，`launchd`独立启动的进程读取同一文件却被系统拒绝。原生监管的隔离测试通过不能证明真实项目授权可用。遇到模型启动立即报`Operation not permitted`时，先核验独立执行器对项目路径的系统授权；更换CLI路径不能自动继承桌面应用授权。授权修复前保留原运行、证据与预算，不反复盲目重跑，不直接改状态伪造通过，也不自行变更旧CLI运行的验收模式。
+
+本机TCC记录将此次Codex访问归属到CommandLineTools的 `com.apple.python3`（`Python3.framework/Versions/3.9/bin/python3.9`），请求服务为文稿目录；系统授权操作须由用户确认。排查时仅按实际执行进程及请求编号读取对应记录，不输出无关应用日志。
+
+2026-10-14已修复为项目专用原生App→Python→CLI：按项目与源码版本在私有临时目录构建并签名，标识使用自身`org.stockradar.agentflow.native.p...`。本机系统日志确认文稿授权归属该助手，真实目录、计划、schema读入和输出探针通过，无完全磁盘访问授权。`scripts/diag_agentflow_native_access.mjs`仅运行真实预检并核实清空，不创建模型许可。首次授权可能显示系统文稿请求，等待期间作用域身份已登记；拒绝时不启动模型。可选`scripts/prepare_agentflow_project_access.mjs`生成当前项目目录选择App，书签存放于Git忽略的`data/agentflow-project-access.json`，不进入模型提示；本次没有保存书签，选择器交互未实测。源码／签名变更可能需重新授权。
+
+每次派发在真实守护者读取AGENTS、PROJECT_MEMORY、计划及schema，核验项目和指定输出目录可写；结果绑定executionId。失败清空确认后进入`BLOCKED / PROJECT_ACCESS_DENIED`，`continue_fix`只恢复原验收或同逻辑轮的未实施任务，尝试编号防止覆盖旧证据。执行次数在预检通过、状态锁持久化并发放模型许可时增加，预检失败不扣次数；既有历史预算不回退。macOS原生宿主与Python均核验出生身份和内核归属，最终必须全部退出；未知成员仍阻塞。完整受控回归14文件／124项通过，Windows实机及可选选择器交互尚待验，不据此认定业务节点通过。
+
+同日真实CLI补修：守护者仅向其持有且尚未回收的直接主子进程发停止并等待回收，原生CLI也必须在停止后退出；不能把该通道用于任意缓存后代PID。未知后代仍独立阻塞，未确认清空的CLI输出文件不能作为权威PASS。新增真实原生命令停止回归后，最终14文件／125项通过。旧中断实例待CLI及辅助进程自然退出后核实内核只剩可信守护者，再通过既有确认API清空；新代码不热替换旧守护者。
+
+休眠补修：本机首次中断与09:58休眠／10:08唤醒对应。macOS心跳现在绑定系统启动身份与不计休眠的mach_absolute_time，Node墙钟疑似超时通过原守护者复核；真实失联及停止证明不放宽。Node24的process.hrtime计入休眠，不能直接替换。15文件／127项完整回归及不同Python进程时钟复核通过；未强制休眠实机重放，Windows与可选书签交互仍待验。业务FAIL后不能自动超轮；本次用户明确授权原T001第6～9轮，继续同一runId和累计预算，不扩至第10轮。
+
+模型执行命令：默认对话模式使用`agy`，CLI兼容模式另需`codex`。可用 `AGENTFLOW_AGY_BIN` 和 `AGENTFLOW_CODEX_BIN` 指定绝对路径。CLI 编译／验收先通过 `codex debug models` 核对当前账户目录，默认按目录优先级选择可见模型，不再固定旧模型名或套用桌面缓存。`AGENTFLOW_CODEX_MODEL` 可显式覆盖，但必须存在于账户目录；查询失败、超时、刷新失败后的回退缓存或无可见模型均阻塞，不盲目尝试其他名称。选模证据保存为验收输出旁的 `.model.json`，不改用户全局默认模型。Antigravity 使用 `gemini-3.8-flash-high`、`effort=high`，并开启自动批准权限；状态锁的本机要求见下文。
+
+本机登录网络核查（2026-10-14）：CLI可读取已有钥匙串凭据，但Google刷新／兑换直连超时会返回统一未登录提示；浏览器显示登录正常时先看脱敏认证错误及网络可达性，不反复要求登录。已验证当前SSRDOG代理`http://127.0.0.1:9567`下`agy models`成功；恢复MCP进程须携带HTTP_PROXY／HTTPS_PROXY，原生执行链已有环境继承。此端口仅为当前机器事实，不写为跨机器默认、不自动选择任意代理。认证码／令牌不得写入方案、运行证据或模型提示；内部交互PTY不能当作用户可见终端。
 
 1.4状态锁由Python3持有并提交规范状态及项目租约：macOS使用flock，Windows使用msvcrt字节范围锁。持锁进程死亡时Node候选变更不会落盘，锁随进程退出释放；`.mutex`持久保留，不按PID删除文件。当前监管入口支持macOS／Windows，需Node20及Python3，可用`AGENTFLOW_PYTHON_BIN`指定绝对路径；Linux尚无此次标准的监管后端，明确拒绝启动。Windows实现尚未经过实机验收，不能视为已验证兼容。
 

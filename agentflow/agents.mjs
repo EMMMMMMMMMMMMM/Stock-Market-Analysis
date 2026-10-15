@@ -3,6 +3,7 @@ import path from "node:path";
 import readline from "node:readline";
 import crossSpawn from "cross-spawn";
 import { startManaged, stopManaged } from "./execution-service.mjs";
+import { resolveCodexModel } from "./codex-model.mjs";
 
 const ACTIVE = new Map();
 const CANCELED = new Set();
@@ -143,11 +144,15 @@ async function codexJson({ cwd, prompt, schema, outputFile, key, identity }) {
   const schemaFile = `${outputFile}.schema.json`;
   await fs.writeFile(schemaFile, JSON.stringify(schema), "utf8");
 
+  const command = process.env.AGENTFLOW_CODEX_BIN || "codex";
+  const selection = await resolveCodexModel({ command, cwd });
+  await fs.writeFile(`${outputFile}.model.json`, JSON.stringify(selection, null, 2), "utf8");
+
   const r = await runCapture(
-    process.env.AGENTFLOW_CODEX_BIN || "codex",
+    command,
     [
       "exec",
-      "--model", process.env.AGENTFLOW_CODEX_MODEL || "gpt-5.5",
+      "--model", selection.model,
       "--sandbox", "read-only",
       "--output-schema", schemaFile,
       "-o", outputFile,

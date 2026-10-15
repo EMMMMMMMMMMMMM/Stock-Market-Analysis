@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeMarker } from "./atomic-marker.mjs";
 import { nativeRequest, pythonCommand } from "./native-broker.mjs";
+import { ensureMacHelper } from "./mac-helper.mjs";
 export { nativeRequest, pythonCommand } from "./native-broker.mjs";
 
 const windowsChild = fileURLToPath(new URL("./executor-windows-child.mjs", import.meta.url));
@@ -80,7 +81,7 @@ export async function launchScope(record, spec, forward) {
     } finally { await script.close(); }
   }
   // launchd不继承桌面应用对文稿目录的访问授权；辅助源码放入私有运行目录。
-  for (const name of ["native-scope.py", "native_macos.py", "native_windows.py"]) {
+  for (const name of ["native-scope.py", "native_macos.py", "native_windows.py", "project_access.py", "heartbeat_clock.py"]) {
     await fs.copyFile(fileURLToPath(new URL(`./${name}`, import.meta.url)), path.join(record.markerDir, name));
   }
   const guardianFile = path.join(record.markerDir, "native-scope.py");
@@ -101,8 +102,12 @@ export async function launchScope(record, spec, forward) {
   }
   const supervisorCoalition = process.platform === "darwin"
     ? (await nativeRequest({ action: "coalition", pid: process.pid })).id : null;
+  const helper = await ensureMacHelper(spec.cwd);
+  const guardianPython = process.platform === "darwin" ? (await nativeRequest({ action: "runtime" })).python : null;
   await fs.writeFile(specFile, JSON.stringify({ ...spec, specFile, executionId: record.executionId,
-    prefix, supervisor, supervisorCoalition, label, domain, nodeScript, node: process.execPath, windowsChild, env }), { mode: 0o600 });
+    prefix, supervisor, supervisorCoalition, label, domain, nodeScript, node: process.execPath, windowsChild, env,
+    ...(helper ? { guardianPython, guardianFile, nativeHostBinary: helper.binary,
+      helperVersion: helper.version, ...(helper.authorization ? { authorization: helper.authorization } : {}) } : {}) }), { mode: 0o600 });
   const stdoutFile = `${prefix}.stdout`;
   const stderrFile = `${prefix}.stderr`;
   await fs.writeFile(stdoutFile, "", { mode: 0o600 });
@@ -110,15 +115,15 @@ export async function launchScope(record, spec, forward) {
   let launched;
   let launchError;
   if (process.platform === "darwin") {
-    const python = (await nativeRequest({ action: "runtime" })).python;
     const xml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
     const plist = path.join(record.markerDir, "guardian.plist");
-    const argv = [python, "-X", "utf8", "-B", guardianFile, "guard", specFile];
+    const argv = [helper.binary, "guard", specFile];
     // 独立资源归属且禁止失败重启，崩溃后不存在重新消费旧参数的守护者。
     await fs.writeFile(plist, `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>Label</key><string>${xml(label)}</string>
+<key>AssociatedBundleIdentifiers</key><array><string>${xml(helper.bundleId)}</string></array>
 <key>ProgramArguments</key><array>${argv.map((arg) => `<string>${xml(arg)}</string>`).join("")}</array>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><false/>
 <key>ProcessType</key><string>Interactive</string><key>AbandonProcessGroup</key><true/>
@@ -153,11 +158,21 @@ export async function launchScope(record, spec, forward) {
       positions[index] = content.length;
     }
   }
-  for (let i = 0; i < 150; i++) {
+  async function waitAccess(cancelled = () => false) {
+    while (true) {
+      const result = await fs.readFile(`${prefix}.access`, "utf8").then(JSON.parse).catch(() => null);
+      if (result?.executionId === record.executionId && typeof result.result?.ok === "boolean") return result.result;
+      // 预检失败可能先完成清理；先消费已产生的结果，避免停止标记吞掉具体权限错误。
+      if (cancelled() || await fs.access(`${prefix}.stop`).then(() => true, () => false)) return null;
+      await pause(25);
+    }
+  }
+  // 首次原生身份核查可能慢于普通临时目录；超时仍封闭许可并保留清理身份。
+  for (let i = 0; i < 750; i++) {
     if (launchError) throw launchError;
     await flush();
     const ready = await fs.readFile(`${prefix}.ready`, "utf8").then(JSON.parse).catch(() => null);
-    if (ready?.executionId === record.executionId) return { ...ready, flush };
+    if (ready?.executionId === record.executionId) return { ...ready, flush, waitAccess };
     await pause(20);
   }
   await requestScopeStop(record);

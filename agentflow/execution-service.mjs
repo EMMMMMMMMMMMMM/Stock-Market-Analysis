@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
+import { projectAccessSpec, accessError } from "./project-access.mjs";
 import { withStateLock } from "./state-lock.mjs";
 import { executionIdentity, sameExecution } from "./execution-identity.mjs";
 import { acquireImplementationLease, releaseImplementationLease } from "./repository-lease.mjs";
@@ -14,7 +15,7 @@ const helper = fileURLToPath(new URL("./executor-supervisor.mjs", import.meta.ur
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function removeMarkers(record) {
   for (const suffix of ["heartbeat", "group-heartbeat", "done", "ready", "stop", "permit",
-    "scope-error", "launch-closed", "spec", "stdout", "stderr"]) {
+    "scope-error", "launch-closed", "spec", "stdout", "stderr", "access"]) {
     await fs.rm(`${markerPrefix(record)}.${suffix}`, { force: true });
   }
   if (record.cleanupVersion === 2) await fs.rm(record.markerDir, { recursive: true, force: true });
@@ -50,13 +51,13 @@ async function finishExecution(file, cwd, record) {
   return true;
 }
 export const statePath = (cwd, key) => path.join(cwd, ".agentflow", "runs", key.split(":")[0], "state.json");
-export async function mutateFile(file, operation) {
+export async function mutateFile(file, operation, marker = null) {
   const changed = await withStateLock(file, async () => {
     const s = JSON.parse(await fs.readFile(file, "utf8"));
     const result = await operation(s);
     s.updatedAt = new Date().toISOString();
     return { state: s, result };
-  }, { file, serialize: (value) => JSON.stringify(value.state, null, 2) });
+  }, { file, serialize: (value) => JSON.stringify(value.state, null, 2), marker });
   return changed.result;
 }
 export async function executorStatus(record) {
@@ -80,6 +81,7 @@ export async function executorAlive(record) { return await executorStatus(record
 export async function startManaged(command, args, { cwd, key, identity }) {
   const file = statePath(cwd, key);
   const executionId = crypto.randomUUID();
+  let access;
   const markerDir = process.platform === "darwin"
     ? path.join("/private/tmp", `agentflow-${executionId}`)
     : path.join(os.tmpdir(), "agentflow-executors", executionId);
@@ -98,7 +100,7 @@ export async function startManaged(command, args, { cwd, key, identity }) {
       if (s.executor) throw new Error("已有执行器，不能重复派发。");
       s.budget ||= { executions: 0 };
       if (s.policy?.maxExecutions && s.budget.executions >= s.policy.maxExecutions) throw new Error("达到批次总执行次数上限。");
-      s.budget.executions += 1;
+      access = projectAccessSpec(cwd, s, args);
       s.executor = { executionId, identity: identity || executionIdentity(s), markerDir, pid: null, ownerPid: process.pid,
         kind, command, cleanupVersion: 2, startedAt: new Date().toISOString() };
     });
@@ -136,7 +138,7 @@ export async function startManaged(command, args, { cwd, key, identity }) {
   }
   return {
     child, closed,
-    begin: (input = null) => child.stdin.end(JSON.stringify({ command, args, input, cwd })),
+    begin: (input = null) => child.stdin.end(JSON.stringify({ command, args, input, cwd, access })),
     release: async () => {
       const outcome = await closed;
       const current = JSON.parse(await fs.readFile(file, "utf8"));
@@ -146,6 +148,7 @@ export async function startManaged(command, args, { cwd, key, identity }) {
         await retainExecution(file, record, "原生监管清理未确认，保留执行身份与仓库租约");
         throw new Error("实施监督进程异常退出或原生作用域未知，清理尚未确认。");
       }
+      if (record.accessResult?.ok === false) throw accessError(record.accessResult);
     }
   };
 }

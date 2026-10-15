@@ -36,6 +36,10 @@ async function fixture() {
   const codex = path.join(root, "fake-codex.mjs");
   await fs.writeFile(codex, `#!/usr/bin/env node
 import fs from "node:fs";
+if (process.argv[2] === "debug" && process.argv[3] === "models") {
+  console.log(JSON.stringify({ models: [{ slug: "fixture-codex", visibility: "list", priority: 1 }] }));
+  process.exit(0);
+}
 const output = process.argv[process.argv.indexOf("-o") + 1];
 const prompt = fs.readFileSync(0, "utf8");
 if (!output.includes("workflow")) fs.writeFileSync("review-input.txt", prompt);
@@ -375,6 +379,15 @@ test("旧运行只在成功实施且 Codex 验收失败时允许恢复", () => {
     lastExecution: { status: "SUCCESS" }, lastRoundDir: "/tmp/round-04"
   };
   assert.equal(continueMode(state), "retry_review");
+  // 重验自身失败或重启也只恢复验收，仍要求已成功实施和完整轮次证据。
+  for (const gateReason of ["UNEXPECTED_ERROR", "SERVICE_RESTARTED"]) {
+    const rechecking = { ...state, gateReason, failedPhase: "CODEX_RECHECKING" };
+    assert.equal(continueMode(rechecking), "retry_review");
+    assert.equal(continueMode({ ...rechecking, lastExecution: { status: "ERROR" } }), null);
+    assert.equal(continueMode({ ...rechecking, lastRoundDir: "" }), null);
+    assert.equal(continueMode({ ...rechecking, failedPhase: "ANTIGRAVITY_EXECUTING" }), null);
+    assert.equal(continueMode({ ...rechecking, phase: "STOPPED" }), null);
+  }
   assert.equal(continueMode({ ...state, lastExecution: { status: "ERROR" } }), null);
   assert.equal(continueMode({ ...state, lastRoundDir: "" }), null);
   assert.equal(continueMode({ ...state, activity: "其他未知错误" }), null);
