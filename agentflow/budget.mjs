@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
+import { timeLimitScope } from './execution-time.mjs';
 
 export function budgetReason(s, { beforeExecution = false } = {}) {
-  if (s.budgetDeadline && Date.now() >= s.budgetDeadline) return "MAX_DURATION";
+  if (timeLimitScope(s) === 'batch' && s.budgetDeadline && Date.now() >= s.budgetDeadline) return "MAX_DURATION";
   if (beforeExecution && s.policy?.maxExecutions && (s.budget?.executions || 0) >= s.policy.maxExecutions) return "MAX_EXECUTIONS";
   if (s.policy?.maxTotalTokens && (s.tokenUsage?.totalTokens || 0) >= s.policy.maxTotalTokens) return "MAX_TOKENS";
   return null;

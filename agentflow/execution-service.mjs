@@ -160,6 +160,8 @@ export async function stopManaged(cwd, key) {
     const s = JSON.parse(await fs.readFile(file, "utf8"));
     const record = s.executor;
     if (!record) return true;
+    // 重启后临时目录可能已回收；先以原有身份和内核清空证明完成已退出执行器的清理。
+    if (await finishExecution(file, cwd, record)) return true;
     await requestScopeStop(record);
     if (await finishExecution(file, cwd, record)) return true;
     if (record.scope && await cleanOrphanScope(record)

@@ -1,5 +1,17 @@
 // 对话动作与执行入口共用恢复条件，避免界面可选动作和实际校验不一致。
 export function continueMode(state) {
+  // 兼容首次登记执行器前被沙箱拒绝的本机身份探测；有本轮许可或未知身份时不放行。
+  if (state?.phase === 'ERROR' && state.gateReason === 'UNEXPECTED_ERROR'
+    && state.failedPhase === 'ANTIGRAVITY_EXECUTING' && !state.executor
+    && state.lastExecutor?.cleanupConfirmedAt
+    && (state.lastExecutor.identity?.round < state.round
+      || (state.lastExecutor.identity?.round === state.round && state.lastExecutor.unstarted === true
+        && !state.lastExecutor.modelPermitIssuedAt))
+    && String(state.activity).startsWith('原生查询进程退出：')
+    && String(state.activity).includes('系统启动身份探测失败')) return 'retry_preflight';
+  if (state?.phase === 'BLOCKED' && state.gateReason === 'MAX_REVIEW_ROUNDS'
+    && state.pendingRoundExtension?.taskId === (state.finalizing ? 'TFINAL' : state.tasks?.[state.currentTaskIndex]?.id)
+    && state.pendingRoundExtension.round === state.round && state.round <= state.roundLimit) return 'retry_preflight';
   if (state?.phase === "BLOCKED" && state.gateReason === "PROJECT_ACCESS_DENIED"
     && !state.executor && state.lastExecutor?.cleanupConfirmedAt && state.lastExecutor.accessResult?.ok === false) {
     if (["CODEX_REVIEWING", "CODEX_RECHECKING"].includes(state.failedPhase)
@@ -27,9 +39,14 @@ export function continueMode(state) {
     && state.lastReview?.verdict === "BLOCKED"
     && state.lastExecution?.status === "SUCCESS" && state.lastRoundDir) return "retry_review";
   if (state.phase !== "BLOCKED") return null;
+  if (state.gateReason === 'EXECUTION_TIME_POLICY_UPDATED' && state.policy?.timeLimitScope === 'execution'
+    && !state.budgetDeadline && !state.executor && state.lastExecutor?.cleanupConfirmedAt) {
+    if (state.lastExecution?.status === 'SUCCESS' && state.lastRoundDir) return 'retry_review';
+    return state.lastExecution?.status === 'ERROR' ? 'retry_execution' : 'retry_preflight';
+  }
   if (["LEGACY_EXECUTOR_UNVERIFIED", "MAX_HANDOFFS", "MAX_EXECUTIONS", "MAX_TOKENS", "MAX_DURATION", "STALLED_FAILURES"].includes(state.gateReason)) return null;
   if (state.mode === "conversation" && state.gateReason === "CODEX_BLOCKED" && state.lastExecution?.status === "SUCCESS") return "retry_review";
-  if (state.gateReason === "ANTIGRAVITY_NOT_SUCCESS") return "retry_execution";
+  if (["ANTIGRAVITY_NOT_SUCCESS", "EXECUTION_TIMEOUT"].includes(state.gateReason)) return "retry_execution";
   if (state.lastReview?.verdict === "FAIL") return "continue_fix";
   return null;
 }

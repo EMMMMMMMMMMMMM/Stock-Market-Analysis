@@ -77,7 +77,7 @@ import fs from "node:fs";
 process.on("SIGTERM", () => {});
 setTimeout(() => fs.writeFileSync("late-change.txt", "超时仍写入"), 2500);
 `);
-    const { runId } = await start(call, planPath, undefined, { rotateChats: false, maxDurationMs: 1200 });
+    const { runId } = await start(call, planPath, undefined, { rotateChats: false, timeLimitScope: 'batch', maxDurationMs: 1200 });
     await until(async () => (await flow.status(runId)).phase === "BLOCKED");
     const state = await flow.status(runId);
     assert.equal(state.gateReason, "MAX_DURATION");

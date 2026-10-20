@@ -63,7 +63,11 @@ export function advanceNode(state) {
     delete state.pausedNodes[state.tasks[state.currentTaskIndex].id];
     state.recoveryBaseline = paused.recoveryBaseline;
     state.lastExecution = paused.lastExecution || { status: "ERROR", response: "上轮因历史节点复验暂停，保留已有改动" };
-    state.round = paused.round + 1;
+    const networkPause = paused.lastExecution?.status === 'ERROR'
+      && state.networkRetry?.identity?.taskId === state.tasks[state.currentTaskIndex].id
+      && state.networkRetry.identity.round === paused.round && state.networkRetry.totalRetries > 0;
+    // 网络恢复维护只增加物理尝试目录，不消耗逻辑返工轮次；常规复验沿用原轮次规则。
+    state.round = paused.round + (networkPause ? 0 : 1);
   }
   state.roundLimit = null;
   if (state.chatStats) state.chatStats.failureStreak = 0;

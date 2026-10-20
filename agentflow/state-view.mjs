@@ -15,6 +15,7 @@ function allowedActions(state) {
   if (state.phase === "BLOCKED" || state.phase === "ERROR") {
     if (state.gateReason === "REPOSITORY_CHANGED") return ["accept_changes", "details", "stop"];
     if (state.gateReason === "STALLED_FAILURES") return ["resolve_stalled", "details", "stop"];
+    if (state.gateReason === 'MAX_REVIEW_ROUNDS' && !continueMode(state)) return ['extend_rounds', 'details', 'stop'];
     return continueMode(state) ? ["continue_fix", "details", "stop"] : ["details", "stop"];
   }
   if (["AWAITING_REVIEW","QUEUED","ANTIGRAVITY_EXECUTING","CODEX_REVIEWING","CODEX_RECHECKING"].includes(state.phase)) {
@@ -40,6 +41,13 @@ export function publicState(state) {
     reviewRequestId: state.reviewRequest?.requestId || null,
     tokenUsage: state.tokenUsage || null,
     budget: state.budget || null,
+    networkRetry: state.networkRetry ? {
+      consecutiveRetries: state.networkRetry.consecutiveRetries,
+      totalRetries: state.networkRetry.totalRetries,
+      nextRetryAt: state.networkRetry.nextRetryAt,
+      connectedAt: state.networkRetry.connectedAt || null
+    } : null,
+    roundLimit: state.roundLimit || task?.maxRounds || null,
     acceptedVersion: state.acceptedVersion || null,
     finalReviewPassed: !!state.finalReviewPassed,
     policy: state.policy || null,

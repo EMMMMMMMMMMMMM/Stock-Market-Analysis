@@ -21,9 +21,27 @@ codex mcp add agentflow -- node "/Users/guowei/Documents/trae work/Stock-Market-
 4. 未授权批次在 PASS 后停人工闸门，用户选择继续、重新验收或停止；用户明确要求批次连续推进时，启动保存 `policy.autoAdvance=true`，PASS 自动下一节点。新多节点批次最后还须TFINAL组合验收，全部通过才结束运行。
 5. 用户随时可以问“AgentFlow 现在进度如何”，Codex 读取权威状态回答。
 
+### 新批次与恢复旧批次
+
+用户明确要求新任务／新批次／重新开始时，走prepare→start建立新runId：从本批首个待办节点第1轮开始，completedTasks=0、budget.executions=0，独立计算本批用量与期限，不继承旧批次阻塞、轮次或已耗用预算。任务编号可保留T004等原计划编号，第1轮不等于退回T001。原有代码、已完成Checklist和历史报告保留；不删除旧state.json或改写旧批次统计。存在未结束运行时，先正式stop并确认退出，再启动新批。
+
+计划、节点范围和新批启动已获用户明确授权时，沿用该授权，不重复选计划或询问开始，也不得用continue_fix冒充新批。用户仅说恢复／继续同一批次时才保留原runId；自动换对话接力也属于恢复，不自动重置。不能仅因旧批次额度耗尽就自行创建新批绕过限制，须以用户明确的新批意图为依据。
+
 ### 执行中断后恢复当前节点
 
-Antigravity 返回错误状态或启动退出后，流程停在 `BLOCKED / ANTIGRAVITY_NOT_SUCCESS`。用户明确要求恢复时，Codex 调用 `agentflow_control`，使用 `action=continue_fix` 重试当前节点：保留中断轮日志和已有改动，递增轮次，使用新执行会话并附上前轮待核查报告，独立验收沿用中断前的 Git 基线。重试成功仍须 Codex 验收；PASS 后停在人工闸门，不自动进入下一节点。重复恢复请求会被拒绝。
+达到`MAX_REVIEW_ROUNDS`且用户获知上限后明确再重试一次时，使用正式`agentflow_control(action="extend_rounds",roundExtension={confirm:true,expectedLimit,expectedRound,authorizationSource})`登记本次单轮授权。要求当前待办恰为原上限加一、执行器已确认清空、控制凭据及仓库版本一致、其他预算未耗尽；登记只增加一轮上限，不派发模型，不更改累计用量、任务原上限或下一节点。再通过`continue_fix`消费该待办，不再次递增；重复或失效参数拒绝。旧stdio连接需重连加载新字段。此入口不能代替用户授权，也不因换对话自动追加。
+
+本轮许可发放前，本机身份探测被沙箱拒绝时，必须保留该轮、累计次数与错误。仅旧执行器已核实清空且其身份轮次早于当前轮、当前无执行器登记的精确“系统启动身份探测失败”可按原轮重试；本轮已有许可、未知身份或其他原生错误均不据此放行。需要沙箱外运行时按审批执行，审批拒绝不得改用间接入口绕过。
+
+2026-10-16起新运行默认`timeLimitScope="execution"`、`maxDurationMs=3600000`：从每个执行器取得模型许可起，单独最多1小时；下一节点及中断后的新派发重新计时。整批`budgetDeadline=null`，前一节点用55分钟，后一节点仍有完整1小时。人工等待／当前Codex对话验收没有模型执行器，不占下一次时长；执行器内部的网络等待仍计入本次时长，无法从供应商流式协议精确扣除。真正单次超时会清理本执行器，记为`EXECUTION_TIMEOUT`，用户要求重试时走continue_fix，无需批次续时。
+
+旧运行缺少`timeLimitScope`仍按历史batch约定解释。用户授权取消旧截止后，调用正式`agentflow_control(action="use_execution_timeout",timePolicyUpdate={confirm:true,expectedDeadline,maxDurationMs:3600000,authorizationSource})`；要求执行器已确认退出、期限与版本匹配，在锁内记录迁移审计、清空批次deadline。保留运行／节点／轮次／Token／次数及报告，不启动模型，不解除其他阻塞；仅原MAX_DURATION转换为可恢复闸门。旧MCP连接须重新连接加载新参数。
+
+只有显式`timeLimitScope="batch"`或尚未迁移的旧运行仍支持`extend_budget`：用户明确追加后校验旧期限、退出证明及其他累计预算，记录授权后续时。默认单次执行模式不再需要重复续时，也拒绝使用旧续时接口。
+
+旧连接中的start仍可能使用旧默认值。Codex应检查工具是否暴露timeLimitScope／use_execution_timeout；若没有，自行通过Client与StdioClientTransport连接同一agentflow/index.mjs并执行正式工具，不直接改state.json。新批启动后必须核对policy.timeLimitScope=execution、budgetDeadline=null；当前已通过该新连接完成真实批次迁移，无需用户手工续时。
+
+Antigravity 返回可辨认的暂时性网络错误（EOF、连接重置／拒绝／超时或502～504）时，先确认原生执行器清空，再每隔30秒自动重连，首次失败最多追加3次。初始化、工具执行或历史重放不清零；当前新请求的有效模型生成响应或SUCCESS会清零连续重试计数，之后再次断线从1开始。自动重连保留当前逻辑轮次与已有改动，每次重连创建新执行会话，避免CLI累计错误／Token重放；每次模型许可仍累计执行次数和Token并独立计时，日志写入该轮network-retry子目录。等待期间可停止，派发前复核代次、仓库／批准正文、租约与预算。执行开始已收到真实生成后出现的地区错误也按中断重连；启动即地区拒绝、永久性鉴权及业务错误不自动重试；未知原生清理与单次执行超时也不自动重跑。三次重连耗尽或非网络失败后，流程停在 `BLOCKED / ANTIGRAVITY_NOT_SUCCESS`（显式超时仍保留EXECUTION_TIMEOUT）。用户明确要求恢复时，Codex 调用 `agentflow_control`，使用 `action=continue_fix` 重试当前节点：保留中断轮日志和已有改动，递增轮次，使用新执行会话并附上前轮待核查报告，独立验收沿用中断前的 Git 基线。重试成功仍须 Codex 验收；PASS 后停在人工闸门，不自动进入下一节点。重复恢复请求会被拒绝。
 
 该入口还保留原有验收失败整改能力；其他阻塞类型可以停止，但不能直接按执行中断重试。已建立的旧 stdio 连接持有旧代码，修复后须重新加载服务；可通过同一 stdio MCP 服务建立新连接恢复原运行，不需重编译计划或改写运行状态文件。
 
@@ -97,13 +115,23 @@ Codex 独立验收进程异常时，若当前轮 Antigravity 已成功且实施�
 
 ## 1.4异常恢复与最终验收
 
+### 计划进度记录与版本恢复（2026-10-15）
+
+批准正文和`approved-plan.md`保留不变，启动后的执行状态／证据写在计划文末唯一一对`<!-- agentflow:progress:start -->`、`<!-- agentflow:progress:end -->`标记内。标记后只能有空白；重复、未闭合、位于代码示例中或标记外的正文变化都不会按进度记录放行。记录区不提供新需求、不得扩大本批授权；历史自由格式记录不会仅凭标题自动被忽略。
+
+恢复遇到REPOSITORY_CHANGED时，当前Codex须读取批准原文和当前计划，对照完整差异确认仅勾选及记录区更新。核对后通过`agentflow_control(action="accept_changes", planUpdateVerified={beforeHash,afterHash,evidence})`提交原repository.planHash、当前文件SHA256和具体核查证据。无需以用户再次批准进度记录代替核查；真实分支／HEAD／路径变化仍走用户明确确认入口，正文和验收变化仍须重新解析确认。
+
+服务在状态锁内复核两端哈希、批准原文完整性、标记外正文、仓库身份及执行器清空，再保存证据并恢复原控制闸门；核查本身不派发模型，不改变轮次、期限、累计用量或既有裁定。旧版本已丢失原阻塞的运行，仅在1.4原生退出确认、实施ERROR、原待办execute且无验收请求／裁定时兼容恢复；其他不明状态保守拒绝。随后继续原有continue_fix及预算检查，过期预算不会自动续期。
+
+既有MCP连接不会热加载新参数，须用新stdio连接；不要手改真实state.json、重建运行或清零预算。
+
 - **停止确认**：实施与CLI验收先取得仓库租约、登记唯一执行身份与原生作用域，再发放一次性启动许可。正常退出、停止、暂停、超时、监督者崩溃及跨MCP恢复共用清理确认：监督者和原生守护者均退出，调用方重新核实全部受管成员为零，才能清空executor、释放租约并转为STOPPED。未知保持STOPPING。旧版本未知身份不能自动重跑；confirmLegacyExit仍只用于旧协议，不可绕过新原生作用域。
 - **重启恢复**：SERVICE_RESTARTED区分待执行和待验收，continue_fix保留原基线、节点、总预算与部分改动；QUEUED未派发时保留轮次，已实施中断递增轮次。旧停止意图不会因重启变为实施；重复恢复只派发一次。
 - **可重试领取**：接收方在调用claim前生成claimRequestId与receiverToken两个UUID，保存到`.agentflow/claims/`，领取时同时提供。应答丢失或接手服务重启，用同一对凭据重试；返回同一controllerToken／代次，不重新领取或清零预算。服务确认中断执行器退出后恢复原动作。旧调用缺少这两个字段仍支持一次领取，但不能重取结果；新对话按新协议操作。
 - **版本保护**：交接与派发核对真实仓库路径、分支／detached状态、HEAD和计划；领取同时校验暂停时的完整代码指纹。REPOSITORY_CHANGED须先核查差异；用户确认代码变化后control(action=accept_changes, confirmChanges=true)。计划内容变化必须重新解析和确认，不能借接纳代码绕过。按规范更新勾选不会误判；实施追加计划记录时保留approved-plan.md，Codex对照批准原文核查仅为进度／记录更新，PASS附planUpdateVerified证据。实施自己的Git提交也纳入原基线至当前的差异。
 - **裁定与复验**：提交在状态锁内检查代码指纹，并在状态落盘前再次核对；报告只有被权威运行状态引用后才是有效裁定。PASS记录fingerprint／HEAD，之后的外部修改在status中显示currentVersionMatchesPassed=false。control(action=recheck, taskId=...)支持历史节点；执行中先暂停旧代次，旧执行结果不能覆盖复验状态。FAIL／BLOCKED撤销目标及依赖节点的有效PASS，无关节点保留。人工继续前发现前序已变动时先复验，不直接启动后序。
 - **整批验收**：新多节点对话批次默认finalReview=true，最后进入TFINAL只读复验，包含T001:A1等原节点条件及COMPOSITION组合冒烟。所有条件在同一版本通过才结束；失败仅实施整批回归阻塞项。单节点及旧CLI保持原闸门。当前对话完成最终验收，无新增Codex CLI调用。
-- **总预算**：默认maxExecutions=30、maxTotalTokens=1000000、maxDurationMs=3600000、maxStalledFailures=3，可在启动policy按用户要求调整。执行次数覆盖运行内模型进程；Token阈值使用Anti供应商返回的total_tokens，不含缓存的额外重复加总、当前Codex聊天或计费金额；缺失total标记budget.unknownUsage=true。墙钟时长包含等待阶段。累计达到预算后停止自动实施，换对话不清零；同一代码及阻塞问题连续无进展会STALLED_FAILURES，不继续烧调用次数。
+- **总预算**：默认maxExecutions=30、maxTotalTokens=1000000、maxDurationMs=3600000、maxStalledFailures=3，可在启动policy按用户要求调整。用户明确授权Token不限时传maxTotalTokens=null；省略仍为1000000，正整数仍按阈值拦截，不用超大数字冒充不限。null只取消Token阈值，用量继续累计，次数／轮次／无进展及单次执行超时仍有效，授权来源写入authorizationSource。执行次数覆盖运行内模型进程；Token阈值使用Anti供应商返回的total_tokens，不含缓存的额外重复加总、当前Codex聊天或计费金额；缺失total标记budget.unknownUsage=true。默认execution仅从每次模型许可发放起计时，人工等待不消耗下次额度；显式batch才累计批次墙钟（含等待）。累计达到有效预算后停止自动实施，换对话不清零；同一代码及阻塞问题连续无进展会STALLED_FAILURES，不继续烧调用次数。
 - **交接约束**：policy.userConstraints与authorizationSource保存实际本批授权、日期和额外限制，约束同时进入Anti提示和交接包；不是固定日期的通用授权声明。
 
 真实桌面create_thread→绑定→领取与真实供应商计费仍须在用户选定并确认的业务批次实测。程序提供持久交接协议和当前Codex的操作指令；旧聊天关闭之前尚未创建新聊天时，不存在代替它运行的后台桌面代理。

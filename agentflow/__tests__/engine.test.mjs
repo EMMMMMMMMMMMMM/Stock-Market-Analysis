@@ -62,7 +62,7 @@ fs.writeFileSync("implemented.txt", "完成");
 if (process.env.FAKE_AGY_ERROR_ONCE && !fs.existsSync("interrupted-once.txt")) {
   fs.writeFileSync("interrupted-once.txt", "保留中断前改动");
   if (process.env.FAKE_AGY_EXIT_ONCE) process.exit(1);
-  console.log(JSON.stringify({ event: "result", result: { status: "ERROR", error: "模拟服务 EOF", response: "改动已保留，未验收", conversation_id: "test-conversation" } }));
+  console.log(JSON.stringify({ event: "result", result: { status: "ERROR", error: "模拟执行方业务失败", response: "改动已保留，未验收", conversation_id: "test-conversation" } }));
   process.exit(0);
 }
 console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "已创建文件", conversation_id: "test-conversation" } }));

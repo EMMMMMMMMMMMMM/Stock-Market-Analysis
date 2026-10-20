@@ -6,6 +6,7 @@ import { startExecutorGroup } from "./executor-group.mjs";
 import { confirmScopeEmpty, markerPrefix, requestScopeStop, nativeRequest } from "./native-scope.mjs";
 import { sameExecution } from "./execution-identity.mjs";
 import { budgetReason } from "./budget.mjs";
+import { executionDeadline, executionExpired, timeLimitScope } from './execution-time.mjs';
 
 // 监督者只负责启动闸门和输出转发；所有结束路径共用原生作用域退出确认。
 const [executionId, stateFile, parent] = process.argv.slice(2);
@@ -84,8 +85,17 @@ setInterval(async () => {
     }
     process.kill(Number(parent), 0);
     const s = JSON.parse(await fs.readFile(stateFile, "utf8"));
+    if (executionExpired(s)) {
+      await mutateFile(stateFile, (current) => {
+        if (current.executor?.executionId === executionId && executionExpired(current)) {
+          current.executor.timeoutReason = 'EXECUTION_TIMEOUT';
+          current.executor.timedOutAt = new Date().toISOString();
+        }
+      });
+      await cleanup(); return;
+    }
     if (s.executor?.executionId !== executionId || ["STOPPING", "STOPPED", "PAUSING"].includes(s.phase)
-      || (s.budgetDeadline && Date.now() >= s.budgetDeadline)) await cleanup();
+      || (timeLimitScope(s) === 'batch' && s.budgetDeadline && Date.now() >= s.budgetDeadline)) await cleanup();
   } catch { await cleanup(); }
   finally { ticking = false; }
 }, 75);
@@ -120,7 +130,9 @@ if (!stopping) {
         // 状态锁内发放许可，停止和启动之间不存在未登记的写入者。
         current.budget ||= { executions: 0 };
         current.budget.executions += 1;
-        current.executor.modelPermitIssuedAt = new Date().toISOString();
+        const grantedAt = Date.now();
+        current.executor.modelPermitIssuedAt = new Date(grantedAt).toISOString();
+        current.executor.timeoutDeadline = executionDeadline(current, grantedAt);
         return true;
       }
       return false;

@@ -5,7 +5,7 @@ import { reviewTask, runAntigravity, stopAgent } from "./agents.mjs";
 import { implementationPrompt, snapshotGit } from "./engine-support.mjs";
 import { continueMode } from "./recovery.mjs";
 import { requestReview } from "./review-service.mjs";
-import { accumulateUsage } from "./usage.mjs";
+import { runWithNetworkRetry } from './network-retry.mjs';
 import { advanceNode, rotationReason, requireController } from "./progression.mjs";
 import { prepareHandoff } from "./handoff-service.mjs";
 import { activeTask, restoreNode, dispatch, invalidateChanged } from "./node-history.mjs";
@@ -17,6 +17,11 @@ import { executionIdentity, executionStopped as stopped, updateExecution as acti
 import { assertRepositoryAvailable } from "./repository-lease.mjs";
 import { reserveAttempt, attemptDirectory } from "./node-attempts.mjs";
 import { resolveStalled } from "./stalled-recovery.mjs";
+import { acceptPlanProgress } from "./plan-progress.mjs";
+import { extendRunBudget } from "./budget-extension.mjs";
+import { extendRunRounds } from './round-extension.mjs';
+import { useExecutionTimeLimit } from './time-policy-update.mjs';
+import { completedExecutionTimeout } from './execution-time.mjs';
 
 export async function executeRun(flow, runId, extraRounds = 0) {
   let state = await flow.getState(runId);
@@ -73,33 +78,30 @@ export async function executeRun(flow, runId, extraRounds = 0) {
       : "");
     await fs.writeFile(path.join(roundDir, "antigravity.prompt.txt"), prompt, "utf8");
 
-    const execution = await runAntigravity({
+    const execution = await runWithNetworkRetry({ flow, runId, identity, logDir: roundDir,
+      execute: ({ logDir, conversationId, lastStepIndex, reconnecting, onConnected }) => runAntigravity({
       cwd: flow.projectRoot,
       runId,
-      prompt,
-      conversationId: state.antigravityConversationId || null,
-      logDir: roundDir,
+      prompt: reconnecting ? `${prompt}\n\n网络中断后自动重连：保留已有代码、报告和已执行操作，先核对工作区，只完成当前节点尚未完成部分；不得重复已有副作用。` : prompt,
+      conversationId,
+      logDir, lastStepIndex, onConnected,
       autoApprove: !!flow.config.antigravityAutoApprove,
       identity,
       onProgress: (msg) => flow.progress(runId, msg, identity)
-    });
+    }) });
+    if (!execution) return;
     if (await stopped(flow, runId, identity)) return;
     await fs.writeFile(path.join(roundDir, "antigravity.result.json"), JSON.stringify(execution, null, 2), { flag: "wx" });
-    await activeUpdate(flow, runId, identity, (s) => {
-      s.antigravityConversationId = execution.conversation_id || s.antigravityConversationId;
-      s.lastExecution = execution;
-      s.tokenUsage = accumulateUsage(s.tokenUsage, execution);
-      s.budget.unknownUsage = !(typeof execution.usage?.total_tokens === "number" && Number.isFinite(execution.usage.total_tokens) && execution.usage.total_tokens >= 0) || s.budget.unknownUsage || false;
-      return s;
-    });
     const reason = budgetReason(await flow.getState(runId));
     if (reason) { await activeUpdate(flow, runId, identity, (s) => blockBudget(s, reason)); return; }
 
-    if (execution.status !== "SUCCESS") {
+    const timeout = completedExecutionTimeout(await flow.getState(runId));
+    if (execution.status !== "SUCCESS" || timeout) {
       await activeUpdate(flow, runId, identity, (s) => {
         s.phase = "BLOCKED";
-        s.gateReason = "ANTIGRAVITY_NOT_SUCCESS";
-        s.activity = execution.error || execution.response || `Antigravity status=${execution.status}`;
+        s.gateReason = timeout || "ANTIGRAVITY_NOT_SUCCESS";
+        s.activity = timeout ? '本次节点执行超过独立时限，执行器已清理；重试将重新计时'
+          : execution.error || execution.response || `Antigravity status=${execution.status}`;
         return s;
       });
       return;
@@ -176,6 +178,9 @@ export async function executeRun(flow, runId, extraRounds = 0) {
 export async function controlRun(flow, runId, action, controllerToken, options = {}) {
   const state = await flow.getState(runId);
   if (!state) throw new Error("Unknown run.");
+  if (action === "extend_budget") return extendRunBudget(flow, runId, options.budgetExtension, controllerToken);
+  if (action === 'extend_rounds') return extendRunRounds(flow, runId, options.roundExtension, controllerToken);
+  if (action === "use_execution_timeout") return useExecutionTimeLimit(flow, runId, options.timePolicyUpdate, controllerToken);
 
   if (action === "stop") {
     const unknownLegacy = state.stopNeedsLegacyConfirmation || (!state.protocolVersion && ["ANTIGRAVITY_EXECUTING", "CODEX_REVIEWING", "CODEX_RECHECKING"].includes(state.phase));
@@ -234,6 +239,11 @@ export async function controlRun(flow, runId, action, controllerToken, options =
       const budget = budgetReason(s);
       if (budget) throw new Error(`总预算已耗尽：${budget}`);
       const reason = s.gateReason;
+      if (reason === 'MAX_REVIEW_ROUNDS' && s.pendingRoundExtension) {
+        const receipt = s.roundExtensions[s.pendingRoundExtension.index];
+        receipt.resumedAt = new Date().toISOString();
+        delete s.pendingRoundExtension;
+      }
       if (mode === "retry_execution") {
         // 独立验收沿用中断前的基线，纳入中断前已经写入的改动。
         if (!s.recoveryBaseline && s.lastRoundDir) {
@@ -305,6 +315,7 @@ export async function controlRun(flow, runId, action, controllerToken, options =
   }
 
   if (action === "accept_changes") {
+    if (options.planUpdateVerified) return acceptPlanProgress(flow, runId, options.planUpdateVerified, controllerToken);
     requireController(state, controllerToken);
     if (!options.confirmChanges) throw new Error("接纳仓库变化需要用户明确确认并提供confirmChanges。");
     if (state.executor) throw new Error("执行器退出尚未确认，请先暂停再接纳变化。");

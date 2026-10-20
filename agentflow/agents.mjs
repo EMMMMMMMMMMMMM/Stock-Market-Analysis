@@ -4,6 +4,7 @@ import readline from "node:readline";
 import crossSpawn from "cross-spawn";
 import { startManaged, stopManaged } from "./execution-service.mjs";
 import { resolveCodexModel } from "./codex-model.mjs";
+import { modelConnectionProgress } from './network-events.mjs';
 
 const ACTIVE = new Map();
 const CANCELED = new Set();
@@ -268,7 +269,7 @@ function summarizeStep(step) {
 
 export async function runAntigravity({
   cwd, runId, prompt, conversationId,
-  logDir, autoApprove, onProgress, identity
+  logDir, autoApprove, onProgress, identity, onConnected, lastStepIndex = -1
 }) {
   await fs.mkdir(logDir, { recursive: true });
 
@@ -293,8 +294,12 @@ export async function runAntigravity({
 
   let result = null;
   let seenConversationId = conversationId || "";
+  let inputIndex = null;
+  let latestStepIndex = lastStepIndex;
+  let connected = false;
   let eventWrite = Promise.resolve();
   let errorWrite = Promise.resolve();
+  let stderrTail = '';
   const progressWrites = [];
 
   const outRl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
@@ -310,7 +315,15 @@ export async function runAntigravity({
       event.result?.conversation_id ||
       seenConversationId;
 
-    if (event.event === "step_update") {
+    if (event.event === "step_update" && event.step_update) {
+      const step = event.step_update;
+      if (step.step_type === 'user_input' && step.state === 'DONE' && step.step_index > lastStepIndex) inputIndex = step.step_index;
+      if (Number.isInteger(step.step_index)) latestStepIndex = Math.max(latestStepIndex, step.step_index);
+      if (!connected && modelConnectionProgress(step, inputIndex)) {
+        connected = true;
+        const recovered = onConnected?.();
+        if (recovered) progressWrites.push(recovered);
+      }
       const progress = onProgress?.(summarizeStep(event.step_update));
       if (progress) progressWrites.push(progress);
     }
@@ -321,6 +334,7 @@ export async function runAntigravity({
 
   child.stderr.on("data", (x) => {
     const text = x.toString();
+    stderrTail = (stderrTail + text).slice(-8000);
     errorWrite = errorWrite.then(() => fs.appendFile(stderrFile, text, "utf8"));
     errorWrite.catch(() => {});
   });
@@ -333,13 +347,15 @@ export async function runAntigravity({
   if (!result && exit.code !== 0) {
     return {
       status: "ERROR",
-      error: `Antigravity exited with code ${exit.code}`,
-      conversation_id: seenConversationId
+      error: `Antigravity exited with code ${exit.code}${stderrTail ? `: ${stderrTail}` : ''}`,
+      conversation_id: seenConversationId,
+      last_step_index: latestStepIndex
     };
   }
 
   return {
     ...(result || {}),
+    last_step_index: latestStepIndex,
     conversation_id:
       result?.conversation_id || seenConversationId || ""
   };

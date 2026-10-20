@@ -5,6 +5,7 @@ const ACTION_LABELS = {
   next: "继续下一节点",
   recheck: "重新验收当前节点",
   continue_fix: "继续整改",
+  extend_rounds: '按明确授权追加一轮',
   stop: "停止",
   accept_changes: "核查并显式接纳仓库变化",
   resolve_stalled: "核查相关修改并提交整改策略"
@@ -46,6 +47,7 @@ export function cursorForSnapshot(snapshot) {
     handoffId: snapshot.handoff?.id,
     controllerEpoch: snapshot.controllerEpoch,
     gateReason: snapshot.gateReason,
+    networkRetry: snapshot.networkRetry,
     reviewVerdict: snapshot.lastReview?.verdict,
     reviewSummary: snapshot.lastReview?.summary
   };

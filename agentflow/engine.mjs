@@ -295,7 +295,7 @@ export class AgentFlow {
       dispatchEpoch: 0,
       pendingAction: "execute",
       budget: { executions: 0 },
-      budgetDeadline: policy ? Date.now() + policy.maxDurationMs : null,
+      budgetDeadline: policy?.timeLimitScope === "batch" ? Date.now() + policy.maxDurationMs : null,
       authorization: { at: now(), source: policy?.authorizationSource || "用户在当前Codex对话选定计划并确认开始", autoAdvance: !!policy?.autoAdvance },
       timeline: [{ at: now(), type: "run_started", message: "AgentFlow 已启动" }]
     };
