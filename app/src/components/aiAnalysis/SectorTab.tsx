@@ -10,11 +10,13 @@ import { isEtfCode, type AnalysisSnapshot } from '../../core/quant';
 
 const { Text } = Typography;
 
-interface SectorTabProps {
+export interface SectorTabProps {
   snapshot: AnalysisSnapshot;
   onRetrySector?: () => void;
   sectorResolveStatus?: 'success' | 'source_failed' | 'no_sector' | 'loading';
   sectorResolveError?: string | null;
+  sectorConstituentsStatus?: 'success' | 'source_failed' | 'incomplete' | 'empty' | 'loading' | null;
+  sectorLoading?: boolean;
 }
 
 const RESONANCE_MAP: Record<string, { label: string; color: string; desc: string }> = {
@@ -26,16 +28,33 @@ const RESONANCE_MAP: Record<string, { label: string; color: string; desc: string
   not_computable: { label: '不可判断', color: 'default', desc: '缺少对应所属板块基准表现数据，无法进行量化共振判定' },
 };
 
-export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, sectorResolveStatus, sectorResolveError }) => {
+export const SectorTab: React.FC<SectorTabProps> = ({
+  snapshot,
+  onRetrySector,
+  sectorResolveStatus,
+  sectorResolveError,
+  sectorConstituentsStatus,
+  sectorLoading,
+}) => {
   const m = snapshot.metrics || {};
-  const isEtf = isEtfCode(snapshot.stockCode || '');
+  const isEtf = isEtfCode(snapshot.stockCode || (snapshot as any).targetId || '');
   const leaderScore: number | null = typeof m.leaderScore === 'number' ? m.leaderScore : null;
   const centerScore: number | null = typeof m.centerScore === 'number' ? m.centerScore : null;
   const hasAnyScore = leaderScore !== null || centerScore !== null;
   const roleType = (m.roleType as string) || 'unknown';
   const resonance = (m.resonanceState as string) || 'not_computable';
   const resonanceConfig = RESONANCE_MAP[resonance] || RESONANCE_MAP.not_computable;
-  const isSectorLoading = sectorResolveStatus === 'loading' || (!sectorResolveStatus && m.sectorResolveStatus === 'loading');
+  const isSectorLoading =
+    !isEtf &&
+    sectorLoading !== false &&
+    (
+      sectorLoading === true ||
+      sectorResolveStatus === 'loading' ||
+      sectorConstituentsStatus === 'loading' ||
+      (!sectorResolveStatus && m.sectorResolveStatus === 'loading') ||
+      (!sectorConstituentsStatus && (m as any).sectorConstituentsStatus === 'loading') ||
+      (!hasAnyScore && Array.isArray(m.roleScoreMissingFields) && m.roleScoreMissingFields.some((f) => f.includes('加载中')))
+    );
   const readyFeatures = [
     typeof m.turnoverContributionPct === 'number' ? `全板块成交额占比 ${m.turnoverContributionPct}%` : null,
     typeof m.marketCapPercentile === 'number' ? `板块内市值分位 ${m.marketCapPercentile}%` : null,
@@ -57,30 +76,38 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, s
         }
         style={{ background: '#1a1f2c', borderColor: '#2d3748' }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <div>
-            <Text style={{ color: '#a0aec0', fontSize: 12 }}>共振状态</Text>
-            <div style={{ marginTop: 4 }}>
-              <Tag color={resonanceConfig.color} style={{ fontSize: 14, padding: '3px 10px' }}>
-                {resonanceConfig.label}
-              </Tag>
-            </div>
+        {isSectorLoading ? (
+          <div aria-label="板块共振数据加载中">
+            <Skeleton active paragraph={{ rows: 2 }} title={false} />
           </div>
-          {snapshot.sectorCode && (
-            <div style={{ textAlign: 'right' }}>
-              <Text style={{ color: '#a0aec0', fontSize: 12 }}>归属主导板块</Text>
-              <div style={{ marginTop: 4 }}>
-                <Text style={{ color: '#63b3ed', fontWeight: 600 }}>{snapshot.sectorCode}</Text>
+        ) : (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <div>
+                <Text style={{ color: '#a0aec0', fontSize: 12 }}>共振状态</Text>
+                <div style={{ marginTop: 4 }}>
+                  <Tag color={resonanceConfig.color} style={{ fontSize: 14, padding: '3px 10px' }}>
+                    {resonanceConfig.label}
+                  </Tag>
+                </div>
               </div>
+              {snapshot.sectorCode && (
+                <div style={{ textAlign: 'right' }}>
+                  <Text style={{ color: '#a0aec0', fontSize: 12 }}>归属主导板块</Text>
+                  <div style={{ marginTop: 4 }}>
+                    <Text style={{ color: '#63b3ed', fontWeight: 600 }}>{snapshot.sectorCode}</Text>
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <Alert
-          title={resonanceConfig.desc}
-          type="info"
-          showIcon
-          style={{ background: '#141824', borderColor: '#2d3748', color: '#cbd5e0' }}
-        />
+            <Alert
+              title={resonanceConfig.desc}
+              type="info"
+              showIcon
+              style={{ background: '#141824', borderColor: '#2d3748', color: '#cbd5e0' }}
+            />
+          </>
+        )}
       </Card>
 
       {/* 身位识别与打分 */}
@@ -114,35 +141,42 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, s
         ) : !hasAnyScore ? (
           <div style={{ padding: '8px 0' }}>
             {(() => {
-              const resolveStatus = sectorResolveStatus || (m as any).sectorResolveStatus;
+              const rawResolveStatus = sectorResolveStatus || (m as any).sectorResolveStatus;
+              const resolveStatus = rawResolveStatus === 'loading' ? 'source_failed' : rawResolveStatus;
+              const rawConstStatus = sectorConstituentsStatus || (m as any).sectorConstituentsStatus;
+              const constStatus = rawConstStatus === 'loading' ? 'incomplete' : rawConstStatus;
               const missing = Array.isArray(m.roleScoreMissingFields) ? m.roleScoreMissingFields : [];
 
-              // 1. 明确无行业归属：仅当状态为 no_sector，或者缺失字段明确指出确无所属行业时成立
-              const isExplicitNoSector =
-                resolveStatus === 'no_sector' ||
-                (!resolveStatus && !snapshot.sectorCode && missing.some((f) => f.includes('未关联确定所属行业板块') || f.includes('未关联确定行业板块')));
-
-              // 2. 明确数据源失败：状态为 source_failed，或缺少字段指出接口/网络/为空/超时等
-              const isExplicitSourceFailed =
-                resolveStatus === 'source_failed' ||
-                missing.some((f) =>
-                  f.includes('接口异常') ||
-                  f.includes('失败') ||
-                  f.includes('数据源') ||
-                  f.includes('为空') ||
-                  f.includes('行情') ||
-                  f.includes('超时') ||
-                  f.includes('网络')
-                );
-
-              // 3. 成分数据不完整（已获取部分真实成分但数量不足或缺关键字段挂起）
+              // 1. 成分数据不完整（已获取部分真实成分但数量不足或缺关键字段挂起评分）
               const isIncomplete =
-                !isExplicitSourceFailed &&
+                constStatus === 'incomplete' ||
                 missing.some((f) => f.includes('不完整') || f.includes('数量不足') || f.includes('缺失关键字段'));
+
+              // 2. 明确数据源失败：状态为 source_failed，或成分状态为 source_failed，或缺少字段指出接口/网络/为空/超时等
+              const isExplicitSourceFailed =
+                !isIncomplete &&
+                (resolveStatus === 'source_failed' ||
+                  constStatus === 'source_failed' ||
+                  missing.some((f) =>
+                    f.includes('接口异常') ||
+                    f.includes('失败') ||
+                    f.includes('数据源') ||
+                    f.includes('超时') ||
+                    f.includes('网络')
+                  ));
+
+              // 3. 明确无行业归属 / 暂无数据：仅当状态为 no_sector / empty，或者缺失字段明确指出确无所属行业 / 无成分股时成立
+              const isExplicitNoSector =
+                !isIncomplete &&
+                !isExplicitSourceFailed &&
+                (resolveStatus === 'no_sector' ||
+                  constStatus === 'empty' ||
+                  (!resolveStatus && !snapshot.sectorCode && missing.some((f) => f.includes('未关联确定所属行业板块') || f.includes('未关联确定行业板块'))) ||
+                  missing.some((f) => f.includes('无成分股数据') || f.includes('所属板块无成分股')));
 
               // 4. 核心红线：严禁普通股票因板块数据未就绪被误报为“未关联行业”！
               // 只要不是明确无行业且无打分，未获取到 sectorCode 均归为数据源失败
-              const isSourceError = isExplicitSourceFailed || (!hasAnyScore && !isExplicitNoSector && !isIncomplete && !snapshot.sectorCode);
+              const isSourceError = isExplicitSourceFailed || (!isExplicitNoSector && !isIncomplete && !snapshot.sectorCode);
               const isNoSector = !isSourceError && !isIncomplete && isExplicitNoSector;
 
               const alertType = isSourceError ? 'error' : isIncomplete ? 'warning' : isNoSector ? 'info' : 'warning';
@@ -157,9 +191,11 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, s
               const alertDesc = isSourceError
                 ? (sectorResolveError || (missing.length > 0 ? missing[0] : '远程行情接口异常或板块数据暂未就绪，请稍后重试。'))
                 : isIncomplete
-                ? '遵循严谨量化规范：板块成分股数据未达声明总数或关键字段缺失时挂起评分，绝不以局部样本或假数据伪造评分。'
+                ? (missing.find((f: string) => f.includes('不完整') || f.includes('数量不足') || f.includes('缺失关键字段')) || '遵循严谨量化规范：板块成分股数据未达声明总数或关键字段缺失时挂起评分，绝不以局部样本或假数据伪造评分。')
                 : isNoSector
-                ? '当前标的未关联确定行业板块，无法构建横截面身位打分。'
+                ? (constStatus === 'empty' || missing.some((f: string) => f.includes('无成分股数据') || f.includes('所属板块无成分股'))
+                    ? '所属板块无成分股数据，无法构建横截面身位打分。'
+                    : '当前标的未关联确定行业板块，无法构建横截面身位打分。')
                 : '模型遵循严谨量化规范，未通过固定数值假凑评分。目前已接入真实成分数据，但尚缺少部分横截面与历史时序支撑：';
 
               return (
@@ -196,6 +232,7 @@ export const SectorTab: React.FC<SectorTabProps> = ({ snapshot, onRetrySector, s
                               cursor: 'pointer',
                             }}
                             onClick={() => onRetrySector()}
+                            aria-label="重试板块数据"
                           >
                             重试板块数据
                           </button>

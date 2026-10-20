@@ -29,6 +29,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({ snapshot }) => {
   const stage = snapshot.stage || 'unknown';
   const stageConfig = STAGE_TAG_CONFIG[stage] || STAGE_TAG_CONFIG.unknown;
   const dq = snapshot.dataQuality;
+  const hasValidScore = dq && typeof dq.score === 'number' && Number.isFinite(dq.score);
+  const isComplete = dq?.status === 'complete';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -54,9 +56,13 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({ snapshot }) => {
           <div style={{ textAlign: 'right' }}>
             <Text style={{ color: '#a0aec0', fontSize: 12 }}>数据质量评估</Text>
             <div style={{ marginTop: 4 }}>
-              <Tag color={dq.status === 'complete' ? 'success' : 'warning'}>
-                {dq.score}分 · {dq.status === 'complete' ? '完整' : '部分'}
-              </Tag>
+              {hasValidScore ? (
+                <Tag color={isComplete ? 'success' : 'warning'}>
+                  {dq.score}分 · {isComplete ? '完整' : '部分'}
+                </Tag>
+              ) : (
+                <Tag color="default">数据不足 · 未知</Tag>
+              )}
             </div>
           </div>
         </div>
@@ -119,13 +125,19 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({ snapshot }) => {
       )}
 
       {/* 降级警示提示 */}
-      {dq.warnings && dq.warnings.length > 0 && (
+      {dq?.warnings && dq.warnings.length > 0 ? (
         <div style={{ padding: 10, background: 'rgba(237, 137, 54, 0.1)', borderRadius: 6, border: '1px solid #ed8936' }}>
           <Text style={{ color: '#ed8936', fontSize: 12 }}>
             ⚠️ 提示：{dq.warnings.join('；')}
           </Text>
         </div>
-      )}
+      ) : dq?.missingFields && dq.missingFields.length > 0 ? (
+        <div style={{ padding: 10, background: 'rgba(237, 137, 54, 0.08)', borderRadius: 6, border: '1px solid #4a5568' }}>
+          <Text style={{ color: '#a0aec0', fontSize: 12 }}>
+            缺项字段：{dq.missingFields.join('、')}
+          </Text>
+        </div>
+      ) : null}
     </div>
   );
 };
