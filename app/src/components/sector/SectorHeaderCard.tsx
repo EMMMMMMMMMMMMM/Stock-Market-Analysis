@@ -25,7 +25,7 @@ export const SectorHeaderCard: React.FC<SectorHeaderCardProps> = ({
 }) => {
   if (status === 'loading' || status === 'idle') {
     return (
-      <Card style={{ marginBottom: 16, background: 'var(--panel)', borderColor: 'var(--border)' }}>
+      <Card className="sector-header-card" style={{ marginBottom: 16, background: 'var(--panel)', borderColor: 'var(--border)' }}>
         <Skeleton active paragraph={{ rows: 2 }} />
       </Card>
     );
@@ -33,7 +33,7 @@ export const SectorHeaderCard: React.FC<SectorHeaderCardProps> = ({
 
   if (status === 'error' || !data) {
     return (
-      <Card style={{ marginBottom: 16, background: 'var(--panel)', borderColor: 'var(--border)' }}>
+      <Card className="sector-header-card" style={{ marginBottom: 16, background: 'var(--panel)', borderColor: 'var(--border)' }}>
         <div style={{ textAlign: 'center', padding: '16px 0' }}>
           <div style={{ color: 'var(--text-dim)', marginBottom: 12 }}>
             板块行情拉取失败：{error || '未获取到该板块行情数据'}
@@ -60,6 +60,7 @@ export const SectorHeaderCard: React.FC<SectorHeaderCardProps> = ({
 
   return (
     <Card
+      className="sector-header-card"
       style={{
         marginBottom: 16,
         background: 'var(--panel)',

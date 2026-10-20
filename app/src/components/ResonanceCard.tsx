@@ -7,6 +7,7 @@ import { antd } from '../antd-static';
 import { isEtfCode } from '../core/quant/roleScoring';
 import { useStockResonance } from '../hooks/useStockResonance';
 import ResonanceRetryButton from './ResonanceRetryButton';
+import { SectorLink } from './SectorLink';
 
 export interface SectorResolution {
   sectorCode: string | null;
@@ -68,7 +69,7 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, vo
 
   if (loading && !data) {
     return (
-      <div className="panel sec" style={{ padding: '14px 18px', fontSize: 13, color: 'var(--text-faint)' }}>
+      <div className="panel sec resonance-card" style={{ padding: '14px 18px', fontSize: 13, color: 'var(--text-faint)' }}>
         板块共振与身位测算中…
       </div>
     );
@@ -78,7 +79,7 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, vo
   if (data?.status === 'source_failed') {
     const errorMsg = data?.status === 'source_failed' ? data.error : '数据接口请求失败';
     return (
-      <div className="panel sec" style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+      <div className="panel sec resonance-card" style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <WarningOutlined style={{ color: '#ed8936' }} />
           <span style={{ fontSize: 13, color: 'var(--text-faint)' }}>板块共振与身位数据源失败（{errorMsg}）</span>
@@ -91,7 +92,7 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, vo
   // 2. 查无归属面板：确实无行业归属，展示清晰说明，零假分
   if (data?.status === 'no_sector') {
     return (
-      <div className="panel sec" style={{ padding: '14px 18px', marginBottom: 16 }}>
+      <div className="panel sec resonance-card" style={{ padding: '14px 18px', marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>所属板块与共振分析</span>
           <span className="tag tag-faint">未关联行业</span>
@@ -107,12 +108,16 @@ export default function ResonanceCard({ stockCode, stockName, stockChangePct, vo
   const resonance = hasVolumeRatio ? latestResonance : null;
 
   return (
-    <div className="panel sec" style={{ marginBottom: 16 }}>
+    <div className="panel sec resonance-card" style={{ marginBottom: 16 }}>
       {/* 顶部标题与身位徽章 */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>所属板块与共振分析</span>
-          <span className="tag tag-accent">{sectorName}</span>
+          <SectorLink
+            name={sectorName}
+            code={data.sectorCode}
+            className="tag tag-accent"
+          />
           <span className="tag tag-up">{role.label}</span>
           <span className="num" style={{ fontSize: 12, color: 'var(--text-faint)' }}>
             板块强度: {sectorScore}分

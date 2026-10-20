@@ -1,5 +1,6 @@
 import { useStockResonance } from '../hooks/useStockResonance';
 import ResonanceRetryButton from './ResonanceRetryButton';
+import { SectorLink } from './SectorLink';
 
 interface Props {
   stockCode: string;
@@ -29,7 +30,12 @@ export default function StockResonanceBadge({ stockCode, changePct, volumeRatio 
   return <>
     <td>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'nowrap' }}>
-        <span className="tag" style={{ fontSize: 11, padding: '1px 5px' }}>{result.sectorName}</span>
+        <SectorLink
+          name={result.sectorName}
+          code={result.sectorCode ?? undefined}
+          className="tag"
+          style={{ fontSize: 11, padding: '1px 5px' }}
+        />
         <span className={`tag ${roleCls}`} style={{ fontSize: 11, padding: '1px 5px' }}>{result.role.label}</span>
       </div>
     </td>

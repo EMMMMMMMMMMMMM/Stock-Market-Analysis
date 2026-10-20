@@ -29,6 +29,8 @@ import TopWarningBadge from '../components/TopWarningBadge';
 import ChipLooseningPanel from '../components/ChipLooseningPanel';
 import ResonanceCard from '../components/ResonanceCard';
 import SectorMatrixPanel from '../components/SectorMatrixPanel';
+import StockSectorChainPanel from '../components/StockSectorChainPanel';
+import { SectorLink } from '../components/SectorLink';
 import TraderProfilerModal from '../components/TraderProfilerModal';
 import { buildChipLooseningEvents, supportsChipLooseningCode } from '../core/chipLoosening';
 import { aggregateKLine, type IntradayItem, type KLineItem, type Period, type TradeMark, type SurgeMarker } from '../core/types';
@@ -170,6 +172,8 @@ export default function StockDetail() {
     setSectorState(null);
     setSectorCode(null);
     setSectorName('');
+    setSectorResolveStatus('loading');
+    setSectorResolveError(null);
   }, [rawCode]);
   const [contrastOpen, setContrastOpen] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
@@ -212,12 +216,12 @@ export default function StockDetail() {
   });
 
   const { stocks, addStock, removeStock } = useWatchlist();
-  const info = stocks.find((s) => s.code === rawCode);
+  const info = stocks?.find((s) => s.code === rawCode);
   const name = info?.name ?? liveQuote?.name ?? indexNameOf(rawCode) ?? globalNameOf(rawCode) ?? lookupName(code) ?? code;
   // 个股笔记（P1-4 交易工作台）：服务端持久化，此页只读展示
   const { notes, loadAll: loadNotes } = useWorkbench();
   useEffect(() => { loadNotes().catch(() => {/* 服务未启动时隐藏笔记卡片 */}); }, [loadNotes]);
-  const stockNote = notes.find((n) => n.code === code);
+  const stockNote = notes?.find((n) => n.code === code);
   // K 线/分时/现价：真实行情（腾讯前复权日K + 当日分钟线 + 东财实时快照）；
   // 各源独立三态（加载中/成功/失败）：加载中渲染骨架屏、失败渲染拉取失败面板，不再用模拟数据占位
   const [orderBook, setOrderBook] = useState<{ bids: OrderLevel[]; asks: OrderLevel[] } | null>(null);
@@ -367,7 +371,7 @@ export default function StockDetail() {
   }, [loadAll]);
   // 我的交易标记：账户买卖记录映射到 K 线各周期（圈形 B/S 徽章，与信号三角区分）
   const tradeMarks = useMemo<TradeMark[]>(
-    () => trades
+    () => (trades ?? [])
       .filter((t) => t.code === code)
       .map((t) => {
         const [d, tm] = String(t.time).split(' ');
@@ -415,7 +419,7 @@ export default function StockDetail() {
     return () => { cancelled = true; };
   }, [rawCode, newsReal]);
   const allEvents = useAlerts((s) => s.events);
-  const stockEvents = allEvents.filter((e) => e.code === rawCode);
+  const stockEvents = (allEvents ?? []).filter((e) => e.code === rawCode);
   // 盘中量价异动标记（观察层）：本股 surge 事件映射图表徽章；量比为盘中实时值，
   // 标记自模块上线日前向积累，上线前历史 K 线无盘中异动标记
   const surgeMarkers = useMemo<SurgeMarker[]>(
@@ -715,6 +719,7 @@ export default function StockDetail() {
   const rotation = rotCache.data;
 
   // 板块归属：真实东财板块数据；data 为 null 表示拉取失败（不再构造模拟板块兜底）
+  const [sectorRetryKey, setSectorRetryKey] = useState(0);
   const [sectorState, setSectorState] = useState<{ code: string; data: SectorInfo | null } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -722,7 +727,7 @@ export default function StockDetail() {
       .then((data) => { if (!cancelled) setSectorState({ code: rawCode, data }); })
       .catch(() => { if (!cancelled) setSectorState({ code: rawCode, data: null }); });
     return () => { cancelled = true; };
-  }, [rawCode]);
+  }, [rawCode, sectorRetryKey]);
   // undefined = 加载中（含切换股票）/ null = 失败 / 对象 = 数据
   const sector = sectorState?.code === rawCode ? sectorState.data : undefined;
 
@@ -885,7 +890,7 @@ export default function StockDetail() {
           {!isGlobalCode(rawCode) && <DataSourceSelector selection={sourceSelection} canUseSina={canUseSina} supportsFunds={supportsFunds} actualQuote={liveQuote?.source} actualFund={fundDetails?.source} />}
           <div className="page-sub">
             {etf ? 'ETF · 查看下方披露持仓与各股表现' : sector
-              ? `${sector.industry}${sector.region ? ` · ${sector.region}` : ''}`
+              ? <>{sector.industry ? <SectorLink name={sector.industry} /> : null}{sector.region ? ` · ${sector.region}` : ''}</>
               : sector === null ? '行业信息获取失败' : '行业加载中'}
           </div>
         </div>
@@ -1429,56 +1434,19 @@ export default function StockDetail() {
           )}
         </section>
 
-        <section className="panel sec">
-          <div className="sec-title">
-            板块归属与上下游产业链
-            <span className={`tag ${sector ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
-              {sector ? '真实' : sector === null ? '获取失败' : '加载中'}
-            </span>
-          </div>
-          <div className="sector-badges">
-            {sector ? (
-              <>
-                {concepts.map((c) => (
-                  <span className="tag tag-accent" key={c}>{c}</span>
-                ))}
-                <span className={`num sector-pct ${sector.sectorChangePct != null ? (sector.sectorChangePct >= 0 ? 'up' : 'down') : 'flat'}`}>
-                  板块今日 {sector.sectorChangePct != null ? `${sector.sectorChangePct >= 0 ? '+' : ''}${sector.sectorChangePct.toFixed(2)}%` : '—'}
-                </span>
-              </>
-            ) : (
-              <span className="tag">{sector === null ? '板块数据获取失败' : '板块加载中'}</span>
-            )}
-          </div>
-          <div className="chain-head">
-            <span className="chain-label">上下游产业链</span>
-            {chainLoaded && (
-              <span className={`tag ${chainLoaded.source === 'ai' ? 'tag-accent' : chainLoaded.source === 'local' ? '' : 'tag-warn'}`}>
-                {chainLoaded.source === 'ai' ? 'AI 生成' : chainLoaded.source === 'local' ? '本地字典' : '兜底'}
-              </span>
-            )}
-          </div>
-          {chain.length === 0 ? (
-            <div className="placeholder-box" style={{ padding: 16 }}>
-              <p>{chainLoaded?.source === 'fallback' || chainLoaded?.chain.length === 0
-                ? '产业链暂不可用（LLM 未配置或生成失败）'
-                : 'AI 生成产业链中…'}</p>
-            </div>
-          ) : (
-          <div className="chain-flow">
-            {chain.map((node, i) => (
-              <div className="chain-node" key={node.stage}>
-                <div className="chain-stage">{node.stage}</div>
-                <div className="chain-title">{node.title}</div>
-                <div className="chain-items">
-                  {node.items.map((it) => <span key={it} className="chain-item">{it}</span>)}
-                </div>
-                {i < chain.length - 1 && <div className="chain-arrow">→</div>}
-              </div>
-            ))}
-          </div>
-          )}
-        </section>
+        <StockSectorChainPanel
+          stockCode={rawCode}
+          stockName={name}
+          isEtf={Boolean(etf)}
+          industry={industry}
+          concepts={concepts}
+          sectorChangePct={sector?.sectorChangePct}
+          sectorStatus={sector ? 'success' : sector === null ? 'error' : 'loading'}
+          sectorError={sector === null ? '板块数据获取失败' : null}
+          onRetrySector={() => setSectorRetryKey((k) => k + 1)}
+          chainLoaded={chainLoaded}
+          chain={chain}
+        />
       </div>
 
       {/* 消息面 + 该股预警记录 两栏：grid stretch 自动等高（上限 480），超出时内部滚动 + 底部提示条 */}

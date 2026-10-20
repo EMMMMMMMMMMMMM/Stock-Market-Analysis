@@ -4,6 +4,7 @@ import type { AnalysisSnapshot } from '../../core/quant';
 import { fetchSector } from '../../api/market';
 import { getChain, getChainAsync } from '../../core/sector';
 import { lookupName } from '../../core/dict';
+import { SectorLink } from '../SectorLink';
 
 interface ChainNode { nodeId: string; nodeName: string; tier: 'upstream' | 'midstream' | 'downstream'; roleLevel?: string; stockCodes: string[] }
 interface ChainInfo {
@@ -177,10 +178,13 @@ export function IndustryChainTab({ snapshot, stockName: propStockName, industryN
         关联细分专题赛道：{details.subChains.map((s) => s.chainName).join('、')}
       </div>
     )}
+    <div style={{ fontSize: 12, color: '#8b93a7', marginBottom: 8 }}>
+      注：点击环节可查看对应实时板块行情，当前实时行情不写入或修改历史快照。
+    </div>
     <Space align="start" wrap style={{ width: '100%' }}>
       {(['upstream', 'midstream', 'downstream'] as const).map((tier) => <Card key={tier} title={labels[tier]} size="small" style={{ minWidth: 190, background: '#1a1f2c' }}>
         {details.nodes!.filter((n) => n.tier === tier).map((node) => <div key={node.nodeId} style={{ marginBottom: 9, padding: 7, border: node.nodeId === info.nodeId ? '1px solid #9f7aea' : '1px solid #2d3748', borderRadius: 5 }}>
-          <b>{node.nodeName}</b> {node.nodeId === info.nodeId && <Tag color="purple">当前股票</Tag>}
+          <b><SectorLink name={node.nodeName} /></b> {node.nodeId === info.nodeId && <Tag color="purple">当前股票</Tag>}
           <div style={{ fontSize: 12, color: '#9aa5b8' }}>{node.roleLevel ? ({ leader: '链主龙头', core_supplier: '核心供应商', supporting: '普通配套', unknown: '产业链节点' }[node.roleLevel] ?? '产业链节点') : '产业链节点'}</div>
           {node.nodeId === info.nodeId && <div style={{ fontSize: 12 }}>同节点可比：{info.peerStockCodes?.join('、') || '暂无'}</div>}
         </div>)}
