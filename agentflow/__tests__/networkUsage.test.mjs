@@ -67,6 +67,15 @@ test('逐步用量不能印证报告差额时保留原账，不猜测或清零',
   }, true);
 });
 
+test('人工恢复使重试计数归零后，仍凭同轮逐步证据识别累计报告重复加账', async () => {
+  await fixture(async ({ flow, run, state }) => {
+    await flow.updateState('run_usage', (s) => { s.networkRetry.totalRetries = 0; return s; });
+    await run();
+    expect(state().tokenUsage.totalTokens).toBe(120);
+    expect(state().budget.executions).toBe(20);
+  });
+});
+
 test('中断执行有步骤用量但无最终报告时标记未知，不当成零耗用', async () => {
   await fixture(async ({ run, state, directory }) => {
     const dir = path.join(directory, 'network-retry-03');

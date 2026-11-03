@@ -8,6 +8,7 @@ import { activeTask, dispatch } from "./node-history.mjs";
 import { stopManaged } from "./execution-service.mjs";
 import { budgetReason, blockBudget } from "./budget.mjs";
 import { assertRepositoryAvailable } from "./repository-lease.mjs";
+import { pendingReviewHandoff, acceptHandoffRepository } from "./handoff-review.mjs";
 
 export async function prepareHandoff(flow, state, action, reason) {
   const count = (state.handoffCount || 0) + 1;
@@ -30,6 +31,7 @@ export async function prepareHandoff(flow, state, action, reason) {
     approvedPlanFile: state.approvedPlanFile || null,
     task, round: state.round, roundLimit: state.roundLimit || task.maxRounds,
     action, reason, policy: state.policy,
+    advanceRequest: state.advanceRequest || null,
     completedTasks: state.completedTasks,
     completed: (state.nodeReceipts || []).filter((item) => task.dependsOn.includes(item.taskId)).map(({ taskId, reviewFile }) => ({ taskId, reviewFile })),
     repairPlanFile: state.lastRepairPlanFile || null,
@@ -55,6 +57,7 @@ function shortPrompt(state) {
     "- [ ] 准备：读取 AGENTS.md、PROJECT_MEMORY.md 和上方交接JSON；只按当前节点原文定位补读必要材料。",
     "- [ ] 接手：先生成并保存claimRequestId与receiverToken两个UUID到项目.agentflow/claims/的本次领取文件，再调用agentflow_handoff(action=claim)，使用它们及交接文件内runId、handoffId、claimToken。应答丢失时用同一对UUID重试；不能重新生成。结果返回controllerToken，后续验收和控制均带该凭据。",
     "- [ ] 执行／验收：接手工具恢复当前节点。用agentflow_wait等待，AWAITING_REVIEW时独立只读验收，TFINAL须验全部前序与组合回归。FAIL提交完整repairPlan。HANDOFF_REQUIRED继续按协议创建新对话；不能重新start、重编译或重复实施已通过节点。新对话缺少AgentFlow工具时保留预约，如实报告恢复缺口。",
+    "- [ ] 推进目标：若交接包含advanceRequest，保留其sourceTaskId与targetTaskId；历史依赖复验PASS由服务接续原目标，不重复要求用户授权、不重新实施历史PASS。只有抵达目标节点的PASS才沿原人工闸门。",
     "- [ ] 收尾：policy.autoAdvance=true 的批次通过后由服务自动推进；否则PASS停人工闸门。总轮次、停止和阻塞按服务状态处理。",
     "用户授权来源、阈值、当前状态和证据路径均在交接文件中；不需要读取旧对话全历史。"
   ].join("\n");
@@ -142,7 +145,10 @@ async function claimHandoff(flow, runId, input) {
     }
     await requireRepository(flow, s);
     const checkpoint = await snapshotGit(flow.projectRoot, path.dirname(handoff.packetFile), `claim-${crypto.randomUUID()}`);
-    if (handoff.checkpoint && checkpoint.fingerprint !== handoff.checkpoint.fingerprint) throw new Error("REPOSITORY_CHANGED：交接暂停后的工作区已变化，请核查后显式接纳。");
+    const pendingReview = handoff.action === "review" ? await pendingReviewHandoff(flow, s) : false;
+    if (handoff.checkpoint && checkpoint.fingerprint !== handoff.checkpoint.fingerprint) {
+      acceptHandoffRepository(s, input, checkpoint);
+    }
     token = crypto.randomUUID();
     s.controllerToken = token;
     s.controllerThreadId = handoff.threadId || null;
@@ -158,10 +164,15 @@ async function claimHandoff(flow, runId, input) {
     handoff.controllerEpoch = s.controllerEpoch;
     handoff.claimedAt = new Date().toISOString();
     if (handoff.action === "review") {
-      if (!s.reviewRequest) throw new Error("待验收交接缺少实施证据。");
-      s.reviewRequest.requestId = crypto.randomUUID();
-      s.phase = "AWAITING_REVIEW";
-      s.gateReason = "DIALOGUE_REVIEW_REQUIRED";
+      if (pendingReview) {
+        s.phase = "QUEUED";
+        s.pendingAction = "review";
+        s.gateReason = "";
+      } else {
+        s.reviewRequest.requestId = crypto.randomUUID();
+        s.phase = "AWAITING_REVIEW";
+        s.gateReason = "DIALOGUE_REVIEW_REQUIRED";
+      }
     } else {
       s.phase = "QUEUED";
       s.pendingAction = "execute";

@@ -14,7 +14,8 @@ test('不限必须显式传null，默认与正整数额度保留且非法额度�
   for (const value of [0, -1, 1.5, 'unlimited', Infinity]) {
     assert.equal(policySchema.safeParse({ maxTotalTokens: value }).success, false);
   }
-  const state = { policy: policySchema.parse({ maxTotalTokens: 10 }), tokenUsage: { totalTokens: 9 } };
+  // 此断言验证历史整批总账阈值；默认task的独立账由taskTokenBudget覆盖。
+  const state = { policy: policySchema.parse({ maxTotalTokens: 10, tokenLimitScope: 'batch' }), tokenUsage: { totalTokens: 9 } };
   assert.equal(budgetReason(state), null);
   state.tokenUsage.totalTokens = 10;
   assert.equal(budgetReason(state), 'MAX_TOKENS');

@@ -1,5 +1,16 @@
+import { sameExecution } from './execution-identity.mjs';
+
 // 对话动作与执行入口共用恢复条件，避免界面可选动作和实际校验不一致。
 export function continueMode(state) {
+  if (state?.phase === 'BLOCKED' && state.gateReason === 'ANTIGRAVITY_NOT_SUCCESS'
+    && !state.executor && state.lastExecutor?.cleanupConfirmedAt
+    && state.lastExecution?.status === 'ERROR'
+    && sameExecution(state, state.networkProgressRecovery?.identity)) return 'retry_preflight';
+  if (state?.phase === 'BLOCKED' && state.gateReason === 'TOKEN_LIMIT_UPDATED'
+    && !state.executor && state.lastExecutor?.cleanupConfirmedAt
+    && ['retry_review', 'retry_execution', 'retry_preflight', 'continue_fix'].includes(state.tokenLimitResumeMode)) {
+    return state.tokenLimitResumeMode;
+  }
   // 兼容首次登记执行器前被沙箱拒绝的本机身份探测；有本轮许可或未知身份时不放行。
   if (state?.phase === 'ERROR' && state.gateReason === 'UNEXPECTED_ERROR'
     && state.failedPhase === 'ANTIGRAVITY_EXECUTING' && !state.executor

@@ -10,8 +10,8 @@ const fields = { totalTokens: 'total_tokens', inputTokens: 'input_tokens', outpu
 export async function reconcilePriorNetworkUsage(flow, runId, identity, logDir) {
   const initial = await flow.getState(runId);
   const previous = initial.lastExecution;
-  if (!initial.networkRetry?.totalRetries || !previous?.conversation_id || previous.status !== 'ERROR'
-    || initial.networkRetry.identity?.taskId !== identity.taskId || initial.networkRetry.identity?.round !== identity.round) return;
+  if (!previous?.conversation_id || previous.status !== 'ERROR'
+    || initial.networkRetry?.identity?.taskId !== identity.taskId || initial.networkRetry?.identity?.round !== identity.round) return;
   const taskRoot = path.dirname(logDir);
   const roundPrefix = `round-${String(identity.round).padStart(2, '0')}`;
   const reports = [];
@@ -67,6 +67,9 @@ export async function reconcilePriorNetworkUsage(flow, runId, identity, logDir) 
     for (const [name, amount] of Object.entries(corrections)) {
       if (!Number.isFinite(state.tokenUsage?.[name]) || state.tokenUsage[name] < amount) throw new Error('用量核查无法对照原始总账，保留原账。');
     }
+    const taskUsage = state.taskTokenUsage?.[identity.taskId];
+    if (taskUsage && (taskUsage.totalTokens || 0) < (corrections.totalTokens || 0)) throw new Error('节点用量无法核对重复修正，保留原账。');
+    if (taskUsage) taskUsage.totalTokens -= corrections.totalTokens || 0;
     const before = structuredClone(state.tokenUsage);
     for (const [name, amount] of Object.entries(corrections)) state.tokenUsage[name] -= amount;
     if (incomplete) state.budget.unknownUsage = true;

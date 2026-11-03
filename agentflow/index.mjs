@@ -33,6 +33,7 @@ AgentFlow 只能由用户在 Codex 对话中明确要求运行时触发；普通
 11. 总执行次数、Anti供应商total_tokens默认有独立上限；用户明确要求Token不限时启动policy.maxTotalTokens=null并记录authorizationSource，省略仍为1000000，用量继续累计，其他保护保留。重复失败无进展会阻塞；换对话不清零这些累计计数。新运行默认timeLimitScope=execution、maxDurationMs=3600000，每次模型许可发放起独立计时1小时，下一节点及中断重试重新计时，人工等待不消耗下次执行时间；不设置整批墙钟截止。旧运行未声明范围仍为batch，用户明确授权后可use_execution_timeout迁移，不清零次数／Token／轮次、不派发模型；仅显式batch沿用旧续时。Token用量不含本Codex聊天，也不是计费金额。STOPPING必须等待退出确认。recheck可指定历史taskId；真实仓库版本漂移须用户核查差异后accept_changes(confirmChanges=true)，不能自行接纳需求变化。仅文末agentflow:progress标记区的执行记录变化，可由当前Codex对照批准原文核查，提交accept_changes的planUpdateVerified={beforeHash,afterHash,evidence}恢复原闸门；保护正文、分支或HEAD变化均不能使用此入口，核对不派发模型、不清零或续期预算。旧运行未登记执行器时必须核实退出，用户确认后才stop(confirmLegacyExit=true)。
 12. 用户明确要求新任务／新批次／重新开始时，先正式停止未结束的旧运行并确认退出，再prepare和start创建新runId，从本批首个待办节点第1轮、完成0项、执行0次及独立新预算开始；不继承旧轮次、耗用与到期阻塞，保留旧报告、已有代码和计划已完成勾选。计划、范围及启动已明确授权时不重复询问，不得误用continue_fix。恢复同一批次及自动换对话接力才沿用原runId与累计进度；不因额度耗尽自行开新批。
 13. 达到MAX_REVIEW_ROUNDS且用户已明确再重试一次时，先用extend_rounds与roundExtension登记本次单轮授权，再continue_fix恢复已登记待办。必须传confirm、expectedLimit、expectedRound及实际authorizationSource；追加本身不启动模型，不改变累计用量或其他预算，不能替代用户授权。
+14. MAX_TOKENS后只有用户明确提高本批有限上限才能update_token_limit，传tokenLimitUpdate={confirm:true,expectedLimit,maxTotalTokens,authorizationSource}；要求执行器退出、新上限高于累计用量，保留原run与全部计数，不派发模型。再continue_fix恢复，实施已成功时仅恢复验收，不重做或清零。
 `.trim();
 
 function result(data, message) {
@@ -95,15 +96,19 @@ function makeServer() {
   });
 
   server.registerTool("agentflow_control", {
-    description: "按用户决定next / recheck / continue_fix / stop；recheck可指定历史taskId。MAX_REVIEW_ROUNDS后只有用户明确再重试一次才可extend_rounds，用roundExtension登记单轮授权后再continue_fix，不派发或清零。新运行每次执行独立计时；旧批迁移用use_execution_timeout。真实版本漂移须用户核查后accept_changes(confirmChanges=true)，仅文末进度变化可用planUpdateVerified。未知执行器停止确认仍须内核核验。",
+    description: "按用户决定next / recheck / continue_fix / stop；next保存推进目标并完成必要依赖复验后接续。旧批用resume_next携带advanceRestore恢复明确源/目标，record_progress携带recordUpdate逐文件核对记录变化，不伪造PASS；recheck可指定历史taskId。MAX_TOKENS后用户明确提高额度才能update_token_limit，用tokenLimitUpdate登记原上限、新上限及授权；保留全部计数，实施成功只恢复验收。MAX_REVIEW_ROUNDS后明确再重试一次才能extend_rounds。登记不派发模型。旧批计时迁移用use_execution_timeout；真实版本漂移须用户核查后accept_changes，仅文末进度变化可用planUpdateVerified。",
     inputSchema: {
       runId: z.string().min(1),
-      action: z.enum(["next", "recheck", "continue_fix", "stop", "accept_changes", "resolve_stalled", "extend_budget", "use_execution_timeout", "extend_rounds"]),
+      action: z.enum(["next", "recheck", "continue_fix", "stop", "accept_changes", "resolve_stalled", "extend_budget", "use_execution_timeout", "extend_rounds", "update_token_limit", "use_task_token_limit", "resume_next", "record_progress"]),
+      advanceRestore: z.object({ confirm: z.literal(true), sourceTaskId: z.string(), targetTaskId: z.string(), expectedFingerprint: z.string().regex(/^[a-f0-9]{64}$/), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
+      recordUpdate: z.object({ expectedFingerprint: z.string().regex(/^[a-f0-9]{64}$/), evidence: z.string().trim().min(20).max(4000), updates: z.array(z.object({ file: z.string(), beforeVersion: z.string().nullable().optional(), beforeVersions: z.array(z.string().nullable()).min(1).optional(), afterVersion: z.string().nullable(), evidence: z.string().trim().min(10).max(2000) }).strict()).min(1) }).strict().optional(),
       controllerToken: z.string().uuid().optional(), taskId: z.string().optional(), confirmChanges: z.boolean().optional(), confirmLegacyExit: z.boolean().optional(),
       confirmNativeExit: z.boolean().optional(),
       planUpdateVerified: z.object({ beforeHash: z.string().regex(/^[a-f0-9]{64}$/), afterHash: z.string().regex(/^[a-f0-9]{64}$/), evidence: z.string().trim().min(20).max(4000) }).strict().optional(),
       budgetExtension: z.object({ confirm: z.literal(true), expectedDeadline: z.number().int().positive(), extensionMs: z.number().int().min(1000).max(86400000), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       roundExtension: z.object({ confirm: z.literal(true), expectedLimit: z.number().int().positive(), expectedRound: z.number().int().positive(), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
+      tokenScopeUpdate: z.object({ confirm: z.literal(true), expectedScope: z.literal("batch"), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
+      tokenLimitUpdate: z.object({ confirm: z.literal(true), expectedLimit: z.number().int().positive(), maxTotalTokens: z.number().int().positive(), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       timePolicyUpdate: z.object({ confirm: z.literal(true), expectedDeadline: z.number().int().positive().nullable(), maxDurationMs: z.number().int().min(1000).max(86400000), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       remediation: z.object({ summary: z.string().min(10), steps: z.array(z.string().min(5)).min(1), verification: z.string().min(5) }).strict().optional()
     },
@@ -138,6 +143,7 @@ function makeServer() {
       handoffId: z.string().uuid().optional(), claimToken: z.string().uuid().optional(),
       controllerToken: z.string().uuid().optional(), reservationId: z.string().uuid().optional(),
       claimRequestId: z.string().uuid().optional(), receiverToken: z.string().uuid().optional(),
+      repositoryAcceptance: z.object({ confirm: z.literal(true), expectedFingerprint: z.string().regex(/^[a-f0-9]{64}$/), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       threadId: z.string().min(1).optional(), error: z.string().min(1).optional()
     },
     annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }

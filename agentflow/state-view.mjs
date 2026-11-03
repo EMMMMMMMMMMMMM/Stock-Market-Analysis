@@ -1,3 +1,4 @@
+import { tokenBudget } from './task-token-budget.mjs';
 import { continueMode } from "./recovery.mjs";
 import { activeTask } from "./node-history.mjs";
 
@@ -11,10 +12,11 @@ function allowedActions(state) {
   if (state.phase === "STOPPING") return ["stop", "details"];
   if (state.phase === "PAUSING") return ["recheck", "stop", "details"];
   if (state.phase === "HANDOFF_REQUIRED") return state.gateReason === "REPOSITORY_CHANGED" ? ["accept_changes", "details", "stop"] : ["handoff", "details", "stop"];
-  if (state.phase === "WAITING_USER") return ["next", "recheck", "details", "stop"];
+  if (state.phase === "WAITING_USER") return ["next", "recheck", "record_progress", "resume_next", "details", "stop"];
   if (state.phase === "BLOCKED" || state.phase === "ERROR") {
     if (state.gateReason === "REPOSITORY_CHANGED") return ["accept_changes", "details", "stop"];
     if (state.gateReason === "STALLED_FAILURES") return ["resolve_stalled", "details", "stop"];
+    if (state.gateReason === 'MAX_TOKENS') return ['update_token_limit', 'details', 'stop'];
     if (state.gateReason === 'MAX_REVIEW_ROUNDS' && !continueMode(state)) return ['extend_rounds', 'details', 'stop'];
     return continueMode(state) ? ["continue_fix", "details", "stop"] : ["details", "stop"];
   }
@@ -40,7 +42,9 @@ export function publicState(state) {
     mode: state.mode || "cli",
     reviewRequestId: state.reviewRequest?.requestId || null,
     tokenUsage: state.tokenUsage || null,
+    advanceRequest: state.advanceRequest || null,
     budget: state.budget || null,
+    tokenBudget: tokenBudget(state),
     networkRetry: state.networkRetry ? {
       consecutiveRetries: state.networkRetry.consecutiveRetries,
       totalRetries: state.networkRetry.totalRetries,

@@ -1,7 +1,4 @@
-import fs from "node:fs/promises";
-import crypto from "node:crypto";
-import path from "node:path";
-import { createReadStream } from "node:fs";
+import { fileVersion, progressRecords } from './record-files.mjs';
 
 export function activeTask(s) {
   if (!s.finalizing) return s.tasks[s.currentTaskIndex];
@@ -19,29 +16,31 @@ export async function receipt(root, s, task, reviewFile, snapshot, previous) {
     for (const name of Object.keys(files)) delete files[name];
     for (const name of Object.keys(previous.files || {})) files[name] = await fileVersion(root, name);
   }
+  for (const name of [...progressRecords, s.planPath]) {
+    if (name) files[name] = await fileVersion(root, name);
+  }
   return { taskId: task.id, reviewFile, valid: true, version: snapshot.fingerprint, files,
     round: s.round, roundLimit: s.roundLimit, lastExecution: s.lastExecution, lastRoundDir: s.lastRoundDir,
     recoveryBaseline: s.recoveryBaseline, lastRepairPlanFile: s.lastRepairPlanFile };
 }
-async function fileVersion(root, name) {
-  const file = path.join(root, name);
-  const stat = await fs.lstat(file).catch((error) => { if (error.code === "ENOENT") return null; throw error; });
-  if (!stat) return null;
-  const hash = crypto.createHash("sha256");
-  if (stat.isSymbolicLink()) hash.update(await fs.readlink(file));
-  else for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return `${stat.mode}:${hash.digest("hex")}`;
-}
 export async function invalidateChanged(root, s) {
   for (const item of s.nodeReceipts || []) {
+    const changed = [];
     for (const [name, expected] of Object.entries(item.files || {})) {
-      if (await fileVersion(root, name) !== expected) { item.valid = false; break; }
+      if (await fileVersion(root, name) !== expected) changed.push(name);
+    }
+    if (changed.length) {
+      item.valid = false;
+      if (item.invalidation?.kind !== 'review') item.invalidation = { kind: 'files', files: changed };
     }
   }
-  // 前序失效沿实际依赖传播，不把无关节点一并撤销。
+  // 保留失效来源，只有精确核对的记录变化才允许恢复原业务回执。
   const invalid = new Set((s.nodeReceipts || []).filter((item) => !item.valid).map((item) => item.taskId));
   for (const task of s.tasks) if (task.dependsOn.some((id) => invalid.has(id))) invalid.add(task.id);
-  for (const item of s.nodeReceipts || []) if (invalid.has(item.taskId)) item.valid = false;
+  for (const item of s.nodeReceipts || []) if (invalid.has(item.taskId)) {
+    if (item.valid) item.invalidation = { kind: 'dependency' };
+    item.valid = false;
+  }
   s.completedTasks = (s.nodeReceipts || []).filter((item) => item.valid).length;
   return [...invalid];
 }

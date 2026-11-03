@@ -1,3 +1,5 @@
+import { nextRun, resumeNext } from './advance-request.mjs';
+import { recordProgress } from './record-progress.mjs';
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -6,6 +8,7 @@ import { implementationPrompt, snapshotGit } from "./engine-support.mjs";
 import { continueMode } from "./recovery.mjs";
 import { requestReview } from "./review-service.mjs";
 import { runWithNetworkRetry } from './network-retry.mjs';
+import { reconcilePriorNetworkUsage } from './network-usage.mjs';
 import { advanceNode, rotationReason, requireController } from "./progression.mjs";
 import { prepareHandoff } from "./handoff-service.mjs";
 import { activeTask, restoreNode, dispatch, invalidateChanged } from "./node-history.mjs";
@@ -20,6 +23,8 @@ import { resolveStalled } from "./stalled-recovery.mjs";
 import { acceptPlanProgress } from "./plan-progress.mjs";
 import { extendRunBudget } from "./budget-extension.mjs";
 import { extendRunRounds } from './round-extension.mjs';
+import { useTaskTokenLimit } from './task-token-budget.mjs';
+import { updateRunTokenLimit } from './token-limit-update.mjs';
 import { useExecutionTimeLimit } from './time-policy-update.mjs';
 import { completedExecutionTimeout } from './execution-time.mjs';
 
@@ -176,10 +181,14 @@ export async function executeRun(flow, runId, extraRounds = 0) {
 }
 
 export async function controlRun(flow, runId, action, controllerToken, options = {}) {
-  const state = await flow.getState(runId);
+  let state = await flow.getState(runId);
   if (!state) throw new Error("Unknown run.");
+  if (action === 'record_progress') return recordProgress(flow, runId, options.recordUpdate, controllerToken);
+  if (action === 'resume_next') return resumeNext(flow, runId, options.advanceRestore, controllerToken);
   if (action === "extend_budget") return extendRunBudget(flow, runId, options.budgetExtension, controllerToken);
+  if (action === 'use_task_token_limit') return useTaskTokenLimit(flow, runId, options.tokenScopeUpdate, controllerToken);
   if (action === 'extend_rounds') return extendRunRounds(flow, runId, options.roundExtension, controllerToken);
+  if (action === 'update_token_limit') return updateRunTokenLimit(flow, runId, options.tokenLimitUpdate, controllerToken);
   if (action === "use_execution_timeout") return useExecutionTimeLimit(flow, runId, options.timePolicyUpdate, controllerToken);
 
   if (action === "stop") {
@@ -193,6 +202,7 @@ export async function controlRun(flow, runId, action, controllerToken, options =
       s.phase = "STOPPING";
       s.gateReason = "USER_STOPPED";
       s.stopRequested = true;
+      if (s.advanceRequest) s.advanceRequest.status = "cancelled";
       delete s.cleanupIntent;
       s.activity = "正在确认执行器及其子进程退出";
       return s;
@@ -203,30 +213,23 @@ export async function controlRun(flow, runId, action, controllerToken, options =
     return flow.status(runId);
   }
 
-  if (action === "next") {
-    const queued = await flow.updateState(runId, async (s) => {
-      requireController(s, controllerToken);
-      await requireRepository(flow, s);
-      if (s.phase !== "WAITING_USER" || s.lastReview?.verdict !== "PASS") {
-        throw new Error("NEXT 只允许在当前节点 PASS 后执行。");
-      }
-      const invalid = await invalidateChanged(flow.projectRoot, s);
-      if (invalid.length) {
-        restoreNode(s, invalid[0]);
-        s.phase = "QUEUED"; s.pendingAction = "review"; s.pendingRecheck = invalid[0];
-        s.ownerPid = process.pid; s.dispatchEpoch = (s.dispatchEpoch || 0) + 1;
-      } else advanceNode(s);
-      const reason = rotationReason(s);
-      if (s.phase === "QUEUED" && reason) await prepareHandoff(flow, s, s.pendingAction || "execute", reason);
-      return s;
-    });
-    if (queued.phase === "STOPPED") throw new Error("已停止的运行不能继续。");
-    if (queued.phase === "QUEUED") dispatch(flow, runId);
-    return flow.status(runId);
-  }
+  if (action === 'next') return nextRun(flow, runId, controllerToken);
 
   if (action === "continue_fix") {
     requireController(state, controllerToken);
+    if (state.gateReason === 'MAX_TOKENS' && !state.executor && state.lastExecutor?.cleanupConfirmedAt) {
+      await requireRepository(flow, state);
+      const priorCorrections = state.networkUsageCorrections?.length || 0;
+      await reconcilePriorNetworkUsage(flow, runId, executionIdentity(state), state.lastRoundDir);
+      state = await flow.updateState(runId, (s) => {
+        if ((s.networkUsageCorrections?.length || 0) > priorCorrections && !budgetReason(s)) {
+          s.gateReason = 'ANTIGRAVITY_NOT_SUCCESS';
+          s.networkProgressRecovery = { identity: executionIdentity(s) };
+          s.activity = '原始逐步用量确认重复加账，保留审计后恢复网络中断闸门';
+        }
+        return s;
+      });
+    }
     if (state.executor && !await stopManaged(flow.projectRoot, `${runId}:${state.executor.kind}`)) throw new Error("遗留执行器尚未退出，不能恢复。");
     await assertRepositoryAvailable(flow.projectRoot, runId);
     let mode;
@@ -238,7 +241,13 @@ export async function controlRun(flow, runId, action, controllerToken, options =
       await requireRepository(flow, s);
       const budget = budgetReason(s);
       if (budget) throw new Error(`总预算已耗尽：${budget}`);
+      if (s.advanceRequest?.status === 'suspended') s.advanceRequest.status = s.advanceRequest.resumeStatus;
       const reason = s.gateReason;
+      if (s.networkProgressRecovery) {
+        s.antigravityConversationId = '';
+        delete s.networkProgressRecovery;
+      }
+      if (reason === 'TOKEN_LIMIT_UPDATED') delete s.tokenLimitResumeMode;
       if (reason === 'MAX_REVIEW_ROUNDS' && s.pendingRoundExtension) {
         const receipt = s.roundExtensions[s.pendingRoundExtension.index];
         receipt.resumedAt = new Date().toISOString();
@@ -299,6 +308,7 @@ export async function controlRun(flow, runId, action, controllerToken, options =
         throw new Error("RECHECK 只允许在已通过节点执行。");
       }
       await requireRepository(flow, s);
+      if (s.advanceRequest?.status === 'arrived' && target !== s.advanceRequest.targetTaskId) s.advanceRequest.status = 'active';
       if (s.mode === "conversation") restoreNode(s, target);
       s.finalReviewPassed = false;
       s.phase = "QUEUED";

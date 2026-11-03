@@ -1,3 +1,4 @@
+import { continueAdvanceAfterPass } from './advance-request.mjs';
 import path from "node:path";
 import crypto from "node:crypto";
 import { snapshotGit } from "./engine-support.mjs";
@@ -106,7 +107,7 @@ export async function submitReview(flow, runId, requestId, input, controllerToke
       s.phase = "WAITING_USER";
       s.gateReason = "NODE_PASSED";
       s.activity = `${task.id} 已通过当前 Codex 对话独立验收，等待用户决定`;
-      s.acceptedVersion = { fingerprint: current.fingerprint, head: current.head, at: new Date().toISOString() };
+      s.acceptedVersion = { fingerprint: current.fingerprint, head: current.head, at: new Date().toISOString(), files: current.files };
       s.nodeReceipts ||= [];
       const previous = request.recheck ? s.nodeReceipts.find((item) => item.taskId === task.id) : null;
       s.nodeReceipts = s.nodeReceipts.filter((item) => item.taskId !== task.id);
@@ -117,13 +118,19 @@ export async function submitReview(flow, runId, requestId, input, controllerToke
       }
       s.completedTasks = s.nodeReceipts.filter((item) => item.valid).length;
       s.failureProgress = null;
-      if (s.policy?.autoAdvance) {
+      const resumedAdvance = await continueAdvanceAfterPass(flow, s, task);
+      if (!resumedAdvance && s.policy?.autoAdvance) {
         advanceNode(s);
         const reason = rotationReason(s);
         if (s.phase === "QUEUED" && reason) await prepareHandoff(flow, s, s.pendingAction || "execute", reason);
       }
     } else {
-      for (const item of s.nodeReceipts || []) if (item.taskId === task.id) item.valid = false;
+      const interruptedAdvance = s.advanceRequest?.status === 'active';
+      if (interruptedAdvance) {
+        s.advanceRequest.resumeStatus = s.advanceRequest.status;
+        s.advanceRequest.status = 'suspended';
+      }
+      for (const item of s.nodeReceipts || []) if (item.taskId === task.id) { item.valid = false; item.invalidation = { kind: 'review', verdict: review.verdict }; }
       await invalidateChanged(flow.projectRoot, s);
       if (review.verdict === "BLOCKED") {
         s.phase = "BLOCKED";
@@ -145,8 +152,12 @@ export async function submitReview(flow, runId, requestId, input, controllerToke
         const budget = budgetReason(s);
         if (budget) blockBudget(s, budget);
         const reason = rotationReason(s);
-        if (s.phase === "QUEUED" && reason) await prepareHandoff(flow, s, "execute", reason);
+        if (s.phase === "QUEUED" && reason && s.advanceRequest?.status !== "suspended") await prepareHandoff(flow, s, "execute", reason);
       }
+    }
+    if (review.verdict === 'FAIL' && s.advanceRequest?.status === 'suspended' && s.phase === 'QUEUED') {
+      s.phase = 'BLOCKED'; s.gateReason = 'DEPENDENCY_REVIEW_FAILED';
+      s.activity = `推进${s.advanceRequest.targetTaskId}暂停：${task.id}验收失败，保留原推进目标及整改证据`;
     }
     const committed = await snapshotGit(flow.projectRoot, request.roundDir, `commit-${crypto.randomUUID()}`);
     if (committed.fingerprint !== current.fingerprint) throw new Error("工作区内容已变化，裁定未提交，请重新验收。");

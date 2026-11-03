@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { repositoryVersion } from "./repository-guard.mjs";
 import { requireController } from "./progression.mjs";
+import { restoreInterruptedProgress } from './interrupted-progress.mjs';
 
 const START = "<!-- agentflow:progress:start -->";
 const END = "<!-- agentflow:progress:end -->";
@@ -38,7 +39,7 @@ export function protectedPlanText(text) {
   return normalize((start === -1 ? text : lines.slice(0, start).join("\n")).trimEnd());
 }
 
-function restoreGate(state) {
+async function restoreGate(flow, state) {
   const prior = state.repositoryBlock;
   if (prior && ["BLOCKED", "ERROR", "WAITING_USER", "AWAITING_REVIEW"].includes(prior.phase)
     && prior.gateReason !== "REPOSITORY_CHANGED") {
@@ -46,6 +47,7 @@ function restoreGate(state) {
     delete state.repositoryBlock;
     return;
   }
+  if (!prior && await restoreInterruptedProgress(flow, state)) return;
   // 兼容本次旧版本已覆盖原阻塞的情形，必须有原生退出证明及明确的实施失败证据。
   if (!prior && state.protocolVersion === "1.4.0" && state.lastExecutor?.cleanupConfirmedAt
     && state.lastExecution?.status === "ERROR" && !state.lastReview && !state.reviewRequest
@@ -85,7 +87,7 @@ export async function acceptPlanProgress(flow, runId, proof, controllerToken) {
     const text = await fs.readFile(path.join(current.root, state.planPath), "utf8");
     if (hash(text) !== current.planHash) throw new Error("核查期间计划已变化，请重新核查。");
     if (protectedPlanText(approved) !== protectedPlanText(text)) throw new Error("任务正文或验收条件已变化，不能按进度记录接纳。");
-    if (!pausedReview) restoreGate(state);
+    if (!pausedReview) await restoreGate(flow, state);
     const finalVersion = await repositoryVersion(flow, state);
     if (["root", "head", "branch", "planHash"].some((key) => current[key] !== finalVersion[key])) {
       throw new Error("核查期间仓库或计划已变化，进度证明未接纳。");

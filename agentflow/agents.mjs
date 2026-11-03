@@ -124,8 +124,11 @@ export async function runCapture(command, args, { cwd, input = null, key = null,
 
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", (x) => stdout += x.toString());
-    child.stderr.on("data", (x) => stderr += x.toString());
+    // 按流解码跨分段的中文字符，避免Git差异与版本指纹随机损坏。
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (x) => stdout += x);
+    child.stderr.on("data", (x) => stderr += x);
     child.on("error", (error) => {
       if (key) ACTIVE.delete(key);
       reject(error);
@@ -276,7 +279,7 @@ export async function runAntigravity({
   const args = [
     "-p", prompt,
     "--model", "gemini-3.8-flash-high",
-    "--effort", "high",
+    // 模型标识已固定高推理档位，当前CLI不接受该模型额外传入effort。
     "--output-format", "stream-json",
     "--print-timeout", "30m"
   ];

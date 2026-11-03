@@ -5,6 +5,7 @@ import { updateExecution, executionStopped } from './execution-identity.mjs';
 import { budgetReason, blockBudget } from './budget.mjs';
 import { completedExecutionTimeout } from './execution-time.mjs';
 import { requireRepository } from './repository-guard.mjs';
+import { recordTaskUsage } from './task-token-budget.mjs';
 import { accumulateUsage } from './usage.mjs';
 import { protectedPlanText } from './plan-progress.mjs';
 import { reconcilePriorNetworkUsage } from './network-usage.mjs';
@@ -67,6 +68,7 @@ export async function runWithNetworkRetry({ flow, runId, identity, logDir, execu
       s.antigravityConversationId = execution.conversation_id || s.antigravityConversationId;
       s.lastExecution = execution;
       s.tokenUsage = accumulateUsage(s.tokenUsage, execution);
+      recordTaskUsage(s, identity.taskId, execution);
       s.budget.unknownUsage = !(Number.isFinite(execution.usage?.total_tokens) && execution.usage.total_tokens >= 0) || s.budget.unknownUsage || false;
       if (execution.status === 'SUCCESS') s.networkRetry.consecutiveRetries = 0;
       return s;

@@ -37,6 +37,7 @@ export const policySchema = z.object({
   maxHandoffs: z.number().int().min(1).max(20).default(6),
   maxRounds: z.number().int().min(1).max(10).optional(),
   maxExecutions: z.number().int().min(1).max(1000).default(30),
+  tokenLimitScope: z.enum(["task", "batch"]).default("task"),
   maxTotalTokens: z.number().int().min(1).nullable().default(1000000)
     .describe("累计Token上限；用户明确授权不限时传null，省略仍为1000000，用量继续累计"),
   timeLimitScope: z.enum(["execution", "batch"]).default("execution"),

@@ -1,5 +1,7 @@
 # AgentFlow 在 Codex 对话中的使用
 
+2026-11-03补修：网络重连前因计划记录保护中断，且本轮尚无最终实施报告时，正式进度核查可凭同轮执行／原生退出／网络重试身份和磁盘ERROR结果恢复实施中断闸门；上一轮FAIL保留。核查不派发模型；continue_fix消费一次恢复凭据后沿原轮次重试，累计预算不清零。当前轮已有验收请求、最终报告、身份不符或非网络失败仍拒绝，不将错误报告转换为SUCCESS。
+
 AgentFlow 的用户入口是 Codex 软件中的对话。Codex 通过 MCP 工具选择计划、解释节点、汇报 Antigravity 实施与 Codex 验收进度，并在每个节点验收通过后等待用户决定。无需打开网页。
 
 ## 接入
@@ -105,7 +107,7 @@ Codex 独立验收进程异常时，若当前轮 Antigravity 已成功且实施�
 
 休眠补修：本机首次中断与09:58休眠／10:08唤醒对应。macOS心跳现在绑定系统启动身份与不计休眠的mach_absolute_time，Node墙钟疑似超时通过原守护者复核；真实失联及停止证明不放宽。Node24的process.hrtime计入休眠，不能直接替换。15文件／127项完整回归及不同Python进程时钟复核通过；未强制休眠实机重放，Windows与可选书签交互仍待验。业务FAIL后不能自动超轮；本次用户明确授权原T001第6～9轮，继续同一runId和累计预算，不扩至第10轮。
 
-模型执行命令：默认对话模式使用`agy`，CLI兼容模式另需`codex`。可用 `AGENTFLOW_AGY_BIN` 和 `AGENTFLOW_CODEX_BIN` 指定绝对路径。CLI 编译／验收先通过 `codex debug models` 核对当前账户目录，默认按目录优先级选择可见模型，不再固定旧模型名或套用桌面缓存。`AGENTFLOW_CODEX_MODEL` 可显式覆盖，但必须存在于账户目录；查询失败、超时、刷新失败后的回退缓存或无可见模型均阻塞，不盲目尝试其他名称。选模证据保存为验收输出旁的 `.model.json`，不改用户全局默认模型。Antigravity 使用 `gemini-3.8-flash-high`、`effort=high`，并开启自动批准权限；状态锁的本机要求见下文。
+模型执行命令：默认对话模式使用`agy`，CLI兼容模式另需`codex`。可用 `AGENTFLOW_AGY_BIN` 和 `AGENTFLOW_CODEX_BIN` 指定绝对路径。CLI 编译／验收先通过 `codex debug models` 核对当前账户目录，默认按目录优先级选择可见模型，不再固定旧模型名或套用桌面缓存。`AGENTFLOW_CODEX_MODEL` 可显式覆盖，但必须存在于账户目录；查询失败、超时、刷新失败后的回退缓存或无可见模型均阻塞，不盲目尝试其他名称。选模证据保存为验收输出旁的 `.model.json`，不改用户全局默认模型。Antigravity 使用 `gemini-3.8-flash-high`，模型标识已选定高推理档位；2026-11-03核实当前CLI不接受该模型额外传入`--effort high`，现已移除重复参数，继续开启原自动批准权限；状态锁的本机要求见下文。
 
 本机登录网络核查（2026-10-14）：CLI可读取已有钥匙串凭据，但Google刷新／兑换直连超时会返回统一未登录提示；浏览器显示登录正常时先看脱敏认证错误及网络可达性，不反复要求登录。已验证当前SSRDOG代理`http://127.0.0.1:9567`下`agy models`成功；恢复MCP进程须携带HTTP_PROXY／HTTPS_PROXY，原生执行链已有环境继承。此端口仅为当前机器事实，不写为跨机器默认、不自动选择任意代理。认证码／令牌不得写入方案、运行证据或模型提示；内部交互PTY不能当作用户可见终端。
 
@@ -128,10 +130,13 @@ Codex 独立验收进程异常时，若当前轮 Antigravity 已成功且实施�
 - **停止确认**：实施与CLI验收先取得仓库租约、登记唯一执行身份与原生作用域，再发放一次性启动许可。正常退出、停止、暂停、超时、监督者崩溃及跨MCP恢复共用清理确认：监督者和原生守护者均退出，调用方重新核实全部受管成员为零，才能清空executor、释放租约并转为STOPPED。未知保持STOPPING。旧版本未知身份不能自动重跑；confirmLegacyExit仍只用于旧协议，不可绕过新原生作用域。
 - **重启恢复**：SERVICE_RESTARTED区分待执行和待验收，continue_fix保留原基线、节点、总预算与部分改动；QUEUED未派发时保留轮次，已实施中断递增轮次。旧停止意图不会因重启变为实施；重复恢复只派发一次。
 - **可重试领取**：接收方在调用claim前生成claimRequestId与receiverToken两个UUID，保存到`.agentflow/claims/`，领取时同时提供。应答丢失或接手服务重启，用同一对凭据重试；返回同一controllerToken／代次，不重新领取或清零预算。服务确认中断执行器退出后恢复原动作。旧调用缺少这两个字段仍支持一次领取，但不能重取结果；新对话按新协议操作。
+- **待创建请求的只读交接（2026-10-20）**：历史节点或TFINAL在生成reviewRequest之前触发轮换时，claim核对原待办、基线及实际验收／实施文件，进入QUEUED并保持pendingAction=review，由既有只读复验生成请求；不得重新实施。已有请求仍刷新编号后进入AWAITING_REVIEW，缺失／越界证据、活执行器及不匹配节点均拒绝。
+- **接收方显式接纳代码修复（2026-10-20）**：领取前若已获用户明确代码接纳授权，可在claim提供repositoryAcceptance={confirm:true,expectedFingerprint,authorizationSource}，连同已持久保存的claimRequestId／receiverToken及有效交接凭据。仅已绑定且未领取、执行器清空、真实仓库／分支／HEAD／计划契约均未变化时，锁内按精确当前指纹接纳工作区修复并记录审计，不借用旧controllerToken。指纹陈旧、无明确授权或身份变化仍拒绝；省略参数沿用原版本保护，重复领取不重复接纳或派发。此入口不代替用户核查真实分支／HEAD／需求变化。
 - **版本保护**：交接与派发核对真实仓库路径、分支／detached状态、HEAD和计划；领取同时校验暂停时的完整代码指纹。REPOSITORY_CHANGED须先核查差异；用户确认代码变化后control(action=accept_changes, confirmChanges=true)。计划内容变化必须重新解析和确认，不能借接纳代码绕过。按规范更新勾选不会误判；实施追加计划记录时保留approved-plan.md，Codex对照批准原文核查仅为进度／记录更新，PASS附planUpdateVerified证据。实施自己的Git提交也纳入原基线至当前的差异。
 - **裁定与复验**：提交在状态锁内检查代码指纹，并在状态落盘前再次核对；报告只有被权威运行状态引用后才是有效裁定。PASS记录fingerprint／HEAD，之后的外部修改在status中显示currentVersionMatchesPassed=false。control(action=recheck, taskId=...)支持历史节点；执行中先暂停旧代次，旧执行结果不能覆盖复验状态。FAIL／BLOCKED撤销目标及依赖节点的有效PASS，无关节点保留。人工继续前发现前序已变动时先复验，不直接启动后序。
 - **整批验收**：新多节点对话批次默认finalReview=true，最后进入TFINAL只读复验，包含T001:A1等原节点条件及COMPOSITION组合冒烟。所有条件在同一版本通过才结束；失败仅实施整批回归阻塞项。单节点及旧CLI保持原闸门。当前对话完成最终验收，无新增Codex CLI调用。
 - **总预算**：默认maxExecutions=30、maxTotalTokens=1000000、maxDurationMs=3600000、maxStalledFailures=3，可在启动policy按用户要求调整。用户明确授权Token不限时传maxTotalTokens=null；省略仍为1000000，正整数仍按阈值拦截，不用超大数字冒充不限。null只取消Token阈值，用量继续累计，次数／轮次／无进展及单次执行超时仍有效，授权来源写入authorizationSource。执行次数覆盖运行内模型进程；Token阈值使用Anti供应商返回的total_tokens，不含缓存的额外重复加总、当前Codex聊天或计费金额；缺失total标记budget.unknownUsage=true。默认execution仅从每次模型许可发放起计时，人工等待不消耗下次额度；显式batch才累计批次墙钟（含等待）。累计达到有效预算后停止自动实施，换对话不清零；同一代码及阻塞问题连续无进展会STALLED_FAILURES，不继续烧调用次数。
+- **原批追加Token（2026-11-03）**：仅用户明确提高有限上限后，使用`agentflow_control(action=update_token_limit, tokenLimitUpdate={confirm:true,expectedLimit,maxTotalTokens,authorizationSource})`登记。要求MAX_TOKENS阻塞、执行器退出确认、原上限匹配且新上限高于累计用量；保留原run、用量、次数、轮次及其他保护，不派发模型。登记后另走continue_fix；本轮实施已成功但尚未验收时只恢复只读验收，失败裁定后的待整改轮保留原轮次，不能重做已成功实施来消耗额度。旧MCP连接必须更新，不能手改state.json或另开批次清零。
 - **交接约束**：policy.userConstraints与authorizationSource保存实际本批授权、日期和额外限制，约束同时进入Anti提示和交接包；不是固定日期的通用授权声明。
 
 真实桌面create_thread→绑定→领取与真实供应商计费仍须在用户选定并确认的业务批次实测。程序提供持久交接协议和当前Codex的操作指令；旧聊天关闭之前尚未创建新聊天时，不存在代替它运行的后台桌面代理。
@@ -155,3 +160,9 @@ macOS未接入终止通道的原生成员会留下阻塞标记，即使之后自
 长期服务必须在独立服务管理入口启动，调用`service-handoff.mjs`的`recordServiceHandoff`保存执行身份、原生实例身份、负责人、原因、停止方式与移交时间。原作用域成员不能靠登记豁免；本轮验证的是独立服务登记，不是把既有原生成员迁出coalition。作用域外服务不会被本次清理触及，其继承的临时Node入口会解除。
 
 整体S2保持待验收，未标为已解决：本机macOS13受控矩阵通过，但Windows实机与真实供应商／桌面链路尚缺证据。具体修改行号、正常／异常／边界结果见原方案§九最新实施记录。
+
+### 节点独立Token额度（2026-11-03用户要求）
+
+新运行默认policy.tokenLimitScope=task，缺字段旧批仍为batch。每个任务独立使用maxTotalTokens额度；切换到新任务后展示完整额度，同节点重试、对话接力及历史节点复验继续累计该节点用量，TFINAL独立。tokenUsage总账与执行次数从不清零，状态tokenBudget展示范围、任务、已用及剩余。
+
+旧批用agentflow_control(action=use_task_token_limit,tokenScopeUpdate={confirm:true,expectedScope:"batch",authorizationSource})正式迁移；须退出确认、凭据及仓库匹配，逐次network-attempt报告重建的分任务总和与原总账完全一致，未知／缺失／不一致拒绝。保留原额度与其他闸门，不派发模型。达到当前节点额度时追加上限按节点已用量核对。网络去重同步调整所属任务账。迁移后仍须单独登记已获授权的追加轮次，不能借迁移绕过轮次保护。
