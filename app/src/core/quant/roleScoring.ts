@@ -211,11 +211,14 @@ export function computeSectorSyncDetailsFromBars(
     return { syncPct: null, alignedDays: 0, totalDays: days };
   }
 
-  // 建立板块交易日收盘价字典
+  const isValidPrice = (p: unknown): p is number =>
+    typeof p === 'number' && Number.isFinite(p) && p > 0;
+
+  // 建立板块交易日收盘价字典（仅收录有限正价）
   const sectorMap = new Map<string, number>();
   for (const b of sectorBars) {
     const d = (b.date || b.tradeDate || '').slice(0, 10);
-    if (d && typeof b.close === 'number' && b.close > 0) sectorMap.set(d, b.close);
+    if (d && isValidPrice(b.close)) sectorMap.set(d, b.close);
   }
 
   let alignedCount = 0;
@@ -224,18 +227,27 @@ export function computeSectorSyncDetailsFromBars(
   for (let i = 0; i < days; i++) {
     const sCurrentBar = stockBars[ns - days + i];
     const sPrevBar = stockBars[ns - days + i - 1];
-    const curDate = (sCurrentBar.date || sCurrentBar.tradeDate || '').slice(0, 10);
-    const prevDate = (sPrevBar.date || sPrevBar.tradeDate || '').slice(0, 10);
+    const curDate = (sCurrentBar?.date || sCurrentBar?.tradeDate || '').slice(0, 10);
+    const prevDate = (sPrevBar?.date || sPrevBar?.tradeDate || '').slice(0, 10);
 
-    const bCurrent = sectorMap.get(curDate);
-    const bPrev = sectorMap.get(prevDate);
+    const bCurrent = curDate ? sectorMap.get(curDate) : undefined;
+    const bPrev = prevDate ? sectorMap.get(prevDate) : undefined;
 
-    if (typeof bCurrent === 'number' && typeof bPrev === 'number') {
-      alignedCount++;
+    // 个股与板块当前日、前日四价格均须为有限正值才计入有效对
+    if (
+      isValidPrice(sCurrentBar?.close) &&
+      isValidPrice(sPrevBar?.close) &&
+      isValidPrice(bCurrent) &&
+      isValidPrice(bPrev)
+    ) {
       const sRet = sCurrentBar.close - sPrevBar.close;
       const bRet = bCurrent - bPrev;
-      if ((sRet >= 0 && bRet >= 0) || (sRet < 0 && bRet < 0)) {
-        sameDirectionCount++;
+      // 差值产生非有限数也跳过
+      if (Number.isFinite(sRet) && Number.isFinite(bRet)) {
+        alignedCount++;
+        if ((sRet >= 0 && bRet >= 0) || (sRet < 0 && bRet < 0)) {
+          sameDirectionCount++;
+        }
       }
     }
   }

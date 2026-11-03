@@ -1569,6 +1569,7 @@ export default function StockDetail() {
         onRetrySectorResolve={() => {
           setSectorResolveStatus('loading');
           setSectorRetryTrigger((k) => k + 1);
+          setSectorRetryKey((k) => k + 1);
         }}
       />
     </div>
