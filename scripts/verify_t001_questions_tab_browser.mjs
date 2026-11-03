@@ -220,4 +220,5 @@ try {
   await fs.writeFile(path.join(evidenceDir, 'report.json'), JSON.stringify(report, null, 2));
   if (browser) await browser.close();
   if (server) await server.close();
+  process.exit(process.exitCode || 0);
 }
