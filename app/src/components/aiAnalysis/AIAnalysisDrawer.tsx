@@ -20,6 +20,8 @@ import { saveSnapshotApi } from '../../api/quant';
 import { fetchBoardOverview, fetchSectorDailyKLine, fetchKLine } from '../../api/market';
 import { fetchFullSectorConstituents } from '../../api/marketPanels';
 import { useSnapshotPersistence } from '../../hooks/useSnapshotPersistence';
+import { useDrawerDiagnosticRefresh } from '../../hooks/useDrawerDiagnosticRefresh';
+import type { RefreshDiagnosticResult } from '../../hooks/useCloseScanSync';
 import { withRequestDeadline } from '../../api/requestDeadline';
 
 import { AnalysisSkeleton } from './AnalysisSkeleton'; import { AnalysisErrorState } from './AnalysisErrorState';
@@ -41,7 +43,7 @@ export interface AIAnalysisDrawerProps {
   serverCloseScanDate?: string | null;
   preloadedSnapshot?: AnalysisSnapshot | null;
   refreshKey?: number;
-  onRefreshDiagnostic?: () => void | boolean | Promise<void | boolean>;
+  onRefreshDiagnostic?: () => Promise<RefreshDiagnosticResult | boolean | void> | RefreshDiagnosticResult | boolean | void;
   industryName?: string | null;
   sectorResolveStatus?: 'success' | 'source_failed' | 'no_sector' | 'loading';
   sectorResolveError?: string | null;
@@ -408,6 +410,15 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
     }
   }, [request, open, preloadedSnapshot, dailyState, serverCloseScanDate, persistCloseSnapshot]);
 
+  const { handleRefresh } = useDrawerDiagnosticRefresh({
+    open,
+    targetId: request?.targetId,
+    onRefreshDiagnostic,
+    onFallbackRefresh: generateOrLoadSnapshot,
+    setLoading,
+    setError,
+  });
+
   // 数据版本键：记录标的代码、日K状态与长度、末根OHLCV指纹、收盘扫描确认标志、板块状态及刷新序号
   // 盘中有效分钟数据就绪状态：严格区分“无有效分钟点(0)”与“已有首个及以上有效分钟点(1)”；
   // 仅在从 0 变 1 时改变版本键驱动一次快照重新生成，后续每分钟分时追加时不改变版本，杜绝反复抖动重建
@@ -556,20 +567,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
               size="small"
               icon={<ReloadOutlined />}
               loading={loading}
-              onClick={async () => {
-                if (onRefreshDiagnostic) {
-                  try {
-                    setLoading(true);
-                    const ok = await onRefreshDiagnostic();
-                    if (!ok) setLoading(false);
-                  } catch (err: any) {
-                    setError(err?.message || '刷新诊断失败');
-                    setLoading(false);
-                  }
-                } else {
-                  generateOrLoadSnapshot();
-                }
-              }}
+              onClick={handleRefresh}
               style={{ background: '#2d3748', borderColor: '#4a5568', color: '#e2e8f0' }}
             >
               刷新诊断

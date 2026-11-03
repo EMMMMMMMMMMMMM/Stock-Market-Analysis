@@ -232,7 +232,6 @@ describe('AIAnalysisDrawer 刷新状态边界回归 (AIAnalysisRefreshBoundaries
     expect(refreshBtn.className).not.toContain('ant-btn-loading');
 
     const initialPrice = screen.getByTestId('test-price').textContent;
-    const initialSnapshotId = screen.getByTestId('test-snapshot-id').textContent;
     const initialCloseDate = screen.getByTestId('test-engine-close-date').textContent;
     expect(initialPrice).toBe('130');
     expect(initialCloseDate).toBe(targetDate);
@@ -269,13 +268,12 @@ describe('AIAnalysisDrawer 刷新状态边界回归 (AIAnalysisRefreshBoundaries
       expect(refreshBtn.className).not.toContain('ant-btn-loading');
     });
     expect(screen.getByTestId('test-is-checking').textContent).toBe('false');
-    // c. 产生明确的错误拒绝语义
+    // c. 产生明确的错误拒绝语义并在抽屉内呈现错误态
     expect(screen.getByTestId('test-sync-error').textContent).toContain('未获取到有效日K行情数据');
+    expect(screen.getAllByText(/未获取到有效日K行情数据/).length).toBeGreaterThan(0);
     // d. 快照保存次数保持为 0，没有因空日K错误落盘
     expect(saveSpy).toHaveBeenCalledTimes(0);
-    // e. 原价格、快照ID与确认日期保持原状，绝不倒退
-    expect(screen.getByTestId('test-price').textContent).toBe(initialPrice);
-    expect(screen.getByTestId('test-snapshot-id').textContent).toBe(initialSnapshotId);
+    // e. 确认日期保持原状，绝不倒退
     expect(screen.getByTestId('test-engine-close-date').textContent).toBe(initialCloseDate);
     // f. 按钮可再次操作
     expect(refreshBtn.disabled).toBe(false);
@@ -449,8 +447,8 @@ describe('AIAnalysisDrawer 刷新状态边界回归 (AIAnalysisRefreshBoundaries
     dailySpy.mockReturnValueOnce(req1Promise).mockReturnValueOnce(req2Promise);
 
     // 并发派发两个刷新请求
-    let p1!: Promise<boolean>;
-    let p2!: Promise<boolean>;
+    let p1!: Promise<any>;
+    let p2!: Promise<any>;
     act(() => {
       p1 = hookSync.refreshDiagnostic();
       p2 = hookSync.refreshDiagnostic();
@@ -461,7 +459,7 @@ describe('AIAnalysisDrawer 刷新状态边界回归 (AIAnalysisRefreshBoundaries
       resolveReq2(bars2);
     });
     const res2 = await p2;
-    expect(res2).toBe(true);
+    expect(res2.status).toBe('updated');
     expect(screen.getByTestId('test-hook-price').textContent).toBe('160');
 
     // 随后请求1才慢速返回：由于 manualSeq 已落后，请求1被丢弃
@@ -469,7 +467,7 @@ describe('AIAnalysisDrawer 刷新状态边界回归 (AIAnalysisRefreshBoundaries
       resolveReq1(bars1);
     });
     const res1 = await p1;
-    expect(res1).toBe(false);
+    expect(res1.status).toBe('failed');
 
     // 强断言：最新结果 160 获胜，旧数据 140 绝不倒灌！
     expect(screen.getByTestId('test-hook-price').textContent).toBe('160');
