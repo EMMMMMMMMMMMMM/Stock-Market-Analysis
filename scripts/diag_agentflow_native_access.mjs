@@ -25,7 +25,7 @@ const heartbeat = () => {
 await heartbeat();
 const timer = setInterval(() => { void heartbeat(); }, 200);
 try {
-  const plan = 'docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md';
+  const plan = 'docs/已实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md';
   const ready = await launchScope(record, { command: '/usr/bin/true', args: [], cwd,
     access: { readFiles: ['AGENTS.md', 'PROJECT_MEMORY.md', plan, ...process.argv.slice(2)].map(file => path.resolve(cwd, file)),
       writeDirs: [cwd, path.join(cwd, '.agentflow', 'runs', 'run_munu6k4b_b7b97b73', 'T001', 'round-05')] } }, () => {});

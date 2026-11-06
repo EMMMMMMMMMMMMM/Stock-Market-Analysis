@@ -6,6 +6,7 @@ import { startExecutorGroup } from "./executor-group.mjs";
 import { confirmScopeEmpty, markerPrefix, requestScopeStop, nativeRequest } from "./native-scope.mjs";
 import { sameExecution } from "./execution-identity.mjs";
 import { budgetReason } from "./budget.mjs";
+import { recordExecutionPermit } from './round-budget.mjs';
 import { executionDeadline, executionExpired, timeLimitScope } from './execution-time.mjs';
 
 // 监督者只负责启动闸门和输出转发；所有结束路径共用原生作用域退出确认。
@@ -128,8 +129,7 @@ if (!stopping) {
       if (!stopping && !["STOPPING", "STOPPED", "PAUSING"].includes(current.phase)
         && sameExecution(current, current.executor.identity) && !budgetReason(current, { beforeExecution: true })) {
         // 状态锁内发放许可，停止和启动之间不存在未登记的写入者。
-        current.budget ||= { executions: 0 };
-        current.budget.executions += 1;
+        recordExecutionPermit(current);
         const grantedAt = Date.now();
         current.executor.modelPermitIssuedAt = new Date(grantedAt).toISOString();
         current.executor.timeoutDeadline = executionDeadline(current, grantedAt);

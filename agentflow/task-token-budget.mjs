@@ -3,14 +3,16 @@ import path from 'node:path';
 import { accumulateUsage } from './usage.mjs';
 import { requireController } from './progression.mjs';
 import { requireRepository } from './repository-guard.mjs';
+import { currentRoundBudget, usesRoundBudget } from './round-budget.mjs';
 
-/** 老批次缺少范围字段仍沿用整批规则，切换或重试不得重置原始总账。 */
+/** 轮内额度与历史总账分离，缺范围的旧批次仍沿用整批规则。 */
 export function tokenBudget(state) {
-  const scope = state.policy?.tokenLimitScope === 'task' ? 'task' : 'batch';
+  const scope = usesRoundBudget(state) ? 'round' : state.policy?.tokenLimitScope === 'task' ? 'task' : 'batch';
   const taskId = state.finalizing ? 'TFINAL' : state.tasks?.[state.currentTaskIndex]?.id || null;
-  const usedTokens = scope === 'task' ? state.taskTokenUsage?.[taskId]?.totalTokens || 0 : state.tokenUsage?.totalTokens || 0;
+  const usedTokens = scope === 'round' ? currentRoundBudget(state)?.usage?.totalTokens || 0
+    : scope === 'task' ? state.taskTokenUsage?.[taskId]?.totalTokens || 0 : state.tokenUsage?.totalTokens || 0;
   const limit = state.policy?.maxTotalTokens ?? null;
-  return { scope, taskId, usedTokens, limit, remainingTokens: limit === null ? null : Math.max(0, limit - usedTokens) };
+  return { scope, taskId, ...(scope === 'round' ? { round: state.round } : {}), usedTokens, limit, remainingTokens: limit === null ? null : Math.max(0, limit - usedTokens) };
 }
 
 export function recordTaskUsage(state, taskId, execution) {

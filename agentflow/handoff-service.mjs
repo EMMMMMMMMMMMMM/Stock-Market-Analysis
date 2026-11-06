@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { ensureRoundBudget, reviewRoundLimit, usesRoundBudget } from './round-budget.mjs';
 import { requireController } from "./progression.mjs";
 import { requireRepository } from "./repository-guard.mjs";
 import { snapshotGit } from "./engine-support.mjs";
@@ -29,7 +30,7 @@ export async function prepareHandoff(flow, state, action, reason) {
     runId: state.runId, handoffId, claimToken, projectRoot: flow.projectRoot,
     planPath: state.planPath, planHash: state.planHash,
     approvedPlanFile: state.approvedPlanFile || null,
-    task, round: state.round, roundLimit: state.roundLimit || task.maxRounds,
+    task, round: state.round, roundLimit: usesRoundBudget(state) ? null : state.roundLimit || task.maxRounds,
     action, reason, policy: state.policy,
     advanceRequest: state.advanceRequest || null,
     completedTasks: state.completedTasks,
@@ -123,11 +124,12 @@ async function claimHandoff(flow, runId, input) {
         const limit = activeTask(s).maxRounds;
         if (s.interruptedAction === "execute" && s.interruptedPhase !== "QUEUED") {
           s.round += 1;
+          ensureRoundBudget(s);
           s.lastExecution = { status: "ERROR", response: "接手服务中断，保留部分改动与原基线，只恢复当前节点" };
         }
         const reason = budgetReason(s, { beforeExecution: s.interruptedAction === "execute" });
         if (reason) blockBudget(s, reason);
-        else if (s.round > (s.roundLimit || limit)) { s.phase = "BLOCKED"; s.gateReason = "MAX_REVIEW_ROUNDS"; }
+        else if (s.round > reviewRoundLimit(s, limit)) { s.phase = "BLOCKED"; s.gateReason = "MAX_REVIEW_ROUNDS"; }
         else {
           s.ownerPid = process.pid;
           s.dispatchEpoch = (s.dispatchEpoch || 0) + 1;

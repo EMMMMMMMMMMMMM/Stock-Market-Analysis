@@ -1,3 +1,5 @@
+import { ensureRoundBudget } from './round-budget.mjs';
+
 export function requireController(state, token) {
   if (state.controllerToken && state.controllerToken !== token) throw new Error("控制凭据已失效，请由接手的新对话继续；旧对话不能重复控制。");
 }
@@ -35,6 +37,7 @@ export function advanceNode(state) {
       state.reviewRequest = null;
       state.antigravityConversationId = "";
       state.recoveryBaseline = state.batchBaseline;
+      ensureRoundBudget(state);
       state.activity = "全部节点实施结束，等待整批组合回归验收";
       return;
     }
@@ -70,5 +73,6 @@ export function advanceNode(state) {
     state.round = paused.round + (networkPause ? 0 : 1);
   }
   state.roundLimit = null;
+  ensureRoundBudget(state);
   if (state.chatStats) state.chatStats.failureStreak = 0;
 }

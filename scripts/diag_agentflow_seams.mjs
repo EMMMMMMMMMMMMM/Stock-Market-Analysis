@@ -41,7 +41,8 @@ async function isolated(operation) {
 async function nativeStart(flow, planPath, tasks = [task], policy = { rotateChats: false }) {
   const source = await flow.prepare(planPath);
   const prepared = await flow.prepare(planPath, { planHash: source.planHash, workflow: { ...workflow, tasks } });
-  return flow.start(prepared.preparedId, policy);
+  // 该诊断套件固定验证旧累计保护，新默认策略另有每轮预算集成测试。
+  return flow.start(prepared.preparedId, { tokenLimitScope: 'task', ...policy });
 }
 async function submit(flow, runId, verdict = "PASS") {
   const context = await flow.reviewContext(runId);

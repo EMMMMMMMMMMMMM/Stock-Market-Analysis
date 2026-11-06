@@ -25,7 +25,7 @@ test('仅身份探测在本轮许可前失败可以原轮重试，有本轮执�
 test('单轮授权保留原计数，不派发模型，显式恢复只执行一次且不再递增轮次', async () => {
   await fixture(async ({ call, flow, root, planPath }) => {
     // 准备真实stdio状态和已清理的受控执行器。
-    const { runId } = await start(call, planPath);
+    const { runId } = await start(call, planPath, undefined, { rotateChats: false, tokenLimitScope: 'task' });
     await ready(call, runId);
     await flow.updateState(runId, s => {
       s.phase = 'BLOCKED'; s.gateReason = 'MAX_REVIEW_ROUNDS';

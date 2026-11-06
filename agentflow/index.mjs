@@ -19,6 +19,7 @@ await flow.init();
 
 const INSTRUCTIONS = `
 AgentFlow 只能由用户在 Codex 对话中明确要求运行时触发；普通开发请求不自动进入流程。先遵守项目 AGENTS.md 和 PROJECT_MEMORY.md。
+2026-11-04用户最新计数规则优先：新批默认tokenLimitScope=round。新节点、同节点新一轮的Token额度及轮内执行/网络重试/失败计数归零；历史round序号、总Token和总执行次数保留审计，不用作新策略的跨轮阻断。同一轮接力/重连不刷新额度，本轮内部网络失败仍最多重试3次。旧task/batch须use_round_budget及roundBudgetUpdate={confirm:true,expectedScope,authorizationSource}正式迁移，核验退出/凭据/仓库，不派发模型；当前轮已用额度保留，下一轮才重置。后文累计额度和extend_rounds规则仅适用旧task/batch策略。聊天轮换与人工闸门仍保留。
 用户要求运行计划时：
 1. 调用 agentflow_list_plans，在对话中列出 docs/待实现的计划/ 内仍有未完成 Checklist 的文件；等待用户选定具体文件，不得代选。
 2. 调用 agentflow_prepare_plan。默认对话模式先返回计划路径与哈希，当前 Codex 读取原文并用同一工具提交 workflow 与 planHash，无额外编译模型调用。节点只包含未完成实施项，排除代码示例、已完成项、未来观察和可选项。用分阶段 - [ ] 清单解释节点的目标、依赖与验收条件，等待用户确认开始。
@@ -96,10 +97,11 @@ function makeServer() {
   });
 
   server.registerTool("agentflow_control", {
-    description: "按用户决定next / recheck / continue_fix / stop；next保存推进目标并完成必要依赖复验后接续。旧批用resume_next携带advanceRestore恢复明确源/目标，record_progress携带recordUpdate逐文件核对记录变化，不伪造PASS；recheck可指定历史taskId。MAX_TOKENS后用户明确提高额度才能update_token_limit，用tokenLimitUpdate登记原上限、新上限及授权；保留全部计数，实施成功只恢复验收。MAX_REVIEW_ROUNDS后明确再重试一次才能extend_rounds。登记不派发模型。旧批计时迁移用use_execution_timeout；真实版本漂移须用户核查后accept_changes，仅文末进度变化可用planUpdateVerified。",
+    description: "按用户决定next / recheck / continue_fix / stop；next保存推进目标并完成必要依赖复验后接续。旧批用resume_next携带advanceRestore恢复明确源/目标，record_progress携带recordUpdate逐文件核对记录变化，不伪造PASS；recheck可指定历史taskId。MAX_TOKENS后用户明确提高额度才能update_token_limit，用tokenLimitUpdate登记原上限、新上限及授权；保留全部计数，实施成功只恢复验收。MAX_REVIEW_ROUNDS后明确再重试一次才能extend_rounds。MAX_HANDOFFS后用户明确追加一次接力可用update_handoff_limit与handoffLimitUpdate，保留全部计数并仅准备原动作交接。登记不派发模型。旧批计时迁移用use_execution_timeout；真实版本漂移须用户核查后accept_changes，仅文末进度变化可用planUpdateVerified。",
     inputSchema: {
       runId: z.string().min(1),
-      action: z.enum(["next", "recheck", "continue_fix", "stop", "accept_changes", "resolve_stalled", "extend_budget", "use_execution_timeout", "extend_rounds", "update_token_limit", "use_task_token_limit", "resume_next", "record_progress"]),
+      action: z.enum(["next", "recheck", "continue_fix", "stop", "accept_changes", "resolve_stalled", "extend_budget", "use_execution_timeout", "extend_rounds", "update_token_limit", "update_handoff_limit", "use_task_token_limit", "use_round_budget", "resume_next", "record_progress"]),
+      roundBudgetUpdate: z.object({ confirm: z.literal(true), expectedScope: z.enum(['task', 'batch']), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       advanceRestore: z.object({ confirm: z.literal(true), sourceTaskId: z.string(), targetTaskId: z.string(), expectedFingerprint: z.string().regex(/^[a-f0-9]{64}$/), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       recordUpdate: z.object({ expectedFingerprint: z.string().regex(/^[a-f0-9]{64}$/), evidence: z.string().trim().min(20).max(4000), updates: z.array(z.object({ file: z.string(), beforeVersion: z.string().nullable().optional(), beforeVersions: z.array(z.string().nullable()).min(1).optional(), afterVersion: z.string().nullable(), evidence: z.string().trim().min(10).max(2000) }).strict()).min(1) }).strict().optional(),
       controllerToken: z.string().uuid().optional(), taskId: z.string().optional(), confirmChanges: z.boolean().optional(), confirmLegacyExit: z.boolean().optional(),
@@ -108,6 +110,7 @@ function makeServer() {
       budgetExtension: z.object({ confirm: z.literal(true), expectedDeadline: z.number().int().positive(), extensionMs: z.number().int().min(1000).max(86400000), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       roundExtension: z.object({ confirm: z.literal(true), expectedLimit: z.number().int().positive(), expectedRound: z.number().int().positive(), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       tokenScopeUpdate: z.object({ confirm: z.literal(true), expectedScope: z.literal("batch"), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
+      handoffLimitUpdate: z.object({ confirm: z.literal(true), expectedLimit: z.number().int().positive(), maxHandoffs: z.number().int().min(2).max(20), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       tokenLimitUpdate: z.object({ confirm: z.literal(true), expectedLimit: z.number().int().positive(), maxTotalTokens: z.number().int().positive(), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       timePolicyUpdate: z.object({ confirm: z.literal(true), expectedDeadline: z.number().int().positive().nullable(), maxDurationMs: z.number().int().min(1000).max(86400000), authorizationSource: z.string().trim().min(5).max(2000) }).strict().optional(),
       remediation: z.object({ summary: z.string().min(10), steps: z.array(z.string().min(5)).min(1), verification: z.string().min(5) }).strict().optional()

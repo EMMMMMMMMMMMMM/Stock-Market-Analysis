@@ -25,7 +25,7 @@ test('不限必须显式传null，默认与正整数额度保留且非法额度�
 });
 
 test('不限Token仍保留执行次数、独立超时、旧批次期限与无进展保护', () => {
-  const state = { policy: policySchema.parse({ maxTotalTokens: null, maxExecutions: 1 }),
+  const state = { policy: policySchema.parse({ maxTotalTokens: null, maxExecutions: 1, tokenLimitScope: 'batch' }),
     tasks: [task], currentTaskIndex: 0, tokenUsage: { totalTokens: Number.MAX_SAFE_INTEGER },
     budget: { executions: 1 }, budgetDeadline: 1 };
   assert.equal(budgetReason(state, { beforeExecution: true }), 'MAX_EXECUTIONS');

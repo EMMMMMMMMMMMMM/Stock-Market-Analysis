@@ -25,6 +25,7 @@ test('55分钟后下一任务仍有完整1小时，过期批次字段与旧超�
   assert.equal(completedExecutionTimeout(state), 'EXECUTION_TIMEOUT');
   state.round += 1;
   assert.equal(completedExecutionTimeout(state), null);
+  state.policy.tokenLimitScope = 'batch';
   state.policy.maxExecutions = 1;
   assert.equal(budgetReason(state, { beforeExecution: true }), 'MAX_EXECUTIONS');
   state.policy.timeLimitScope = 'batch';

@@ -103,5 +103,6 @@ export async function start(call, planPath, tasks = [task], policy = { rotateCha
   assert.equal(source.mode, "conversation");
   assert.equal(source.preparedId, undefined);
   const prepared = await call("agentflow_prepare_plan", { planPath, planHash: source.planHash, workflow: { ...workflow, tasks } });
-  return (await call("agentflow_start", { preparedId: prepared.preparedId, policy })).snapshot;
+  // 存量套件验证旧策略兼容；新默认策略由roundBudget套件直接通过MCP验证。
+  return (await call("agentflow_start", { preparedId: prepared.preparedId, policy: { tokenLimitScope: 'task', ...policy } })).snapshot;
 }

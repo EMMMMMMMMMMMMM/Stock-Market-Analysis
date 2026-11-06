@@ -1,7 +1,26 @@
 import { sameExecution } from './execution-identity.mjs';
+import { usesRoundBudget } from './round-budget.mjs';
 
 // 对话动作与执行入口共用恢复条件，避免界面可选动作和实际校验不一致。
 export function continueMode(state) {
+  if (state?.phase === 'BLOCKED' && usesRoundBudget(state)
+    && ['MAX_TOKENS', 'MAX_EXECUTIONS', 'MAX_REVIEW_ROUNDS', 'ROUND_BUDGET_UPDATED'].includes(state.gateReason)
+    && !state.executor && state.lastExecutor?.cleanupConfirmedAt) {
+    if (state.lastReview?.verdict === 'FAIL' && state.pendingAction === 'execute'
+      && state.lastExecutor.identity?.round < state.round) return 'retry_preflight';
+    return state.lastExecution?.status === 'SUCCESS' ? 'retry_review' : 'retry_execution';
+  }
+  if (state?.phase === 'BLOCKED' && state.gateReason === 'CUMULATIVE_USAGE_RECONCILED'
+    && !state.executor && state.lastExecutor?.cleanupConfirmedAt
+    && state.lastExecution?.status === 'SUCCESS' && state.lastRoundDir
+    && sameExecution(state, state.networkProgressRecovery?.identity)) return 'retry_review';
+  // 人工闸门接纳提交后只复验已有成果，不能把历史成功节点再次派发实施。
+  if (state?.phase === 'ERROR' && state.gateReason === 'SERVICE_RESTARTED'
+    && state.repositoryBlock?.phase === 'WAITING_USER'
+    && state.repositoryBlock?.gateReason === 'NODE_PASSED'
+    && state.lastReview?.verdict === 'PASS' && state.lastExecution?.status === 'SUCCESS'
+    && state.lastRoundDir && !state.executor && state.lastExecutor?.cleanupConfirmedAt
+    && state.nodeReceipts?.some(item => item.taskId === state.tasks?.[state.currentTaskIndex]?.id)) return 'retry_review';
   if (state?.phase === 'BLOCKED' && state.gateReason === 'ANTIGRAVITY_NOT_SUCCESS'
     && !state.executor && state.lastExecutor?.cleanupConfirmedAt
     && state.lastExecution?.status === 'ERROR'

@@ -272,7 +272,7 @@ function summarizeStep(step) {
 
 export async function runAntigravity({
   cwd, runId, prompt, conversationId,
-  logDir, autoApprove, onProgress, identity, onConnected, lastStepIndex = -1
+  logDir, autoApprove, onProgress, identity, onConnected, lastStepIndex = -1, printTimeout = '30m'
 }) {
   await fs.mkdir(logDir, { recursive: true });
 
@@ -281,7 +281,8 @@ export async function runAntigravity({
     "--model", "gemini-3.8-flash-high",
     // 模型标识已固定高推理档位，当前CLI不接受该模型额外传入effort。
     "--output-format", "stream-json",
-    "--print-timeout", "30m"
+    // 执行时限由原生监管统一控制，避免CLI在策略时限之前提前退出。
+    "--print-timeout", printTimeout
   ];
   if (conversationId) args.push("--conversation", conversationId);
   if (autoApprove) args.push("--dangerously-skip-permissions");

@@ -1,4 +1,6 @@
 import { nextRun, resumeNext } from './advance-request.mjs';
+import { ensureRoundBudget, usesRoundBudget, reviewRoundLimit } from './round-budget.mjs';
+import { useRoundBudget } from './round-budget-update.mjs';
 import { recordProgress } from './record-progress.mjs';
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -24,6 +26,7 @@ import { acceptPlanProgress } from "./plan-progress.mjs";
 import { extendRunBudget } from "./budget-extension.mjs";
 import { extendRunRounds } from './round-extension.mjs';
 import { useTaskTokenLimit } from './task-token-budget.mjs';
+import { updateHandoffLimit } from './handoff-limit-update.mjs';
 import { updateRunTokenLimit } from './token-limit-update.mjs';
 import { useExecutionTimeLimit } from './time-policy-update.mjs';
 import { completedExecutionTimeout } from './execution-time.mjs';
@@ -36,6 +39,7 @@ export async function executeRun(flow, runId, extraRounds = 0) {
   let claimed = false;
   state = await activeUpdate(flow, runId, identity, (s) => {
     if (s.phase !== "QUEUED") return s;
+    ensureRoundBudget(s);
     const reason = budgetReason(s, { beforeExecution: true });
     if (reason) return blockBudget(s, reason);
     s.phase = "ANTIGRAVITY_EXECUTING";
@@ -45,13 +49,14 @@ export async function executeRun(flow, runId, extraRounds = 0) {
   });
   if (!claimed) return;
   await requireRepository(flow, state);
-  const baseLimit = state.roundLimit || task.maxRounds || flow.config.maxReviewRounds;
+  const baseLimit = reviewRoundLimit(state, task.maxRounds || flow.config.maxReviewRounds);
   const maxRounds = extraRounds ? Math.max(baseLimit, state.round + extraRounds) : baseLimit;
-  await activeUpdate(flow, runId, identity, (s) => { s.roundLimit = maxRounds; return s; });
+  await activeUpdate(flow, runId, identity, (s) => { s.roundLimit = usesRoundBudget(s) ? null : maxRounds; return s; });
 
   while (state.round <= maxRounds) {
     if (await stopped(flow, runId, identity)) return;
     state = await activeUpdate(flow, runId, identity, (s) => reserveAttempt(flow, runId, s, task.id));
+    state = await activeUpdate(flow, runId, executionIdentity(state), (s) => { ensureRoundBudget(s); return s; });
     identity = executionIdentity(state);
     if (state.round > maxRounds) break;
     const roundDir = attemptDirectory(flow, runId, state, task.id);
@@ -91,6 +96,7 @@ export async function executeRun(flow, runId, extraRounds = 0) {
       conversationId,
       logDir, lastStepIndex, onConnected,
       autoApprove: !!flow.config.antigravityAutoApprove,
+      printTimeout: state.policy?.timeLimitScope === 'execution' ? '0' : '30m',
       identity,
       onProgress: (msg) => flow.progress(runId, msg, identity)
     }) });
@@ -164,6 +170,7 @@ export async function executeRun(flow, runId, extraRounds = 0) {
     }
     state = await activeUpdate(flow, runId, identity, (s) => {
       s.round += 1;
+      ensureRoundBudget(s);
       s.phase = "QUEUED";
       s.activity = `Codex 未通过，自动进入 Round ${s.round} 整改`;
       return s;
@@ -183,11 +190,13 @@ export async function executeRun(flow, runId, extraRounds = 0) {
 export async function controlRun(flow, runId, action, controllerToken, options = {}) {
   let state = await flow.getState(runId);
   if (!state) throw new Error("Unknown run.");
+  if (action === 'use_round_budget') return useRoundBudget(flow, runId, options.roundBudgetUpdate, controllerToken);
   if (action === 'record_progress') return recordProgress(flow, runId, options.recordUpdate, controllerToken);
   if (action === 'resume_next') return resumeNext(flow, runId, options.advanceRestore, controllerToken);
   if (action === "extend_budget") return extendRunBudget(flow, runId, options.budgetExtension, controllerToken);
   if (action === 'use_task_token_limit') return useTaskTokenLimit(flow, runId, options.tokenScopeUpdate, controllerToken);
   if (action === 'extend_rounds') return extendRunRounds(flow, runId, options.roundExtension, controllerToken);
+  if (action === 'update_handoff_limit') return updateHandoffLimit(flow, runId, options.handoffLimitUpdate, controllerToken);
   if (action === 'update_token_limit') return updateRunTokenLimit(flow, runId, options.tokenLimitUpdate, controllerToken);
   if (action === "use_execution_timeout") return useExecutionTimeLimit(flow, runId, options.timePolicyUpdate, controllerToken);
 
@@ -221,9 +230,22 @@ export async function controlRun(flow, runId, action, controllerToken, options =
       await requireRepository(flow, state);
       const priorCorrections = state.networkUsageCorrections?.length || 0;
       await reconcilePriorNetworkUsage(flow, runId, executionIdentity(state), state.lastRoundDir);
-      state = await flow.updateState(runId, (s) => {
-        if ((s.networkUsageCorrections?.length || 0) > priorCorrections && !budgetReason(s)) {
-          s.gateReason = 'ANTIGRAVITY_NOT_SUCCESS';
+      state = await flow.updateState(runId, async (s) => {
+        const proofFile = path.join(s.lastRoundDir, 'network-attempt.result.json');
+        const verified = s.networkUsageCorrections?.some(item => item.proof?.some(proof => proof.file === proofFile
+          && proof.lastStepIndex === s.lastExecution?.last_step_index
+          && JSON.stringify(proof.usage) === JSON.stringify(s.lastExecution?.usage)));
+        if (((s.networkUsageCorrections?.length || 0) > priorCorrections || verified) && !budgetReason(s)) {
+          if (s.lastExecution?.status === 'SUCCESS') {
+            // 预算检查早于最终报告落盘时，只复制已核验成功原始回执，不重做实施。
+            const reportFile = path.join(s.lastRoundDir, 'antigravity.result.json');
+            const text = JSON.stringify(s.lastExecution, null, 2);
+            try { await fs.writeFile(reportFile, text, { flag: 'wx' }); }
+            catch (error) {
+              if (error.code !== 'EEXIST' || JSON.stringify(JSON.parse(await fs.readFile(reportFile, 'utf8'))) !== JSON.stringify(s.lastExecution)) throw new Error('成功实施报告不一致，拒绝恢复');
+            }
+          }
+          s.gateReason = s.lastExecution?.status === 'SUCCESS' ? 'CUMULATIVE_USAGE_RECONCILED' : 'ANTIGRAVITY_NOT_SUCCESS';
           s.networkProgressRecovery = { identity: executionIdentity(s) };
           s.activity = '原始逐步用量确认重复加账，保留审计后恢复网络中断闸门';
         }
@@ -239,7 +261,7 @@ export async function controlRun(flow, runId, action, controllerToken, options =
       mode = continueMode(s);
       if (!mode) throw new Error("CONTINUE_FIX 仅用于当前节点执行中断或验收失败后的恢复。");
       await requireRepository(flow, s);
-      const budget = budgetReason(s);
+      const budget = usesRoundBudget(s) && ['retry_execution', 'retry_review'].includes(mode) ? null : budgetReason(s);
       if (budget) throw new Error(`总预算已耗尽：${budget}`);
       if (s.advanceRequest?.status === 'suspended') s.advanceRequest.status = s.advanceRequest.resumeStatus;
       const reason = s.gateReason;
@@ -262,6 +284,7 @@ export async function controlRun(flow, runId, action, controllerToken, options =
           };
         }
         if (!(reason === "SERVICE_RESTARTED" && s.interruptedPhase === "QUEUED")) s.round += 1;
+        ensureRoundBudget(s);
         // 中断会话可能累积旧错误，重试用新会话并通过提示保留待核查报告。
         s.antigravityConversationId = "";
       }
@@ -417,7 +440,7 @@ export async function recheckRun(flow, runId) {
       s.gateReason = review.verdict === "FAIL" ? "RECHECK_FAILED" : "CODEX_BLOCKED";
       s.activity = review.summary;
       s.completedTasks = Math.min(s.completedTasks, s.currentTaskIndex);
-      if (review.verdict === "FAIL") s.round += 1;
+      if (review.verdict === "FAIL") { s.round += 1; ensureRoundBudget(s); }
     }
     return s;
   });

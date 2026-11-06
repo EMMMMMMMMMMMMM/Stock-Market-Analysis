@@ -41,6 +41,26 @@ export function protectedPlanText(text) {
 
 async function restoreGate(flow, state) {
   const prior = state.repositoryBlock;
+  const request = state.reviewRequest;
+  const taskId = state.tasks?.[state.currentTaskIndex]?.id;
+  // 前序人工闸门残留不能覆盖当前节点已有的正式验收请求；严格绑定同轮退出与磁盘成功证据。
+  if (prior?.phase === 'WAITING_USER' && prior.gateReason === 'NODE_PASSED' && request) {
+    if (!(request.taskId === taskId && request.round === state.round
+    && request.roundDir === state.lastRoundDir && state.lastExecution?.status === 'SUCCESS'
+    && state.lastExecutor?.identity?.taskId === taskId
+    && state.lastExecutor.identity.round === state.round
+    && request.executionFile === path.join(request.roundDir, 'antigravity.result.json'))) {
+      throw new Error('当前节点验收身份或成功证据不匹配，保留版本阻塞。');
+    }
+    const result = JSON.parse(await fs.readFile(request.executionFile, 'utf8'));
+    if (result.status !== 'SUCCESS') throw new Error('当前节点磁盘实施证据未成功，不能恢复验收。');
+    state.phase = 'AWAITING_REVIEW';
+    state.gateReason = 'DIALOGUE_REVIEW_REQUIRED';
+    state.pendingAction = 'review';
+    state.activity = '已核对当前节点成功实施与退出证据，恢复原对话验收请求';
+    delete state.repositoryBlock;
+    return;
+  }
   if (prior && ["BLOCKED", "ERROR", "WAITING_USER", "AWAITING_REVIEW"].includes(prior.phase)
     && prior.gateReason !== "REPOSITORY_CHANGED") {
     Object.assign(state, prior);

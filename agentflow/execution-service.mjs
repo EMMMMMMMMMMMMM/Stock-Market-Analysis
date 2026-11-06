@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
+import { budgetExecutions } from './round-budget.mjs';
 import { projectAccessSpec, accessError } from "./project-access.mjs";
 import { withStateLock } from "./state-lock.mjs";
 import { executionIdentity, sameExecution } from "./execution-identity.mjs";
@@ -99,7 +100,7 @@ export async function startManaged(command, args, { cwd, key, identity }) {
       }
       if (s.executor) throw new Error("已有执行器，不能重复派发。");
       s.budget ||= { executions: 0 };
-      if (s.policy?.maxExecutions && s.budget.executions >= s.policy.maxExecutions) throw new Error("达到批次总执行次数上限。");
+      if (s.policy?.maxExecutions && budgetExecutions(s) >= s.policy.maxExecutions) throw new Error("达到当前额度范围的执行次数上限。");
       access = projectAccessSpec(cwd, s, args);
       s.executor = { executionId, identity: identity || executionIdentity(s), markerDir, pid: null, ownerPid: process.pid,
         kind, command, cleanupVersion: 2, startedAt: new Date().toISOString() };

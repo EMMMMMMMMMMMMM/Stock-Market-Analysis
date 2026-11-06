@@ -64,9 +64,9 @@ test('正式迁移核对真实逐次报告，保留闸门及全部计数，重�
   });
 }, 20000);
 
-test('新批默认按任务计额，经真实两节点推进不会清除旧节点与整批账', async () => {
+test('显式旧任务额度经真实两节点推进不会清除旧节点与整批账', async () => {
   await fixture(async ({ call, planPath, flow }) => {
-    const { runId } = await start(call, planPath, [task, { ...task, id: 'T002', dependsOn: ['T001'] }], { rotateChats: false });
+    const { runId } = await start(call, planPath, [task, { ...task, id: 'T002', dependsOn: ['T001'] }], { rotateChats: false, tokenLimitScope: 'task' });
     await ready(call, runId);
     let s = await flow.getState(runId);
     assert.equal(s.policy.tokenLimitScope, 'task');

@@ -157,3 +157,35 @@ test("核对进度不续期预算；恢复仍经过原墙钟预算闸门", async
     await env.call("agentflow_control", { runId, action: "stop" });
   });
 }, 20000);
+
+test.each(['正常', '轮次不匹配', '磁盘失败'])('前序人工闸门残留不能覆盖当前同轮已有的验收请求：%s', async (scenario) => {
+  await fixture(async ({ root, call, flow, planPath }) => {
+    const { runId } = await start(call, planPath);
+    await ready(call, runId);
+    const before = await flow.getState(runId);
+    const original = await fs.readFile(path.join(root, planPath), 'utf8');
+    const text = original + log;
+    await fs.writeFile(path.join(root, planPath), text);
+    await flow.updateState(runId, (s) => {
+      s.repositoryBlock = { phase: 'WAITING_USER', gateReason: 'NODE_PASSED' };
+      return s;
+    });
+    await assert.rejects(call('agentflow_review_context', { runId }), /REPOSITORY_CHANGED/);
+    const proof = { beforeHash: hash(original), afterHash: hash(text), evidence: '只追加文末实施记录，当前同轮验收请求和成功实施证据完整，旧人工闸门不得覆盖。' };
+    if (scenario === '轮次不匹配') await flow.updateState(runId, s => { s.reviewRequest.round++; return s; });
+    if (scenario === '磁盘失败') await fs.writeFile(before.reviewRequest.executionFile, JSON.stringify({status:'ERROR'}));
+    if (scenario !== '正常') {
+      await assert.rejects(call('agentflow_control', { runId, action: 'accept_changes', planUpdateVerified: proof }), /证据|身份/);
+      assert.equal((await flow.getState(runId)).phase, 'ERROR');
+      await call('agentflow_control', { runId, action: 'stop' });
+      return;
+    }
+    await call('agentflow_control', { runId, action: 'accept_changes', planUpdateVerified: proof });
+    const after = await flow.getState(runId);
+    assert.equal(after.phase, 'AWAITING_REVIEW');
+    assert.equal(after.reviewRequest.requestId, before.reviewRequest.requestId);
+    assert.deepEqual(after.budget, before.budget);
+    assert.equal(after.round, before.round);
+    await call('agentflow_control', { runId, action: 'stop' });
+  });
+}, 20000);

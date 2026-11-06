@@ -7,6 +7,7 @@ import { completedExecutionTimeout } from './execution-time.mjs';
 import { requireRepository } from './repository-guard.mjs';
 import { recordTaskUsage } from './task-token-budget.mjs';
 import { accumulateUsage } from './usage.mjs';
+import { ensureRoundBudget, recordRoundUsage } from './round-budget.mjs';
 import { protectedPlanText } from './plan-progress.mjs';
 import { reconcilePriorNetworkUsage } from './network-usage.mjs';
 
@@ -40,7 +41,14 @@ export async function runWithNetworkRetry({ flow, runId, identity, logDir, execu
   await reconcilePriorNetworkUsage(flow, runId, identity, logDir);
   const update = (operation) => updateExecution(flow, runId, identity, operation);
   let state = await update((s) => {
-    s.networkRetry = { consecutiveRetries: 0, totalRetries: 0, nextRetryAt: null, identity };
+    const page = ensureRoundBudget(s);
+    const sameRound = s.networkRetry?.identity?.taskId === identity.taskId && s.networkRetry.identity.round === identity.round;
+    if (!page || !sameRound) s.networkRetry = { consecutiveRetries: 0, totalRetries: page?.networkRetries || 0, nextRetryAt: null, identity };
+    else {
+      s.networkRetry.identity = identity;
+      s.networkRetry.connectedAt = null;
+      s.networkRetry.nextRetryAt = null;
+    }
     return s;
   });
   let conversationId = state.antigravityConversationId || null;
@@ -69,10 +77,14 @@ export async function runWithNetworkRetry({ flow, runId, identity, logDir, execu
       s.lastExecution = execution;
       s.tokenUsage = accumulateUsage(s.tokenUsage, execution);
       recordTaskUsage(s, identity.taskId, execution);
+      recordRoundUsage(s, execution);
       s.budget.unknownUsage = !(Number.isFinite(execution.usage?.total_tokens) && execution.usage.total_tokens >= 0) || s.budget.unknownUsage || false;
       if (execution.status === 'SUCCESS') s.networkRetry.consecutiveRetries = 0;
       return s;
     });
+    // 成功的跨轮接续也可能返回会话累计用量，预算判定前先按原始事件核账。
+    await reconcilePriorNetworkUsage(flow, runId, identity, logDir);
+    state = await flow.getState(runId);
     const reason = budgetReason(state);
     if (reason) { await update((s) => blockBudget(s, reason)); return null; }
     if (!isRetryableInterruption(execution, !!state.networkRetry.connectedAt) || completedExecutionTimeout(state)
@@ -87,6 +99,8 @@ export async function runWithNetworkRetry({ flow, runId, identity, logDir, execu
     await update((s) => {
       s.networkRetry.consecutiveRetries = retry;
       s.networkRetry.totalRetries += 1;
+      const page = ensureRoundBudget(s);
+      if (page) page.networkRetries += 1;
       s.networkRetry.nextRetryAt = deadline;
       s.networkRetry.lastError = execution.error;
       s.activity = `网络中断，30秒后自动重连（${retry}/${NETWORK_RETRY_LIMIT}）`;

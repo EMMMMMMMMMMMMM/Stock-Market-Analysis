@@ -1,4 +1,5 @@
 import { tokenBudget } from './task-token-budget.mjs';
+import { currentRoundBudget, usesRoundBudget } from './round-budget.mjs';
 import { continueMode } from "./recovery.mjs";
 import { activeTask } from "./node-history.mjs";
 
@@ -16,7 +17,7 @@ function allowedActions(state) {
   if (state.phase === "BLOCKED" || state.phase === "ERROR") {
     if (state.gateReason === "REPOSITORY_CHANGED") return ["accept_changes", "details", "stop"];
     if (state.gateReason === "STALLED_FAILURES") return ["resolve_stalled", "details", "stop"];
-    if (state.gateReason === 'MAX_TOKENS') return ['update_token_limit', 'details', 'stop'];
+    if (state.gateReason === 'MAX_TOKENS') return continueMode(state) ? ['continue_fix', 'details', 'stop'] : ['use_round_budget', 'update_token_limit', 'details', 'stop'];
     if (state.gateReason === 'MAX_REVIEW_ROUNDS' && !continueMode(state)) return ['extend_rounds', 'details', 'stop'];
     return continueMode(state) ? ["continue_fix", "details", "stop"] : ["details", "stop"];
   }
@@ -32,6 +33,7 @@ export function publicState(state) {
   const task = activeTask(state);
   return {
     runId: state.runId,
+    ...(usesRoundBudget(state) ? { roundBudget: currentRoundBudget(state) || null } : {}),
     plan: { title: state.planTitle, path: state.planPath },
     phase: state.phase,
     agent: phaseAgent(state.phase),
@@ -51,7 +53,7 @@ export function publicState(state) {
       nextRetryAt: state.networkRetry.nextRetryAt,
       connectedAt: state.networkRetry.connectedAt || null
     } : null,
-    roundLimit: state.roundLimit || task?.maxRounds || null,
+    roundLimit: usesRoundBudget(state) ? null : state.roundLimit || task?.maxRounds || null,
     acceptedVersion: state.acceptedVersion || null,
     finalReviewPassed: !!state.finalReviewPassed,
     policy: state.policy || null,

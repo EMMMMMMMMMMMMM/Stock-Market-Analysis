@@ -1,4 +1,5 @@
 import { continueAdvanceAfterPass } from './advance-request.mjs';
+import { ensureRoundBudget, reviewRoundLimit } from './round-budget.mjs';
 import path from "node:path";
 import crypto from "node:crypto";
 import { snapshotGit } from "./engine-support.mjs";
@@ -137,13 +138,15 @@ export async function submitReview(flow, runId, requestId, input, controllerToke
         s.gateReason = "CODEX_BLOCKED";
         s.activity = review.summary;
       } else {
+        const stalled = recordFailure(s, review, current.fingerprint);
         s.round += 1;
-        const limit = s.roundLimit || task.maxRounds || flow.config.maxReviewRounds;
+        ensureRoundBudget(s);
+        const limit = reviewRoundLimit(s, task.maxRounds || flow.config.maxReviewRounds);
         s.phase = s.round > limit ? "BLOCKED" : "QUEUED";
         s.pendingAction = "execute";
         s.gateReason = s.round > limit ? "MAX_REVIEW_ROUNDS" : "";
         s.activity = s.round > limit ? "达到自动整改上限，等待用户决定" : `Codex 未通过，自动进入第 ${s.round} 轮整改`;
-        if (recordFailure(s, review, current.fingerprint) && s.phase === "QUEUED") {
+        if (stalled && s.phase === "QUEUED") {
           s.failureProgress.snapshot = current;
           s.failureProgress.relevantFiles = review.repairPlan?.changes?.map((item) => item.file) || [];
           s.phase = "BLOCKED"; s.gateReason = "STALLED_FAILURES";

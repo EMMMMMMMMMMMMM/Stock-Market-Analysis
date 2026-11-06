@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import fssync from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { ensureRoundBudget } from './round-budget.mjs';
 import { findExecutable, snapshotGit } from "./engine-support.mjs";
 import { preparePlan } from "./preparation.mjs";
 import { reviewContext, submitReview } from "./review-service.mjs";
@@ -299,6 +300,7 @@ export class AgentFlow {
       authorization: { at: now(), source: policy?.authorizationSource || "用户在当前Codex对话选定计划并确认开始", autoAdvance: !!policy?.autoAdvance },
       timeline: [{ at: now(), type: "run_started", message: "AgentFlow 已启动" }]
     };
+    ensureRoundBudget(state);
     state.repository = await repositoryVersion(this, state);
     state.approvedPlanContractHash = state.repository.planContractHash;
     state.approvedPlanFile = path.join(this.runtimeDir, "runs", runId, "approved-plan.md");
