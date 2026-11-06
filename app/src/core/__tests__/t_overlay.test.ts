@@ -1,8 +1,7 @@
 /**
  * 做T 状态回放纯函数单元测试（k3/j5 方案，2026-09-01）：
  * 覆盖默认参数（k=0.03/j=0.05）、锚定口径（入场日开盘）、买卖状态机、
- * 多轮计数、窗口截断（truncated）、边界保护；
- * 与回测引擎的同构性由 scripts/verify_t_overlay.mjs 端到端验证（354 笔逐笔对比）
+ * 多轮计数、窗口截断（truncated）与边界保护。
  */
 import { describe, expect, test } from 'vitest';
 import { tOverlay } from '../indicators';
