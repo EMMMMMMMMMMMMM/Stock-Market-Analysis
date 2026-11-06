@@ -163,6 +163,45 @@ macOS未接入终止通道的原生成员会留下阻塞标记，即使之后自
 
 ### 节点独立Token额度（2026-11-03用户要求）
 
-新运行默认policy.tokenLimitScope=task，缺字段旧批仍为batch。每个任务独立使用maxTotalTokens额度；切换到新任务后展示完整额度，同节点重试、对话接力及历史节点复验继续累计该节点用量，TFINAL独立。tokenUsage总账与执行次数从不清零，状态tokenBudget展示范围、任务、已用及剩余。
+历史版本默认policy.tokenLimitScope=task，现仅显式task或迁移前旧批适用；缺字段旧批仍为batch。每个任务独立使用maxTotalTokens额度；切换到新任务后展示完整额度，同节点重试、对话接力及历史节点复验继续累计该节点用量，TFINAL独立。tokenUsage总账与执行次数从不清零，状态tokenBudget展示范围、任务、已用及剩余。
 
 旧批用agentflow_control(action=use_task_token_limit,tokenScopeUpdate={confirm:true,expectedScope:"batch",authorizationSource})正式迁移；须退出确认、凭据及仓库匹配，逐次network-attempt报告重建的分任务总和与原总账完全一致，未知／缺失／不一致拒绝。保留原额度与其他闸门，不派发模型。达到当前节点额度时追加上限按节点已用量核对。网络去重同步调整所属任务账。迁移后仍须单独登记已获授权的追加轮次，不能借迁移绕过轮次保护。
+
+### 单次接力上限追加（2026-11-04）
+
+用户明确授权仅追加一次时，使用`agentflow_control(action="update_handoff_limit",handoffLimitUpdate={confirm:true,expectedLimit:6,maxHandoffs:7,authorizationSource})`。要求MAX_HANDOFFS、执行器退出已确认、原上限与已用次数匹配、原待办动作明确且其他预算未耗尽。锁内保存授权审计，只准备原动作交接，不启动模型；第7次在新对话正式claim时才计入。保留runId、节点、轮次、执行次数、Token和时间策略，不直接改state或全局默认。重复、越界、无授权及退出未确认均拒绝。旧stdio须重连加载新参数。
+
+
+### 每轮独立额度及重试计数（2026-11-05）
+
+**每轮独立计数（2026-11-04用户明确，2026-11-05实现）**：新批默认tokenLimitScope=round；新节点和同节点新一轮均重新获得完整Token额度，轮内执行次数、网络重试及失败计数归零。历史round序号、总Token及总执行次数继续累计审计，不用于新策略跨轮阻断。同轮接力/重连不刷新额度；本轮内部连续网络失败仍最多重试3次。聊天轮换、退出确认与PASS人工闸门保留。旧task/batch经use_round_budget正式迁移，不直接改state、不派发模型；迁移当前轮占用保留，下一轮才重置。
+
+正式迁移参数：agentflow_control(action="use_round_budget",roundBudgetUpdate={confirm:true,expectedScope:"task"或"batch",authorizationSource})。核对控制凭据、原作用域、退出和仓库；拒绝重复/无授权/退出未确认/仓库变化。仅登记策略与历史计数快照，不提高单轮额度、不派发模型。新round不受历史maxRounds阻断；round仅作历史编号，状态roundLimit=null，roundBudget展示本轮计数，tokenUsage与budget.executions展示累计总账。旧显式task/batch保留extend_rounds等原保护。
+
+CLI原有--print-timeout 30m已改为0，由原生执行器的单次1小时策略统一监管，避免半小时提前中断。须新建stdio连接加载修改。仅流程变更，不代表T007已通过或自动恢复。
+
+## 每份计划完整验收后的缓存清理
+
+整份计划的实施、独立验收及适用的 TFINAL 全部通过后，已获准归档并迁入已实现目录，或用户明确说明该计划已验收完毕，即进入该计划的缓存清理。用户确认验收可先于归档，原计划文档继续有效。单节点 PASS、终止或配额阻塞均不能替代完整验收。
+
+在项目根目录运行下列预览命令，`--plan` 使用完整计划路径。已归档用 `--basis archived`，用户确认验收完毕且文档仍留在原处时用 `--basis confirmed`。
+
+```sh
+node agentflow/plan-cache-cleanup.mjs \
+  --plan 'docs/已实现的计划/设计方案_示例.md' --basis archived
+```
+
+预览返回文件清单、字节数及 `digest`。获得用户对本次清单的确认后，使用同一计划和依据，带上 `--confirm <digest>` 与 `--authorization '<实际用户确认记录>'` 执行。运行状态、计划、引用或候选清单变化时重新预览。程序在状态锁内校验，逐项记录清理，回执位于 `.agentflow/cache-cleanup/`。
+
+全项目批次均已结束且执行器为空时，可在预览和执行时同时传 `--include-local-artifacts`，盘点 `.agentflow/validation/` 中无正式引用的生成文件，包括任务拆分副本、重试记录、日志、补丁和截图。其他计划的输出及正式裁定、完整性回执和验收文档继续保留。
+
+- 仅匹配同一计划在待实现与已实现目录下的完整相对路径。所有同计划运行须已结束，且最新运行的全节点与适用的最终验收通过。
+- 候选包括该计划可重建的预编译工作流和验收条款副本、已结束运行中的临时补丁、状态快照、实施提示词及调试日志。接力目录内无引用的 `handoff-*` 与 `claim-*` 补丁和状态快照也纳入候选。
+- `.agentflow/claims/` 中的请求、领取凭据和响应，仅在可唯一归属该计划已结束批次且无引用时纳入清理。保留归属不明、线索冲突或仍有引用的资料。
+- 已结束批次中身份匹配且无引用的交接包，以及可辨识为本计划临时自测或工具输出的结构化文件，也纳入清理。自测原始记录被正式证据引用时保留。
+- 引用优先按完整路径核对。仅有短文件名时，结合明确的批次和轮次定位，仍有歧义时保留所有可能目标。
+- 验收报告同一行给出目录和短截图名时，按目录定位截图。通用脚本写出的同名输出和模型执行流水中出现的路径不形成正式证据引用。
+- 沿保留记录的引用链保护证据。仅在同批可清理文件之间出现的引用，随清单一次收口。
+- 保留原计划和批准原文、正式裁定、`state.json`、仍被引用的文件、锁入口和 Git 已跟踪文件。共享 `.agentflow/validation/` 中用途未明的证据继续保留。其他计划、应用源码和生产数据均不进入候选。
+- 清理前须确认运行已结束且执行器为空。内核锁在锁持有者退出时释放，`.mutex` 文件保留为后续操作共用的锁入口。
+- 旧计划缺少可核对的正式记录时，先补证据再清理。日常验收和 TFINAL 不自动触发删除。
