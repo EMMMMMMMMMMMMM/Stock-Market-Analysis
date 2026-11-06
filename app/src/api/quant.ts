@@ -11,14 +11,10 @@ import type {
 } from '../core/quant';
 
 const API_BASE = '/api/quant';
-const FALLBACK_BASE = 'http://localhost:3210/api/quant';
 
 async function safeFetch(endpoint: string, options?: RequestInit): Promise<Response | null> {
   try {
-    const res = await fetch(`${API_BASE}${endpoint}`, options).catch(() => {
-      if (options?.signal?.aborted) return null;
-      return fetch(`${FALLBACK_BASE}${endpoint}`, options).catch(() => null);
-    });
+    const res = await fetch(`${API_BASE}${endpoint}`, options).catch(() => null);
     return res;
   } catch {
     return null;

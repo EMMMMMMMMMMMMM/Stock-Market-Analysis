@@ -1,6 +1,6 @@
 /**
  * 轻量量化 + AI 分析闭环 v2.2 - 核心抽屉组件 (AIAnalysisDrawer)
- * 依据 docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md
+ * 依据 docs/已实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md
  * 统一调度 8 个 Tab，严格三态渲染，固定诊断快照防高频重算重存
  */
 
@@ -11,12 +11,10 @@ import {
   buildAnalysisSnapshot, determineQuantStage, determineQuantResonance, resolveBenchmarkForTarget,
   computeAlignedReturnsAndRS, computeAlignedSectorRS, getShanghaiMarketSession, toShanghaiDate,
   checkDailyKCompletion, evaluateVolumeRatios, computeSectorCloseVolumeRatio, resolveSessionVolumeRatio,
-  evaluateStockRoleScores, computeTurnoverContribution, computeMarketCapPercentileFromMembers,
-  computeContinuity10dFromBars, computeTrendStabilityFromBars, computeSectorSyncDetailsFromBars,
+  resolveSectorRoleMetrics,
   isEtfCode, dailyBarFingerprint, type AIAnalysisRequest, type AnalysisSnapshot, type DailyBar, type QuantMetrics,
 } from '../../core/quant';
 import type { IntradayItem } from '../../core/types';
-import { saveSnapshotApi } from '../../api/quant';
 import { fetchBoardOverview, fetchSectorDailyKLine, fetchKLine } from '../../api/market';
 import { fetchFullSectorConstituents } from '../../api/marketPanels';
 import { useSnapshotPersistence } from '../../hooks/useSnapshotPersistence';
@@ -73,6 +71,8 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
   intradayBarsRef.current = intradayBars;
   const currentPriceRef = useRef<number | undefined>(currentPrice);
   currentPriceRef.current = currentPrice;
+  const sectorResolveStatusRef = useRef(sectorResolveStatus);
+  sectorResolveStatusRef.current = sectorResolveStatus;
   const persistCloseSnapshot = useSnapshotPersistence(request?.targetId);
 
   const generateOrLoadSnapshot = useCallback(async () => {
@@ -250,42 +250,24 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
             sectorConstituentsStatus = 'incomplete';
             roleScoreMissingFields = [fullSec.incompleteReason || '板块成分股数据不完整'];
           } else if (fullSec.members.length > 0) {
-            const stockClean = request.targetId.replace(/^(sh|sz|bj)/i, '');
-            const member = fullSec.members.find((m) => m.code === stockClean);
-            const stockAmt = member?.amount ?? 0;
-            turnoverContributionPct = computeTurnoverContribution(stockAmt, fullSec.totalSectorAmount);
-            const caps = fullSec.members.map((m) => m.marketCap);
-            marketCapPercentile = member ? computeMarketCapPercentileFromMembers(member.marketCap, caps) : null;
-            const continuity10d = computeContinuity10dFromBars(barsForMetrics);
-            const trendStability = computeTrendStabilityFromBars(barsForMetrics);
-
-            const syncDetails = computeSectorSyncDetailsFromBars(barsForMetrics, sectorBars, 5);
-            sectorSyncVal = syncDetails.syncPct;
-            sectorSyncAlignedDays = syncDetails.alignedDays;
-
-            const isNewHigh20d = metricCount >= 20 ? barsForMetrics.slice(-20).every((b) => (metricLatestBar?.close ?? 0) >= b.close) : null;
-            const isLimitUp = member ? member.changePct >= (stockClean.startsWith('30') || stockClean.startsWith('68') ? 19.5 : 9.5) : false;
-
-            realHasLeader = fullSec.members.some((m) => m.changePct >= 9.5);
-
-            // 调用严谨身位打分评估函数（已解耦龙头与中军分独立性）
-            const vsSectorRs5d = (ret5d !== null && realSectorReturn5d !== null) ? +(ret5d - realSectorReturn5d).toFixed(2) : null;
-            const evaluated = evaluateStockRoleScores({
-              vsSectorRs5d,
-              continuity10d,
-              turnoverContributionPct,
-              rankStability: null, // 东财直连未提供跨日横截面历史排名时序序列，严格标明缺项
-              isNewHigh20d,
-              isLimitUp,
-              marketCapPercentile,
-              trendStability,
-              sectorSync: sectorSyncVal,
+            const roleMetrics = resolveSectorRoleMetrics({
+              targetId: request.targetId,
+              members: fullSec.members,
+              totalSectorAmount: fullSec.totalSectorAmount,
+              barsForMetrics,
+              sectorBars,
+              ret5d,
+              realSectorReturn5d,
             });
-
-            leaderScore = evaluated.leaderScore;
-            centerScore = evaluated.centerScore;
-            suggestedRole = evaluated.suggestedRole;
-            roleScoreMissingFields = evaluated.missingFields;
+            turnoverContributionPct = roleMetrics.turnoverContributionPct;
+            marketCapPercentile = roleMetrics.marketCapPercentile;
+            sectorSyncVal = roleMetrics.sectorSyncVal;
+            sectorSyncAlignedDays = roleMetrics.sectorSyncAlignedDays;
+            realHasLeader = roleMetrics.realHasLeader;
+            leaderScore = roleMetrics.leaderScore;
+            centerScore = roleMetrics.centerScore;
+            suggestedRole = roleMetrics.suggestedRole;
+            roleScoreMissingFields = roleMetrics.roleScoreMissingFields;
           }
         } catch {
           sectorConstituentsStatus = 'source_failed';
@@ -385,19 +367,23 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
 
       setSnapshot(built);
 
-      // 异步持久化到服务端 SQLite：仅在盘中快照或已确认收盘完结时落库，严禁未完结收盘数据伪装保存
-      const shouldPersist = session === 'intraday' || (session === 'close' && isFullDayArrived);
+      // 异步持久化到服务端 SQLite：仅在盘中有效分钟就绪或已确认收盘完结且非数据加载中途时落库，严禁未完结数据伪装保存
+      const isCloseScanPending = session === 'close' && !serverCloseScanDate;
+      const curSectorStatus = sectorResolveStatusRef.current ?? sectorResolveStatus;
+      const isSectorStillLoading = !isTargetEtf && (
+        curSectorStatus === 'loading' ||
+        (!secCode && curSectorStatus !== 'no_sector' && curSectorStatus !== 'source_failed') ||
+        sectorConstituentsStatus === 'loading'
+      );
+      const isIntradayPending = session === 'intraday' && validIntradayBars.length === 0;
+      const shouldPersist = (session === 'intraday' ? !isIntradayPending : (session === 'close' && isFullDayArrived && !isCloseScanPending)) && !isSectorStillLoading;
       if (shouldPersist && thisReqId === reqIdRef.current && built.targetId === request?.targetId) {
-        if (session === 'close') {
-          persistCloseSnapshot(built, dailyBarFingerprint(latestBar), serverCloseScanDate, (savedId) => {
-            if (thisReqId !== reqIdRef.current) return;
-            // 重用真实已存ID供历史查询，保留本次上下文ID隔离刷新前的答案
-            setSnapshot((current) => current?.contextId === built.contextId
-              ? Object.freeze({ ...current, snapshotId: savedId }) : current);
-          });
-        } else {
-          saveSnapshotApi(built).catch(() => {});
-        }
+        persistCloseSnapshot(built, dailyBarFingerprint(latestBar), serverCloseScanDate, (savedId) => {
+          if (thisReqId !== reqIdRef.current) return;
+          // 重用真实已存ID供历史查询，保留本次上下文ID隔离刷新前的答案
+          setSnapshot((current) => current?.contextId === built.contextId
+            ? Object.freeze({ ...current, snapshotId: savedId }) : current);
+        });
       }
     } catch (err: any) {
       if (thisReqId === reqIdRef.current) {
@@ -556,6 +542,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       style={{ maxWidth: '100vw' }}
       open={open}
       onClose={onClose}
+      destroyOnClose={true}
       styles={{
         header: { background: '#141824', borderBottom: '1px solid #2d3748' },
         body: { background: '#0b0e17', padding: '16px 20px', color: '#e2e8f0' },

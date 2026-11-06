@@ -1,6 +1,6 @@
 /**
  * 轻量量化 + AI 分析闭环 v2.2 - 身位打分评估与缺项标明引擎
- * 依据 docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md
+ * 依据 docs/已实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md
  * 纯量化逻辑计算，无 DOM / UI 副作用，严禁填入固定数字伪造评分
  */
 
@@ -273,4 +273,113 @@ export function computeSectorSyncFromBars(
   days = 5
 ): number | null {
   return computeSectorSyncDetailsFromBars(stockBars, sectorBars, days).syncPct;
+}
+
+export interface SectorConstituentMember {
+  code: string;
+  name?: string;
+  amount: number;
+  marketCap: number;
+  changePct: number;
+}
+
+export interface ResolveSectorRoleParams {
+  targetId: string;
+  members: SectorConstituentMember[];
+  totalSectorAmount: number;
+  barsForMetrics: { close: number; date?: string; tradeDate?: string }[];
+  sectorBars: { close: number; date?: string; tradeDate?: string }[];
+  ret5d: number | null;
+  realSectorReturn5d: number | null;
+}
+
+export interface ResolvedSectorRoleMetrics {
+  turnoverContributionPct: number | null;
+  marketCapPercentile: number | null;
+  sectorSyncVal: number | null;
+  sectorSyncAlignedDays: number | null;
+  realHasLeader: boolean;
+  leaderScore: number | null;
+  centerScore: number | null;
+  suggestedRole: 'leader' | 'center' | 'follower' | 'independent' | 'unknown';
+  roleScoreMissingFields: string[];
+}
+
+/**
+ * 严谨身位及板块特征解析引擎：
+ * 从真实成分列表解析目标标的成分定位，计算市值分位、成交额贡献率、同步率与领涨/中军评分。
+ * 核心红线：若标的不在成分中，严禁计算市值分位与成交额占比，评分挂起并明确标明不在成分列表中，身位判定保持 unknown。
+ */
+export function resolveSectorRoleMetrics(
+  params: ResolveSectorRoleParams
+): ResolvedSectorRoleMetrics {
+  const {
+    targetId,
+    members,
+    totalSectorAmount,
+    barsForMetrics,
+    sectorBars,
+    ret5d,
+    realSectorReturn5d,
+  } = params;
+
+  const stockClean = targetId.replace(/^(sh|sz|bj)/i, '');
+  const member = members.find((m) => m.code === stockClean);
+  const realHasLeader = members.some((m) => m.changePct >= 9.5);
+
+  const syncDetails = computeSectorSyncDetailsFromBars(barsForMetrics, sectorBars, 5);
+  const sectorSyncVal = syncDetails.syncPct;
+  const sectorSyncAlignedDays = syncDetails.alignedDays;
+
+  // 标的不在成分中：严格不制造市值分位与成交额贡献数值，身位保持 unknown，明确记录缺项
+  if (!member) {
+    return {
+      turnoverContributionPct: null,
+      marketCapPercentile: null,
+      sectorSyncVal,
+      sectorSyncAlignedDays,
+      realHasLeader,
+      leaderScore: null,
+      centerScore: null,
+      suggestedRole: 'unknown',
+      roleScoreMissingFields: ['当前标的不在所属板块成分股列表中'],
+    };
+  }
+
+  const stockAmt = member.amount ?? 0;
+  const turnoverContributionPct = computeTurnoverContribution(stockAmt, totalSectorAmount);
+  const caps = members.map((m) => m.marketCap);
+  const marketCapPercentile = computeMarketCapPercentileFromMembers(member.marketCap, caps);
+  const continuity10d = computeContinuity10dFromBars(barsForMetrics);
+  const trendStability = computeTrendStabilityFromBars(barsForMetrics);
+
+  const metricCount = barsForMetrics.length;
+  const metricLatestBar = metricCount > 0 ? barsForMetrics[metricCount - 1] : null;
+  const isNewHigh20d = metricCount >= 20 ? barsForMetrics.slice(-20).every((b) => (metricLatestBar?.close ?? 0) >= b.close) : null;
+  const isLimitUp = member.changePct >= (stockClean.startsWith('30') || stockClean.startsWith('68') ? 19.5 : 9.5);
+
+  const vsSectorRs5d = (ret5d !== null && realSectorReturn5d !== null) ? +(ret5d - realSectorReturn5d).toFixed(2) : null;
+  const evaluated = evaluateStockRoleScores({
+    vsSectorRs5d,
+    continuity10d,
+    turnoverContributionPct,
+    rankStability: null, // 东财直连未提供跨日横截面历史排名时序序列，严格标明缺项
+    isNewHigh20d,
+    isLimitUp,
+    marketCapPercentile,
+    trendStability,
+    sectorSync: sectorSyncVal,
+  });
+
+  return {
+    turnoverContributionPct,
+    marketCapPercentile,
+    sectorSyncVal,
+    sectorSyncAlignedDays,
+    realHasLeader,
+    leaderScore: evaluated.leaderScore,
+    centerScore: evaluated.centerScore,
+    suggestedRole: evaluated.suggestedRole,
+    roleScoreMissingFields: evaluated.missingFields,
+  };
 }

@@ -9,10 +9,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { openIsolatedQuantDb } from './helpers/isolatedQuantDb.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
+const { getSnapshotById } = openIsolatedQuantDb();
 
 const {
   runBatchAnalysis,
@@ -20,8 +22,6 @@ const {
   evaluateReviewStatus,
   atomicMergeWorkbenchPlans,
 } = require('../quant/batchAnalyzer.js');
-
-const { getSnapshotById } = require('../quant/db.js');
 
 test('server/quant/batchAnalyzer: 批量分析与安全隔离测试', async (t) => {
   const tmpWbFile = path.join(__dirname, `tmp_wb_${Date.now()}.json`);

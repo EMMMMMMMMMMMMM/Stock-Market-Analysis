@@ -14,6 +14,14 @@ export default defineConfig({
       '/api': {
         target: process.env.VITE_API_TARGET || 'http://localhost:3210',
         changeOrigin: true,
+        configure: proxy => {
+          proxy.on('proxyReq', (proxyReq, req) => {
+            if (req.url?.startsWith('/api/model-settings') || req.url?.startsWith('/api/llm')) {
+              // 覆盖客户端伪造的转发头，让后端核验真实浏览器连接地址。
+              proxyReq.setHeader('X-StockRadar-Client-Address', req.socket.remoteAddress || 'unknown');
+            }
+          });
+        },
       },
       // 东财个股新闻直连代理：np-listapi 的 WAF 拦外域 Referer（浏览器发起时带
       // localhost 来源会被 567 秒拒），转发时覆盖为东财自家页面来源；

@@ -119,22 +119,23 @@ export async function getJSON<T>(url: string, init?: RequestInit): Promise<T> {
 
 /**
  * 东财行情主机：实时版 push2 在部分网络下对浏览器直连返回 ERR_EMPTY_RESPONSE，
- * 自动回退到 15 分钟延迟版 push2delay（字段结构相同，盘后数据一致）
+ * 优先采用稳定的 push2delay（字段结构相同，无连接重置风险），两源自动互备回退
  */
-const EM_HOSTS = ['https://push2.eastmoney.com', 'https://push2delay.eastmoney.com'];
+const EM_HOSTS = ['https://push2delay.eastmoney.com', 'https://push2.eastmoney.com'];
 let emHostIdx = 0;
 
 export async function emGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   let firstErr: unknown;
-  for (let i = 0; i < EM_HOSTS.length; i++) {
+  for (let attempt = 0; attempt < EM_HOSTS.length; attempt++) {
+    const idx = (emHostIdx + attempt) % EM_HOSTS.length;
     try {
-      const r = await fetch(EM_HOSTS[i] + path, { signal });
+      const r = await fetch(EM_HOSTS[idx] + path, { signal });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      emHostIdx = i;
+      emHostIdx = idx;
       return (await r.json()) as T;
     } catch (e) {
       if (signal?.aborted) throw e; // 主动取消不算源不可达，不触发备源回退
-      if (i === 0) firstErr = e;
+      if (attempt === 0) firstErr = e;
     }
   }
   throw firstErr ?? new Error('行情接口不可达');
@@ -296,6 +297,15 @@ async function emKLineBySecid(secid: string, period: KPeriod, count: number, sig
 
 export async function fetchKLine(code: string, period: KPeriod = 'day', count = 320, signal?: AbortSignal): Promise<KLineItem[]> {
   if (isGlobalCode(code)) return emKLineBySecid(code, period, count, signal);
+  // 在浏览器环境下，腾讯接口缺少 Access-Control-Allow-Origin，浏览器直连必产生 CORS 报错；
+  // 优先使用东财 push2his（天然支持 CORS，数据同源且完整），异常时回退腾讯
+  if (typeof window !== 'undefined') {
+    try {
+      return await emKLineBySecid(secidOf(code), period, count, signal);
+    } catch {
+      // 回退腾讯
+    }
+  }
   const sym = txSymOf(code);
   const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${period},,,${count},qfq`;
   try {
@@ -312,9 +322,12 @@ export async function fetchKLine(code: string, period: KPeriod = 'day', count = 
       volume: +r[5],
     }));
   } catch (e) {
-    // 周K/月K 腾讯失败时回退东财：日线聚合降级只有 ~66 根周K，不足 V4.1 引擎 64 根暖机 + MACD 收敛，周K 信号会整体消失
-    if (period !== 'day') return emKLineBySecid(secidOf(code), period, count, signal);
-    throw e;
+    // 腾讯失败时全周期回退东财：确保日K/周K/月K在腾讯不可用或 501 时自动恢复，杜绝日K拉取失败阻塞全链路
+    try {
+      return await emKLineBySecid(secidOf(code), period, count, signal);
+    } catch {
+      throw e;
+    }
   }
 }
 
@@ -323,28 +336,8 @@ export async function fetchDailyKLine(code: string, count = 320, signal?: AbortS
   return fetchKLine(code, 'day', count, signal);
 }
 
-/** 板块总览行情（含板块涨跌幅及全量上涨/下跌家数，无分页截断） */
-export async function fetchBoardOverview(boardCode: string, signal?: AbortSignal): Promise<{ changePct: number; upCount: number; downCount: number } | null> {
-  const clean = boardCode.replace(/^90\./, '');
-  interface BoardQuoteResp {
-    data?: {
-      f3?: number;   // 涨跌幅 %
-      f104?: number; // 全板块上涨家数
-      f105?: number; // 全板块下跌家数
-    };
-  }
-  try {
-    const res = await emGet<BoardQuoteResp>(`/api/qt/stock/get?secid=90.${clean}&fields=f3,f104,f105`, signal);
-    if (!res.data) return null;
-    return {
-      changePct: res.data.f3 ?? 0,
-      upCount: res.data.f104 ?? 0,
-      downCount: res.data.f105 ?? 0,
-    };
-  } catch {
-    return null;
-  }
-}
+/** 板块总览行情（独立模块委托，复用严格主备双源策略与有限数值校验，缺上涨下跌数返回不可用） */
+export { fetchBoardOverview, type BoardOverview } from './sectorRealtimeQuote';
 
 /** 板块日 K（东财 push2his，直查板块指数 90.BKxxxx，用于同窗口多日收益计算） */
 export async function fetchSectorDailyKLine(boardCode: string, count = 10, signal?: AbortSignal): Promise<KLineItem[]> {
@@ -475,7 +468,7 @@ interface EmTrendsResp {
 /** 全球品种分时（东财 trends2 按 secid 直查；外汇均价列为 0 时回退现价） */
 async function emGlobalIntraday(code: string, signal?: AbortSignal): Promise<IntradayItem[]> {
   const j = await getJSON<EmTrendsResp>(
-    `https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=${code}&ndays=1&iscr=0&fields1=f1,f2,f3,f7,f8&fields2=f51,f53,f56,f57,f58`,
+    `https://push2delay.eastmoney.com/api/qt/stock/trends2/get?secid=${code}&ndays=1&iscr=0&fields1=f1,f2,f3,f7,f8&fields2=f51,f53,f56,f57,f58`,
     { signal },
   );
   const rows = j.data?.trends ?? [];
@@ -575,9 +568,9 @@ export async function fetchFundFlow(code: string, lmt = 5, signal?: AbortSignal)
   const fields2 = 'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65';
   const path = `/api/qt/stock/fflow/daykline/get?secid=${secid}&lmt=${lmt}&klt=101&fields1=f1,f2,f3,f7&fields2=${fields2}`;
 
-  // 尝试 push2his（完整历史）
+  // 尝试 push2delay（完整历史）
   try {
-    const j = await getJSON<EmFflowResp>('https://push2his.eastmoney.com' + path, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) });
+    const j = await getJSON<EmFflowResp>('https://push2delay.eastmoney.com' + path, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) });
     const lines = j.data?.klines;
     if (Array.isArray(lines) && lines.length > 0) {
       return { data: parseFflowLines(lines), real: true };

@@ -21,7 +21,7 @@ const REPORTS_FILE = path.join(DATA_DIR, 'reports.json');
 
 /**
  * 启动时加载 server/.env（存在则解析 KEY=VALUE 注入 process.env，不引入 dotenv 依赖）
- * LLM 的 DEEPSEEK_API_KEY 等敏感信息只落在此文件（已被 .gitignore 排除），前端与仓库均不出现
+ * 运行参数从本地配置加载；DeepSeek密钥由独立模块从系统钥匙串读取
  */
 (function loadEnv() {
   const envFile = path.join(__dirname, '.env');
@@ -68,7 +68,17 @@ function save(db) {
 }
 
 const app = express();
+const { createSettingsRouter, rejectIsolatedModelSettings } = require('./llm/settingsRouter');
+const { isIsolatedBackendMode } = require('./llm/isolation');
+const { createLlmRouter } = require('./llm/router');
+const { hideSensitiveErrors } = require('./llm/errors');
+const isolatedLlm = isIsolatedBackendMode();
+app.use(rejectIsolatedModelSettings);
 app.use(cors());
+if (isolatedLlm) {
+  app.use(createLlmRouter());
+  app.use(hideSensitiveErrors);
+}
 app.use(express.json());
 const { createEtfHoldingsRouter } = require('./etfHoldingsRouter');
 const { createAnnouncementsRouter } = require('./companyAnnouncementsRouter');
@@ -399,6 +409,9 @@ async function sendPushText(title, desp) {
  * 加载失败仅标记引擎不可用（/api/engine/status 可查），主服务照常运行
  */
 const engineReady = (async () => {
+  if (process.env.DISABLE_ENGINE === 'true') {
+    return null;
+  }
   try {
     const { createEngine } = await import('./engine.mjs');
     const engine = createEngine({
@@ -499,7 +512,18 @@ app.get('/api/reports', (_req, res) => {
 // 引擎运行状态（引擎未加载时 available=false）
 app.get('/api/engine/status', async (_req, res) => {
   const m = await engineReady;
-  const status = m ? m.getStatus() : { available: false, reason: '引擎模块未加载（需 Node ≥23.6 原生 TS 剥离）' };
+  const es = loadEngineState();
+  const status = m ? m.getStatus() : {
+    available: false,
+    reason: process.env.DISABLE_ENGINE === 'true' ? '引擎已按环境配置显式禁用' : '引擎模块未加载（需 Node ≥23.6 原生 TS 剥离）',
+    persisted: {
+      closeScanDate: es.closeScanDate || null,
+      lastMinutesDate: es.lastMinutesDate || null,
+      lastMinutesAuditDate: es.lastMinutesAuditDate || null,
+      lastMinutesAuditOk: typeof es.lastMinutesAuditOk === 'boolean' ? es.lastMinutesAuditOk : null,
+      lastSellProtoDate: es.lastSellProtoDate || null,
+    },
+  };
   if (TEST_INSTANCE_TOKEN) {
     status.testInstanceToken = TEST_INSTANCE_TOKEN;
   }
@@ -625,38 +649,12 @@ app.get('/api/rzrq', async (_req, res) => {
   }
 });
 
-// LLM 代理（OpenAI 兼容 /chat/completions，默认 DeepSeek）：key 只存在本地服务侧
-// 入参 { messages: [{role, content}], temperature?, timeoutMs? }，成功返回 { content }
-app.post('/api/llm', async (req, res) => {
-  const key = process.env.DEEPSEEK_API_KEY;
-  if (!key) return res.status(503).json({ error: '未配置 DEEPSEEK_API_KEY（请在 server/.env 填入后重启服务）' });
-  const { messages, temperature = 0.3, timeoutMs = 30000 } = req.body || {};
-  if (!Array.isArray(messages) || messages.length === 0 || !messages.every((m) => m && typeof m.role === 'string' && typeof m.content === 'string')) {
-    return res.status(400).json({ error: 'messages 格式错误' });
-  }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, 60000));
-  try {
-    const r = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model: 'deepseek-chat', messages, temperature, stream: false }),
-    });
-    if (!r.ok) {
-      const t = await r.text();
-      return res.status(502).json({ error: `DeepSeek HTTP ${r.status}：${t.slice(0, 200)}` });
-    }
-    const j = await r.json();
-    const content = j.choices?.[0]?.message?.content;
-    if (typeof content !== 'string') return res.status(502).json({ error: 'DeepSeek 响应结构异常' });
-    res.json({ content });
-  } catch (err) {
-    res.status(502).json({ error: `LLM 接口不可达：${err.message}` });
-  } finally {
-    clearTimeout(timer);
-  }
-});
+// 大模型凭据、能力校验与流式代理独立维护。
+if (!isolatedLlm) {
+  app.use(createLlmRouter());
+  app.use(createSettingsRouter());
+}
+app.use(hideSensitiveErrors);
 
 // ==================== 预警推送（Server酱微信 / SMTP 邮件，配置存 data/push.json） ====================
 const PUSH_FILE = path.join(DATA_DIR, 'push.json');
@@ -767,7 +765,7 @@ app.post('/api/push', async (req, res) => {
   res.json({ ok: true });
 });
 
-app.listen(PORT, () => {
+const onListening = () => {
   console.log(`[StockRadar] 本地数据服务已启动：http://localhost:${PORT}`);
   console.log(`[StockRadar] 数据文件：${DATA_FILE}（写操作自动同步落盘）`);
   try {
@@ -776,4 +774,6 @@ app.listen(PORT, () => {
   } catch (err) {
     console.error('[StockRadar] 快照调度器启动失败:', err.message);
   }
-});
+};
+if (isolatedLlm) app.listen(PORT, '127.0.0.1', onListening);
+else app.listen(PORT, onListening);

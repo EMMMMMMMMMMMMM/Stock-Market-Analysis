@@ -25,7 +25,8 @@ import {
   type QuantResonanceResult,
   type QuantQuestion,
 } from '../../core/quant';
-import { llmChat } from '../../api/llm';
+import { useQuestionAi } from './useQuestionAi';
+import { categoryColor, categoryLabels } from './questionCategories';
 
 const { Text, Paragraph } = Typography;
 
@@ -217,73 +218,13 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({
     [autoQuestions[0]?.questionId || '']: true,
   });
-  const [aiAnswers, setAiAnswers] = useState<Record<string, string>>({});
-  const [aiLoading, setAiLoading] = useState<Record<string, boolean>>({});
-  const [aiErrors, setAiErrors] = useState<Record<string, string>>({});
+  const { aiAnswers, aiLoading, aiErrors, handleRequestAi } = useQuestionAi(snapshot);
   const [customText, setCustomText] = useState<string>('');
 
   const getAiKey = (qId: string) => `${snapshot.snapshotId}_${snapshot.contextId}_${qId}`;
 
-  const categoryColor: Record<string, string> = {
-    strength: 'blue',
-    risk: 'orange',
-    sector: 'cyan',
-    history: 'purple',
-    news: 'green',
-    custom: 'gold',
-  };
-
-  const categoryLabels: Record<string, string> = {
-    strength: '走势强度',
-    risk: '风险排查',
-    sector: '板块共振',
-    history: '历史后验',
-    news: '资讯分析',
-    custom: '自定义',
-    volume: '量能结构',
-    role: '身位特征',
-    stage: '阶段判定',
-  };
-
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  // 调用 AI 深度研判（若大模型不可用则降级提示）
-  const handleRequestAi = async (q: QAItem) => {
-    const aiKey = getAiKey(q.questionId);
-    setAiLoading((prev) => ({ ...prev, [aiKey]: true }));
-    setAiErrors((prev) => ({ ...prev, [aiKey]: '' }));
-
-    try {
-      const stageName = (STAGE_LABELS as Record<string, string>)[snapshot.stage || 'unknown'] || '未定型';
-      const volumeRatio = resolveSessionVolumeRatio(snapshot.metrics, snapshot.session);
-      const sessionName = snapshot.session === 'intraday' ? '盘中' : snapshot.session === 'close' ? '收盘' : '盘前';
-      const prompt = `你是严谨的 A 股量化与技术面分析专家。
-个股代码：${snapshot.stockCode || snapshot.sectorCode || '未知'}，基准日期：${snapshot.tradeDate}。
-诊断时段：${sessionName}（${snapshot.session}）。
-量化生命周期：${stageName}，5日超额RS：${snapshot.metrics?.rs5d !== null && snapshot.metrics?.rs5d !== undefined ? `${snapshot.metrics.rs5d}pp` : '暂无数据'}，量比：${volumeRatio ?? '数据不足，无法判断量价健康度'}。
-领涨身位评分：${snapshot.metrics?.leaderScore ?? '暂无数据'}，中军核心评分：${snapshot.metrics?.centerScore ?? '暂无数据'}。
-用户诊断问题：${q.question}
-请基于上述量化特征，给出 120~200 字专业、客观、逻辑严密的诊断解答，包括动能解读、潜在风险与操作建议，不加免责套话。若量比或阶段数据缺失，请客观说明数据不足，严禁臆测健康度或虚构中性结论。`;
-
-      const res = await llmChat([
-        { role: 'system', content: '你是客观严谨的 A 股量化分析师，语言干练精准。' },
-        { role: 'user', content: prompt },
-      ], { temperature: 0.3, timeoutMs: 15_000 });
-
-      setAiAnswers((prev) => ({ ...prev, [aiKey]: res }));
-    } catch (err: any) {
-      const msg = err.message || '大模型服务暂不可用';
-      setAiErrors((prev) => ({
-        ...prev,
-        [aiKey]: msg.includes('未配置')
-          ? '未配置大模型 API Key（已为您呈现基于确定性量化规则引擎的诊断结论，无需大模型亦可正常使用）'
-          : `AI 研判响应异常：${msg}`,
-      }));
-    } finally {
-      setAiLoading((prev) => ({ ...prev, [aiKey]: false }));
-    }
   };
 
   // 提交自定义提问
@@ -412,7 +353,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
                   <div style={{ marginTop: 10, background: '#172033', padding: 12, borderRadius: 6, borderLeft: '3px solid #9f7aea' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                       <RobotOutlined style={{ color: '#9f7aea', fontSize: 13 }} />
-                      <span style={{ color: '#9f7aea', fontWeight: 600, fontSize: 12 }}>大模型 AI 深度语义研判</span>
+                      <span style={{ color: '#9f7aea', fontWeight: 600, fontSize: 12 }}>大模型 AI 深度语义研判{loading ? ' · 生成中…' : aiErr ? ' · 未完成' : ''}</span>
                     </div>
                     <Paragraph style={{ color: '#e2e8f0', fontSize: 13, lineHeight: 1.6, margin: 0 }}>
                       {aiAnswer}
@@ -432,7 +373,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
 
                 {/* 底部操作条 */}
                 <div style={{ marginTop: 10, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  {!aiAnswer && (
+                  {(!aiAnswer || aiErr || loading) && (
                     <Button
                       size="small"
                       icon={loading ? <Spin size="small" /> : <RobotOutlined />}

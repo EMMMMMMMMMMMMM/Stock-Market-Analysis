@@ -63,6 +63,75 @@ describe('收盘快照真实ID与并发去重', () => {
     expect(callback).toHaveBeenCalledWith(snapshot.snapshotId);
   });
 
+  it('盘中首存失败或响应丢失后，扫描日期从空变为当天，重试提交与首份完整payload深比较相等并返回原快照ID', async () => {
+    vi.mocked(saveSnapshotApi).mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: true });
+    const { result } = renderHook(() => useSnapshotPersistence('600519'));
+    const callback = vi.fn();
+    const intradayFirst = {
+      ...snapshot,
+      snapshotId: 'intraday-first-id',
+      contextId: 'ctx-1',
+      session: 'intraday' as const,
+      generatedAt: '2026-11-06T02:07:34.431Z',
+    };
+    const intradayRetry = {
+      ...snapshot,
+      snapshotId: 'intraday-retry-id',
+      contextId: 'ctx-2',
+      session: 'intraday' as const,
+      generatedAt: '2026-11-06T02:07:35.123Z',
+    };
+    await act(async () => { result.current(intradayFirst, 'daily-fp', null, callback); });
+    await act(async () => { result.current(intradayRetry, 'daily-fp', '2026-11-06', callback); });
+    expect(saveSnapshotApi).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(saveSnapshotApi).mock.calls[1][0]).toEqual(intradayFirst);
+    expect(callback).toHaveBeenCalledWith('intraday-first-id');
+  });
+
+  it('盘中诊断指标实际改变时，新版本使用新ID', async () => {
+    vi.mocked(saveSnapshotApi).mockResolvedValue({ ok: true, snapshotId: 'mock-ok' });
+    const { result } = renderHook(() => useSnapshotPersistence('600519'));
+    const callback = vi.fn();
+    const intradayA = {
+      ...snapshot,
+      snapshotId: 'intra-v1',
+      session: 'intraday' as const,
+      metrics: { ...snapshot.metrics, rs5d: 1 },
+    };
+    const intradayB = {
+      ...snapshot,
+      snapshotId: 'intra-v2',
+      session: 'intraday' as const,
+      metrics: { ...snapshot.metrics, rs5d: 2 },
+    };
+    await act(async () => { result.current(intradayA, 'daily-fp', null, callback); });
+    await act(async () => { result.current(intradayB, 'daily-fp', null, callback); });
+    expect(saveSnapshotApi).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(saveSnapshotApi).mock.calls[0][0].snapshotId).toBe('intra-v1');
+    expect(vi.mocked(saveSnapshotApi).mock.calls[1][0].snapshotId).toBe('intra-v2');
+  });
+
+  it('收盘扫描日期改变时，仍区分版本', async () => {
+    vi.mocked(saveSnapshotApi).mockResolvedValue({ ok: true, snapshotId: 'mock-ok' });
+    const { result } = renderHook(() => useSnapshotPersistence('600519'));
+    const callback = vi.fn();
+    const closeSnapA = {
+      ...snapshot,
+      snapshotId: 'close-v1',
+      session: 'close' as const,
+    };
+    const closeSnapB = {
+      ...snapshot,
+      snapshotId: 'close-v2',
+      session: 'close' as const,
+    };
+    await act(async () => { result.current(closeSnapA, 'daily-fp', '2026-11-05', callback); });
+    await act(async () => { result.current(closeSnapB, 'daily-fp', '2026-11-06', callback); });
+    expect(saveSnapshotApi).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(saveSnapshotApi).mock.calls[0][0].snapshotId).toBe('close-v1');
+    expect(vi.mocked(saveSnapshotApi).mock.calls[1][0].snapshotId).toBe('close-v2');
+  });
+
   it('换股或卸载后迟到保存不广播至新作用域', async () => {
     let finish!: (value: { ok: boolean; snapshotId: string }) => void;
     vi.mocked(saveSnapshotApi).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));

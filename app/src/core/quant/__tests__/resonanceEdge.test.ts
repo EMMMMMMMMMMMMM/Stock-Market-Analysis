@@ -1,6 +1,6 @@
 /**
  * 量化共振与时段量比边界定向测试 (resonanceEdge.test.ts)
- * 依据 docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md §十九 与 §6.2
+ * 依据 docs/已实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md §十九 与 §6.2
  * 严格覆盖：
  * 1. determineQuantResonance 对 NaN/Infinity/负数/缺失输入的非法数据门控；
  * 2. computeSectorCloseVolumeRatio 的时段隔离、日期单调性、有效历史量与防补0校验；

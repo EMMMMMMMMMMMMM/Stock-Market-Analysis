@@ -1389,7 +1389,7 @@ export function createEngine(deps) {
   };
 
   function start() {
-    if (status.started) return;
+    if (process.env.DISABLE_ENGINE === 'true' || status.started) return;
     // 节假日表不存在时创建空表（格式：["2026-10-01", ...]，手动维护）
     try {
       if (!fs.existsSync(HOLIDAYS_FILE)) {

@@ -8,6 +8,7 @@ import Alerts from './pages/Alerts';
 import Account from './pages/Account';
 import Workbench from './pages/Workbench';
 import Report from './pages/Report';
+import ModelSettings from './pages/ModelSettings';
 
 /** 全站路由：六大板块 + 板块详情 */
 export default function App() {
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/account" element={<Account />} />
         <Route path="/workbench" element={<Workbench />} />
         <Route path="/report" element={<Report />} />
+        <Route path="/model-settings" element={<ModelSettings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

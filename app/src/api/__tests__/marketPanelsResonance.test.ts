@@ -40,7 +40,11 @@ describe('个股板块共振真实数据缺项', () => {
     vi.useFakeTimers();
     if (stage === '所属行业') vi.mocked(fetchSector).mockImplementationOnce(() => new Promise(() => {}));
     if (stage === '行业映射') vi.mocked(fetchIndustryBoardMap).mockImplementationOnce(() => new Promise(() => {}));
-    if (stage === '板块行情') vi.mocked(emGet).mockImplementationOnce(() => new Promise(() => {}));
+    if (stage === '板块行情') {
+      vi.mocked(emGet)
+        .mockImplementationOnce(() => new Promise(() => {}))
+        .mockImplementationOnce(() => new Promise(() => {}));
+    }
     if (stage === '成分股') {
       vi.mocked(emGet).mockResolvedValueOnce({ data: { f3: 2, ...breadth } } as never)
         .mockImplementationOnce(() => new Promise(() => {}));

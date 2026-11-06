@@ -95,7 +95,9 @@ export const SectorTab: React.FC<SectorTabProps> = ({
                 <div style={{ textAlign: 'right' }}>
                   <Text style={{ color: '#a0aec0', fontSize: 12 }}>归属主导板块</Text>
                   <div style={{ marginTop: 4 }}>
-                    <Text style={{ color: '#63b3ed', fontWeight: 600 }}>{snapshot.sectorCode}</Text>
+                    <Text style={{ color: '#63b3ed', fontWeight: 600 }}>
+                      {m.sectorName ? `${m.sectorName} (${snapshot.sectorCode})` : snapshot.sectorCode}
+                    </Text>
                   </div>
                 </div>
               )}
@@ -196,6 +198,8 @@ export const SectorTab: React.FC<SectorTabProps> = ({
                 ? (constStatus === 'empty' || missing.some((f: string) => f.includes('无成分股数据') || f.includes('所属板块无成分股'))
                     ? '所属板块无成分股数据，无法构建横截面身位打分。'
                     : '当前标的未关联确定行业板块，无法构建横截面身位打分。')
+                : missing.some((f: string) => f.includes('不在所属板块成分股') || f.includes('不在板块成分'))
+                ? '当前标的未包含在所属板块成分股列表中，无法构建横截面市值分位与成交贡献，身位评分已挂起。'
                 : '模型遵循严谨量化规范，未通过固定数值假凑评分。目前已接入真实成分数据，但尚缺少部分横截面与历史时序支撑：';
 
               return (

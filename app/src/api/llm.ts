@@ -1,9 +1,10 @@
+import { readLlmStream } from './llmStream';
 /**
  * LLM 统一封装（经本地 server /api/llm 代理转发 DeepSeek，前端不接触 API key）
- * 无 key（503）后本会话内自动熔断，不再发起任何 LLM 请求；调用方各自处理降级
+ * 支持回答流与取消，凭据不可用可重试
  */
 
-/** 会话级熔断标记：置 true 后 llmChat 直接抛错，避免无谓请求刷 console */
+/** 兼容旧调用方的状态导出，新请求始终允许重试。 */
 export const llmDisabled = { current: false };
 
 /** 对话消息（OpenAI 兼容格式） */
@@ -12,27 +13,33 @@ export interface LlmMessage {
   content: string;
 }
 
-/** 调用 LLM 并返回文本内容；无 key / 超时 / 上游异常均抛错 */
-export async function llmChat(messages: LlmMessage[], opts: { temperature?: number; timeoutMs?: number } = {}): Promise<string> {
-  if (llmDisabled.current) throw new Error('LLM 未配置');
-  let r: Response;
+/** 服务端钥匙串配置可在会话中恢复，不永久熔断。 */
+export async function llmChat(messages: LlmMessage[], opts: {
+  temperature?: number; timeoutMs?: number; signal?: AbortSignal; onDelta?: (content: string) => void;
+} = {}): Promise<string> {
+  const ctrl = new AbortController();
+  const cancel = () => ctrl.abort();
+  opts.signal?.addEventListener('abort', cancel, { once: true });
+  if (opts.signal?.aborted) ctrl.abort();
+  const timer = setTimeout(cancel, opts.timeoutMs ?? 120000);
   try {
-    r = await fetch('/api/llm', {
-      method: 'POST',
+    const response = await fetch('/api/llm', {
+      method: 'POST', signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, temperature: opts.temperature, timeoutMs: opts.timeoutMs }),
+      body: JSON.stringify({ messages, timeoutMs: opts.timeoutMs, stream: Boolean(opts.onDelta) }),
     });
-  } catch {
-    throw new Error('本地服务不可达（server 未启动？）');
+    if (!response.ok) throw new Error(response.status === 503 ? 'DeepSeek系统钥匙串凭据未配置或不可用' : `LLM请求失败：HTTP ${response.status}`);
+    if (opts.onDelta) return await readLlmStream(response, opts.onDelta);
+    const value = await response.json() as { content?: string };
+    if (typeof value.content !== 'string' || !value.content.trim()) throw new Error('LLM响应异常');
+    return value.content;
+  } catch (error) {
+    if (ctrl.signal.aborted) throw new Error('AI请求已取消或超时，请重试');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', cancel);
   }
-  if (r.status === 503) {
-    llmDisabled.current = true;
-    throw new Error('LLM 未配置');
-  }
-  if (!r.ok) throw new Error(`LLM 请求失败：HTTP ${r.status}`);
-  const j = (await r.json()) as { content?: string };
-  if (typeof j.content !== 'string') throw new Error('LLM 响应异常');
-  return j.content;
 }
 
 /**
