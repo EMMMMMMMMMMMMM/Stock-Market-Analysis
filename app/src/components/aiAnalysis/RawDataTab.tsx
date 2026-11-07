@@ -56,22 +56,24 @@ export const RawDataTab: React.FC<RawDataTabProps> = ({ snapshot }) => {
       </Card>
 
       {/* 数据质量细节 */}
-      <Card title={<span style={{ color: '#e2e8f0', fontSize: 14 }}>数据质量评估详情</span>} style={{ background: '#1a1f2c', borderColor: '#2d3748' }}>
-        <Descriptions column={2} size="small">
-          <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>质量评分</span>}>
-            <Tag color={dq.score >= 85 ? 'success' : 'warning'}>{dq.score} 分</Tag>
-          </Descriptions.Item>
-          <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>可信状态</span>}>
-            <Text style={{ color: '#cbd5e0' }}>{dq.status.toUpperCase()}</Text>
-          </Descriptions.Item>
-          <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>数据时点 (asOf)</span>}>
-            <Text style={{ color: '#cbd5e0' }}>{dq.dataAsOf}</Text>
-          </Descriptions.Item>
-          <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>来源渠道</span>}>
-            <Text style={{ color: '#cbd5e0' }}>{dq.sources.join(', ')}</Text>
-          </Descriptions.Item>
-        </Descriptions>
-      </Card>
+      {dq && (
+        <Card title={<span style={{ color: '#e2e8f0', fontSize: 14 }}>数据质量评估详情</span>} style={{ background: '#1a1f2c', borderColor: '#2d3748' }}>
+          <Descriptions column={2} size="small">
+            <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>质量评分</span>}>
+              <Tag color={(dq.score ?? 0) >= 85 ? 'success' : 'warning'}>{dq.score ?? '--'} 分</Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>可信状态</span>}>
+              <Text style={{ color: '#cbd5e0' }}>{dq.status ? String(dq.status).toUpperCase() : '--'}</Text>
+            </Descriptions.Item>
+            <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>数据时点 (asOf)</span>}>
+              <Text style={{ color: '#cbd5e0' }}>{dq.dataAsOf || '--'}</Text>
+            </Descriptions.Item>
+            <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>来源渠道</span>}>
+              <Text style={{ color: '#cbd5e0' }}>{Array.isArray(dq.sources) ? dq.sources.join(', ') : '--'}</Text>
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+      )}
 
       {/* 原始 JSON 预览 */}
       <Card title={<span style={{ color: '#e2e8f0', fontSize: 14 }}>快照原始数据包</span>} style={{ background: '#141824', borderColor: '#2d3748' }}>

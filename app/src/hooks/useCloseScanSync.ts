@@ -13,6 +13,25 @@ import { fetchDailyKLine } from '../api/market';
 import { withRequestDeadline } from '../api/requestDeadline';
 import type { KLineItem } from '../core/types';
 
+export type RefreshDiagnosticStatus = 'updated' | 'unchanged' | 'failed';
+
+export interface RefreshDiagnosticResult {
+  status: RefreshDiagnosticStatus;
+  message?: string;
+}
+
+/** 规范化刷新结果，便于调用方统一提取状态与错误信息 */
+export function resolveRefreshDiagnosticStatus(res: unknown): RefreshDiagnosticResult {
+  if (typeof res === 'object' && res !== null && 'status' in res) {
+    const r = res as RefreshDiagnosticResult;
+    return { status: r.status, message: r.message };
+  }
+  if (typeof res === 'string') {
+    return { status: res as RefreshDiagnosticStatus };
+  }
+  return { status: res ? 'updated' : 'failed' };
+}
+
 export interface UseCloseScanSyncOptions {
   code: string;
   validCode: boolean;
@@ -24,7 +43,7 @@ export interface UseCloseScanSyncOptions {
 export interface UseCloseScanSyncReturn {
   engineCloseDate: string | null;
   refreshKey: number;
-  refreshDiagnostic: () => Promise<boolean>;
+  refreshDiagnostic: () => Promise<RefreshDiagnosticResult>;
   isChecking: boolean;
   error: string | null;
 }
@@ -91,6 +110,7 @@ export function useCloseScanSync({
     lastSyncedFingerprintRef.current = null;
     setEngineCloseDate(null);
     setError(null);
+    setIsChecking(false);
   }, [code]);
 
   // 跨时段持续监听与收盘扫描自动轮询
@@ -200,13 +220,14 @@ export function useCloseScanSync({
     return () => {
       cancelled = true;
       scopeIdRef.current++;
+      setIsChecking(false);
       if (pollTimer) clearTimeout(pollTimer);
     };
   }, [isOpen, code, validCode]);
 
   // 手动原子刷新诊断：原子化拉取 {scanDate, dailyBars}，校验通过后一次性派发更新
-  const refreshDiagnostic = useCallback(async (): Promise<boolean> => {
-    if (!validCode) return false;
+  const refreshDiagnostic = useCallback(async (): Promise<RefreshDiagnosticResult> => {
+    if (!validCode) return { status: 'failed', message: '标的代码无效' };
     const targetCode = code;
     const thisScopeId = scopeIdRef.current;
     const thisManualSeq = ++manualSeqRef.current;
@@ -226,14 +247,15 @@ export function useCloseScanSync({
 
       // 强校验：在途期间若换股或发起新的手动刷新，立刻丢弃，绝不写入新股票或旧状态！
       if (thisScopeId !== scopeIdRef.current || thisManualSeq !== manualSeqRef.current || targetCode !== currentCodeRef.current) {
-        return false;
+        return { status: 'failed', message: '标的已切换或请求已失效' };
       }
 
       // 2. 严格核验日 K 线：空数据或接口失败时绝不伪装确认收盘
       if (!newBars || newBars.length === 0) {
-        setError('未获取到有效日K行情数据，请稍后重试');
+        const msg = '未获取到有效日K行情数据，请稍后重试';
+        setError(msg);
         onStateRef.current?.('fail');
-        return false;
+        return { status: 'failed', message: msg };
       }
 
       // 3. 校验收盘扫描状态与末根日期对齐
@@ -252,14 +274,14 @@ export function useCloseScanSync({
         // 如果较慢的手动请求返回的不是今日有效日K（例如行情源返回滞后的昨日K）或扫描未就绪，
         // 说明该响应已陈旧过期，绝不能倒退覆盖页面日K，绝不能清空已确认的收盘日期，丢弃并保持已确认状态！
         if (!isScanConfirmed || !isTodayKArrived) {
-          return false;
+          return { status: 'unchanged', message: '已是最新收盘数据，忽略滞后行情响应' };
         }
 
         // 相同日K仅跳过页面写入；主动刷新仍重新诊断其他数据源
         if (lastSyncedFingerprintRef.current === currentFp) {
           onStateRef.current?.('ok');
           setRefreshKey((k) => k + 1);
-          return true;
+          return { status: 'unchanged' };
         }
 
         // 行情源确有更新（例如收盘价/成交量经行情源校正），确有变化的完整日 K 才更新写入页面
@@ -268,7 +290,7 @@ export function useCloseScanSync({
         onStateRef.current?.('ok');
         setEngineCloseDate(scanDate);
         setRefreshKey((k) => k + 1);
-        return true;
+        return { status: 'updated' };
       }
 
       // 今日尚未确认完结（盘中，或收盘后日K/扫描正在到达中）：
@@ -280,24 +302,30 @@ export function useCloseScanSync({
         onStateRef.current?.('ok');
         setEngineCloseDate(scanDate);
         setRefreshKey((k) => k + 1);
-        return true;
+        return { status: 'updated' };
       }
 
       // 今日未达到收盘确认条件（如盘中，或收盘但行情源今日完整日K尚未产出）：
       // 先核验通过且确为有效日 K 后才写入页面
+      const isSameBar = lastSyncedFingerprintRef.current === currentFp;
+      lastSyncedFingerprintRef.current = currentFp;
       onBarsRef.current?.(newBars);
       onStateRef.current?.('ok');
       setEngineCloseDate(null);
       if (session === 'close' && !isTodayKArrived) {
-        setError('行情源今日完整日K尚未产出，已加载最新历史日K，系统将在收盘确认后自动重试');
+        const msg = '行情源今日完整日K尚未产出，已加载最新历史日K，系统将在收盘确认后自动重试';
+        setError(msg);
+        setRefreshKey((k) => k + 1);
+        return { status: 'unchanged', message: msg };
       }
       setRefreshKey((k) => k + 1);
-      return true;
+      return { status: isSameBar ? 'unchanged' : 'updated' };
     } catch (err: any) {
+      const msg = err.message || '刷新诊断失败';
       if (thisScopeId === scopeIdRef.current && thisManualSeq === manualSeqRef.current && targetCode === currentCodeRef.current) {
-        setError(err.message || '刷新诊断失败');
+        setError(msg);
       }
-      return false;
+      return { status: 'failed', message: msg };
     } finally {
       if (thisScopeId === scopeIdRef.current && thisManualSeq === manualSeqRef.current && targetCode === currentCodeRef.current) {
         setIsChecking(false);

@@ -33,23 +33,41 @@ export function determineQuantResonance(input: ResonanceInput): QuantResonanceRe
     sectorReturn5d,
     stockRs5d,
     sectorRs5d,
-    stockVolumeRatio = 1.0,
-    sectorVolumeRatio = 1.0,
+    stockVolumeRatio,
+    sectorVolumeRatio,
   } = input;
 
   const reasons: string[] = [];
 
+  const isValidNumber = (val: unknown): val is number =>
+    typeof val === 'number' && Number.isFinite(val);
+
   if (
-    stockReturn5d === null ||
-    sectorReturn5d === null ||
-    stockRs5d === null ||
-    sectorRs5d === null
+    !isValidNumber(stockReturn5d) ||
+    !isValidNumber(sectorReturn5d) ||
+    !isValidNumber(stockRs5d) ||
+    !isValidNumber(sectorRs5d)
   ) {
     return {
       state: 'not_computable',
       stateLabel: RESONANCE_LABELS.not_computable,
       diffRs5d: null,
       reasons: ['缺少板块5日收益或超额对比数据，无法完成共振判别'],
+    };
+  }
+
+  // 严格量比门控：任一量比缺失、非有限数或非法负数时均无法判断真实量能配合度，严格返回不可计算，杜绝假同步共振
+  if (
+    !isValidNumber(stockVolumeRatio) ||
+    stockVolumeRatio < 0 ||
+    !isValidNumber(sectorVolumeRatio) ||
+    sectorVolumeRatio < 0
+  ) {
+    return {
+      state: 'not_computable',
+      stateLabel: RESONANCE_LABELS.not_computable,
+      diffRs5d: null,
+      reasons: ['缺少个股或板块真实量比数据，无法完成量能共振判别'],
     };
   }
 
@@ -93,7 +111,7 @@ export function determineQuantResonance(input: ResonanceInput): QuantResonanceRe
   }
 
   // 4. 健康同步：同向 + 双方放量 + 收益差绝对值 <= 3pp
-  const bothExpanding = (stockVolumeRatio ?? 1.0) >= 1.05 && (sectorVolumeRatio ?? 1.0) >= 1.05;
+  const bothExpanding = stockVolumeRatio >= 1.05 && sectorVolumeRatio >= 1.05;
   if (sameDirection && Math.abs(diffReturn) <= 3.0 && bothExpanding) {
     reasons.push('个股与板块同向上攻，收益节奏契合（利差 ≤ 3pp）');
     reasons.push(`双方量能同步增强 (个股VR=${stockVolumeRatio}, 板块VR=${sectorVolumeRatio})`);

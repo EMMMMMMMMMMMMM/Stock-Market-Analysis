@@ -62,15 +62,15 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     const daily = vi.spyOn(marketApi, 'fetchDailyKLine').mockImplementationOnce(() => new Promise(() => {}))
       .mockResolvedValue(dummyTodayBars);
     const { result, unmount } = renderHook(() => useCloseScanSync({ code: '600519', validCode: true, isOpen: false }));
-    let pending!: Promise<boolean>;
+    let pending!: Promise<any>;
     act(() => { pending = result.current.refreshDiagnostic(); });
     expect(result.current.isChecking).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
-    expect(await pending).toBe(false);
+    expect((await pending).status).toBe('failed');
     expect(result.current.isChecking).toBe(false);
     expect(engine.mock.calls[0][0]?.aborted).toBe(true);
     expect(daily.mock.calls[0][2]?.aborted).toBe(true);
-    await act(async () => { expect(await result.current.refreshDiagnostic()).toBe(true); });
+    await act(async () => { expect((await result.current.refreshDiagnostic()).status).toBe('updated'); });
     expect(result.current.engineCloseDate).toBe('2026-09-29');
     unmount();
   });
@@ -266,7 +266,7 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     );
 
     // 触发股票 A 的手动刷新
-    let refreshPromise: Promise<boolean>;
+    let refreshPromise: Promise<any>;
     act(() => {
       refreshPromise = result.current.refreshDiagnostic();
     });
@@ -281,14 +281,14 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     });
 
     // 此时股票 A 的网络请求延迟返回
-    let refreshResult: boolean | undefined;
+    let refreshResult: any;
     await act(async () => {
       resolveDailyStockA?.(barsStockA);
       refreshResult = await refreshPromise;
     });
 
-    // 核心断言：股票 A 的迟到数据被强校验丢弃，refreshDiagnostic 返回 false，绝不能触发 onBars 写入股票 B！
-    expect(refreshResult).toBe(false);
+    // 核心断言：股票 A 的迟到数据被强校验丢弃，refreshDiagnostic 返回 failed，绝不能触发 onBars 写入股票 B！
+    expect(refreshResult.status).toBe('failed');
     expect(onBars).not.toHaveBeenCalled();
     expect(result.current.engineCloseDate).toBeNull();
   });
@@ -326,13 +326,13 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     );
 
     // 1. 行情源日 K 滞后测试：末根仅为昨日 K
-    let ok = false;
+    let ok: any;
     await act(async () => {
       ok = await result.current.refreshDiagnostic();
     });
 
-    // 数据已加载（ok: true），但 engineCloseDate 严格为 null（不伪装收盘完结），给出滞后提示
-    expect(ok).toBe(true);
+    // 数据已加载但收盘日K滞后，状态为 unchanged，engineCloseDate 严格为 null（不伪装收盘完结），给出滞后提示
+    expect(ok.status).toBe('unchanged');
     expect(result.current.engineCloseDate).toBeNull();
     expect(result.current.error).toContain('行情源今日完整日K尚未产出');
     expect(onBars).toHaveBeenCalledWith(dummyYesterdayBars);
@@ -343,7 +343,7 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
       ok = await result.current.refreshDiagnostic();
     });
 
-    expect(ok).toBe(true);
+    expect(ok.status).toBe('updated');
     expect(result.current.engineCloseDate).toBe(today);
     expect(result.current.error).toBeNull();
     expect(onBars).toHaveBeenCalledWith(dummyTodayBars);
@@ -398,7 +398,7 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     expect(engineCallCount).toBe(1);
 
     // 在自动轮询挂起期间，用户点击“刷新诊断”
-    let manualPromise: Promise<boolean>;
+    let manualPromise: Promise<any>;
     act(() => {
       manualPromise = result.current.refreshDiagnostic();
     });
@@ -490,7 +490,7 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     await act(async () => {
       vi.advanceTimersByTime(2000);
     });
-    let manualPromise: Promise<boolean>;
+    let manualPromise: Promise<any>;
     act(() => {
       manualPromise = result.current.refreshDiagnostic();
     });
@@ -501,14 +501,14 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     });
 
     // 随后手动刷新的慢日 K 响应终于到达，返回今日完整日 K
-    let manualOk = false;
+    let manualOk: any;
     await act(async () => {
       resolveSlowManualDaily?.(dummyTodayBars);
       manualOk = await manualPromise;
     });
 
     // 核心断言：手动刷新未被自动轮询的运行视作过期丢弃，成功确认收盘！
-    expect(manualOk).toBe(true);
+    expect(manualOk.status).toBe('updated');
     expect(result.current.engineCloseDate).toBe(today);
     expect(onBars).toHaveBeenCalledWith(dummyTodayBars);
     expect(onState).toHaveBeenCalledWith('ok');
@@ -694,7 +694,7 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     );
 
     // 1. 发起较慢的手动刷新
-    let manualPromise: Promise<boolean>;
+    let manualPromise: Promise<any>;
     act(() => {
       manualPromise = result.current.refreshDiagnostic();
     });
@@ -707,14 +707,14 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     expect(result.current.refreshKey).toBe(1);
 
     // 3. 此时较慢的手动刷新返回完全相同指纹的日K与scanDate
-    let manualOk = false;
+    let manualOk: any;
     await act(async () => {
       resolveSlowManualDaily?.(dummyTodayBars);
       manualOk = await manualPromise;
     });
 
-    // 日K无变化仍刷新其他诊断源，避免基准或板块恢复后无法补齐
-    expect(manualOk).toBe(true);
+    // 日K无变化仍刷新其他诊断源，避免基准或板块恢复后无法补齐，返回 unchanged
+    expect(manualOk.status).toBe('unchanged');
     expect(result.current.refreshKey).toBe(2);
   });
 
@@ -770,7 +770,7 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     );
 
     // 1. 发起较慢的手动刷新
-    let manualPromise: Promise<boolean>;
+    let manualPromise: Promise<any>;
     act(() => {
       manualPromise = result.current.refreshDiagnostic();
     });
@@ -785,18 +785,19 @@ describe('useCloseScanSync Hook 跨时段收盘扫描同步与原子刷新测试
     expect(onBars).toHaveBeenCalledTimes(1);
 
     // 3. 此时较慢的手动请求返回了陈旧滞后的昨日日 K
-    let manualOk = false;
+    let manualOk: any;
     await act(async () => {
       resolveSlowManualDaily?.(dummyYesterdayBars);
       manualOk = await manualPromise;
     });
 
     // 核心硬门槛断言：
-    // 1. 慢手动请求被强校验丢弃，返回无变化且不报错；
+    // 1. 慢手动请求被强校验丢弃，返回 unchanged 且不报错；
     // 2. onBars 绝未被再次调用（绝不被昨日滞后 K 覆盖）；
     // 3. engineCloseDate 牢固保持为今日已确认日期，绝不被清空为 null；
     // 4. refreshKey 保持为 1，下游快照绝不倒退！
-    expect(manualOk).toBe(false);
+    expect(manualOk.status).toBe('unchanged');
+    expect(manualOk.message).toContain('已是最新收盘数据');
     expect(onBars).toHaveBeenCalledTimes(1);
     expect(onBars).toHaveBeenLastCalledWith(dummyTodayBars);
     expect(result.current.engineCloseDate).toBe(today);

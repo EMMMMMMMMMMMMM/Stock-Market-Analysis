@@ -1,56 +1,32 @@
 /**
  * 轻量量化 + AI 分析闭环 v2.2 - 核心抽屉组件 (AIAnalysisDrawer)
- * 依据 docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md
+ * 依据 docs/已实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md
  * 统一调度 8 个 Tab，严格三态渲染，固定诊断快照防高频重算重存
  */
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Drawer, Tabs, Tag, Button, Space } from 'antd';
+import { ExperimentOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
-  ExperimentOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons';
-import {
-  buildAnalysisSnapshot,
-  determineQuantStage,
-  determineQuantResonance,
-  resolveBenchmarkForTarget,
-  computeAlignedReturnsAndRS,
-  computeAlignedSectorRS,
-  getShanghaiMarketSession,
-  toShanghaiDate,
-  checkDailyKCompletion,
-  evaluateVolumeRatios,
-  evaluateStockRoleScores,
-  computeTurnoverContribution,
-  computeMarketCapPercentileFromMembers,
-  computeContinuity10dFromBars,
-  computeTrendStabilityFromBars,
-  computeSectorSyncDetailsFromBars,
-  isEtfCode,
-  dailyBarFingerprint,
-  type AIAnalysisRequest,
-  type AnalysisSnapshot,
-  type DailyBar,
-  type QuantMetrics,
+  buildAnalysisSnapshot, determineQuantStage, determineQuantResonance, resolveBenchmarkForTarget,
+  computeAlignedReturnsAndRS, computeAlignedSectorRS, getShanghaiMarketSession, toShanghaiDate,
+  checkDailyKCompletion, evaluateVolumeRatios, computeSectorCloseVolumeRatio, resolveSessionVolumeRatio,
+  resolveSectorRoleMetrics,
+  isEtfCode, dailyBarFingerprint, type AIAnalysisRequest, type AnalysisSnapshot, type DailyBar, type QuantMetrics,
 } from '../../core/quant';
 import type { IntradayItem } from '../../core/types';
-import { saveSnapshotApi } from '../../api/quant';
 import { fetchBoardOverview, fetchSectorDailyKLine, fetchKLine } from '../../api/market';
 import { fetchFullSectorConstituents } from '../../api/marketPanels';
 import { useSnapshotPersistence } from '../../hooks/useSnapshotPersistence';
+import { useDrawerDiagnosticRefresh } from '../../hooks/useDrawerDiagnosticRefresh';
+import type { RefreshDiagnosticResult } from '../../hooks/useCloseScanSync';
 import { withRequestDeadline } from '../../api/requestDeadline';
 
-import { AnalysisSkeleton } from './AnalysisSkeleton';
-import { AnalysisErrorState } from './AnalysisErrorState';
-import { SummaryTab } from './SummaryTab';
-import { MetricsTab } from './MetricsTab';
-import { SectorTab } from './SectorTab';
-import { HistoryTab } from './HistoryTab';
-import { IndustryChainTab } from './IndustryChainTab';
-import { NewsTab } from './NewsTab';
-import { QuestionsTab } from './QuestionsTab';
-import { RawDataTab } from './RawDataTab';
+import { AnalysisSkeleton } from './AnalysisSkeleton'; import { AnalysisErrorState } from './AnalysisErrorState';
+import { SummaryTab } from './SummaryTab'; import { MetricsTab } from './MetricsTab';
+import { SectorTab } from './SectorTab'; import { HistoryTab } from './HistoryTab';
+import { IndustryChainTab } from './IndustryChainTab'; import { NewsTab } from './NewsTab';
+import { QuestionsTab } from './QuestionsTab'; import { RawDataTab } from './RawDataTab';
 
 export interface AIAnalysisDrawerProps {
   open: boolean;
@@ -65,7 +41,7 @@ export interface AIAnalysisDrawerProps {
   serverCloseScanDate?: string | null;
   preloadedSnapshot?: AnalysisSnapshot | null;
   refreshKey?: number;
-  onRefreshDiagnostic?: () => void | boolean | Promise<void | boolean>;
+  onRefreshDiagnostic?: () => Promise<RefreshDiagnosticResult | boolean | void> | RefreshDiagnosticResult | boolean | void;
   industryName?: string | null;
   sectorResolveStatus?: 'success' | 'source_failed' | 'no_sector' | 'loading';
   sectorResolveError?: string | null;
@@ -73,23 +49,12 @@ export interface AIAnalysisDrawerProps {
 }
 
 export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
-  open,
-  onClose,
-  request,
-  targetName,
-  currentPrice,
-  dailyBars = [],
-  dailyState = 'ok',
-  sectorState = 'ok',
-  intradayBars = null,
-  serverCloseScanDate = null,
-  preloadedSnapshot = null,
-  refreshKey = 0,
-  onRefreshDiagnostic,
-  industryName = null,
-  sectorResolveStatus = 'loading',
-  sectorResolveError = null,
-  onRetrySectorResolve,
+  open, onClose, request, targetName, currentPrice,
+  dailyBars = [], dailyState = 'ok', sectorState = 'ok',
+  intradayBars = null, serverCloseScanDate = null,
+  preloadedSnapshot = null, refreshKey = 0, onRefreshDiagnostic,
+  industryName = null, sectorResolveStatus = 'loading',
+  sectorResolveError = null, onRetrySectorResolve,
 }) => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +63,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
 
   // 用于防抖与阻断行情轮询高频重建
   const currentTargetKeyRef = useRef<string | null>(null);
+  const lastPreloadedSnapshotRef = useRef<AnalysisSnapshot | null>(null);
   const reqIdRef = useRef<number>(0);
   const dailyBarsRef = useRef<DailyBar[]>(dailyBars);
   dailyBarsRef.current = dailyBars;
@@ -105,15 +71,12 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
   intradayBarsRef.current = intradayBars;
   const currentPriceRef = useRef<number | undefined>(currentPrice);
   currentPriceRef.current = currentPrice;
+  const sectorResolveStatusRef = useRef(sectorResolveStatus);
+  sectorResolveStatusRef.current = sectorResolveStatus;
   const persistCloseSnapshot = useSnapshotPersistence(request?.targetId);
 
   const generateOrLoadSnapshot = useCallback(async () => {
-    if (!open) return;
-    if (preloadedSnapshot) {
-      setSnapshot(preloadedSnapshot);
-      setLoading(false);
-      return;
-    }
+    if (!open || preloadedSnapshot) return;
     if (!request) return;
 
     const thisReqId = ++reqIdRef.current;
@@ -215,17 +178,8 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
 
       const aligned = computeAlignedReturnsAndRS(barsForMetrics, benchBars, benchInfo, [1, 3, 5, 10, 20]);
 
-      const ret1d = aligned.stockReturns[1];
-      const ret3d = aligned.stockReturns[3];
-      const ret5d = aligned.stockReturns[5];
-      const ret10d = aligned.stockReturns[10];
-      const ret20d = aligned.stockReturns[20];
-
-      const rs1d = aligned.rs[1];
-      const rs3d = aligned.rs[3];
-      const rs5d = aligned.rs[5];
-      const rs10d = aligned.rs[10];
-      const rs20d = aligned.rs[20];
+      const { 1: ret1d, 3: ret3d, 5: ret5d, 10: ret10d, 20: ret20d } = aligned.stockReturns;
+      const { 1: rs1d, 3: rs3d, 5: rs5d, 10: rs10d, 20: rs20d } = aligned.rs;
 
       // 3. 严格按交易时段隔离量比（盘中 volumeRatio5dClose 为 null，收盘 volumeRatioIntraday 为 null）
       let currentIntradayVolume: number | null = null;
@@ -235,27 +189,18 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       }
 
       const vrEval = evaluateVolumeRatios({
-        session,
-        timeStr: sessionInfo.timeStr,
-        dailyBars: bars,
-        currentIntradayVolume,
-        currentTradeDate: targetTradeDate,
-        isFullDayArrived,
+        session, timeStr: sessionInfo.timeStr, dailyBars: bars,
+        currentIntradayVolume, currentTradeDate: targetTradeDate, isFullDayArrived,
       });
 
       // 4. 板块真实日K超额与全量成分股身位打分数据源接入
-      let realUpRatio: number | null = null;
-      let realSectorReturn5d: number | null = null;
-      let realSectorRs5d: number | null = null;
-      let realHasLeader = false;
-      let roleScoreMissingFields: string[] = [];
-      let turnoverContributionPct: number | null = null;
-      let marketCapPercentile: number | null = null;
-      let leaderScore: number | null = null;
-      let centerScore: number | null = null;
+      let realUpRatio: number | null = null, realSectorReturn5d: number | null = null, realSectorRs5d: number | null = null;
+      let realSectorVolumeRatio: number | null = null, realHasLeader = false, roleScoreMissingFields: string[] = [];
+      let turnoverContributionPct: number | null = null, marketCapPercentile: number | null = null;
+      let leaderScore: number | null = null, centerScore: number | null = null;
       let suggestedRole: 'leader' | 'center' | 'follower' | 'independent' | 'unknown' = 'unknown';
-      let sectorSyncAlignedDays: number | null = null;
-      let sectorSyncVal: number | null = null;
+      let sectorSyncAlignedDays: number | null = null, sectorSyncVal: number | null = null;
+      let sectorConstituentsStatus: 'success' | 'source_failed' | 'incomplete' | 'empty' | 'loading' | null = null;
 
       const isTargetEtf = isEtfCode(request.targetId);
 
@@ -284,60 +229,57 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
           });
           realSectorReturn5d = alignedSector.sectorReturn;
           realSectorRs5d = alignedSector.sectorRs;
+          realSectorVolumeRatio = computeSectorCloseVolumeRatio({
+            session,
+            sectorBars,
+            targetTradeDate,
+            isFullDayArrived,
+          });
 
           // 4.3 全量板块成分股（依据 total 自动分页拉取，校验完整性）
+          sectorConstituentsStatus = 'success';
           const fullSec = await withRequestDeadline((signal) => fetchFullSectorConstituents(secCode, signal),
             '板块成分请求超时').catch(() => null);
           if (!fullSec || fullSec.completenessStatus === 'error') {
+            sectorConstituentsStatus = 'source_failed';
             roleScoreMissingFields = ['板块成分数据接口异常'];
           } else if (fullSec.completenessStatus === 'empty') {
+            sectorConstituentsStatus = 'empty';
             roleScoreMissingFields = ['所属板块无成分股数据'];
           } else if (!fullSec.isComplete) {
+            sectorConstituentsStatus = 'incomplete';
             roleScoreMissingFields = [fullSec.incompleteReason || '板块成分股数据不完整'];
           } else if (fullSec.members.length > 0) {
-            const stockClean = request.targetId.replace(/^(sh|sz|bj)/i, '');
-            const member = fullSec.members.find((m) => m.code === stockClean);
-            const stockAmt = member?.amount ?? 0;
-            turnoverContributionPct = computeTurnoverContribution(stockAmt, fullSec.totalSectorAmount);
-            const caps = fullSec.members.map((m) => m.marketCap);
-            marketCapPercentile = member ? computeMarketCapPercentileFromMembers(member.marketCap, caps) : null;
-            const continuity10d = computeContinuity10dFromBars(barsForMetrics);
-            const trendStability = computeTrendStabilityFromBars(barsForMetrics);
-
-            const syncDetails = computeSectorSyncDetailsFromBars(barsForMetrics, sectorBars, 5);
-            sectorSyncVal = syncDetails.syncPct;
-            sectorSyncAlignedDays = syncDetails.alignedDays;
-
-            const isNewHigh20d = metricCount >= 20 ? barsForMetrics.slice(-20).every((b) => (metricLatestBar?.close ?? 0) >= b.close) : null;
-            const isLimitUp = member ? member.changePct >= (stockClean.startsWith('30') || stockClean.startsWith('68') ? 19.5 : 9.5) : false;
-
-            realHasLeader = fullSec.members.some((m) => m.changePct >= 9.5);
-
-            // 调用严谨身位打分评估函数（已解耦龙头与中军分独立性）
-            const vsSectorRs5d = (ret5d !== null && realSectorReturn5d !== null) ? +(ret5d - realSectorReturn5d).toFixed(2) : null;
-            const evaluated = evaluateStockRoleScores({
-              vsSectorRs5d,
-              continuity10d,
-              turnoverContributionPct,
-              rankStability: null, // 东财直连未提供跨日横截面历史排名时序序列，严格标明缺项
-              isNewHigh20d,
-              isLimitUp,
-              marketCapPercentile,
-              trendStability,
-              sectorSync: sectorSyncVal,
+            const roleMetrics = resolveSectorRoleMetrics({
+              targetId: request.targetId,
+              members: fullSec.members,
+              totalSectorAmount: fullSec.totalSectorAmount,
+              barsForMetrics,
+              sectorBars,
+              ret5d,
+              realSectorReturn5d,
             });
-
-            leaderScore = evaluated.leaderScore;
-            centerScore = evaluated.centerScore;
-            suggestedRole = evaluated.suggestedRole;
-            roleScoreMissingFields = evaluated.missingFields;
+            turnoverContributionPct = roleMetrics.turnoverContributionPct;
+            marketCapPercentile = roleMetrics.marketCapPercentile;
+            sectorSyncVal = roleMetrics.sectorSyncVal;
+            sectorSyncAlignedDays = roleMetrics.sectorSyncAlignedDays;
+            realHasLeader = roleMetrics.realHasLeader;
+            leaderScore = roleMetrics.leaderScore;
+            centerScore = roleMetrics.centerScore;
+            suggestedRole = roleMetrics.suggestedRole;
+            roleScoreMissingFields = roleMetrics.roleScoreMissingFields;
           }
         } catch {
+          sectorConstituentsStatus = 'source_failed';
           roleScoreMissingFields = ['板块数据接口异常'];
         }
+      } else if (sectorResolveStatus === 'loading') {
+        sectorConstituentsStatus = 'loading';
+        roleScoreMissingFields = ['行业板块与成分数据加载中...'];
       } else {
         const hasKnownIndustry = !!(industryName || request.parentContext?.sectorName);
         const isSourceFailed = sectorResolveStatus === 'source_failed' || (hasKnownIndustry && !secCode && sectorResolveStatus !== 'no_sector');
+        sectorConstituentsStatus = isSourceFailed ? 'source_failed' : 'empty';
         if (isSourceFailed) {
           roleScoreMissingFields = [sectorResolveError || '板块数据接口异常，未获取到所属行业板块代码'];
         } else if (sectorResolveStatus === 'no_sector' || !hasKnownIndustry) {
@@ -348,17 +290,20 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       }
 
       // 5. 量化共振判定
+      const stockVolumeRatio = resolveSessionVolumeRatio(vrEval, session);
       const resonanceRes = determineQuantResonance({
         stockReturn5d: ret5d,
         sectorReturn5d: realSectorReturn5d,
         stockRs5d: rs5d,
         sectorRs5d: realSectorRs5d,
+        stockVolumeRatio,
+        sectorVolumeRatio: realSectorVolumeRatio,
       });
 
       // 6. 生命周期阶段判定
       const stageRes = determineQuantStage({
         session,
-        volumeRatio: vrEval.volumeRatio5dClose ?? vrEval.volumeRatioIntraday,
+        volumeRatio: stockVolumeRatio,
         volumeRatioSource: vrEval.volumeRatioSource,
         rs5d,
         rankPercentile: null, // 个股诊断模式无全市场板块强弱分位，严格传 null
@@ -368,16 +313,8 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       });
 
       const metrics: QuantMetrics = {
-        return1d: ret1d,
-        return3d: ret3d,
-        return5d: ret5d,
-        return10d: ret10d,
-        return20d: ret20d,
-        rs1d,
-        rs3d,
-        rs5d,
-        rs10d,
-        rs20d,
+        return1d: ret1d, return3d: ret3d, return5d: ret5d, return10d: ret10d, return20d: ret20d,
+        rs1d, rs3d, rs5d, rs10d, rs20d,
         volumeRatio5dClose: vrEval.volumeRatio5dClose,
         volumeRatioIntraday: vrEval.volumeRatioIntraday,
         volumeRatioSource: vrEval.volumeRatioSource,
@@ -390,6 +327,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
         turnoverContributionPct,
         marketCapPercentile,
         sectorResolveStatus,
+        sectorConstituentsStatus,
         benchmarkCode: benchInfo.benchmarkCode,
         benchmarkName: benchInfo.benchmarkName,
         isBenchmarkAligned: aligned.isBenchmarkAligned,
@@ -398,8 +336,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
         sectorRs5d: realSectorRs5d,
         sectorSync: sectorSyncVal,
         sectorSyncAlignedDays,
-        dataCutoffDate: completionResult.cutoffDate,
-        dailyKCompletionStatus: completionResult.reason,
+        dataCutoffDate: completionResult.cutoffDate, dailyKCompletionStatus: completionResult.reason,
       };
 
       // 若日K停留在昨日且盘中无今日分钟数据，快照实际基准交易日应以实际行情数据截止日为准
@@ -430,19 +367,23 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
 
       setSnapshot(built);
 
-      // 异步持久化到服务端 SQLite：仅在盘中快照或已确认收盘完结时落库，严禁未完结收盘数据伪装保存
-      const shouldPersist = session === 'intraday' || (session === 'close' && isFullDayArrived);
+      // 异步持久化到服务端 SQLite：仅在盘中有效分钟就绪或已确认收盘完结且非数据加载中途时落库，严禁未完结数据伪装保存
+      const isCloseScanPending = session === 'close' && !serverCloseScanDate;
+      const curSectorStatus = sectorResolveStatusRef.current ?? sectorResolveStatus;
+      const isSectorStillLoading = !isTargetEtf && (
+        curSectorStatus === 'loading' ||
+        (!secCode && curSectorStatus !== 'no_sector' && curSectorStatus !== 'source_failed') ||
+        sectorConstituentsStatus === 'loading'
+      );
+      const isIntradayPending = session === 'intraday' && validIntradayBars.length === 0;
+      const shouldPersist = (session === 'intraday' ? !isIntradayPending : (session === 'close' && isFullDayArrived && !isCloseScanPending)) && !isSectorStillLoading;
       if (shouldPersist && thisReqId === reqIdRef.current && built.targetId === request?.targetId) {
-        if (session === 'close') {
-          persistCloseSnapshot(built, dailyBarFingerprint(latestBar), serverCloseScanDate, (savedId) => {
-            if (thisReqId !== reqIdRef.current) return;
-            // 重用真实已存ID供历史查询，保留本次上下文ID隔离刷新前的答案
-            setSnapshot((current) => current?.contextId === built.contextId
-              ? Object.freeze({ ...current, snapshotId: savedId }) : current);
-          });
-        } else {
-          saveSnapshotApi(built).catch(() => {});
-        }
+        persistCloseSnapshot(built, dailyBarFingerprint(latestBar), serverCloseScanDate, (savedId) => {
+          if (thisReqId !== reqIdRef.current) return;
+          // 重用真实已存ID供历史查询，保留本次上下文ID隔离刷新前的答案
+          setSnapshot((current) => current?.contextId === built.contextId
+            ? Object.freeze({ ...current, snapshotId: savedId }) : current);
+        });
       }
     } catch (err: any) {
       if (thisReqId === reqIdRef.current) {
@@ -454,6 +395,15 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       }
     }
   }, [request, open, preloadedSnapshot, dailyState, serverCloseScanDate, persistCloseSnapshot]);
+
+  const { handleRefresh } = useDrawerDiagnosticRefresh({
+    open,
+    targetId: request?.targetId,
+    onRefreshDiagnostic,
+    onFallbackRefresh: generateOrLoadSnapshot,
+    setLoading,
+    setError,
+  });
 
   // 数据版本键：记录标的代码、日K状态与长度、末根OHLCV指纹、收盘扫描确认标志、板块状态及刷新序号
   // 盘中有效分钟数据就绪状态：严格区分“无有效分钟点(0)”与“已有首个及以上有效分钟点(1)”；
@@ -483,14 +433,41 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
   useEffect(() => {
     if (!open) {
       currentTargetKeyRef.current = null;
+      lastPreloadedSnapshotRef.current = null;
       reqIdRef.current++; // 关闭抽屉时立即使在途请求失效
       return;
     }
-    // 换股隔离：若当前打开的代码与已有快照不一致，立即清空旧快照并使在途请求失效
+
+    // 1. 历史快照独立只读加载分支：优先响应 preloadedSnapshot 对象或 ID 变化
+    if (preloadedSnapshot) {
+      const prevId = (snapshot as any)?.id || snapshot?.snapshotId;
+      const nextId = (preloadedSnapshot as any)?.id || preloadedSnapshot?.snapshotId;
+      if (lastPreloadedSnapshotRef.current !== preloadedSnapshot || prevId !== nextId) {
+        lastPreloadedSnapshotRef.current = preloadedSnapshot;
+        currentTargetKeyRef.current = null;
+        reqIdRef.current++; // 递增请求作用域，隔离在途实时响应
+        setLoading(false);
+        setError(null);
+        setSnapshot(preloadedSnapshot);
+      }
+      return;
+    }
+
+    // 2. 从历史切换回实时（preloadedSnapshot 变为 null）
+    if (lastPreloadedSnapshotRef.current) {
+      lastPreloadedSnapshotRef.current = null;
+      currentTargetKeyRef.current = null;
+      setSnapshot(null);
+      reqIdRef.current++;
+    }
+
+    // 3. 换股隔离：若当前打开的代码与已有快照不一致，立即清空旧快照并使在途请求失效
     if (snapshot && targetKey && snapshot.targetId !== request?.targetId) {
       setSnapshot(null);
       reqIdRef.current++;
     }
+
+    // 4. 实时快照生成分支
     if (dataVersionKey && dataVersionKey !== currentTargetKeyRef.current) {
       if (dailyState === 'loading') {
         setLoading(true);
@@ -508,20 +485,42 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       currentTargetKeyRef.current = dataVersionKey;
       generateOrLoadSnapshot();
     }
-  }, [open, dataVersionKey, dailyState, generateOrLoadSnapshot, targetKey, request?.targetId, snapshot]);
+  }, [open, preloadedSnapshot, dataVersionKey, dailyState, generateOrLoadSnapshot, targetKey, request?.targetId, (snapshot as any)?.id, snapshot?.snapshotId, snapshot?.targetId]);
 
-  const items = snapshot
-    ? [
-        { key: 'summary', label: '摘要', children: <SummaryTab snapshot={snapshot} /> },
-        { key: 'metrics', label: '量价指标', children: <MetricsTab snapshot={snapshot} /> },
-        { key: 'sector', label: '板块身位', children: <SectorTab snapshot={snapshot} onRetrySector={onRetrySectorResolve} sectorResolveStatus={sectorResolveStatus} sectorResolveError={sectorResolveError} /> },
-        { key: 'history', label: '历史后验', children: <HistoryTab snapshot={snapshot} /> },
-        { key: 'chain', label: '产业链', children: <IndustryChainTab snapshot={snapshot} stockName={targetName} industryName={industryName || request?.parentContext?.sectorName} /> },
-        { key: 'news', label: '关联资讯', children: <NewsTab snapshot={snapshot} /> },
-        { key: 'questions', label: '诊断提问', children: <QuestionsTab snapshot={snapshot} /> },
-        { key: 'raw', label: '原始数据', children: <RawDataTab snapshot={snapshot} /> },
-      ]
-    : [];
+  const isHistorical = request?.analysisMode === 'historical_review' || (!request && Boolean(preloadedSnapshot));
+  const histM = snapshot?.metrics;
+  const histHasScore = histM?.centerScore != null || histM?.leaderScore != null;
+  const derivedSectorResolveStatus = isHistorical
+    ? (histM?.sectorResolveStatus && histM.sectorResolveStatus !== 'loading'
+        ? histM.sectorResolveStatus : (histHasScore ? 'success' : (snapshot?.sectorCode ? 'source_failed' : 'no_sector')))
+    : sectorResolveStatus;
+  const derivedSectorLoading = isHistorical ? false : (loading || sectorResolveStatus === 'loading');
+  const derivedConstituentsStatus = isHistorical
+    ? (histM?.sectorConstituentsStatus === 'loading' ? (histHasScore ? 'success' : 'incomplete') : (histM?.sectorConstituentsStatus as any))
+    : (snapshot?.metrics?.sectorConstituentsStatus as any);
+
+  const items = snapshot ? [
+    { key: 'summary', label: '摘要', children: <SummaryTab snapshot={snapshot} /> },
+    { key: 'metrics', label: '量价指标', children: <MetricsTab snapshot={snapshot} /> },
+    {
+      key: 'sector', label: '板块身位',
+      children: (
+        <SectorTab
+          snapshot={snapshot}
+          onRetrySector={isHistorical ? undefined : onRetrySectorResolve}
+          sectorResolveStatus={derivedSectorResolveStatus}
+          sectorResolveError={isHistorical ? null : sectorResolveError}
+          sectorConstituentsStatus={derivedConstituentsStatus}
+          sectorLoading={derivedSectorLoading}
+        />
+      ),
+    },
+    { key: 'history', label: '历史后验', children: <HistoryTab snapshot={snapshot} /> },
+    { key: 'chain', label: '产业链', children: <IndustryChainTab snapshot={snapshot} stockName={targetName} industryName={industryName || request?.parentContext?.sectorName} /> },
+    { key: 'news', label: '关联资讯', children: <NewsTab snapshot={snapshot} /> },
+    { key: 'questions', label: '诊断提问', children: <QuestionsTab snapshot={snapshot} /> },
+    { key: 'raw', label: '原始数据', children: <RawDataTab snapshot={snapshot} /> },
+  ] : [];
 
   return (
     <Drawer
@@ -533,7 +532,7 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
               {targetName || request?.targetId || '标的'} · 多维量化诊断
             </span>
             <Tag color="blue" style={{ marginLeft: 8, fontSize: 11 }}>
-              {request?.targetId}
+              {request?.targetId || snapshot?.targetId}
             </Tag>
           </div>
         </div>
@@ -543,40 +542,25 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
       style={{ maxWidth: '100vw' }}
       open={open}
       onClose={onClose}
+      destroyOnClose={true}
       styles={{
         header: { background: '#141824', borderBottom: '1px solid #2d3748' },
         body: { background: '#0b0e17', padding: '16px 20px', color: '#e2e8f0' },
       }}
       extra={
-        <Space>
-          <Button
-            size="small"
-            icon={<ReloadOutlined />}
-            loading={loading}
-            onClick={async () => {
-              if (onRefreshDiagnostic) {
-                try {
-                  setLoading(true);
-                  const ok = await onRefreshDiagnostic();
-                  // 无变化、过期响应或请求失败时解除 loading；失败由 Hook 或此处提示
-                  // 若成功，父组件已递增 refreshKey，触发 dataVersionKey 变更并由 useEffect 驱动重新生成快照，
-                  // 严禁在此直接调用旧闭包 generateOrLoadSnapshot()，避免旧状态抢跑。
-                  if (!ok) {
-                    setLoading(false);
-                  }
-                } catch (err: any) {
-                  setError(err?.message || '刷新诊断失败');
-                  setLoading(false);
-                }
-              } else {
-                generateOrLoadSnapshot();
-              }
-            }}
-            style={{ background: '#2d3748', borderColor: '#4a5568', color: '#e2e8f0' }}
-          >
-            刷新诊断
-          </Button>
-        </Space>
+        !isHistorical ? (
+          <Space>
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              loading={loading}
+              onClick={handleRefresh}
+              style={{ background: '#2d3748', borderColor: '#4a5568', color: '#e2e8f0' }}
+            >
+              刷新诊断
+            </Button>
+          </Space>
+        ) : null
       }
     >
       {loading && !snapshot ? (

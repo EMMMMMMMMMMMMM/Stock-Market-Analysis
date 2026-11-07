@@ -316,6 +316,9 @@ function checkSchedule() {
 
 /** 启动后台轮询定时器（每 20 秒检查一次） */
 function startSnapshotScheduler() {
+  if (process.env.DISABLE_SNAPSHOT_SCHEDULER === 'true') {
+    return;
+  }
   if (schedulerTimer) return;
   ensureDir();
   schedulerTimer = setInterval(checkSchedule, 20_000);

@@ -116,6 +116,7 @@ export interface QuantMetrics {
   roleScoreMissingFields?: string[]; // 身位评分缺失字段说明
   turnoverContributionPct?: number | null; // 板块内成交额占比 %
   sectorResolveStatus?: 'success' | 'source_failed' | 'no_sector' | 'loading';
+  sectorConstituentsStatus?: 'success' | 'source_failed' | 'incomplete' | 'empty' | 'loading' | null;
   marketCapPercentile?: number | null;     // 板块内市值分位数 0~100
 
   // 基准对照元数据

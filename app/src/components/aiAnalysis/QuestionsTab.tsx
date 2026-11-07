@@ -16,6 +16,7 @@ import {
 } from '@ant-design/icons';
 import {
   generateQuantQuestions,
+  resolveSessionVolumeRatio,
   STAGE_LABELS,
   RESONANCE_LABELS,
   type AnalysisSnapshot,
@@ -24,7 +25,8 @@ import {
   type QuantResonanceResult,
   type QuantQuestion,
 } from '../../core/quant';
-import { llmChat } from '../../api/llm';
+import { useQuestionAi } from './useQuestionAi';
+import { categoryColor, categoryLabels } from './questionCategories';
 
 const { Text, Paragraph } = Typography;
 
@@ -43,11 +45,8 @@ function buildRuleDiagnosis(q: QAItem, snapshot: AnalysisSnapshot): string {
   const m = snapshot.metrics || {};
   const stage = snapshot.stage || 'unknown';
   const stageName = (STAGE_LABELS as Record<string, string>)[stage] || '未定型';
-  const rs5d = typeof m.rs5d === 'number' && !Number.isNaN(m.rs5d) ? m.rs5d : null;
-  const vrRaw = snapshot.session === 'intraday'
-    ? (m.volumeRatioIntraday ?? null)
-    : (m.volumeRatio5dClose ?? m.volumeRatioIntraday ?? null);
-  const vr = typeof vrRaw === 'number' && !Number.isNaN(vrRaw) ? vrRaw : null;
+  const rs5d = typeof m.rs5d === 'number' && Number.isFinite(m.rs5d) ? m.rs5d : null;
+  const vr = resolveSessionVolumeRatio(m, snapshot.session);
   const leaderScore = typeof m.leaderScore === 'number' && !Number.isNaN(m.leaderScore) ? m.leaderScore : null;
   const centerScore = typeof m.centerScore === 'number' && !Number.isNaN(m.centerScore) ? m.centerScore : null;
   const roleType = (m.roleType as string) || 'unknown';
@@ -123,6 +122,11 @@ function buildRuleDiagnosis(q: QAItem, snapshot: AnalysisSnapshot): string {
       return `【联动与身位诊断】：当前标的处于形态未定型阶段，方向尚不明朗，与板块联动性仍需保持观察，不可盲目推定走势持续性。身位结构方面：${roleText}。量化交易建议：直接依托标的自身日K形态、成交量比及 ATR 止损纪律执行独立研判与风控。`;
     }
 
+    if (vr === null) {
+      const resText = resonance === 'synchronous' ? '同步波动（量能待确认）' : ((RESONANCE_LABELS as Record<string, string>)[resonance] || RESONANCE_LABELS.not_computable);
+      return `【联动与身位诊断】：当前量比数据不足（无法判断量能配合度），与板块共振处于【${resText}】观察阶段。身位结构方面：${roleText}。量化交易建议：量能未获确认前不宜盲目推定走势持续性，建议依托标的自身日K及 ATR 止损纪律执行独立风控。`;
+    }
+
     const resText = (RESONANCE_LABELS as Record<string, string>)[resonance] || RESONANCE_LABELS.not_computable;
     return `【联动与身位诊断】：当前共振状态为【${resText}】。身位结构方面：${roleText}。若板块整体成交能持续放量，该股联动持续性更具保障。`;
   }
@@ -180,6 +184,8 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
   const autoQuestions = React.useMemo(() => {
     const stageKey = snapshot.stage || 'unknown';
     const isUnknownStage = stageKey === 'unknown';
+    const vr = resolveSessionVolumeRatio(m, snapshot.session);
+    const isVrMissing = vr === null;
     const stageRes: QuantStageResult = {
       stage: stageKey,
       stageLabel: (STAGE_LABELS as Record<string, string>)[stageKey] || '未定型',
@@ -189,9 +195,9 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
     };
     const resState = (snapshot.metrics?.resonanceState as any) || 'not_computable';
     const rawResLabel = (RESONANCE_LABELS as Record<string, string>)[resState] || RESONANCE_LABELS.not_computable;
-    // 当标的处于未定型阶段 (unknown) 时，严禁出现“健康同步共振”等健康型结论，压制为未定型观察描述
-    const safeResLabel = isUnknownStage && resState === 'synchronous'
-      ? '同步波动（未定型观察）'
+    // 当标的处于未定型阶段 (unknown) 或量比缺失时，严禁出现“健康同步共振”等健康型结论，压制为未定型观察或量能待确认描述
+    const safeResLabel = (isUnknownStage || isVrMissing) && resState === 'synchronous'
+      ? (isUnknownStage ? '同步波动（未定型观察）' : '同步波动（量能待确认）')
       : rawResLabel;
 
     const resonanceRes: QuantResonanceResult = {
@@ -212,70 +218,13 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({
     [autoQuestions[0]?.questionId || '']: true,
   });
-  const [aiAnswers, setAiAnswers] = useState<Record<string, string>>({});
-  const [aiLoading, setAiLoading] = useState<Record<string, boolean>>({});
-  const [aiErrors, setAiErrors] = useState<Record<string, string>>({});
+  const { aiAnswers, aiLoading, aiErrors, handleRequestAi } = useQuestionAi(snapshot);
   const [customText, setCustomText] = useState<string>('');
 
   const getAiKey = (qId: string) => `${snapshot.snapshotId}_${snapshot.contextId}_${qId}`;
 
-  const categoryColor: Record<string, string> = {
-    strength: 'blue',
-    risk: 'orange',
-    sector: 'cyan',
-    history: 'purple',
-    news: 'green',
-    custom: 'gold',
-  };
-
-  const categoryLabels: Record<string, string> = {
-    strength: '走势强度',
-    risk: '风险排查',
-    sector: '板块共振',
-    history: '历史后验',
-    news: '资讯分析',
-    custom: '自定义',
-    volume: '量能结构',
-    role: '身位特征',
-    stage: '阶段判定',
-  };
-
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  // 调用 AI 深度研判（若大模型不可用则降级提示）
-  const handleRequestAi = async (q: QAItem) => {
-    const aiKey = getAiKey(q.questionId);
-    setAiLoading((prev) => ({ ...prev, [aiKey]: true }));
-    setAiErrors((prev) => ({ ...prev, [aiKey]: '' }));
-
-    try {
-      const stageName = (STAGE_LABELS as Record<string, string>)[snapshot.stage || 'unknown'] || '未定型';
-      const prompt = `你是严谨的 A 股量化与技术面分析专家。
-个股代码：${snapshot.stockCode || snapshot.sectorCode || '未知'}，基准日期：${snapshot.tradeDate}。
-量化生命周期：${stageName}，5日超额RS：${snapshot.metrics?.rs5d !== null && snapshot.metrics?.rs5d !== undefined ? `${snapshot.metrics.rs5d}pp` : '暂无数据'}，量比：${snapshot.metrics?.volumeRatio5dClose ?? snapshot.metrics?.volumeRatioIntraday ?? '暂无数据'}。
-领涨身位评分：${snapshot.metrics?.leaderScore ?? '暂无数据'}，中军核心评分：${snapshot.metrics?.centerScore ?? '暂无数据'}。
-用户诊断问题：${q.question}
-请基于上述量化特征，给出 120~200 字专业、客观、逻辑严密的诊断解答，包括动能解读、潜在风险与操作建议，不加免责套话。若量比或阶段数据缺失，请客观说明数据不足，严禁臆测健康度或虚构中性结论。`;
-
-      const res = await llmChat([
-        { role: 'system', content: '你是客观严谨的 A 股量化分析师，语言干练精准。' },
-        { role: 'user', content: prompt },
-      ], { temperature: 0.3, timeoutMs: 15_000 });
-
-      setAiAnswers((prev) => ({ ...prev, [aiKey]: res }));
-    } catch (err: any) {
-      const msg = err.message || '大模型服务暂不可用';
-      setAiErrors((prev) => ({
-        ...prev,
-        [aiKey]: msg.includes('未配置')
-          ? '未配置大模型 API Key（已为您呈现基于确定性量化规则引擎的诊断结论，无需大模型亦可正常使用）'
-          : `AI 研判响应异常：${msg}`,
-      }));
-    } finally {
-      setAiLoading((prev) => ({ ...prev, [aiKey]: false }));
-    }
   };
 
   // 提交自定义提问
@@ -404,7 +353,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
                   <div style={{ marginTop: 10, background: '#172033', padding: 12, borderRadius: 6, borderLeft: '3px solid #9f7aea' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                       <RobotOutlined style={{ color: '#9f7aea', fontSize: 13 }} />
-                      <span style={{ color: '#9f7aea', fontWeight: 600, fontSize: 12 }}>大模型 AI 深度语义研判</span>
+                      <span style={{ color: '#9f7aea', fontWeight: 600, fontSize: 12 }}>大模型 AI 深度语义研判{loading ? ' · 生成中…' : aiErr ? ' · 未完成' : ''}</span>
                     </div>
                     <Paragraph style={{ color: '#e2e8f0', fontSize: 13, lineHeight: 1.6, margin: 0 }}>
                       {aiAnswer}
@@ -424,7 +373,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
 
                 {/* 底部操作条 */}
                 <div style={{ marginTop: 10, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  {!aiAnswer && (
+                  {(!aiAnswer || aiErr || loading) && (
                     <Button
                       size="small"
                       icon={loading ? <Spin size="small" /> : <RobotOutlined />}

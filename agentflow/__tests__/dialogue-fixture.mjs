@@ -88,7 +88,8 @@ console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", respo
 }
 export async function ready(call, runId) {
   let last;
-  for (let i = 0; i < 100; i++) {
+  // 首次本地编译原生入口会增加启动耗时，仍要求真实状态进入验收且不接受错误。
+  for (let i = 0; i < 200; i++) {
     const { snapshot } = await call("agentflow_status", { runId });
     last = snapshot;
     if (snapshot.phase === "AWAITING_REVIEW") return snapshot;
@@ -102,5 +103,6 @@ export async function start(call, planPath, tasks = [task], policy = { rotateCha
   assert.equal(source.mode, "conversation");
   assert.equal(source.preparedId, undefined);
   const prepared = await call("agentflow_prepare_plan", { planPath, planHash: source.planHash, workflow: { ...workflow, tasks } });
-  return (await call("agentflow_start", { preparedId: prepared.preparedId, policy })).snapshot;
+  // 存量套件验证旧策略兼容；新默认策略由roundBudget套件直接通过MCP验证。
+  return (await call("agentflow_start", { preparedId: prepared.preparedId, policy: { tokenLimitScope: 'task', ...policy } })).snapshot;
 }

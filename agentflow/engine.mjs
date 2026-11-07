@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import fssync from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { ensureRoundBudget } from './round-budget.mjs';
 import { findExecutable, snapshotGit } from "./engine-support.mjs";
 import { preparePlan } from "./preparation.mjs";
 import { reviewContext, submitReview } from "./review-service.mjs";
@@ -144,6 +145,7 @@ export class AgentFlow {
     const python = await findExecutable(process.env.AGENTFLOW_PYTHON_BIN || (process.platform === "win32" ? "python" : "python3"));
     return {
       ready: ["win32", "darwin"].includes(process.platform) && !!python && !!agy && (this.config.mode === "conversation" || !!codex),
+      projectAccess: "CHECKED_IN_NATIVE_GUARD_BEFORE_MODEL_PERMIT",
       python: python || null,
       agy: agy || null,
       codex: codex || null,
@@ -294,10 +296,11 @@ export class AgentFlow {
       dispatchEpoch: 0,
       pendingAction: "execute",
       budget: { executions: 0 },
-      budgetDeadline: policy ? Date.now() + policy.maxDurationMs : null,
+      budgetDeadline: policy?.timeLimitScope === "batch" ? Date.now() + policy.maxDurationMs : null,
       authorization: { at: now(), source: policy?.authorizationSource || "用户在当前Codex对话选定计划并确认开始", autoAdvance: !!policy?.autoAdvance },
       timeline: [{ at: now(), type: "run_started", message: "AgentFlow 已启动" }]
     };
+    ensureRoundBudget(state);
     state.repository = await repositoryVersion(this, state);
     state.approvedPlanContractHash = state.repository.planContractHash;
     state.approvedPlanFile = path.join(this.runtimeDir, "runs", runId, "approved-plan.md");
@@ -317,8 +320,10 @@ export class AgentFlow {
           if (!sameExecution(s, identity)) return s;
           if (s.phase === "STOPPED") return s;
           if (["STOPPED", "STOPPING", "PAUSING"].includes(s.phase)) return s;
-          s.phase = "ERROR";
-          s.gateReason = String(error.message).startsWith("REPOSITORY_CHANGED") ? "REPOSITORY_CHANGED" : "UNEXPECTED_ERROR";
+          s.failedPhase = s.phase;
+          s.phase = error.code === "PROJECT_ACCESS_DENIED" ? "BLOCKED" : "ERROR";
+          s.gateReason = error.code === "PROJECT_ACCESS_DENIED" ? error.code
+            : String(error.message).startsWith("REPOSITORY_CHANGED") ? "REPOSITORY_CHANGED" : "UNEXPECTED_ERROR";
           s.activity = String(error.message || error);
           s.timeline.push({ at: now(), type: "error", message: String(error.stack || error) });
           return s;

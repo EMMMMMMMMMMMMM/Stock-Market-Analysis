@@ -31,6 +31,11 @@ export async function guardOperation(flow, runId, operation, hint = {}) {
   catch (error) {
     if (String(error.message).startsWith("REPOSITORY_CHANGED")) await flow.updateState(runId, (s) => {
       if (["STOPPED", "STOPPING", "PAUSING"].includes(s.phase)) return s;
+      // 保留真实原闸门，避免日志核对后丢失恢复实施／验收所需的原因。
+      if (s.gateReason !== "REPOSITORY_CHANGED" && !s.repositoryBlock) {
+        const keys = ["phase", "gateReason", "activity", "failedPhase", "interruptedAction", "pendingAction"];
+        s.repositoryBlock = Object.fromEntries(keys.filter((key) => s[key] !== undefined).map((key) => [key, s[key]]));
+      }
       if (hint.action === "recheck") restoreNode(s, hint.taskId || s.tasks[s.currentTaskIndex]?.id || s.tasks.at(-1)?.id);
       s.interruptedAction = hint.action === "recheck" || s.reviewRequest ? "review" : s.pendingAction || "execute";
       if (s.phase !== "HANDOFF_REQUIRED") s.phase = "ERROR";

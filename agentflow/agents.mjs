@@ -3,6 +3,8 @@ import path from "node:path";
 import readline from "node:readline";
 import crossSpawn from "cross-spawn";
 import { startManaged, stopManaged } from "./execution-service.mjs";
+import { resolveCodexModel } from "./codex-model.mjs";
+import { modelConnectionProgress } from './network-events.mjs';
 
 const ACTIVE = new Map();
 const CANCELED = new Set();
@@ -122,8 +124,11 @@ export async function runCapture(command, args, { cwd, input = null, key = null,
 
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", (x) => stdout += x.toString());
-    child.stderr.on("data", (x) => stderr += x.toString());
+    // 按流解码跨分段的中文字符，避免Git差异与版本指纹随机损坏。
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (x) => stdout += x);
+    child.stderr.on("data", (x) => stderr += x);
     child.on("error", (error) => {
       if (key) ACTIVE.delete(key);
       reject(error);
@@ -143,11 +148,15 @@ async function codexJson({ cwd, prompt, schema, outputFile, key, identity }) {
   const schemaFile = `${outputFile}.schema.json`;
   await fs.writeFile(schemaFile, JSON.stringify(schema), "utf8");
 
+  const command = process.env.AGENTFLOW_CODEX_BIN || "codex";
+  const selection = await resolveCodexModel({ command, cwd });
+  await fs.writeFile(`${outputFile}.model.json`, JSON.stringify(selection, null, 2), "utf8");
+
   const r = await runCapture(
-    process.env.AGENTFLOW_CODEX_BIN || "codex",
+    command,
     [
       "exec",
-      "--model", process.env.AGENTFLOW_CODEX_MODEL || "gpt-5.5",
+      "--model", selection.model,
       "--sandbox", "read-only",
       "--output-schema", schemaFile,
       "-o", outputFile,
@@ -204,6 +213,7 @@ export async function reviewTask({
   const prompt = `
 你是 AgentFlow 的独立验收 Agent（Codex），不是实现者。先读取项目根目录 AGENTS.md、PROJECT_MEMORY.md，并按关键词路由读取相关规范。
 本次必须只读检查项目，禁止修改项目文件。
+最终输出格式约束不妨碍你先调用只读工具。请先实际读取文件和检查代码，再输出结构化结论；不要仅因存在输出格式约束就提前返回 BLOCKED。
 
 原始 Plan：
 ${planPath}
@@ -262,16 +272,17 @@ function summarizeStep(step) {
 
 export async function runAntigravity({
   cwd, runId, prompt, conversationId,
-  logDir, autoApprove, onProgress, identity
+  logDir, autoApprove, onProgress, identity, onConnected, lastStepIndex = -1, printTimeout = '30m'
 }) {
   await fs.mkdir(logDir, { recursive: true });
 
   const args = [
     "-p", prompt,
     "--model", "gemini-3.8-flash-high",
-    "--effort", "high",
+    // 模型标识已固定高推理档位，当前CLI不接受该模型额外传入effort。
     "--output-format", "stream-json",
-    "--print-timeout", "30m"
+    // 执行时限由原生监管统一控制，避免CLI在策略时限之前提前退出。
+    "--print-timeout", printTimeout
   ];
   if (conversationId) args.push("--conversation", conversationId);
   if (autoApprove) args.push("--dangerously-skip-permissions");
@@ -287,8 +298,12 @@ export async function runAntigravity({
 
   let result = null;
   let seenConversationId = conversationId || "";
+  let inputIndex = null;
+  let latestStepIndex = lastStepIndex;
+  let connected = false;
   let eventWrite = Promise.resolve();
   let errorWrite = Promise.resolve();
+  let stderrTail = '';
   const progressWrites = [];
 
   const outRl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
@@ -304,7 +319,15 @@ export async function runAntigravity({
       event.result?.conversation_id ||
       seenConversationId;
 
-    if (event.event === "step_update") {
+    if (event.event === "step_update" && event.step_update) {
+      const step = event.step_update;
+      if (step.step_type === 'user_input' && step.state === 'DONE' && step.step_index > lastStepIndex) inputIndex = step.step_index;
+      if (Number.isInteger(step.step_index)) latestStepIndex = Math.max(latestStepIndex, step.step_index);
+      if (!connected && modelConnectionProgress(step, inputIndex)) {
+        connected = true;
+        const recovered = onConnected?.();
+        if (recovered) progressWrites.push(recovered);
+      }
       const progress = onProgress?.(summarizeStep(event.step_update));
       if (progress) progressWrites.push(progress);
     }
@@ -315,6 +338,7 @@ export async function runAntigravity({
 
   child.stderr.on("data", (x) => {
     const text = x.toString();
+    stderrTail = (stderrTail + text).slice(-8000);
     errorWrite = errorWrite.then(() => fs.appendFile(stderrFile, text, "utf8"));
     errorWrite.catch(() => {});
   });
@@ -327,13 +351,15 @@ export async function runAntigravity({
   if (!result && exit.code !== 0) {
     return {
       status: "ERROR",
-      error: `Antigravity exited with code ${exit.code}`,
-      conversation_id: seenConversationId
+      error: `Antigravity exited with code ${exit.code}${stderrTail ? `: ${stderrTail}` : ''}`,
+      conversation_id: seenConversationId,
+      last_step_index: latestStepIndex
     };
   }
 
   return {
     ...(result || {}),
+    last_step_index: latestStepIndex,
     conversation_id:
       result?.conversation_id || seenConversationId || ""
   };

@@ -161,6 +161,21 @@ test("探测失败保持STOPPING与租约，另一MCP和新执行身份均不能
   });
 }, 20000);
 
+test.runIf(process.platform === "darwin")("原生授权宿主强退后守护者停止模型，确认全部退出后才释放租约", async () => {
+  await fixture(async ({ root, call, planPath, flow }) => {
+    await model(root, { ignore: true });
+    const { runId } = await start(call, planPath);
+    const prior = await started(root, flow, runId);
+    const host = prior.executor.scope.nativeHost;
+    assert.equal(await instanceStatus(host), "alive");
+    process.kill(host.pid, "SIGKILL");
+    assert.equal((await flow.control(runId, "stop")).phase, "STOPPED");
+    assert.equal((await nativeRequest({ action: "probe", scope: prior.executor.scope })).active, 0);
+    await assertRepositoryAvailable(root);
+    await noLate(root);
+  });
+}, 20000);
+
 test("MCP崩溃后跨服务并发恢复仅执行一次，旧脱组写入者先退出", async () => {
   await fixture(async ({ root, call, planPath, flow }) => {
     await model(root, { recover: true, ignore: true, delay: 4500 });
@@ -252,7 +267,9 @@ console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS" } }));
     const state = await flow.getState(runId);
     await assert.rejects(assertRepositoryAvailable(root), /REPOSITORY_BUSY/);
     await assert.rejects(flow.control(runId, "stop", undefined, { confirmNativeExit: true }), /仍有未退出/);
-    await until(async () => (await nativeRequest({ action: "probe", scope: state.executor.scope })).active === 1);
+    // 新入口须同时保留已核实的原生宿主与Python，未知后代退出后才能请求确认。
+    await until(async () => (await nativeRequest({ action: "probe", scope: state.executor.scope })).active
+      === (state.executor.scope.nativeHost ? 2 : 1));
     assert.equal((await flow.getState(runId)).phase, "STOPPING");
     assert.equal((await call("agentflow_control", { runId, action: "stop", confirmNativeExit: true })).snapshot.phase, "STOPPED");
     await assertRepositoryAvailable(root);

@@ -16,6 +16,7 @@ import {
   type QuantStageResult,
   type QuantResonanceResult,
 } from './types';
+import { resolveSessionVolumeRatio } from './session';
 
 /**
  * 简单快速的确定性哈希函数（用于在纯浏览器/Node两端生成 conditionHash）
@@ -264,8 +265,8 @@ export function generateQuantQuestions(
   }
 
   // 3. 量价配合与风险
-  const vr = metrics.volumeRatioIntraday ?? metrics.volumeRatio5dClose;
-  if (vr !== null && vr !== undefined) {
+  const vr = resolveSessionVolumeRatio(metrics, stageResult.session);
+  if (vr !== null) {
     questions.push({
       questionId: 'q_volume_health',
       question: `当前量比为 ${vr}，是否存在量价顶背离或分歧风险？`,

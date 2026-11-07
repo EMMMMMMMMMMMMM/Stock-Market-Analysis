@@ -3,7 +3,11 @@ import path from "node:path";
 import { mutateFile } from "./execution-service.mjs";
 import { writeMarker } from "./atomic-marker.mjs";
 import { startExecutorGroup } from "./executor-group.mjs";
-import { confirmScopeEmpty, markerPrefix, requestScopeStop } from "./native-scope.mjs";
+import { confirmScopeEmpty, markerPrefix, requestScopeStop, nativeRequest } from "./native-scope.mjs";
+import { sameExecution } from "./execution-identity.mjs";
+import { budgetReason } from "./budget.mjs";
+import { recordExecutionPermit } from './round-budget.mjs';
+import { executionDeadline, executionExpired, timeLimitScope } from './execution-time.mjs';
 
 // 监督者只负责启动闸门和输出转发；所有结束路径共用原生作用域退出确认。
 const [executionId, stateFile, parent] = process.argv.slice(2);
@@ -20,7 +24,9 @@ let attempted = false;
 let cleaning;
 let ticking = false;
 async function heartbeat() {
-  await writeMarker(`${prefix}.heartbeat`, { executionId, pid: process.pid, at: Date.now() });
+  const clock = process.platform === 'darwin' ? await nativeRequest({ action: 'clock' }) : {};
+  await writeMarker(`${prefix}.heartbeat`, { executionId, pid: process.pid, at: Date.now(),
+    ...(process.platform === 'darwin' ? { awakeMs: clock.awakeMs, boot: clock.boot } : {}) });
 }
 await heartbeat();
 async function cleanup(code = 1) {
@@ -80,8 +86,17 @@ setInterval(async () => {
     }
     process.kill(Number(parent), 0);
     const s = JSON.parse(await fs.readFile(stateFile, "utf8"));
+    if (executionExpired(s)) {
+      await mutateFile(stateFile, (current) => {
+        if (current.executor?.executionId === executionId && executionExpired(current)) {
+          current.executor.timeoutReason = 'EXECUTION_TIMEOUT';
+          current.executor.timedOutAt = new Date().toISOString();
+        }
+      });
+      await cleanup(); return;
+    }
     if (s.executor?.executionId !== executionId || ["STOPPING", "STOPPED", "PAUSING"].includes(s.phase)
-      || (s.budgetDeadline && Date.now() >= s.budgetDeadline)) await cleanup();
+      || (timeLimitScope(s) === 'batch' && s.budgetDeadline && Date.now() >= s.budgetDeadline)) await cleanup();
   } catch { await cleanup(); }
   finally { ticking = false; }
 }, 75);
@@ -106,13 +121,23 @@ if (!stopping) {
       if (current.executor?.executionId !== executionId) throw new Error("执行身份已失效。");
       Object.assign(current.executor, { scope: record.scope, guardian: record.guardian, groupPid: scope.identity.pid });
     });
-    await mutateFile(stateFile, (current) => {
+    const access = await scope.waitAccess(() => stopping);
+    const granted = await mutateFile(stateFile, (current) => {
       if (current.executor?.executionId !== executionId) throw new Error("执行身份已失效。");
-      if (!stopping && !["STOPPING", "STOPPED", "PAUSING"].includes(current.phase)) {
+      current.executor.accessResult = access;
+      if (access?.ok !== true) return false;
+      if (!stopping && !["STOPPING", "STOPPED", "PAUSING"].includes(current.phase)
+        && sameExecution(current, current.executor.identity) && !budgetReason(current, { beforeExecution: true })) {
         // 状态锁内发放许可，停止和启动之间不存在未登记的写入者。
-        return writeMarker(`${prefix}.permit`, { executionId, scope: record.scope });
+        recordExecutionPermit(current);
+        const grantedAt = Date.now();
+        current.executor.modelPermitIssuedAt = new Date(grantedAt).toISOString();
+        current.executor.timeoutDeadline = executionDeadline(current, grantedAt);
+        return true;
       }
-    });
+      return false;
+    }, ({ result }) => result ? { file: `${prefix}.permit`, value: { executionId, scope: record.scope } } : null);
+    if (!granted) await requestScopeStop(record);
   })();
   try { await startup; if (!attempted) await cleanup(); }
   catch (error) { console.error(error.message); await cleanup(); }

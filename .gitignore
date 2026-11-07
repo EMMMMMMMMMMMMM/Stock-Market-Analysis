@@ -75,3 +75,4 @@ scripts/screenshots/
 .ipynb_checkpoints/
 
 .npm-cache/
+.bin/

@@ -7,6 +7,7 @@ import {
   WalletOutlined,
   ScheduleOutlined,
   BarChartOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import StaticBridge from '../components/StaticBridge';
@@ -23,11 +24,13 @@ const NAV_ITEMS = [
   { key: '/account', icon: <WalletOutlined />, label: '账户交易' },
   { key: '/workbench', icon: <ScheduleOutlined />, label: '交易工作台' },
   { key: '/report', icon: <BarChartOutlined />, label: '策略报表' },
+  { key: '/model-settings', icon: <SettingOutlined />, label: '模型设置' },
 ];
 
 /** 全局布局：顶栏导航 + 内容区 */
 export default function MainLayout() {
   const navigate = useNavigate();
+  if (typeof window !== 'undefined') (window as any).__SPA_NAVIGATE__ = navigate;
   const { pathname } = useLocation();
   // 个股详情页高亮「个股中心」
   const activeKey = pathname.startsWith('/stock')

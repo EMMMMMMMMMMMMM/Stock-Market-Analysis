@@ -23,7 +23,10 @@ export const TYPICAL_CUMULATIVE_PROGRESS: Record<string, number> = {
  */
 export function computeReturn(closeCurrent: number, closePrevN: number): number | null {
   if (!closePrevN || closePrevN <= 0 || !closeCurrent || closeCurrent <= 0) return null;
-  return +(((closeCurrent / closePrevN) - 1) * 100).toFixed(2);
+  if (!Number.isFinite(closeCurrent) || !Number.isFinite(closePrevN)) return null;
+  const raw = ((closeCurrent / closePrevN) - 1) * 100;
+  if (!Number.isFinite(raw)) return null;
+  return +(raw.toFixed(2));
 }
 
 /**
@@ -32,7 +35,10 @@ export function computeReturn(closeCurrent: number, closePrevN: number): number 
  */
 export function computeRS(objectReturn: number | null, benchmarkReturn: number | null): number | null {
   if (objectReturn === null || benchmarkReturn === null) return null;
-  return +(objectReturn - benchmarkReturn).toFixed(2);
+  if (!Number.isFinite(objectReturn) || !Number.isFinite(benchmarkReturn)) return null;
+  const raw = objectReturn - benchmarkReturn;
+  if (!Number.isFinite(raw)) return null;
+  return +(raw.toFixed(2));
 }
 
 /**

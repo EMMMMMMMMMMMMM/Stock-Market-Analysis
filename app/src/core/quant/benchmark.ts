@@ -1,6 +1,6 @@
 /**
  * 轻量量化 + AI 分析闭环 v2.2 - 基准选择与多周期超额 (RS) 对齐计算引擎
- * 依据 docs/待实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md
+ * 依据 docs/已实现的计划/设计方案_AI诊断量化基准与时段身位口径修正.md
  * 纯量化逻辑计算，无 DOM / UI 副作用，严格按相同交易日期计算超额
  */
 
@@ -177,15 +177,27 @@ export function computeAlignedSectorRS(
     return { sectorReturn: null, sectorRs: null, isAligned: false };
   }
 
-  // 1. 若指定了个股权威基准日期窗口，严格按日期字典查找
-  if (alignmentDates?.stockT0Date && alignmentDates?.stockTkDate) {
-    const targetT0 = alignmentDates.stockT0Date.slice(0, 10);
-    const targetTk = alignmentDates.stockTkDate.slice(0, 10);
+  const isValidPrice = (p: unknown): p is number =>
+    typeof p === 'number' && Number.isFinite(p) && p > 0;
+
+  // 1. 若显式传入了 alignmentDates 参数（alignmentDates !== undefined）：
+  // 说明调用方请求了指定日期权威窗口同窗对齐。
+  if (alignmentDates !== undefined) {
+    const rawT0 = alignmentDates?.stockT0Date?.trim();
+    const rawTk = alignmentDates?.stockTkDate?.trim();
+
+    // 显式传入了窗口对象但缺少任一有效日期（如空对象、缺少字段、空字符串），严格返回三项不可判断，绝不回退自选窗口！
+    if (!rawT0 || !rawTk) {
+      return { sectorReturn: null, sectorRs: null, isAligned: false };
+    }
+
+    const targetT0 = rawT0.slice(0, 10);
+    const targetTk = rawTk.slice(0, 10);
 
     const sectorDateMap = new Map<string, number>();
     for (const b of sectorBars) {
       const d = (b.tradeDate || b.date || '').slice(0, 10);
-      if (d && typeof b.close === 'number' && b.close > 0) {
+      if (d && isValidPrice(b.close)) {
         sectorDateMap.set(d, b.close);
       }
     }
@@ -193,13 +205,13 @@ export function computeAlignedSectorRS(
     const secCloseT0 = sectorDateMap.get(targetT0);
     const secCloseTk = sectorDateMap.get(targetTk);
 
-    // 板块日K在个股对应起止日期缺失任一端（例如板块接口延迟一天，或个股停牌日期不对齐）
-    if (typeof secCloseT0 !== 'number' || typeof secCloseTk !== 'number' || secCloseTk <= 0) {
+    // 板块端点校验：必须在指定日期存在且为有限正数
+    if (!isValidPrice(secCloseT0) || !isValidPrice(secCloseTk)) {
       return { sectorReturn: null, sectorRs: null, isAligned: false };
     }
 
     const sectorReturn = computeReturn(secCloseT0, secCloseTk);
-    if (sectorReturn === null) {
+    if (sectorReturn === null || !Number.isFinite(sectorReturn)) {
       return { sectorReturn: null, sectorRs: null, isAligned: false };
     }
 
@@ -210,7 +222,7 @@ export function computeAlignedSectorRS(
     const benchDateMap = new Map<string, number>();
     for (const b of benchmarkBars) {
       const d = (b.tradeDate || b.date || '').slice(0, 10);
-      if (d && typeof b.close === 'number' && b.close > 0) {
+      if (d && isValidPrice(b.close)) {
         benchDateMap.set(d, b.close);
       }
     }
@@ -218,20 +230,33 @@ export function computeAlignedSectorRS(
     const benchCloseT0 = benchDateMap.get(targetT0);
     const benchCloseTk = benchDateMap.get(targetTk);
 
-    if (typeof benchCloseT0 === 'number' && typeof benchCloseTk === 'number' && benchCloseTk > 0) {
-      const benchReturn = computeReturn(benchCloseT0, benchCloseTk);
-      if (benchReturn === null) return { sectorReturn: null, sectorRs: null, isAligned: false };
-      return { sectorReturn, sectorRs: computeRS(sectorReturn, benchReturn), isAligned: true };
+    // 基准端点校验：必须在指定日期存在且为有限正数
+    if (!isValidPrice(benchCloseT0) || !isValidPrice(benchCloseTk)) {
+      return { sectorReturn: null, sectorRs: null, isAligned: false };
     }
 
+    const benchReturn = computeReturn(benchCloseT0, benchCloseTk);
+    if (benchReturn === null || !Number.isFinite(benchReturn)) {
+      return { sectorReturn: null, sectorRs: null, isAligned: false };
+    }
+
+    const sectorRs = computeRS(sectorReturn, benchReturn);
+    if (sectorRs === null || !Number.isFinite(sectorRs)) {
+      return { sectorReturn: null, sectorRs: null, isAligned: false };
+    }
+
+    return { sectorReturn, sectorRs, isAligned: true };
+  }
+
+  // 2. 未指定具体对齐日期时（真正省略参数 alignmentDates === undefined，向后兼容）：按末根和末 N 根推算
+  const latestBar = sectorBars[n - 1];
+  const prevBar = sectorBars[n - 1 - period];
+  if (!isValidPrice(latestBar.close) || !isValidPrice(prevBar.close)) {
     return { sectorReturn: null, sectorRs: null, isAligned: false };
   }
 
-  // 2. 未指定具体对齐日期时（向后兼容）：按末根和末 N 根推算
-  const latestBar = sectorBars[n - 1];
-  const prevBar = sectorBars[n - 1 - period];
   const sectorReturn = computeReturn(latestBar.close, prevBar.close);
-  if (sectorReturn === null) {
+  if (sectorReturn === null || !Number.isFinite(sectorReturn)) {
     return { sectorReturn: null, sectorRs: null, isAligned: false };
   }
 
@@ -242,7 +267,7 @@ export function computeAlignedSectorRS(
   const benchmarkDateMap = new Map<string, number>();
   for (const b of benchmarkBars) {
     const d = (b.tradeDate || b.date || '').slice(0, 10);
-    if (d && typeof b.close === 'number' && b.close > 0) {
+    if (d && isValidPrice(b.close)) {
       benchmarkDateMap.set(d, b.close);
     }
   }
@@ -252,10 +277,14 @@ export function computeAlignedSectorRS(
   const t0Close = t0Date ? benchmarkDateMap.get(t0Date) : undefined;
   const tkClose = tkDate ? benchmarkDateMap.get(tkDate) : undefined;
 
-  if (typeof t0Close === 'number' && typeof tkClose === 'number' && tkClose > 0) {
+  if (isValidPrice(t0Close) && isValidPrice(tkClose)) {
     const benchReturn = computeReturn(t0Close, tkClose);
-    const sectorRs = benchReturn !== null ? computeRS(sectorReturn, benchReturn) : null;
-    return { sectorReturn, sectorRs, isAligned: true };
+    if (benchReturn !== null && Number.isFinite(benchReturn)) {
+      const sectorRs = computeRS(sectorReturn, benchReturn);
+      if (sectorRs !== null && Number.isFinite(sectorRs)) {
+        return { sectorReturn, sectorRs, isAligned: true };
+      }
+    }
   }
 
   return { sectorReturn, sectorRs: null, isAligned: false };

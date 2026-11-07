@@ -10,6 +10,7 @@ lib = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
 lib.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_ulonglong,
                             ctypes.c_void_p, ctypes.c_int]
 lib.proc_listpids.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_int]
+lib.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint]
 lib.coalition_info_resource_usage.argtypes = [ctypes.c_ulonglong, ctypes.c_void_p, ctypes.c_size_t]
 system = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)
 boot_buffer = ctypes.create_string_buffer(128)
@@ -17,6 +18,22 @@ boot_size = ctypes.c_size_t(ctypes.sizeof(boot_buffer))
 if system.sysctlbyname(b'kern.bootsessionuuid', boot_buffer, ctypes.byref(boot_size), None, 0):
     raise OSError(ctypes.get_errno(), '系统启动身份探测失败')
 BOOT = boot_buffer.value.decode('ascii')
+
+
+class Timebase(ctypes.Structure):
+    _fields_ = [('numer', ctypes.c_uint32), ('denom', ctypes.c_uint32)]
+
+
+timebase = Timebase()
+system.mach_timebase_info.argtypes = [ctypes.POINTER(Timebase)]
+system.mach_absolute_time.restype = ctypes.c_uint64
+if system.mach_timebase_info(ctypes.byref(timebase)) or not timebase.denom:
+    raise RuntimeError('系统运行时钟读取失败')
+
+
+def awake_ms():
+    # 此时钟在系统休眠时暂停，跨进程使用同一系统启动纪元。
+    return system.mach_absolute_time() * timebase.numer / timebase.denom / 1000000
 
 
 def pid_info(pid, flavor, size):
@@ -84,11 +101,21 @@ def members(scope):
     return result
 
 
+def trusted_members(scope, exclude):
+    # 只豁免已核实出生身份和内核归属的原生宿主，不能用任意PID降低清理标准。
+    trusted = {exclude} if exclude else set()
+    host = scope.get('nativeHost')
+    if exclude and host and identity(host['pid']) == host:
+        if coalition(host['pid']) != scope['id']:
+            raise RuntimeError('原生宿主监管归属已变化')
+        trusted.add(host['pid'])
+    return trusted
+
+
 def clean(scope, exclude=None, timeout=3):
     if scope['boot'] != BOOT:
         return True
     started = time.monotonic()
-    expected = 1 if exclude else 0
     prefix = scope['control']
     temporary = prefix + '.' + uuid.uuid4().hex + '.tmp'
     with open(temporary, 'w', encoding='utf-8') as file:
@@ -99,13 +126,14 @@ def clean(scope, exclude=None, timeout=3):
     while time.monotonic() - started < timeout:
         if os.path.exists(prefix + '.unmanaged-active'):
             return False
-        if active(scope) == expected:
+        trusted = trusted_members(scope, exclude)
+        if active(scope) == len(trusted):
             if exclude and coalition(exclude) != scope['id']:
                 raise RuntimeError('守护者监管归属已变化')
             return True
         if time.monotonic() - started > 1:
             for member in members(scope):
-                if member['pid'] == exclude:
+                if member['pid'] in trusted:
                     continue
                 file = prefix + '.node-' + str(member['pid']) + '-' + member['birth']
                 if not os.path.exists(file):
@@ -123,7 +151,18 @@ def create(spec):
     scope = {'platform': 'darwin', 'id': cid, 'boot': BOOT, 'label': spec['label'],
              'domain': spec['domain'],
              'control': spec['prefix'], 'executionId': spec['executionId']}
-    if active(scope) != 1:
+    if spec.get('nativeHostBinary'):
+        parent = os.getppid()
+        data = ctypes.create_string_buffer(4096)
+        copied = lib.proc_pidpath(parent, data, ctypes.sizeof(data))
+        if (str(parent) != os.environ.get('AGENTFLOW_NATIVE_HOST_PID') or not copied
+                or os.path.realpath(data.value.decode()) != os.path.realpath(spec['nativeHostBinary'])
+                or coalition(parent) != cid):
+            raise RuntimeError('原生宿主身份或内核归属不匹配，拒绝启动模型')
+        scope['nativeHost'] = identity(parent)
+        if not scope['nativeHost']:
+            raise RuntimeError('原生宿主出生身份未确认')
+    if active(scope) != len(trusted_members(scope, os.getpid())):
         raise RuntimeError('初始作用域不独占，拒绝启动模型')
     return scope
 
@@ -132,7 +171,7 @@ def acknowledge(scope, guardian):
     # 人工请求只能解除已独立核实的阻塞，不能用布尔确认跳过内核计数。
     if scope['boot'] != BOOT or identity(guardian['pid']) != guardian:
         return False
-    if coalition(guardian['pid']) != scope['id'] or active(scope) != 1:
+    if coalition(guardian['pid']) != scope['id'] or active(scope) != len(trusted_members(scope, guardian['pid'])):
         return False
     file = scope['control'] + '.unmanaged-active'
     if os.path.exists(file):
