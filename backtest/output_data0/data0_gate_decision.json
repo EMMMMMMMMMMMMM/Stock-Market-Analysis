@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "decidedAt": "2026-11-08",
+    "scope": "DATA-0来源、运行环境、首期范围和独立批次放行审计",
+    "decision": "audit_closed_limited_go",
+    "acceptancePass": false,
+    "limitedPilotProceedAllowed": true,
+    "reason": "BaoStock匿名小样本和官方本地日K研究示例支持DATA-1顺序受控试点；全市场批量用途、完整覆盖、板块口径与盘中首见时效仍未证明",
+    "realTradingAuthorized": false
+  },
+  "nodes": [
+    {
+      "id": "DATA-0-01",
+      "auditStatus": "completed_with_runtime_absent",
+      "acceptanceStatus": "not_passed",
+      "evidence": ["inventory.json", "legacy_mapping.json", "trading_calendar_2026.json"],
+      "finding": "923份文件结构与库/WAL副本已核对；当前3210服务未运行，实际服务进程路径无法观察；默认路径和全部环境变量作用域已记录"
+    },
+    {
+      "id": "DATA-0-02",
+      "auditStatus": "completed_with_baostock_daily_pilot_candidate",
+      "acceptanceStatus": "not_passed",
+      "evidence": ["source_capabilities.json", "source_permission_audit.json", "baostock_probe.json"],
+      "finding": "21类源能力分别登记；BaoStock匿名获取沪深日线、沪深300、证券资料和历史行业单股样本，5分钟可取但1分钟请求被拒；东财/腾讯/同花顺仍不具备本计划批量留存准入"
+    },
+    {
+      "id": "DATA-0-03",
+      "auditStatus": "completed_with_limited_pilot_release",
+      "acceptanceStatus": "not_passed",
+      "evidence": ["budget_and_scope.json", "source_permission_audit.json", "baostock_probe.json"],
+      "finding": "首期主板普通A股、0元预算、H1/B0/B1覆盖分母规则已冻结；BaoStock可用于DATA-1受控字段/容量试点，未来每日实际名单须按当时证券主数据生成，现阶段不能宣布全池覆盖"
+    }
+  ],
+  "independentRelease": {
+    "DATA-1_daily": "limited_go_controlled_baostock_field_and_capacity_pilot_only",
+    "DATA-2_sector": "blocked_baostock_historical_industry_single_stock_only_and_h1_taxonomy_unfrozen",
+    "DATA-3_minute": "blocked_no_approved_minute_source_or_frozen_pool_capacity",
+    "DATA-4_announcement": "blocked_retention_and_revision_semantics_unverified",
+    "DATA-5_shadow_execution": "not_evaluated_by_DATA-0"
+  },
+  "tradingSessionCheck": {
+    "status": "not_run",
+    "reason": "BaoStock日线试点无需盘中09:35数据；DATA-3一分钟来源与覆盖仍不合格，交易时段请求不能替代来源准入",
+    "requiredAfterReopen": ["真实首次收到时刻", "源标示时间", "校验后可查询时刻", "冻结池覆盖分母", "限流与断流记录"]
+  },
+  "reopenConditions": [
+    "先以BaoStock顺序受控试点核实沪深主板资格字段、历史质量、服务容量及本地研究用途范围，不直接下载全市场",
+    "为DATA-2核准行业或主题板块口径、全量历史成员与板块日线/成交额来源；为DATA-3取得适用一分钟来源及批量留存授权",
+    "在实际运行服务上核对数据目录和WAL状态；若继续本机运行，先让服务启动再采集配置证据",
+    "只有前述条件满足后，才在有效交易日执行09:35时效验收"
+  ],
+  "userInputNeededNow": false
+}

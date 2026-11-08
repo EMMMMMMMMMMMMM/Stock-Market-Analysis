@@ -1,0 +1,96 @@
+{
+  "meta": {
+    "checkedAt": "2026-11-08",
+    "purpose": "DATA-0现有零元行情来源及替代源的账号、配额与自动留存审计",
+    "method": "核对供应商公开条款和项目现有适配器；BaoStock仅匿名登录并进行顺序小样本查询，未进行持续或全池日线下载",
+    "conclusionScope": "来源准入判断，不替代供应商或交易所对具体用途的授权"
+  },
+  "providers": [
+    {
+      "provider": "baostock",
+      "projectIntegration": "项目尚无适配器；临时官方Python客户端0.9.4已完成匿名小样本登录和查询，临时包已删除",
+      "smallSampleAccess": "observed_success_for_calendar_basic_daily_index_5m_industry",
+      "accountPrerequisite": "匿名登录成功，无现有付费终端前提",
+      "publishedQuota": "官方规则：每日API请求不超过5万次，不能并发连接访问；达到限制会被封禁",
+      "automatedBulkCollection": "bounded_pilot_candidate_no_full_market_throughput_evidence",
+      "localMarketDatabaseRetention": "official_examples_show_local_daily_storage_personal_research; explicit_full_bulk_and_redistribution_terms_not_found",
+      "reason": "官方提供API和本地日K存储示例，足以作为0元个人研究的受控日线试点候选；全市场吞吐、持续更新、完整证券资格与更广泛授权仍待验证，不能直接全量入库",
+      "officialReferences": [
+        "https://www.baostock.com/blacklist",
+        "https://www.baostock.com/mainContent?file=localdatafactorInfo.md",
+        "https://www.baostock.com/mainContent?file=stockBasic.md",
+        "https://www.baostock.com/mainContent?file=stockIndustry.md"
+      ],
+      "sampleEvidence": "baostock_probe.json"
+    },
+    {
+      "provider": "eastmoney",
+      "projectIntegration": "报价、日线、分钟、板块、公告均有既有请求格式",
+      "smallSampleAccess": "observed_http_200_for_some_endpoints",
+      "accountPrerequisite": "样本接口未要求本机登录",
+      "publishedQuota": "未找到可直接适用于这些接口的稳定公开配额",
+      "automatedBulkCollection": "not_approved",
+      "localMarketDatabaseRetention": "not_approved",
+      "reason": "服务协议对行情复制及衍生使用设限；法律声明对行情复制和散发设限。尚无允许本计划自动批量建库与留存的具体授权证据",
+      "officialReferences": [
+        "https://about.eastmoney.com/home/protocol",
+        "https://about.eastmoney.com/home/legal"
+      ]
+    },
+    {
+      "provider": "tencent",
+      "projectIntegration": "报价、日线、分钟价格点和分钟K线有既有请求格式或同端点参数",
+      "smallSampleAccess": "observed_http_200_for_some_endpoints",
+      "accountPrerequisite": "样本接口未要求本机登录",
+      "publishedQuota": "未找到可直接适用于现有端点的官方稳定配额",
+      "automatedBulkCollection": "unknown_not_approved",
+      "localMarketDatabaseRetention": "unknown_not_approved",
+      "reason": "腾讯自选股行情服务协议入口可定位，但页面需要JavaScript且本次未取得可核对的授权正文；样本HTTP成功不能推定自动采集及留存权利",
+      "officialReferences": [
+        "https://wzq.tenpay.com/mm/protocol?schemaid=protocol&appid=base&rowid=28"
+      ]
+    },
+    {
+      "provider": "tonghuashun_ifind",
+      "projectIntegration": "无同花顺适配器，未发现本机已配置iFinD接口账号",
+      "smallSampleAccess": "not_tested_no_account",
+      "accountPrerequisite": "官方常见问题说明免费接口账号关联已购买的iFinD终端；当前0元预算和无现有账号条件下不可作为已接通免费来源",
+      "publishedQuota": {
+        "highFrequencyCellsPerMonth": 1500000,
+        "intradaySnapshotCellsPerMonth": 2000000,
+        "historicalMarketCellsPerMonth": 1000000,
+        "realtimeMarketCellsPerMonth": 3000000,
+        "accountAccessVerified": false,
+        "note": "额度为官方免费版表格，不代表当前用户拥有账号或接口权限"
+      },
+      "automatedBulkCollection": "not_available_without_account",
+      "localMarketDatabaseRetention": "unknown_not_approved",
+      "reason": "账号前提未满足，且尚未核实该账号许可的存储用途",
+      "officialReferences": [
+        "https://quantapi.10jqka.com.cn/gwstatic/static/ds_web/quantapi-web/help-center/faq.html",
+        "https://quantapi.10jqka.com.cn/gwstatic/static/ds_web/quantapi-web/help-center/permission.html"
+      ]
+    },
+    {
+      "provider": "tushare_minute_screen",
+      "projectIntegration": "无现有适配器或账号Token；仅用于核对0元一分钟替代可能性",
+      "smallSampleAccess": "not_tested_no_token",
+      "accountPrerequisite": "股票分钟数据官方说明为单独权限，不能凭基础积分推定可用",
+      "publishedQuota": "官方说明600积分可试用2次，正式分钟权限另行开通",
+      "automatedBulkCollection": "not_available_for_current_zero_budget_configuration",
+      "localMarketDatabaseRetention": "not_evaluated",
+      "reason": "试用2次不满足冻结候选与对照池的持续一分钟采集，不列为本期0元DATA-3来源",
+      "officialReferences": [
+        "https://tushare.pro/document/2?doc_id=234",
+        "https://tushare.pro/document/2?doc_id=109"
+      ]
+    }
+  ],
+  "gate": {
+    "approvedProvidersForBulkLocalCollection": [],
+    "eligibleBoundedPersonalResearchPilot": ["baostock_daily_and_basic"],
+    "monthlySubscriptionBudgetCny": 0,
+    "bulkCollectionReleased": false,
+    "conditionToReopen": "BaoStock受控日线试点先核定字段质量、全池实际吞吐与用途范围；分钟和板块热度仍需另找适用的0元来源或取得现有源授权"
+  }
+}

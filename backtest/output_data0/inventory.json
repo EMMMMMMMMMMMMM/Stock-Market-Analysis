@@ -1,0 +1,83 @@
+{
+  "meta": {
+    "checkedAt": "2026-11-08",
+    "purpose": "DATA-0-01离线只读目录与库盘点",
+    "workspace": "D:\\Document\\Stock-Market-Analysis",
+    "method": "逐文件JSON解析；量化库与WAL/SHM复制到已校验的临时工作区后以SQLite只读查询，临时副本已删除",
+    "originalDbFilesHashUnchanged": true,
+    "runtimeProcessConfigVerified": false,
+    "reason": "检查时3210端口未见服务监听；当前终端环境变量不能代表未启动服务的运行环境"
+  },
+  "paths": {
+    "currentShellDataDirConfigured": false,
+    "currentShellQuantDbPathConfigured": false,
+    "currentShellMarketDbPathConfigured": false,
+    "minutes": "D:\\Document\\Stock-Market-Analysis\\data\\minutes",
+    "quantDb": "D:\\Document\\Stock-Market-Analysis\\server\\data\\quant\\quant.db",
+    "marketDbProposed": "D:\\Document\\Stock-Market-Analysis\\server\\data\\market\\market.db",
+    "marketDbExists": false
+  },
+  "runtimeAudit": {
+    "port3210Listening": false,
+    "envVariableScopesChecked": ["Process", "User", "Machine"],
+    "dataDirConfiguredInAnyCheckedScope": false,
+    "quantDbPathConfiguredInAnyCheckedScope": false,
+    "marketDbPathConfiguredInAnyCheckedScope": false,
+    "codeDefaultDataDir": "D:\\Document\\Stock-Market-Analysis\\data",
+    "codeDefaultQuantDb": "D:\\Document\\Stock-Market-Analysis\\server\\data\\quant\\quant.db",
+    "codeMarketDbStatus": "拟议路径尚未在生产代码中接入",
+    "isolatedServiceProbe": "在独立临时DATA_DIR和QUANT_DB_PATH、关闭引擎及快照调度器后，33210端口启动成功并打印隔离数据路径；本机HTTP状态请求返回空体400，未取得可用接口验收；进程已停止且临时目录已删除",
+    "actualProductionProcessPath": "unknown_no_running_service"
+  },
+  "legacyMinutes": {
+    "fileCount": 923,
+    "parsedCount": 923,
+    "parseErrors": 0,
+    "stockCount": 25,
+    "firstTradeDate": "2026-07-21",
+    "lastTradeDate": "2026-10-13",
+    "groups": [
+      {"source":"eastmoney-klt5","granularity":5,"pointsPerFile":48,"files":718},
+      {"source":"tencent-mkline5","granularity":5,"pointsPerFile":48,"files":106},
+      {"source":"unknown","granularity":"unknown","pointsPerFile":242,"files":99}
+    ],
+    "firstPointFields": ["time", "price", "avg", "volume"],
+    "filesWithPointFirstSeenAt": 0,
+    "limitation": "首点字段按每文件检查；未将242价格点推定为OHLCV或盘中首次可见证据"
+  },
+  "quantDb": {
+    "bytes": 4096,
+    "sha256": "DA63A52BDF62B3FC863995D79F497584BE3BA97C1DE4C55D1D301AFBAFAB6CFC",
+    "walBytes": 1384352,
+    "walSha256": "EA6E26CE75E984113BF5C7FF1CC0932B3B9D79DC9DCBB92415B61A8C0250FF46",
+    "shmBytes": 32768,
+    "shmSha256": "A8974CA6C78861BFD66B344DEE12D09CD303AA11C8B8D4C669866A135C7DA37D",
+    "copiedSnapshotQuickCheck": "ok",
+    "tables": [
+      {"name":"analysis_snapshot","rows":50,"purpose":"量化分析快照"},
+      {"name":"evaluation_outcome","rows":1,"purpose":"评估结果"},
+      {"name":"signal_label","rows":1,"purpose":"信号标签"},
+      {"name":"signal_stats_cache","rows":0,"purpose":"统计缓存"}
+    ],
+    "marketFactsTablesFound": false,
+    "limitation": "副本只读检查不证明实际运行进程的数据库路径或最新WAL写入状态"
+  },
+  "calendar": {
+    "localFile": "D:\\Document\\Stock-Market-Analysis\\data\\holidays.json",
+    "localClosedDateCountAtInitialAudit": 6,
+    "official2026Baseline": "backtest/output_data0/trading_calendar_2026.json",
+    "officialClosedWeekdays": 19,
+    "localFileMissingOfficialClosedWeekdaysAtInitialAudit": 13,
+    "afterCorrection": {
+      "localClosedDateCount": 19,
+      "missingOfficialClosedWeekdays": 0,
+      "unexpectedClosedWeekdays": 0,
+      "productionFileChanged": true
+    }
+  },
+  "gate": {
+    "data0_01": "partial",
+    "remaining": ["真实服务启动时路径核对", "库WAL实际运行状态与备份责任核对", "市场库目标路径正式冻结"],
+    "noOriginalDataMutation": true
+  }
+}
