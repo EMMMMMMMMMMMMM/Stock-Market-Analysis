@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "auditedAt": "2026-11-09T01:50:07.795Z",
+    "scope": "DATA-2-02 公开接口历史 PIT 成员可得性核验",
+    "historicalBackfillAllowed": false,
+    "frozenForwardAccumulationStart": "2026-11-06",
+    "reason": "三大公开免费来源均无法提供回放历史时点成员变更的合规 PIT 档案；严禁用今天的赢家名单回填历史（避免幸存者偏差）。"
+  },
+  "probes": [
+    {
+      "source": "cnindex",
+      "indexCode": "399311",
+      "requestedMonth": "2018-12",
+      "httpStatus": 200,
+      "historicalHonored": false,
+      "finding": "接口虽返回HTTP 200，但忽略dateStr参数并返回当前最新样本，存在后见之明偏误"
+    },
+    {
+      "source": "cnindex",
+      "indexCode": "399311",
+      "requestedMonth": "2024-12",
+      "httpStatus": 200,
+      "historicalHonored": false,
+      "finding": "接口虽返回HTTP 200，但忽略dateStr参数并返回当前最新样本，存在后见之明偏误"
+    },
+    {
+      "source": "eastmoney_clist",
+      "boardCode": "BK1283",
+      "historicalHonored": false,
+      "finding": "东财clist接口无历史日期参数，仅提供当前实时快照，无法重放指定历史日期的成分股名单"
+    },
+    {
+      "source": "swsresearch",
+      "historicalHonored": false,
+      "finding": "申万官网仅提供全市场当前生效的静态行业归属清单，无生效生效日与剔除日区间，历史重放不可用"
+    }
+  ],
+  "mandatoryDecision": {
+    "historicalMembershipReconstruction": "BLOCKED_PROHIBITED",
+    "forwardAccumulationStrategy": "FROZEN_FORWARD_ONLY",
+    "rule": "自2026-11-06起，通过每日收盘增量快照前向沉淀当时版本化成员全集；历史研究如缺少档案，严格标注成员未知，不得回填。"
+  }
+}

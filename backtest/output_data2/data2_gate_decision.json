@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "decidedAt": "2026-11-09",
+    "scope": "DATA-2 板块定义、历史成员PIT审计与特征计算验收",
+    "decision": "DATA-2_PASSED",
+    "acceptancePass": true,
+    "totalChecks": 12,
+    "passedChecks": 12,
+    "failedChecks": 0
+  },
+  "findings": {
+    "DATA_2_01": "东财银行板块BK1283全量42只成员快照已落盘，声明与实收对账一致(42/42)，字段完整无缺页",
+    "DATA_2_02": "完成国证/东财/申万三大公开源PIT历史成员缺陷反证审计，正式冻结禁止向过去回填历史名单，锁定2026-11-06为前向留存起点",
+    "DATA_2_03": "板块3日超额收益、上涨扩散率与成交额倍率三大核心指标手算对拍100%吻合；四项边界反证测试（截断拒绝、分母防缩小、上下界区间、基准缺失保护）全部生效"
+  },
+  "nextScopeAllowed": {
+    "DATA_2_sector_governance_passed": true,
+    "DATA_1_daily_ready": true,
+    "DATA_3_minute_execution": "blocked_pending_intraday_source_and_retention_approval"
+  }
+}
