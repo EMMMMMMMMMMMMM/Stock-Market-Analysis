@@ -1,0 +1,199 @@
+{
+  "executedAt": "2026-11-09T01:58:29.730Z",
+  "nodes": {
+    "DATA-3-01": {
+      "id": "DATA-3-01",
+      "checks": [
+        {
+          "checkName": "实时报价网络往返时延合规 (RTT < 2000ms)",
+          "passed": true,
+          "details": {
+            "latencyMs": 67
+          }
+        },
+        {
+          "checkName": "盘中实时五档盘口与报价字段齐全",
+          "passed": true,
+          "details": {
+            "lastPrice": 8.47,
+            "bid1": {
+              "price": 8.47,
+              "volume": 1273
+            },
+            "ask1": {
+              "price": 8.48,
+              "volume": 14407
+            },
+            "receivedAt": "2026-11-09T01:55:48.156Z"
+          }
+        },
+        {
+          "checkName": "标的 工商银行 (601398) 09:35 真实1分钟K线存在",
+          "passed": true,
+          "details": {
+            "emTime": "2026-11-09 09:35",
+            "txTime": "2026-11-09 09:35"
+          }
+        },
+        {
+          "checkName": "标的 工商银行 (601398) 09:35 K线形态约束合法 (high>=max, low<=min)",
+          "passed": true,
+          "details": {
+            "em": {
+              "time": "2026-11-09 09:35",
+              "open": 8.4,
+              "close": 8.4,
+              "high": 8.42,
+              "low": 8.4,
+              "volumeLots": 54044,
+              "amount": 45419257,
+              "pctChg": 0.24
+            },
+            "tx": {
+              "time": "2026-11-09 09:35",
+              "rawTime": "202611090935",
+              "open": 8.4,
+              "close": 8.4,
+              "high": 8.41,
+              "low": 8.4,
+              "volumeLots": 54044
+            }
+          }
+        },
+        {
+          "checkName": "标的 工商银行 (601398) 09:35 双源核心价格吻合 (开/收/低)",
+          "passed": true,
+          "details": {
+            "emOpen": 8.4,
+            "txOpen": 8.4,
+            "emClose": 8.4,
+            "txClose": 8.4
+          }
+        },
+        {
+          "checkName": "标的 工商银行 (601398) 09:35 分钟均价在最高最低区间内",
+          "passed": true,
+          "details": {
+            "avgPrice": 8.404125712382504,
+            "low": 8.4,
+            "high": 8.42,
+            "amount": 45419257,
+            "volumeLots": 54044
+          }
+        },
+        {
+          "checkName": "标的 平安银行 (000001) 09:35 真实1分钟K线存在",
+          "passed": true,
+          "details": {
+            "emTime": "2026-11-09 09:35",
+            "txTime": "2026-11-09 09:35"
+          }
+        },
+        {
+          "checkName": "标的 平安银行 (000001) 09:35 K线形态约束合法 (high>=max, low<=min)",
+          "passed": true,
+          "details": {
+            "em": {
+              "time": "2026-11-09 09:35",
+              "open": 11.82,
+              "close": 11.83,
+              "high": 11.84,
+              "low": 11.81,
+              "volumeLots": 13174,
+              "amount": 15577795,
+              "pctChg": 0.25
+            },
+            "tx": {
+              "time": "2026-11-09 09:35",
+              "rawTime": "202611090935",
+              "open": 11.82,
+              "close": 11.83,
+              "high": 11.83,
+              "low": 11.81,
+              "volumeLots": 13174
+            }
+          }
+        },
+        {
+          "checkName": "标的 平安银行 (000001) 09:35 双源核心价格吻合 (开/收/低)",
+          "passed": true,
+          "details": {
+            "emOpen": 11.82,
+            "txOpen": 11.82,
+            "emClose": 11.83,
+            "txClose": 11.83
+          }
+        },
+        {
+          "checkName": "标的 平安银行 (000001) 09:35 分钟均价在最高最低区间内",
+          "passed": true,
+          "details": {
+            "avgPrice": 11.824650827387279,
+            "low": 11.81,
+            "high": 11.84,
+            "amount": 15577795,
+            "volumeLots": 13174
+          }
+        },
+        {
+          "checkName": "标的 沪深300 (000300) 09:35 真实1分钟K线存在",
+          "passed": true,
+          "details": {
+            "emTime": "2026-11-09 09:35",
+            "txTime": "2026-11-09 09:35"
+          }
+        },
+        {
+          "checkName": "标的 沪深300 (000300) 09:35 K线形态约束合法 (high>=max, low<=min)",
+          "passed": true,
+          "details": {
+            "em": {
+              "time": "2026-11-09 09:35",
+              "open": 4064.13,
+              "close": 4063.04,
+              "high": 4064.81,
+              "low": 4062.96,
+              "volumeLots": 1640352,
+              "amount": 4735676672,
+              "pctChg": 0.05
+            },
+            "tx": {
+              "time": "2026-11-09 09:35",
+              "rawTime": "202611090935",
+              "open": 4064.13,
+              "close": 4063.04,
+              "high": 4064.81,
+              "low": 4062.96,
+              "volumeLots": 1640352
+            }
+          }
+        },
+        {
+          "checkName": "标的 沪深300 (000300) 09:35 双源核心价格吻合 (开/收/低)",
+          "passed": true,
+          "details": {
+            "emOpen": 4064.13,
+            "txOpen": 4064.13,
+            "emClose": 4063.04,
+            "txClose": 4063.04
+          }
+        },
+        {
+          "checkName": "开盘 09:30 启动后连续生成 1 分钟线",
+          "passed": true,
+          "details": {
+            "todayBarCount": 26,
+            "firstBar": "2026-11-09 09:31",
+            "lastBar": "2026-11-09 09:56"
+          }
+        }
+      ],
+      "pass": true
+    }
+  },
+  "summary": {
+    "totalChecks": 14,
+    "passedChecks": 14,
+    "failedChecks": 0
+  }
+}

@@ -1,0 +1,178 @@
+{
+  "meta": {
+    "provider": "tencent_qt",
+    "fetchedAt": "2026-11-09T01:55:48.162Z",
+    "latencyMs": 67,
+    "targetCount": 3
+  },
+  "quotes": {
+    "sh601398": {
+      "code": "601398",
+      "name": "��������",
+      "lastPrice": 8.47,
+      "prevClose": 8.44,
+      "openPrice": 8.36,
+      "volumeLots": 971461,
+      "volumeShares": 97146100,
+      "sourceTime": "20261109095546",
+      "receivedAt": "2026-11-09T01:55:48.156Z",
+      "networkLatencyMs": 67,
+      "bids": [
+        {
+          "price": 8.47,
+          "volume": 1273
+        },
+        {
+          "price": 8.46,
+          "volume": 5938
+        },
+        {
+          "price": 8.45,
+          "volume": 4027
+        },
+        {
+          "price": 8.44,
+          "volume": 5659
+        },
+        {
+          "price": 8.43,
+          "volume": 7011
+        }
+      ],
+      "asks": [
+        {
+          "price": 8.48,
+          "volume": 14407
+        },
+        {
+          "price": 8.49,
+          "volume": 27265
+        },
+        {
+          "price": 8.5,
+          "volume": 38791
+        },
+        {
+          "price": 8.51,
+          "volume": 10673
+        },
+        {
+          "price": 8.52,
+          "volume": 13977
+        }
+      ]
+    },
+    "sz000001": {
+      "code": "000001",
+      "name": "ƽ������",
+      "lastPrice": 11.86,
+      "prevClose": 11.81,
+      "openPrice": 11.78,
+      "volumeLots": 273551,
+      "volumeShares": 27355100,
+      "sourceTime": "20261109095545",
+      "receivedAt": "2026-11-09T01:55:48.156Z",
+      "networkLatencyMs": 67,
+      "bids": [
+        {
+          "price": 11.86,
+          "volume": 2610
+        },
+        {
+          "price": 11.85,
+          "volume": 1117
+        },
+        {
+          "price": 11.84,
+          "volume": 1208
+        },
+        {
+          "price": 11.83,
+          "volume": 1825
+        },
+        {
+          "price": 11.82,
+          "volume": 3585
+        }
+      ],
+      "asks": [
+        {
+          "price": 11.87,
+          "volume": 2247
+        },
+        {
+          "price": 11.88,
+          "volume": 22378
+        },
+        {
+          "price": 11.89,
+          "volume": 5775
+        },
+        {
+          "price": 11.9,
+          "volume": 10460
+        },
+        {
+          "price": 11.91,
+          "volume": 5768
+        }
+      ]
+    },
+    "sh000300": {
+      "code": "000300",
+      "name": "����300",
+      "lastPrice": 4072.41,
+      "prevClose": 4054.28,
+      "openPrice": 4066.28,
+      "volumeLots": 42539008,
+      "volumeShares": 4253900800,
+      "sourceTime": "20261109095545",
+      "receivedAt": "2026-11-09T01:55:48.156Z",
+      "networkLatencyMs": 67,
+      "bids": [
+        {
+          "price": 0,
+          "volume": 0
+        },
+        {
+          "price": 0,
+          "volume": 0
+        },
+        {
+          "price": 0,
+          "volume": 0
+        },
+        {
+          "price": 0,
+          "volume": 0
+        },
+        {
+          "price": 0,
+          "volume": 0
+        }
+      ],
+      "asks": [
+        {
+          "price": 0,
+          "volume": 0
+        },
+        {
+          "price": 0,
+          "volume": 0
+        },
+        {
+          "price": 0,
+          "volume": 0
+        },
+        {
+          "price": 0,
+          "volume": 0
+        },
+        {
+          "price": 0,
+          "volume": 0
+        }
+      ]
+    }
+  }
+}
