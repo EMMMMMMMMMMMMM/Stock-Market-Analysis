@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "decidedAt": "2026-11-09",
+    "scope": "DATA-4 公告事件样本采集、时点精度与去重验收",
+    "decision": "DATA-4_PASSED",
+    "acceptancePass": true,
+    "totalChecks": 6,
+    "passedChecks": 6,
+    "failedChecks": 0
+  },
+  "findings": {
+    "DATA_4_01": "公告源覆盖表齐全，发布时间具备分钟级精度，有效区分发布时间与法定落款日期",
+    "DATA_4_02": "事件均具备唯一ID与64位SHA-256哈希，幂等去重与版本关联机制验证通过",
+    "DATA_4_03": "20:00决策截断反证通过（排除晚间与模糊事件）；H2准入明确仅展示不宣称消息盈利"
+  },
+  "nextScopeAllowed": {
+    "announcements_display_ready": true,
+    "H2_profit_research": "blocked_pending_preregistration"
+  }
+}

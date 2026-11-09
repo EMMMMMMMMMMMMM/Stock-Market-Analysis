@@ -1,0 +1,16 @@
+{
+  "601398": {
+    "code": "601398",
+    "totalHits": 2234,
+    "fetchedItemsCount": 100,
+    "source": "东方财富证券公告库",
+    "fetchedAt": "2026-11-09T02:11:58.696Z"
+  },
+  "000001": {
+    "code": "000001",
+    "totalHits": 2159,
+    "fetchedItemsCount": 100,
+    "source": "东方财富证券公告库",
+    "fetchedAt": "2026-11-09T02:11:58.821Z"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "meta": {
+    "generatedAt": "2026-11-09T02:14:14.714Z",
+    "exchangeStandard": "SSE_SZSE_MAIN_A_2026",
+    "rules": {
+      "commissionRate": 0.00025,
+      "commissionMinFee": 5,
+      "stampDutyBuy": 0,
+      "stampDutySell": 0.0005,
+      "transferFeeRate": 0.00001,
+      "regulatoryFeeRate": 0.0000541,
+      "lotSize": 100,
+      "defaultSlippageRate": 0.001,
+      "stressSlippageRate": 0.002
+    }
+  },
+  "capitalImpactComparison": [
+    {
+      "capital": 10000,
+      "buyShares": 900,
+      "buyPrincipal": 9009,
+      "buyFee": 5.58,
+      "buyEffectiveRate": 0.000619,
+      "sellFee": 10.08,
+      "sellEffectiveRate": 0.001121,
+      "roundTripFee": 15.66,
+      "roundTripFeeRatio": 0.001738,
+      "minimumCommissionActive": true
+    },
+    {
+      "capital": 30000,
+      "buyShares": 2900,
+      "buyPrincipal": 29029,
+      "buyFee": 9.12,
+      "buyEffectiveRate": 0.000314,
+      "sellFee": 23.59,
+      "sellEffectiveRate": 0.000814,
+      "roundTripFee": 32.71,
+      "roundTripFeeRatio": 0.001127,
+      "minimumCommissionActive": false
+    },
+    {
+      "capital": 100000,
+      "buyShares": 9900,
+      "buyPrincipal": 99099,
+      "buyFee": 31.12,
+      "buyEffectiveRate": 0.000314,
+      "sellFee": 80.52,
+      "sellEffectiveRate": 0.000814,
+      "roundTripFee": 111.64,
+      "roundTripFeeRatio": 0.001127,
+      "minimumCommissionActive": false
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "generatedAt": "2026-11-09T02:14:14.715Z",
+    "realExecutionCalibrated": "unknown",
+    "liveTradingAuthorized": false,
+    "note": "本台账仅作为执行链路完整性与摩擦损耗建模，真实成交率与滑点分布待实盘交易日志接入后方可标定。"
+  },
+  "orders": [
+    {
+      "orderId": "SHADOW-20261109-001",
+      "code": "601398",
+      "name": "工商银行",
+      "submittedAt": "2026-11-09 09:35:00",
+      "direction": "BUY",
+      "orderType": "MARKET_ON_OPEN_WINDOW",
+      "targetPrice": 6.03,
+      "capitalAllocated": 30000,
+      "executionResult": {
+        "status": "FILLED",
+        "executedAt": "2026-11-09 09:35:05",
+        "executedPrice": 6.04,
+        "executedShares": 4900,
+        "principal": 29596,
+        "totalFee": 10,
+        "realizedSlippage": "+0.166%",
+        "tPlusOneUnlockDate": "2026-11-10"
+      }
+    },
+    {
+      "orderId": "SHADOW-20261109-002",
+      "code": "000001",
+      "name": "平安银行",
+      "submittedAt": "2026-11-09 09:35:00",
+      "direction": "BUY",
+      "orderType": "LIMIT",
+      "targetPrice": 11.5,
+      "capitalAllocated": 30000,
+      "executionResult": {
+        "status": "CANCELLED_UNFILLED",
+        "executedAt": null,
+        "executedPrice": null,
+        "executedShares": 0,
+        "unfilledReason": "price_never_reached_intraday_low_was_11.57",
+        "cancelledAt": "2026-11-09 10:00:00"
+      }
+    },
+    {
+      "orderId": "SHADOW-20261109-003",
+      "code": "601398",
+      "name": "工商银行",
+      "submittedAt": "2026-11-09 10:30:00",
+      "direction": "SELL",
+      "orderType": "MARKET",
+      "attemptedShares": 4900,
+      "executionResult": {
+        "status": "REJECTED_BY_RULE",
+        "executedAt": null,
+        "rejectedReason": "T_PLUS_ONE_LOCKED (买入当日受T+1法定交易约束不可卖出)"
+      }
+    },
+    {
+      "orderId": "SHADOW-20261109-004",
+      "code": "600000",
+      "name": "压力测试模拟股",
+      "submittedAt": "2026-11-09 09:35:00",
+      "direction": "SELL",
+      "orderType": "STOP_LOSS_AT_LIMIT_DOWN",
+      "attemptedShares": 2000,
+      "executionResult": {
+        "status": "EXIT_FAILED_LOCKED_LIMIT_DOWN",
+        "executedAt": null,
+        "unfilledReason": "limit_down_locked_no_liquidity (跌停一字封死无流动性)",
+        "tailRiskPreserved": true
+      }
+    }
+  ]
+}
