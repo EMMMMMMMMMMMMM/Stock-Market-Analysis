@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "decidedAt": "2026-11-09",
+    "scope": "DATA-1 受控日线试点、主数据与特征计算验收",
+    "decision": "DATA-1_PILOT_PASSED",
+    "acceptancePass": true,
+    "totalChecks": 16,
+    "passedChecks": 16,
+    "failedChecks": 0
+  },
+  "findings": {
+    "DATA_1_01": "证券主数据3195只主板全集分类及2026年242个交易日历基准校验一致",
+    "DATA_1_02": "样本日线量额单位(股/元)确认、除权除息Raw与QFQ对照成立、停牌与ST标识准确",
+    "DATA_1_03": "20日成交额中位数、3日个股/基准/超额收益四项核心特征手算对拍100%吻合，四项边界场景null+reason保护生效"
+  },
+  "nextScopeAllowed": {
+    "DATA_1_full_ingestion_ready": true,
+    "DATA_2_sector_governance": "pending_H1_taxonomy_and_historical_membership_audit",
+    "DATA_3_minute_execution": "blocked_pending_intraday_source_and_retention_approval"
+  }
+}
