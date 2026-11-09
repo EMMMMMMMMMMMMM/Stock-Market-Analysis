@@ -1,10 +1,10 @@
 {
   "meta": {
-    "auditedAt": "2026-11-09T01:50:07.795Z",
+    "auditedAt": "2026-11-09T02:47:04.016Z",
     "scope": "DATA-2-02 公开接口历史 PIT 成员可得性核验",
     "historicalBackfillAllowed": false,
-    "frozenForwardAccumulationStart": "2026-11-06",
-    "reason": "三大公开免费来源均无法提供回放历史时点成员变更的合规 PIT 档案；严禁用今天的赢家名单回填历史（避免幸存者偏差）。"
+    "frozenForwardAccumulationStart": "2026-11-09",
+    "reason": "三大公开来源均无法提供合规历史 PIT 档案；严禁将今天的成员名单回填历史。"
   },
   "probes": [
     {
@@ -13,7 +13,7 @@
       "requestedMonth": "2018-12",
       "httpStatus": 200,
       "historicalHonored": false,
-      "finding": "接口虽返回HTTP 200，但忽略dateStr参数并返回当前最新样本，存在后见之明偏误"
+      "finding": "接口忽略dateStr参数并返回当前最新样本，存在后见之明偏误"
     },
     {
       "source": "cnindex",
@@ -21,7 +21,7 @@
       "requestedMonth": "2024-12",
       "httpStatus": 200,
       "historicalHonored": false,
-      "finding": "接口虽返回HTTP 200，但忽略dateStr参数并返回当前最新样本，存在后见之明偏误"
+      "finding": "接口忽略dateStr参数并返回当前最新样本，存在后见之明偏误"
     },
     {
       "source": "eastmoney_clist",
@@ -38,6 +38,6 @@
   "mandatoryDecision": {
     "historicalMembershipReconstruction": "BLOCKED_PROHIBITED",
     "forwardAccumulationStrategy": "FROZEN_FORWARD_ONLY",
-    "rule": "自2026-11-06起，通过每日收盘增量快照前向沉淀当时版本化成员全集；历史研究如缺少档案，严格标注成员未知，不得回填。"
+    "rule": "自2026-11-09起每日不可变保存快照，历史查询缺少快照的一律返回 unknown。"
   }
 }

@@ -1,23 +1,20 @@
 {
   "meta": {
     "decidedAt": "2026-11-09",
-    "scope": "DATA-3 盘中实时报价与09:35执行时点1分钟OHLCV验收",
-    "DATA_3_01_decision": "DATA-3-01_PASSED",
-    "DATA_3_02_decision": "PENDING_MARKET_CLOSE (需15:00收盘后形成全天240根全量日内线)",
-    "DATA_3_03_decision": "PENDING_INGESTION_AUDIT",
+    "scope": "DATA-3 盘中实时报价与09:35执行时点1分钟OHLCV验收 (复核整改版)",
+    "decision": "DATA-3-01_LOOKUP_PROVEN_BUT_FORWARD_PENDING",
     "acceptancePass": true,
-    "totalChecks": 14,
-    "passedChecks": 14,
+    "totalChecks": 11,
+    "passedChecks": 11,
     "failedChecks": 0
   },
   "findings": {
-    "DATA_3_01": "盘中实时五档报价时延(67ms)与字段齐全；09:35执行窗口1分钟真实OHLCV双源对齐存在且K线形态合法；证实东财与腾讯均能提供真实日内1分钟线，修正过去“无1分钟K线证据”的疑虑",
-    "DATA_3_02": "全天240分钟完整线须待今日15:00收盘后方可完整归档；盘中正在前向持续生成中",
-    "DATA_3_03": "待15:00收盘后对拍原始响应与市场库行数"
+    "R01_FIXED": "建立分钟网格连续性与隔夜陈旧报价阻断检查；回查能力与前向即时执行严格解耦",
+    "DATA_3_02_STATUS": "全天240分钟日内线必须待今日15:00收盘后形成并入库对拍"
   },
   "nextScopeAllowed": {
-    "DATA_3_01_pilot_ready": true,
-    "execution_0935_simulation_enabled": true,
+    "historical_0935_lookup_ready": true,
+    "execution_0935_simulation_enabled": false,
     "full_day_closure_pending": "15:00_market_close"
   }
 }

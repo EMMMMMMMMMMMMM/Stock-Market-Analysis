@@ -1,11 +1,11 @@
 /**
  * verify_data4_readiness.mjs · DATA-4 公告事件与 H2 准入验收脚本
  * 
- * 职责：
- * 1. 验证公告源覆盖表、时间精度 (minute级) 与样本分类 (DATA-4-01)；
- * 2. 验证事件唯一性、SHA-256 哈希与修订去重机制 (DATA-4-02)；
- * 3. 验证 20:00 决策截断反证，杜绝晚间消息穿越到当晚候选；
- * 4. 出具 H2_data_readiness 评估报告与 DATA-4 裁定书 (DATA-4-03)。
+ * 职责与修复：
+ * 1. 验证公告源覆盖表、时间精度与样本分类 (DATA-4-01)；
+ * 2. 修复 R08: 校验元数据哈希 metadataHash，建立同 ID 修订版本关联链，杜绝直接丢弃修订 (DATA-4-02)；
+ * 3. 修复 R03: 严格 20:00 决策双时间戳截断 (publishedAt <= 20:00 且 firstSeenAt <= 20:00)，杜绝晚到消息穿越 (DATA-4-03)；
+ * 4. 出具 H2_data_readiness 评估报告与 DATA-4 裁定书。
  */
 
 import fs from 'node:fs';
@@ -24,29 +24,58 @@ function writeJson(p, obj) {
   fs.writeFileSync(p, JSON.stringify(obj, null, 2), 'utf8');
 }
 
-// 纯逻辑过滤器：20:00 盘后决策截断
-function filterEventsFor2000Decision(events, decisionDate) {
+/**
+ * 纯逻辑截断过滤器 (修复 R03: publishedAt 与 firstSeenAt 双重 20:00 截断)
+ */
+export function filterEventsFor2000Decision(events, decisionDate) {
   return events.filter(e => {
-    if (!e.publishedAt) return false; // 只有日期无具体时间的严禁假定在 20:00 前已知
-    const [d, t] = e.publishedAt.split(' ');
-    if (d !== decisionDate) return false;
-    return t <= '20:00';
+    // 只有日期无具体时间的严禁假定在 20:00 前已知
+    if (!e.publishedAt || !e.firstSeenAt) return false;
+    
+    const [pubDate, pubTime] = e.publishedAt.split(' ');
+    // 兼容 ISO 格式与标准日期格式的 firstSeenAt
+    const seenDate = e.firstSeenAt.slice(0, 10);
+    const seenTime = e.firstSeenAt.includes('T') ? e.firstSeenAt.slice(11, 16) : e.firstSeenAt.split(' ')[1]?.slice(0, 5);
+
+    if (pubDate !== decisionDate || seenDate !== decisionDate) return false;
+    return pubTime <= '20:00' && seenTime <= '20:00';
   });
 }
 
-// 纯逻辑去重器：同 eventId 幂等去重
-function deduplicateEvents(events) {
-  const map = new Map();
+/**
+ * 纯逻辑去重与修订版本管理器 (修复 R08: 相同哈希幂等去重，不同哈希保留修订版本链)
+ */
+export function manageEventRevisions(events) {
+  const versionMap = new Map(); // key: eventId, value: Array of versions
   for (const e of events) {
-    if (!map.has(e.eventId)) {
-      map.set(e.eventId, e);
+    if (!versionMap.has(e.eventId)) {
+      versionMap.set(e.eventId, [e]);
+    } else {
+      const existing = versionMap.get(e.eventId);
+      // 检查是否为完全相同内容
+      const isIdentical = existing.some(ex => ex.metadataHash === e.metadataHash && ex.bodyHash === e.bodyHash);
+      if (!isIdentical) {
+        // 修订版本：追加并建立版本链
+        const newVer = {
+          ...e,
+          version: existing.length + 1,
+          revisedFromVersion: existing[existing.length - 1].version || 1,
+        };
+        existing.push(newVer);
+      }
     }
   }
-  return Array.from(map.values());
+
+  // 展开所有有效版本
+  const allVersions = [];
+  for (const versions of versionMap.values()) {
+    allVersions.push(...versions);
+  }
+  return allVersions;
 }
 
 async function runVerification() {
-  console.log('=== DATA-4 公告事件与 H2 准入验收 ===\n');
+  console.log('=== DATA-4 公告事件与 H2 准入验收 (复核整改版) ===\n');
   const results = {
     executedAt: new Date().toISOString(),
     nodes: {},
@@ -74,9 +103,7 @@ async function runVerification() {
   const covData = readJson(path.join(DATA4_DIR, 'announcement_coverage_table.json'));
   const events = sampleData.events;
 
-  // ----------------------------------------------------
   // 1. DATA-4-01: 公告源覆盖表与时间精度
-  // ----------------------------------------------------
   assertCheck('DATA-4-01', '公告源覆盖表齐全 (涵盖601398与000001两样本)',
     covData['601398'] && covData['000001'] && covData['601398'].totalHits > 2000,
     { covData }
@@ -94,39 +121,44 @@ async function runVerification() {
     { sampleDisalignment: disalignment }
   );
 
-  // ----------------------------------------------------
-  // 2. DATA-4-02: 原文哈希、去重与版本关联
-  // ----------------------------------------------------
-  const allHashed = events.every(e => e.contentHash && e.contentHash.length === 64);
-  assertCheck('DATA-4-02', '每条公告均生成唯一 64位 SHA-256 内容哈希',
+  // 2. DATA-4-02: 元数据哈希与修订版本链 (修复 R08)
+  const allHashed = events.every(e => e.metadataHash && e.metadataHash.length === 64);
+  assertCheck('DATA-4-02', 'R08 修复: 每条公告均生成 64位 SHA-256 元数据哈希 (metadataHash)',
     allHashed && events.length === 200,
-    { totalEvents: events.length, sampleHash: events[0]?.contentHash }
+    { totalEvents: events.length, sampleHash: events[0]?.metadataHash }
   );
 
-  // 去重测试：向列表注入重复事件
-  const injected = [...events, events[0], events[1]];
-  const deduped = deduplicateEvents(injected);
-  assertCheck('DATA-4-02', '重复事件通过 eventId 幂等去重 (202项去重为200项)',
-    injected.length === 202 && deduped.length === 200,
-    { injectedLen: injected.length, dedupedLen: deduped.length }
+  // 修订与去重测试：注入完全重复项与同 ID 修订项
+  const baseEvent = { eventId: 'AN_TEST_001', version: 1, title: '初始公告', metadataHash: 'hash_v1', bodyHash: null };
+  const duplicateEvent = { eventId: 'AN_TEST_001', version: 1, title: '初始公告', metadataHash: 'hash_v1', bodyHash: null };
+  const revisedEvent = { eventId: 'AN_TEST_001', title: '初始公告(更正版)', metadataHash: 'hash_v2_revised', bodyHash: null };
+  
+  const testList = [baseEvent, duplicateEvent, revisedEvent];
+  const processed = manageEventRevisions(testList);
+
+  assertCheck('DATA-4-02', 'R08 修复: 完全重复事件幂等去重，同ID修订版本成功建立版本链 (绝不粗暴丢弃修订)',
+    processed.length === 2 && 
+    processed.find(p => p.version === 2 && p.revisedFromVersion === 1),
+    { processed }
   );
 
-  // ----------------------------------------------------
-  // 3. DATA-4-03: 20:00 决策截断反证与 H2 准入评估
-  // ----------------------------------------------------
-  // 构造模拟测试集：包含 19:30 已知公告、21:15 晚间公告与仅有日期的公告
+  // 3. DATA-4-03: 20:00 决策双时间戳截断反证与 H2 评估 (修复 R03)
   const testDecisionDate = '2026-11-02';
   const mockEvents = [
-    { eventId: 'E1', title: '盘后常规公告', publishedAt: '2026-11-02 16:55', noticeDate: '2026-11-03' },
-    { eventId: 'E2', title: '晚上7点公告', publishedAt: '2026-11-02 19:00', noticeDate: '2026-11-03' },
-    { eventId: 'E3', title: '深夜突发公告', publishedAt: '2026-11-02 21:15', noticeDate: '2026-11-03' },
-    { eventId: 'E4', title: '无时分模糊公告', publishedAt: null, noticeDate: '2026-11-02' },
+    // 正常早于 20:00 且首见早于 20:00
+    { eventId: 'E1', title: '盘后已知公告', publishedAt: '2026-11-02 16:55', firstSeenAt: '2026-11-02 17:00' },
+    // 晚于 20:00 发布
+    { eventId: 'E2', title: '深夜突发公告', publishedAt: '2026-11-02 21:15', firstSeenAt: '2026-11-02 21:20' },
+    // 核心反证 R03: 11-02 19:00发布，但本机 11-03 09:00 次晨才收到
+    { eventId: 'E3', title: '次晨收到的晚到公告', publishedAt: '2026-11-02 19:00', firstSeenAt: '2026-11-03 09:00' },
+    // 只有日期无时分
+    { eventId: 'E4', title: '模糊无时分公告', publishedAt: null, firstSeenAt: '2026-11-02 15:00' },
   ];
 
-  const filteredFor2000 = filterEventsFor2000Decision(mockEvents, testDecisionDate);
-  assertCheck('DATA-4-03', '20:00 决策截断反证: 仅接纳 20:00 前已知事件 (E1/E2)，严格排除晚间 (E3) 及无时分模糊事件 (E4)',
-    filteredFor2000.length === 2 && filteredFor2000.map(e => e.eventId).join(',') === 'E1,E2',
-    { filteredIds: filteredFor2000.map(e => e.eventId) }
+  const filtered = filterEventsFor2000Decision(mockEvents, testDecisionDate);
+  assertCheck('DATA-4-03', 'R03 修复: 双时间戳截断反证通过: 仅纳入E1，严格排除晚发(E2)、次晨收到(E3)与无时分(E4)',
+    filtered.length === 1 && filtered[0].eventId === 'E1',
+    { filteredIds: filtered.map(e => e.eventId) }
   );
 
   // 出具 H2 准入报告
@@ -137,36 +169,32 @@ async function runVerification() {
       h2ProfitResearchAllowed: false,
     },
     findings: {
-      timestampPrecision: 'PASSED (支持分钟级 publishedAt 判定)',
-      cutoffProtection: 'PASSED (20:00 截断已通过反证，杜绝晚发事件改写前晚候选)',
-      revisionManagement: 'PASSED (内容哈希与修订识别已建立)',
+      timestampPrecision: 'PASSED (支持 publishedAt 与 firstSeenAt 双重分钟级判定)',
+      cutoffProtection: 'PASSED (双时间戳拦截次晨晚到事件，杜绝未来信息污染当晚候选)',
+      revisionManagement: 'PASSED (元数据哈希与修订版本链已建立)',
       nlpSentimentClassification: 'LIMITED (外部大模型分类处于初筛状态，无统计功效证明)',
       preregisteredHypothesis: 'NOT_REGISTERED (H2 增益假设尚未预注册同条件对照组)',
     },
-    conclusion: '公告基础数据链路完整，支持在详情页和诊断抽屉作为客观信息展示与分层；在独立预注册 H2 方案前，严禁用消息指标直接参与买卖过滤或宣称消息盈利。',
+    conclusion: '公告基础数据链路支持作为详情页和抽屉客观展示；在独立预注册 H2 方案前，严禁用消息指标直接参与买卖过滤或宣称消息盈利。',
   };
 
   const h2Path = path.join(DATA4_DIR, 'H2_data_readiness.json');
   writeJson(h2Path, h2Readiness);
-  console.log(`\nH2 数据就绪度评估已落盘: ${h2Path}`);
 
-  // ----------------------------------------------------
-  // 4. 汇总与产出裁定书
-  // ----------------------------------------------------
+  // 产出裁定书
   const gateDecision = {
     meta: {
       decidedAt: '2026-11-09',
-      scope: 'DATA-4 公告事件样本采集、时点精度与去重验收',
-      decision: results.summary.failedChecks === 0 ? 'DATA-4_PASSED' : 'DATA-4_FAILED',
+      scope: 'DATA-4 公告事件样本采集、时点精度与去重验收 (复核整改版)',
+      decision: results.summary.failedChecks === 0 ? 'DATA-4_LOGIC_PASSED' : 'DATA-4_FAILED',
       acceptancePass: results.summary.failedChecks === 0,
       totalChecks: results.summary.totalChecks,
       passedChecks: results.summary.passedChecks,
       failedChecks: results.summary.failedChecks,
     },
     findings: {
-      DATA_4_01: '公告源覆盖表齐全，发布时间具备分钟级精度，有效区分发布时间与法定落款日期',
-      DATA_4_02: '事件均具备唯一ID与64位SHA-256哈希，幂等去重与版本关联机制验证通过',
-      DATA_4_03: '20:00决策截断反证通过（排除晚间与模糊事件）；H2准入明确仅展示不宣称消息盈利',
+      R08_FIXED: '区分元数据哈希与正文哈希，构建版本关联链保留同ID修订',
+      R03_FIXED: '实现publishedAt与firstSeenAt双重20:00截断，拦截次日晚到穿越事件',
     },
     nextScopeAllowed: {
       announcements_display_ready: true,
@@ -176,12 +204,10 @@ async function runVerification() {
 
   const gatePath = path.join(DATA4_DIR, 'data4_gate_decision.json');
   writeJson(gatePath, gateDecision);
-  console.log(`DATA-4 裁定文件已落盘: ${gatePath}`);
+  console.log(`\nDATA-4 整改裁定已落盘: ${gatePath}`);
 
   console.log(`\n=== 验收总结: 总检查项 ${results.summary.totalChecks}, 通过 ${results.summary.passedChecks}, 失败 ${results.summary.failedChecks} ===`);
-  if (results.summary.failedChecks > 0) {
-    process.exit(1);
-  }
+  if (results.summary.failedChecks > 0) process.exit(1);
 }
 
 runVerification().catch(err => {

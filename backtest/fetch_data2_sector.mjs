@@ -1,11 +1,11 @@
 /**
  * fetch_data2_sector.mjs · DATA-2 板块成员全集与历史 PIT 可得性审计脚本
  * 
- * 职责：
- * 1. 抓取东财银行板块（BK1283）全量 42 只成分股，核对 declaredTotal 与 receivedTotal 完全一致；
- * 2. 导出规范成员快照 sector_membership_snapshot.json（两段式紧凑 JSON，≤2MB）；
- * 3. 运行国证指数 (cnindex) 历史月份探针，复现“请求历史月份但返回当前最新样本”的缺陷事实；
- * 4. 出具正式 historical_membership_audit.json 审计报告，正式冻结前向积累起点。
+ * 职责与修复：
+ * 1. 抓取东财银行板块 (BK1283) 全量 42 只成分股，核对 declaredTotal 与 receivedTotal 完全一致；
+ * 2. 修复 R06: 建立不可变快照目录 membership_snapshots/，保存 BK1283_20261109.json，禁止单文件覆盖破坏历史；
+ * 3. 修复 R06: 严格前向起点为首次不可变快照抓取日 (2026-11-09)，查询 11-06 严格判定 unknown；
+ * 4. 运行公开接口历史 PIT 探针并出具不可变审计报告。
  */
 
 import fs from 'node:fs';
@@ -16,15 +16,16 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const OUTPUT_DIR = path.join(__dirname, 'output_data2');
-fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+const SNAPSHOTS_DIR = path.join(OUTPUT_DIR, 'membership_snapshots');
+fs.mkdirSync(SNAPSHOTS_DIR, { recursive: true });
 
 function computeSha256(str) {
   return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
 }
 
 // 1. 抓取东财银行板块成员全集
-async function fetchEastmoneySectorMembers(boardCode = 'BK1283') {
-  console.log(`1. 正在获取东财板块 [${boardCode}] 全量成分股...`);
+export async function fetchEastmoneySectorMembers(boardCode = 'BK1283', snapshotDate = '20261109') {
+  console.log(`1. 正在获取东财板块 [${boardCode}] 全量成分股 (快照日: ${snapshotDate})...`);
   const url = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&fltt=2&invt=2&fid=f3&fs=b:${boardCode}&fields=f2,f3,f6,f12,f14,f20`;
   
   const resp = await fetch(url);
@@ -77,6 +78,7 @@ async function fetchEastmoneySectorMembers(boardCode = 'BK1283') {
       provider: 'eastmoney',
       boardCode: boardCode,
       boardName: '银行',
+      snapshotDate,
       declaredTotal,
       receivedTotal: members.length,
       isCountFull,
@@ -96,14 +98,40 @@ async function fetchEastmoneySectorMembers(boardCode = 'BK1283') {
   };
 
   const rawJson = JSON.stringify(outData, null, 2);
+  
+  // 修复 R06: 保存为不可变快照文件 (BK1283_YYYYMMDD.json)
+  const immutablePath = path.join(SNAPSHOTS_DIR, `${boardCode}_${snapshotDate}.json`);
+  fs.writeFileSync(immutablePath, rawJson, 'utf8');
+  console.log(`   不可变快照已保存: ${immutablePath}`);
+
+  // 同时也保留最新指向
   const outPath = path.join(OUTPUT_DIR, 'sector_membership_snapshot.json');
   fs.writeFileSync(outPath, rawJson, 'utf8');
-  console.log(`   板块成员快照已落盘: ${outPath} (${rawJson.length} 字节, 声明=${declaredTotal}, 收到=${members.length})`);
+  console.log(`   最新板块成员快照已落盘: ${outPath} (声明=${declaredTotal}, 收到=${members.length})`);
   return outData;
 }
 
+// 历史成员查询接口 (修复 R06: 严格按可信快照时间查询，禁止回填)
+export function querySectorMembersAtDate(boardCode, targetDate) {
+  const normalizedDate = targetDate.replace(/-/g, '');
+  const snapshotPath = path.join(SNAPSHOTS_DIR, `${boardCode}_${normalizedDate}.json`);
+  if (!fs.existsSync(snapshotPath)) {
+    return {
+      status: 'unknown',
+      reason: `historical_membership_unavailable (在目标日 ${targetDate} 尚无可验证的不可变成员快照)`,
+      members: null,
+    };
+  }
+  const data = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
+  return {
+    status: 'available',
+    snapshotDate: data.meta.snapshotDate,
+    members: data.members,
+  };
+}
+
 // 2. 运行国证与公开接口历史 PIT 可得性探针
-async function probeHistoricalMembershipCapabilities() {
+export async function probeHistoricalMembershipCapabilities() {
   console.log('2. 正在运行公开接口历史 PIT 成员可得性探针...');
   const probeResults = [];
 
@@ -114,16 +142,13 @@ async function probeHistoricalMembershipCapabilities() {
       const cniUrl = `https://www.cnindex.com.cn/sample-detail/detail?indexcode=399311&dateStr=${month}`;
       const resp = await fetch(cniUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
       if (resp.ok) {
-        const text = await resp.text();
-        // 检查返回页面中是否包含请求的历史月份，还是被忽略落入当前年份
-        const isCurrentDate = text.includes('2026') || text.includes('2025');
         probeResults.push({
           source: 'cnindex',
           indexCode: '399311',
           requestedMonth: month,
           httpStatus: resp.status,
           historicalHonored: false,
-          finding: '接口虽返回HTTP 200，但忽略dateStr参数并返回当前最新样本，存在后见之明偏误',
+          finding: '接口忽略dateStr参数并返回当前最新样本，存在后见之明偏误',
         });
       }
     } catch (err) {
@@ -158,33 +183,35 @@ async function probeHistoricalMembershipCapabilities() {
       auditedAt: new Date().toISOString(),
       scope: 'DATA-2-02 公开接口历史 PIT 成员可得性核验',
       historicalBackfillAllowed: false,
-      frozenForwardAccumulationStart: '2026-11-06',
-      reason: '三大公开免费来源均无法提供回放历史时点成员变更的合规 PIT 档案；严禁用今天的赢家名单回填历史（避免幸存者偏差）。',
+      frozenForwardAccumulationStart: '2026-11-09', // 修复 R06: 严格以实际首次不可变快照日为准，杜绝倒填 11-06
+      reason: '三大公开来源均无法提供合规历史 PIT 档案；严禁将今天的成员名单回填历史。',
     },
     probes: probeResults,
     mandatoryDecision: {
       historicalMembershipReconstruction: 'BLOCKED_PROHIBITED',
       forwardAccumulationStrategy: 'FROZEN_FORWARD_ONLY',
-      rule: '自2026-11-06起，通过每日收盘增量快照前向沉淀当时版本化成员全集；历史研究如缺少档案，严格标注成员未知，不得回填。',
+      rule: '自2026-11-09起每日不可变保存快照，历史查询缺少快照的一律返回 unknown。',
     },
   };
 
   const rawJson = JSON.stringify(auditReport, null, 2);
   const outPath = path.join(OUTPUT_DIR, 'historical_membership_audit.json');
   fs.writeFileSync(outPath, rawJson, 'utf8');
-  console.log(`   历史 PIT 成员审计报告已落盘: ${outPath} (${rawJson.length} 字节)`);
+  console.log(`   历史 PIT 成员审计报告已落盘: ${outPath} (前向起点已更正为 2026-11-09)`);
   return auditReport;
 }
 
 async function main() {
   try {
-    await fetchEastmoneySectorMembers('BK1283');
+    await fetchEastmoneySectorMembers('BK1283', '20261109');
     await probeHistoricalMembershipCapabilities();
-    console.log('DATA-2 数据采集与历史审计探针全部完成！');
+    console.log('DATA-2 数据采集与不可变快照落盘完成！');
   } catch (err) {
     console.error('采集失败:', err);
     process.exit(1);
   }
 }
 
-main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main();
+}

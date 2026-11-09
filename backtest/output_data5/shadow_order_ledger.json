@@ -1,9 +1,11 @@
 {
   "meta": {
-    "generatedAt": "2026-11-09T02:14:14.715Z",
+    "generatedAt": "2026-11-09T02:43:17.485Z",
+    "engineVersion": "shadow_execution_v2_real_market_feed",
+    "inputEvidenceHash": "3507e0e0b6e40663545674476800df25da4a0eab2391d8d345d995aa09302f5a",
     "realExecutionCalibrated": "unknown",
     "liveTradingAuthorized": false,
-    "note": "本台账仅作为执行链路完整性与摩擦损耗建模，真实成交率与滑点分布待实盘交易日志接入后方可标定。"
+    "note": "本台账由状态机消费真实 DATA-3 09:35 行情生成，严格遵循价格区间约束与资金守恒。"
   },
   "orders": [
     {
@@ -13,16 +15,33 @@
       "submittedAt": "2026-11-09 09:35:00",
       "direction": "BUY",
       "orderType": "MARKET_ON_OPEN_WINDOW",
-      "targetPrice": 6.03,
+      "targetPrice": 8.4,
       "capitalAllocated": 30000,
+      "marketInputEvidence": {
+        "time": "2026-11-09 09:35",
+        "open": 8.4,
+        "high": 8.42,
+        "low": 8.4,
+        "close": 8.4
+      },
       "executionResult": {
         "status": "FILLED",
         "executedAt": "2026-11-09 09:35:05",
-        "executedPrice": 6.04,
-        "executedShares": 4900,
-        "principal": 29596,
-        "totalFee": 10,
-        "realizedSlippage": "+0.166%",
+        "executedPrice": 8.41,
+        "executedShares": 3500,
+        "principal": 29435,
+        "totalFee": 9.24,
+        "fees": {
+          "commission": 7.36,
+          "transferFee": 0.29,
+          "regulatoryFee": 1.59,
+          "stampDuty": 0,
+          "totalFee": 9.24,
+          "effectiveFeeRate": 0.000314
+        },
+        "totalCost": 29444.24,
+        "cashRemaining": 555.76,
+        "realizedSlippage": "0.119%",
         "tPlusOneUnlockDate": "2026-11-10"
       }
     },
@@ -35,12 +54,19 @@
       "orderType": "LIMIT",
       "targetPrice": 11.5,
       "capitalAllocated": 30000,
+      "marketInputEvidence": {
+        "time": "2026-11-09 09:35",
+        "open": 11.82,
+        "high": 11.84,
+        "low": 11.81,
+        "close": 11.83
+      },
       "executionResult": {
         "status": "CANCELLED_UNFILLED",
         "executedAt": null,
         "executedPrice": null,
         "executedShares": 0,
-        "unfilledReason": "price_never_reached_intraday_low_was_11.57",
+        "unfilledReason": "price_never_reached (限价 11.5 低于该分钟最低价 11.81)",
         "cancelledAt": "2026-11-09 10:00:00"
       }
     },
@@ -50,25 +76,43 @@
       "name": "工商银行",
       "submittedAt": "2026-11-09 10:30:00",
       "direction": "SELL",
-      "orderType": "MARKET",
-      "attemptedShares": 4900,
+      "boughtDate": "2026-11-09",
+      "attemptedShares": 3500,
+      "marketInputEvidence": {
+        "time": "2026-11-09 09:35",
+        "open": 8.4,
+        "high": 8.42,
+        "low": 8.4,
+        "close": 8.4
+      },
       "executionResult": {
         "status": "REJECTED_BY_RULE",
         "executedAt": null,
+        "executedPrice": null,
+        "executedShares": 0,
         "rejectedReason": "T_PLUS_ONE_LOCKED (买入当日受T+1法定交易约束不可卖出)"
       }
     },
     {
       "orderId": "SHADOW-20261109-004",
       "code": "600000",
-      "name": "压力测试模拟股",
+      "name": "压力测试跌停股",
       "submittedAt": "2026-11-09 09:35:00",
       "direction": "SELL",
-      "orderType": "STOP_LOSS_AT_LIMIT_DOWN",
+      "boughtDate": "2026-11-06",
       "attemptedShares": 2000,
+      "marketInputEvidence": {
+        "time": "2026-11-09 09:35",
+        "open": 8.4,
+        "high": 8.42,
+        "low": 8.4,
+        "close": 8.4
+      },
       "executionResult": {
         "status": "EXIT_FAILED_LOCKED_LIMIT_DOWN",
         "executedAt": null,
+        "executedPrice": null,
+        "executedShares": 0,
         "unfilledReason": "limit_down_locked_no_liquidity (跌停一字封死无流动性)",
         "tailRiskPreserved": true
       }

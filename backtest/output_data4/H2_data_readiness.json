@@ -1,15 +1,15 @@
 {
   "meta": {
-    "assessedAt": "2026-11-09T02:13:11.984Z",
+    "assessedAt": "2026-11-09T02:48:18.048Z",
     "evaluation": "DISPLAY_AND_STRATIFICATION_ONLY",
     "h2ProfitResearchAllowed": false
   },
   "findings": {
-    "timestampPrecision": "PASSED (支持分钟级 publishedAt 判定)",
-    "cutoffProtection": "PASSED (20:00 截断已通过反证，杜绝晚发事件改写前晚候选)",
-    "revisionManagement": "PASSED (内容哈希与修订识别已建立)",
+    "timestampPrecision": "PASSED (支持 publishedAt 与 firstSeenAt 双重分钟级判定)",
+    "cutoffProtection": "PASSED (双时间戳拦截次晨晚到事件，杜绝未来信息污染当晚候选)",
+    "revisionManagement": "PASSED (元数据哈希与修订版本链已建立)",
     "nlpSentimentClassification": "LIMITED (外部大模型分类处于初筛状态，无统计功效证明)",
     "preregisteredHypothesis": "NOT_REGISTERED (H2 增益假设尚未预注册同条件对照组)"
   },
-  "conclusion": "公告基础数据链路完整，支持在详情页和诊断抽屉作为客观信息展示与分层；在独立预注册 H2 方案前，严禁用消息指标直接参与买卖过滤或宣称消息盈利。"
+  "conclusion": "公告基础数据链路支持作为详情页和抽屉客观展示；在独立预注册 H2 方案前，严禁用消息指标直接参与买卖过滤或宣称消息盈利。"
 }
