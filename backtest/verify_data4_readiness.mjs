@@ -12,6 +12,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { parseStrictTimestampMs, isValidTradingDateStr } from './data5_execution_helpers.mjs';
+import { updateEventRevisions, computeSha256 } from './fetch_data4_announcements.mjs';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DATA4_DIR = path.join(__dirname, 'output_data4');
@@ -25,57 +28,72 @@ function writeJson(p, obj) {
 }
 
 /**
- * 纯逻辑截断过滤器 (修复 R03: publishedAt 与 firstSeenAt 双重 20:00 截断)
+ * 将任意时区的发布或首见时间解析为绝对毫秒时间戳 (严格公历与时间契约)
  */
-export function filterEventsFor2000Decision(events, decisionDate) {
-  return events.filter(e => {
-    // 只有日期无具体时间的严禁假定在 20:00 前已知
-    if (!e.publishedAt || !e.firstSeenAt) return false;
-    
-    const [pubDate, pubTime] = e.publishedAt.split(' ');
-    // 兼容 ISO 格式与标准日期格式的 firstSeenAt
-    const seenDate = e.firstSeenAt.slice(0, 10);
-    const seenTime = e.firstSeenAt.includes('T') ? e.firstSeenAt.slice(11, 16) : e.firstSeenAt.split(' ')[1]?.slice(0, 5);
-
-    if (pubDate !== decisionDate || seenDate !== decisionDate) return false;
-    return pubTime <= '20:00' && seenTime <= '20:00';
-  });
+export function parseAbsoluteTimestamp(timeStr, defaultTimezone = '+08:00') {
+  return parseStrictTimestampMs(timeStr, defaultTimezone);
 }
 
 /**
- * 纯逻辑去重与修订版本管理器 (修复 R08: 相同哈希幂等去重，不同哈希保留修订版本链)
+ * 纯逻辑截断过滤器 (修复 R03/R08: 基于 Asia/Shanghai 20:00 绝对截止点比较，按版本可知时间截断并只选最新可知版本)
  */
-export function manageEventRevisions(events) {
-  const versionMap = new Map(); // key: eventId, value: Array of versions
+export function filterEventsFor2000Decision(events, decisionDate) {
+  if (!decisionDate || !isValidTradingDateStr(decisionDate) || !Array.isArray(events)) return [];
+  // 决策日北京时间 20:00:00+08:00 绝对时间戳 (等价于 UTC 12:00:00.000Z)
+  const cutoffMs = parseStrictTimestampMs(`${decisionDate} 20:00:00`, '+08:00');
+  if (cutoffMs === null) return [];
+
+  const qualifiedVersions = [];
+
   for (const e of events) {
-    if (!versionMap.has(e.eventId)) {
-      versionMap.set(e.eventId, [e]);
-    } else {
-      const existing = versionMap.get(e.eventId);
-      // 检查是否为完全相同内容
-      const isIdentical = existing.some(ex => ex.metadataHash === e.metadataHash && ex.bodyHash === e.bodyHash);
-      if (!isIdentical) {
-        // 修订版本：追加并建立版本链
-        const newVer = {
-          ...e,
-          version: existing.length + 1,
-          revisedFromVersion: existing[existing.length - 1].version || 1,
-        };
-        existing.push(newVer);
-      }
+    if (!e || !e.publishedAt) continue;
+
+    const pubMs = parseAbsoluteTimestamp(e.publishedAt, '+08:00');
+    // 版本可知时点：优先使用 availableAt / versionFirstSeenAt / revisedAt / firstSeenAt
+    const versionKnownTime = e.availableAt || e.versionFirstSeenAt || e.revisedAt || e.firstSeenAt;
+    const versionKnownMs = parseAbsoluteTimestamp(versionKnownTime, '+08:00');
+
+    // 缺时间/坏时间/精度未知安全拒绝
+    if (pubMs === null || versionKnownMs === null) continue;
+
+    // 发布日期核对 (按北京时间转换)
+    const pubDateStr = new Date(pubMs + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    if (pubDateStr !== decisionDate) continue;
+
+    // 绝对时间轴比较: 必须在 20:00:00+08:00 之前发布且该版本在 20:00:00 之前本机已知
+    if (pubMs <= cutoffMs && versionKnownMs <= cutoffMs) {
+      qualifiedVersions.push(e);
     }
   }
 
-  // 展开所有有效版本
-  const allVersions = [];
-  for (const versions of versionMap.values()) {
-    allVersions.push(...versions);
+  // 对每个 eventId 仅保留在 cutoffMs 之前最新可知的一个版本 (按 version 最大保留)
+  const latestByEventId = new Map();
+  for (const item of qualifiedVersions) {
+    const id = item.eventId || item.id;
+    if (!id) {
+      latestByEventId.set(Symbol(), item);
+      continue;
+    }
+    const existing = latestByEventId.get(id);
+    if (!existing || (item.version || 1) > (existing.version || 1)) {
+      latestByEventId.set(id, item);
+    }
   }
-  return allVersions;
+
+  return Array.from(latestByEventId.values());
 }
 
-async function runVerification() {
+/**
+ * 纯逻辑去重与修订版本管理器 (向后兼容已有引用，统一委托给共享模块)
+ */
+export function manageEventRevisions(events) {
+  return updateEventRevisions([], events);
+}
+
+async function runVerification(options = {}) {
   console.log('=== DATA-4 公告事件与 H2 准入验收 (复核整改版) ===\n');
+  const targetDir = options.outputDir || process.env.BACKTEST_OUTPUT_DIR || DATA4_DIR;
+  const shouldWrite = options.write || process.argv.includes('--write') || (targetDir !== DATA4_DIR);
   const results = {
     executedAt: new Date().toISOString(),
     nodes: {},
@@ -121,44 +139,102 @@ async function runVerification() {
     { sampleDisalignment: disalignment }
   );
 
-  // 2. DATA-4-02: 元数据哈希与修订版本链 (修复 R08)
+  // 2. DATA-4-02: 元数据哈希与修订版本链 (修复 R08: 共享模块与三轮采集版本演化验证)
   const allHashed = events.every(e => e.metadataHash && e.metadataHash.length === 64);
   assertCheck('DATA-4-02', 'R08 修复: 每条公告均生成 64位 SHA-256 元数据哈希 (metadataHash)',
     allHashed && events.length === 200,
     { totalEvents: events.length, sampleHash: events[0]?.metadataHash }
   );
 
-  // 修订与去重测试：注入完全重复项与同 ID 修订项
-  const baseEvent = { eventId: 'AN_TEST_001', version: 1, title: '初始公告', metadataHash: 'hash_v1', bodyHash: null };
-  const duplicateEvent = { eventId: 'AN_TEST_001', version: 1, title: '初始公告', metadataHash: 'hash_v1', bodyHash: null };
-  const revisedEvent = { eventId: 'AN_TEST_001', title: '初始公告(更正版)', metadataHash: 'hash_v2_revised', bodyHash: null };
-  
-  const testList = [baseEvent, duplicateEvent, revisedEvent];
-  const processed = manageEventRevisions(testList);
+  // R08 连续三轮离线替身测试 (原版 -> 重复抓取 -> 修订更正)
+  const t1 = '2026-11-09T10:35:00.000Z';
+  const t2 = '2026-11-09T10:45:00.000Z';
+  const t3 = '2026-11-09T11:15:00.000Z';
 
-  assertCheck('DATA-4-02', 'R08 修复: 完全重复事件幂等去重，同ID修订版本成功建立版本链 (绝不粗暴丢弃修订)',
-    processed.length === 2 && 
-    processed.find(p => p.version === 2 && p.revisedFromVersion === 1),
-    { processed }
+  // 第一轮: 首次采集
+  const round1Items = [{ id: 'AN_SAMPLE_TEST_01', code: '601398', title: '关于投资设立子公司的公告', publishedAt: '2026-11-09 18:30' }];
+  const round1Events = updateEventRevisions([], round1Items, t1);
+  const r1Ver1 = round1Events.find(e => e.eventId === 'AN_SAMPLE_TEST_01');
+  assertCheck('DATA-4-02', 'R08 第一轮: 首次采集成功建立版本1并赋予初始首见时间',
+    r1Ver1 && r1Ver1.version === 1 && r1Ver1.firstSeenAt === t1,
+    { r1Ver1 }
   );
 
-  // 3. DATA-4-03: 20:00 决策双时间戳截断反证与 H2 评估 (修复 R03)
-  const testDecisionDate = '2026-11-02';
-  const mockEvents = [
-    // 正常早于 20:00 且首见早于 20:00
-    { eventId: 'E1', title: '盘后已知公告', publishedAt: '2026-11-02 16:55', firstSeenAt: '2026-11-02 17:00' },
-    // 晚于 20:00 发布
-    { eventId: 'E2', title: '深夜突发公告', publishedAt: '2026-11-02 21:15', firstSeenAt: '2026-11-02 21:20' },
-    // 核心反证 R03: 11-02 19:00发布，但本机 11-03 09:00 次晨才收到
-    { eventId: 'E3', title: '次晨收到的晚到公告', publishedAt: '2026-11-02 19:00', firstSeenAt: '2026-11-03 09:00' },
-    // 只有日期无时分
-    { eventId: 'E4', title: '模糊无时分公告', publishedAt: null, firstSeenAt: '2026-11-02 15:00' },
+  // 第二轮: 相同内容重复抓取 (核验首见时间绝不被 T2 覆盖)
+  const round2Events = updateEventRevisions(round1Events, round1Items, t2);
+  const r2Ver1 = round2Events.find(e => e.eventId === 'AN_SAMPLE_TEST_01');
+  assertCheck('DATA-4-02', 'R08 第二轮重复抓取幂等反证: 再次采集时原有首见时间不变，不破坏原历史',
+    round2Events.length === 1 && r2Ver1.firstSeenAt === t1 && r2Ver1.firstSeenAt !== t2,
+    { r2Ver1 }
+  );
+
+  // 第三轮: 收到修订公告 (标题/内容变动)
+  const round3Items = [{ id: 'AN_SAMPLE_TEST_01', code: '601398', title: '关于投资设立子公司的更正与补充公告', publishedAt: '2026-11-09 19:10' }];
+  const round3Events = updateEventRevisions(round2Events, round3Items, t3);
+  const r3Ver1 = round3Events.find(e => e.eventId === 'AN_SAMPLE_TEST_01' && e.version === 1);
+  const r3Ver2 = round3Events.find(e => e.eventId === 'AN_SAMPLE_TEST_01' && e.version === 2);
+  assertCheck('DATA-4-02', 'R08 第三轮修订追加反证: 原版本1保留可查，追加版本2且继承原首见时间并记录revisedAt',
+    round3Events.length === 2 &&
+    r3Ver1 && r3Ver1.firstSeenAt === t1 &&
+    r3Ver2 && r3Ver2.firstSeenAt === t1 && r3Ver2.revisedAt === t3 && r3Ver2.isRevision === true && r3Ver2.relationType === 'revision',
+    { r3Ver1, r3Ver2 }
+  );
+
+  // 撤回与转载样本及正文状态核验
+  const extraItems = [
+    { id: 'AN_WITHDRAW_01', code: '601398', title: '关于撤回前次重大资产重组申报的公告', publishedAt: '2026-11-09 18:00' },
+    { id: 'AN_REPRINT_01', code: '000001', title: '转载证券时报关于本行有关事项报道的说明', publishedAt: '2026-11-09 18:20' },
+  ];
+  const relationEvents = updateEventRevisions([], extraItems, t1);
+  const withdrawEv = relationEvents.find(e => e.eventId === 'AN_WITHDRAW_01');
+  const reprintEv = relationEvents.find(e => e.eventId === 'AN_REPRINT_01');
+  assertCheck('DATA-4-02', 'R08 撤回与转载关联反证: 明确区分撤回(withdrawal)与转载(reprint)，正文缺失如实unknown',
+    withdrawEv.relationType === 'withdrawal' && reprintEv.relationType === 'reprint' &&
+    withdrawEv.bodyAvailable === false && withdrawEv.bodyStatus === 'unknown',
+    { withdrawEv, reprintEv }
+  );
+
+  // 3. DATA-4-03: 20:00 决策双时间戳截断反证与 H2 评估 (修复 R03: 绝对时间轴与时区解析)
+  const testDecisionDate = '2026-11-09';
+  const r03TestEvents = [
+    // 1. 正常及时消息 (北京时间 19:30 发布，19:35 收到) -> 纳入
+    { eventId: 'R03_NORMAL', publishedAt: '2026-11-09 19:30', firstSeenAt: '2026-11-09T11:35:00.000Z' },
+    // 2. 核心反证: publishedAt 19:00，但 firstSeenAt 为 13:00:00Z (即北京时间 21:00，晚于 20:00 截止点) -> 必须排除！
+    { eventId: 'R03_REPRO_LEAK', publishedAt: '2026-11-09 19:00', firstSeenAt: '2026-11-09T13:00:00.000Z' },
+    // 3. 秒级临界点 A: 11:59:59Z (即北京时间 19:59:59) -> 纳入
+    { eventId: 'R03_SECOND_BEFORE', publishedAt: '2026-11-09 19:59', firstSeenAt: '2026-11-09T11:59:59.000Z' },
+    // 4. 秒级临界点 B: 12:00:01Z (即北京时间 20:00:01) -> 必须排除！
+    { eventId: 'R03_SECOND_AFTER', publishedAt: '2026-11-09 19:59', firstSeenAt: '2026-11-09T12:00:01.000Z' },
+    // 5. 等价时区格式对齐: 2026-11-09T11:59:59Z 与 2026-11-09 19:59:59+08:00
+    { eventId: 'R03_OFFSET_EQ_1', publishedAt: '2026-11-09 19:00', firstSeenAt: '2026-11-09T11:59:59Z' },
+    { eventId: 'R03_OFFSET_EQ_2', publishedAt: '2026-11-09 19:00', firstSeenAt: '2026-11-09T19:59:59+08:00' },
+    // 6. 跨日晚发: 2026-11-08 昨夜公告不属于当日
+    { eventId: 'R03_CROSS_DATE', publishedAt: '2026-11-08 19:00', firstSeenAt: '2026-11-08T11:00:00Z' },
+    // 7. 坏时间与缺少时分: 仅日期 2026-11-09 无时分 -> 安全排除
+    { eventId: 'R03_NO_TIME', publishedAt: '2026-11-09', firstSeenAt: '2026-11-09T10:00:00Z' },
   ];
 
-  const filtered = filterEventsFor2000Decision(mockEvents, testDecisionDate);
-  assertCheck('DATA-4-03', 'R03 修复: 双时间戳截断反证通过: 仅纳入E1，严格排除晚发(E2)、次晨收到(E3)与无时分(E4)',
-    filtered.length === 1 && filtered[0].eventId === 'E1',
-    { filteredIds: filtered.map(e => e.eventId) }
+  const filteredR03 = filterEventsFor2000Decision(r03TestEvents, testDecisionDate);
+  const acceptedIds = new Set(filteredR03.map(e => e.eventId));
+
+  assertCheck('DATA-4-03', 'R03 修复: 13:00Z(北京时间21:00)晚到消息被严格排除 (消灭时区钟面误判)',
+    !acceptedIds.has('R03_REPRO_LEAK'),
+    { acceptedIds: Array.from(acceptedIds) }
+  );
+
+  assertCheck('DATA-4-03', 'R03 秒级边界反证: 11:59:59Z成功纳入、12:00:01Z严格排除',
+    acceptedIds.has('R03_SECOND_BEFORE') && !acceptedIds.has('R03_SECOND_AFTER'),
+    { acceptedIds: Array.from(acceptedIds) }
+  );
+
+  assertCheck('DATA-4-03', 'R03 等价时区一致性: 等价 Z 与 +08:00 偏移输入纳入裁定完全一致',
+    acceptedIds.has('R03_OFFSET_EQ_1') && acceptedIds.has('R03_OFFSET_EQ_2'),
+    { acceptedIds: Array.from(acceptedIds) }
+  );
+
+  assertCheck('DATA-4-03', 'R03 缺时分与跨日反证: 缺少具体时分(精度未知)与跨日公告严格排除',
+    !acceptedIds.has('R03_NO_TIME') && !acceptedIds.has('R03_CROSS_DATE'),
+    { acceptedIds: Array.from(acceptedIds) }
   );
 
   // 出具 H2 准入报告
@@ -178,8 +254,10 @@ async function runVerification() {
     conclusion: '公告基础数据链路支持作为详情页和抽屉客观展示；在独立预注册 H2 方案前，严禁用消息指标直接参与买卖过滤或宣称消息盈利。',
   };
 
-  const h2Path = path.join(DATA4_DIR, 'H2_data_readiness.json');
-  writeJson(h2Path, h2Readiness);
+  const h2Path = path.join(targetDir, 'H2_data_readiness.json');
+  if (shouldWrite) {
+    writeJson(h2Path, h2Readiness);
+  }
 
   // 产出裁定书
   const gateDecision = {
@@ -202,15 +280,22 @@ async function runVerification() {
     }
   };
 
-  const gatePath = path.join(DATA4_DIR, 'data4_gate_decision.json');
-  writeJson(gatePath, gateDecision);
-  console.log(`\nDATA-4 整改裁定已落盘: ${gatePath}`);
+  const gatePath = path.join(targetDir, 'data4_gate_decision.json');
+  if (shouldWrite) {
+    writeJson(gatePath, gateDecision);
+    console.log(`\nDATA-4 整改裁定已落盘: ${gatePath}`);
+  }
 
   console.log(`\n=== 验收总结: 总检查项 ${results.summary.totalChecks}, 通过 ${results.summary.passedChecks}, 失败 ${results.summary.failedChecks} ===`);
-  if (results.summary.failedChecks > 0) process.exit(1);
+  if (results.summary.failedChecks > 0 && !options.silent) process.exit(1);
+  return results;
 }
 
-runVerification().catch(err => {
-  console.error('验收执行异常:', err);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  runVerification().catch(err => {
+    console.error('验收执行异常:', err);
+    process.exit(1);
+  });
+}
+
+export { runVerification };

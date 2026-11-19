@@ -1,0 +1,723 @@
+{
+  "meta": {
+    "checkedAt": "2026-11-18T01:28:08.023Z",
+    "purpose": "P0-03 来源能力、真实小样本与使用范围核验",
+    "readOnlyInput": true,
+    "monthlyBudgetCny": 0,
+    "purchaseAllowed": false,
+    "bulkRetentionReleased": false,
+    "http200EquatedToBulkPermission": false,
+    "syntheticFixtureTreatedAsRealCapability": false,
+    "baostockProbeSamplesCount": 10,
+    "calendar2026TradingDays": 242
+  },
+  "categorySeparation": [
+    {
+      "categoryId": "minute_price_point_1m",
+      "title": "1分钟分时价格点（非OHLCV）",
+      "shape": "price_point",
+      "granularity": "1m_point_242",
+      "verifiedSources": [
+        "tencent"
+      ],
+      "verifiedFields": [
+        "sourceTime",
+        "price",
+        "cumulativeVolume",
+        "cumulativeAmount"
+      ],
+      "timezone": "Asia/Shanghai (HH:mm 盘中 09:30~11:30, 13:00~15:00 共242点，15:00后25点须过滤)",
+      "labelSemantics": "时刻快照点，非区间K线，严禁推断高低价或合成OHLCV",
+      "volumeUnitMapping": "unknown（累计量单位未获官方独立核准，旧缓存单点volume单位保持unknown）",
+      "amountUnitMapping": "unknown",
+      "paginationSemantics": "单股单交易日全量返回（原始267点清洗为242点）",
+      "pointFirstSeenAtStatus": "missing_in_legacy_and_historical_query",
+      "g0CategoryStatus": "observation_only",
+      "evidenceRef": "backtest/output_data0/source_capabilities.json#minute_price_point"
+    },
+    {
+      "categoryId": "minute_bar_1m_ohlcv",
+      "title": "1分钟完整OHLCV K线",
+      "shape": "ohlcv_bar",
+      "granularity": "1m_bar_240",
+      "verifiedSources": [
+        "tencent",
+        "eastmoney"
+      ],
+      "rejectedOrUnavailableSources": [
+        "baostock (errorCode 10004012)",
+        "tushare (需独立付费/积分权限)",
+        "tonghuashun_ifind (无账号与适配器)"
+      ],
+      "verifiedFields": [
+        "intervalLabel",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount(eastmoney)"
+      ],
+      "timezone": "Asia/Shanghai (09:31~11:30, 13:01~15:00 共240根)",
+      "labelSemantics": "区间结束时间标签（interval_end）；历史回查不等于盘中09:35实时可知",
+      "volumeUnitMapping": "疑似手（100股），跨源末根数值一致，但未获官方契约文档最终核准，入库保留volume_raw+unit=unknown",
+      "amountUnitMapping": "东财提供成交额（疑似元），腾讯m1未含amount字段",
+      "paginationSemantics": "腾讯m1单次上限320根（跨约1.3交易日），东财klt=1单次上限240根（仅最近1交易日），不支持长历史分页回填",
+      "pointFirstSeenAtStatus": "only_forward_capture_has_receivedAt_historical_backfill_has_none",
+      "g0CategoryStatus": "observation_only",
+      "evidenceRef": "backtest/output_data3/execution_0935_evidence.json"
+    },
+    {
+      "categoryId": "minute_bar_5m_ohlcv",
+      "title": "5分钟K线与旧缓存5分钟价格点",
+      "shape": "ohlcv_bar_from_api_but_price_point_in_legacy_cache",
+      "granularity": "5m_bar_48",
+      "verifiedSources": [
+        "tencent",
+        "eastmoney",
+        "baostock"
+      ],
+      "verifiedFields": [
+        "time/intervalLabel",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount(eastmoney/baostock)"
+      ],
+      "timezone": "Asia/Shanghai (09:35~11:30, 13:05~15:00 共48根)",
+      "labelSemantics": "5分钟区间结束时刻（如09:35代表09:30~09:35）；严禁冒充09:35一分钟执行证据",
+      "volumeUnitMapping": "API返回疑似手/股（源间存在差异），旧缓存824份文件仅落盘price/avg/volume且单位标unknown",
+      "amountUnitMapping": "东财与BaoStock含amount，旧缓存824份文件不含amount",
+      "paginationSemantics": "腾讯/东财单次返回最近100根（约2交易日），BaoStock支持按交易日查询48根历史",
+      "pointFirstSeenAtStatus": "missing_in_legacy_and_historical_query",
+      "g0CategoryStatus": "observation_only",
+      "evidenceRef": "backtest/output_data0/source_capabilities.json#minute_bar_5m"
+    },
+    {
+      "categoryId": "daily_bar",
+      "title": "日线行情（不复权可交易价与复权对照）",
+      "shape": "daily_ohlcv_bar",
+      "granularity": "1d",
+      "verifiedSources": [
+        "baostock",
+        "eastmoney",
+        "tencent"
+      ],
+      "verifiedFields": [
+        "date",
+        "code",
+        "open",
+        "high",
+        "low",
+        "close",
+        "preclose",
+        "volume",
+        "amount",
+        "tradestatus",
+        "isST"
+      ],
+      "timezone": "Asia/Shanghai 交易日收盘（15:00后）",
+      "labelSemantics": "自然交易日 YYYY-MM-DD；此前20日特征必须严格过滤 date < asOfDate",
+      "volumeUnitMapping": "BaoStock已对拍核准为“股”（shares），东财/腾讯样本为“手”",
+      "amountUnitMapping": "BaoStock与东财已对拍核准为“元”（CNY）",
+      "paginationSemantics": "BaoStock按起止日期顺序拉取（单日上限5万次、禁并发）；腾讯/东财按条数窗口返回",
+      "pointFirstSeenAtStatus": "requires_forward_capture_timestamp_for_pit",
+      "g0CategoryStatus": "bounded_pilot_only",
+      "evidenceRef": "backtest/output_data1/feature_verification_report.json"
+    },
+    {
+      "categoryId": "sector_membership",
+      "title": "板块定义与成分股版本（PIT治理）",
+      "shape": "board_membership_snapshot",
+      "granularity": "daily_snapshot_forward_only",
+      "verifiedSources": [
+        "eastmoney (当前单板块快照)",
+        "baostock_csrc_industry (单股asOf行业)"
+      ],
+      "rejectedOrUnavailableSources": [
+        "cnindex (请求2024-12仍返回2026-11当前成员，忽略历史月份)",
+        "sws (仅静态分类无历史PIT接口)"
+      ],
+      "verifiedFields": [
+        "boardId",
+        "stockCode",
+        "stockName",
+        "knownAt",
+        "totalDeclared",
+        "receivedCount"
+      ],
+      "timezone": "Asia/Shanghai",
+      "labelSemantics": "严格区分快照归属日与本机首次可知时刻 knownAt；禁止用当前成员回填历史（防幸存者偏差）",
+      "volumeUnitMapping": "not_applicable",
+      "amountUnitMapping": "成交额字段为元（仅作展示快照，缺成分股逐日序列时板块指标保持blocked）",
+      "paginationSemantics": "东财BK1283单板块42/42对账通过，但全行业目录496项在第5页发生UND_ERR_SOCKET连接重置，全池分页未通过",
+      "pointFirstSeenAtStatus": "frozen_forward_from_2026_11_09_prior_dates_unknown",
+      "g0CategoryStatus": "observation_only",
+      "evidenceRef": "backtest/output_data2/historical_membership_audit.json"
+    },
+    {
+      "categoryId": "company_announcement",
+      "title": "公司公告与消息事件",
+      "shape": "announcement_metadata",
+      "granularity": "event_timestamp_minute",
+      "verifiedSources": [
+        "eastmoney"
+      ],
+      "verifiedFields": [
+        "sourceId",
+        "title",
+        "displayTime",
+        "noticeDate",
+        "stockCodes",
+        "metadataHash",
+        "firstSeenAt"
+      ],
+      "timezone": "Asia/Shanghai (publishedAt) + ISO8601 UTC (firstSeenAt)，统一转换为东八区绝对毫秒与当日20:00+08:00截断比对",
+      "labelSemantics": "区分实际发布时间（displayTime，精确到分）与法定落款日（noticeDate）；仅有日期或晚于20:00首见严禁纳入当晚决策",
+      "volumeUnitMapping": "not_applicable",
+      "amountUnitMapping": "not_applicable",
+      "paginationSemantics": "601398首页返回100条/声明总计2234条；未获全量抓取许可，且无公告正文、撤回与转载簇真实样本",
+      "pointFirstSeenAtStatus": "requires_persistent_revision_chain_and_firstSeenAt",
+      "g0CategoryStatus": "observation_only",
+      "evidenceRef": "backtest/output_data4/H2_data_readiness.json"
+    },
+    {
+      "categoryId": "corporate_action",
+      "title": "公司行为（分红送转除权除息）",
+      "shape": "corporate_action_event",
+      "granularity": "event_by_ex_date",
+      "verifiedSources": [
+        "baostock (单股现金分红小样本)"
+      ],
+      "verifiedFields": [
+        "code",
+        "dividOperateDate",
+        "dividCashPsBeforeTax",
+        "splitRatio(契约字段)"
+      ],
+      "timezone": "Asia/Shanghai",
+      "labelSemantics": "除权除息日生效；缺少当时已知的结构化PIT凭据与全品种完整覆盖证明时，非合成TR计算一律安全阻断返回null+reason",
+      "volumeUnitMapping": "not_applicable",
+      "amountUnitMapping": "每股税前分红（元）",
+      "paginationSemantics": "仅单股小样本核验，全市场历史覆盖与送转拆分真实源映射未建立",
+      "pointFirstSeenAtStatus": "unknown_pit_archive_unverified",
+      "g0CategoryStatus": "unknown",
+      "evidenceRef": "backtest/output_data1/dividend_sample.json"
+    },
+    {
+      "categoryId": "trading_calendar",
+      "title": "沪深A股法定交易日历",
+      "shape": "calendar_session_table",
+      "granularity": "1d",
+      "verifiedSources": [
+        "local_manual_file (对账沪深交易所2026休市公告)",
+        "baostock"
+      ],
+      "verifiedFields": [
+        "date",
+        "isTradingDay",
+        "isClosed",
+        "holidayName"
+      ],
+      "timezone": "Asia/Shanghai",
+      "labelSemantics": "2026全年242个交易日、19个工作日休市日已与沪深交易所官方公告逐项对账并锁定SHA-256",
+      "volumeUnitMapping": "not_applicable",
+      "amountUnitMapping": "not_applicable",
+      "paginationSemantics": "2026全年完整（365日），跨年及未来临时休市需按后续交易所公告更新",
+      "pointFirstSeenAtStatus": "verified_official_2026_archive",
+      "g0CategoryStatus": "verified_available",
+      "evidenceRef": "backtest/output_data0/trading_calendar_2026.json"
+    }
+  ],
+  "providerPermissions": [
+    {
+      "provider": "baostock",
+      "monthlyCostCny": 0,
+      "accountStatus": "匿名登录成功，无现有付费终端前提",
+      "publishedQuota": "官方规则：每日API请求不超过5万次，不能并发连接访问；达到限制会被封禁",
+      "automatedBulkCollectionPermission": "bounded_pilot_candidate_no_full_market_throughput_evidence",
+      "localMarketDbRetentionPermission": "official_examples_show_local_daily_storage_personal_research; explicit_full_bulk_and_redistribution_terms_not_found",
+      "http200Observed": true,
+      "http200MeansBulkPermission": false,
+      "g0AdmissionStatus": "bounded_pilot_only",
+      "officialReferences": [
+        "https://www.baostock.com/blacklist",
+        "https://www.baostock.com/mainContent?file=localdatafactorInfo.md",
+        "https://www.baostock.com/mainContent?file=stockBasic.md",
+        "https://www.baostock.com/mainContent?file=stockIndustry.md"
+      ],
+      "restrictionReason": "官方提供API和本地日K存储示例，足以作为0元个人研究的受控日线试点候选；全市场吞吐、持续更新、完整证券资格与更广泛授权仍待验证，不能直接全量入库"
+    },
+    {
+      "provider": "eastmoney",
+      "monthlyCostCny": 0,
+      "accountStatus": "样本接口未要求本机登录",
+      "publishedQuota": "未找到可直接适用于这些接口的稳定公开配额",
+      "automatedBulkCollectionPermission": "not_approved",
+      "localMarketDbRetentionPermission": "not_approved",
+      "http200Observed": true,
+      "http200MeansBulkPermission": false,
+      "g0AdmissionStatus": "observation_only",
+      "officialReferences": [
+        "https://about.eastmoney.com/home/protocol",
+        "https://about.eastmoney.com/home/legal"
+      ],
+      "restrictionReason": "服务协议对行情复制及衍生使用设限；法律声明对行情复制和散发设限。尚无允许本计划自动批量建库与留存的具体授权证据"
+    },
+    {
+      "provider": "tencent",
+      "monthlyCostCny": 0,
+      "accountStatus": "样本接口未要求本机登录",
+      "publishedQuota": "未找到可直接适用于现有端点的官方稳定配额",
+      "automatedBulkCollectionPermission": "unknown_not_approved",
+      "localMarketDbRetentionPermission": "unknown_not_approved",
+      "http200Observed": true,
+      "http200MeansBulkPermission": false,
+      "g0AdmissionStatus": "observation_only",
+      "officialReferences": [
+        "https://wzq.tenpay.com/mm/protocol?schemaid=protocol&appid=base&rowid=28"
+      ],
+      "restrictionReason": "腾讯自选股行情服务协议入口可定位，但页面需要JavaScript且本次未取得可核对的授权正文；样本HTTP成功不能推定自动采集及留存权利"
+    },
+    {
+      "provider": "tonghuashun_ifind",
+      "monthlyCostCny": 0,
+      "accountStatus": "官方常见问题说明免费接口账号关联已购买的iFinD终端；当前0元预算和无现有账号条件下不可作为已接通免费来源",
+      "publishedQuota": {
+        "highFrequencyCellsPerMonth": 1500000,
+        "intradaySnapshotCellsPerMonth": 2000000,
+        "historicalMarketCellsPerMonth": 1000000,
+        "realtimeMarketCellsPerMonth": 3000000,
+        "accountAccessVerified": false,
+        "note": "额度为官方免费版表格，不代表当前用户拥有账号或接口权限"
+      },
+      "automatedBulkCollectionPermission": "not_available_without_account",
+      "localMarketDbRetentionPermission": "unknown_not_approved",
+      "http200Observed": false,
+      "http200MeansBulkPermission": false,
+      "g0AdmissionStatus": "unavailable",
+      "officialReferences": [
+        "https://quantapi.10jqka.com.cn/gwstatic/static/ds_web/quantapi-web/help-center/faq.html",
+        "https://quantapi.10jqka.com.cn/gwstatic/static/ds_web/quantapi-web/help-center/permission.html"
+      ],
+      "restrictionReason": "账号前提未满足，且尚未核实该账号许可的存储用途"
+    },
+    {
+      "provider": "tushare_minute_screen",
+      "monthlyCostCny": 0,
+      "accountStatus": "股票分钟数据官方说明为单独权限，不能凭基础积分推定可用",
+      "publishedQuota": "官方说明600积分可试用2次，正式分钟权限另行开通",
+      "automatedBulkCollectionPermission": "not_available_for_current_zero_budget_configuration",
+      "localMarketDbRetentionPermission": "not_evaluated",
+      "http200Observed": false,
+      "http200MeansBulkPermission": false,
+      "g0AdmissionStatus": "unavailable",
+      "officialReferences": [
+        "https://tushare.pro/document/2?doc_id=234",
+        "https://tushare.pro/document/2?doc_id=109"
+      ],
+      "restrictionReason": "试用2次不满足冻结候选与对照池的持续一分钟采集，不列为本期0元DATA-3来源"
+    }
+  ],
+  "sourceMatrix": [
+    {
+      "kind": "stock_daily",
+      "source": "tencent",
+      "status": "sample_ok",
+      "g0Admission": "observation_only",
+      "fields": [
+        "date",
+        "open",
+        "close",
+        "high",
+        "low",
+        "volume"
+      ],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": "2026-11-08T04:36:15.833Z",
+      "sampleSha256": "c0d1996a915ddb8cc1f7243e4504e91f52fb6d9eb4e8e6f3e1094f6197f9f425",
+      "sampleNote": "沪市601398与深市000001、000063均返回10根，2026-10-26至11-06；三只末日收盘和成交量与东财样本数值一致"
+    },
+    {
+      "kind": "stock_daily",
+      "source": "eastmoney",
+      "status": "sample_ok",
+      "g0Admission": "observation_only",
+      "fields": [
+        "date",
+        "open",
+        "close",
+        "high",
+        "low",
+        "volume",
+        "amount"
+      ],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "协议有限制，需核实拟议市场库留存范围",
+      "receivedAt": "2026-11-08T04:36:15.943Z",
+      "sampleSha256": "d09777694d2a6dc0605579c525f3ec510359cea6b246e313e6f2005d66442ddf",
+      "sampleNote": "沪市601398与深市000001、000063均返回10根，2026-10-26至11-06"
+    },
+    {
+      "kind": "minute_price_point",
+      "source": "tencent",
+      "status": "sample_ok",
+      "g0Admission": "observation_only",
+      "fields": [
+        "sourceTime",
+        "price",
+        "cumulativeVolume",
+        "cumulativeAmount"
+      ],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": "2026-11-08T04:30:10.636Z",
+      "sampleSha256": "b20eea548cfdc0153447f22dc5eee2edfff148a5732665c1751e605d962b2095",
+      "sampleNote": "601398源日期2026-11-06，原始267点；09:30至15:00为242个唯一时间，15:00之后另有25点"
+    },
+    {
+      "kind": "minute_bar_1m",
+      "source": "tencent",
+      "status": "sample_ok_limited_window",
+      "g0Admission": "observation_only",
+      "fields": [
+        "intervalLabel",
+        "open",
+        "close",
+        "high",
+        "low",
+        "volume"
+      ],
+      "units": "成交量疑似手，三股末根与东财1分钟成交量数值一致；仍须独立确认",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": "2026-11-08T04:36:16.002Z",
+      "sampleSha256": "b062fe76c004e0e0f6a661a9c8f90e85df9b5361f29d9375ae5d0445a7dd3761",
+      "sampleNote": "601398、000001、000063均返回320根，跨2026-11-05至11-06；请求1000根仍仅320根"
+    },
+    {
+      "kind": "minute_bar_1m",
+      "source": "eastmoney",
+      "status": "sample_ok_limited_window",
+      "g0Admission": "observation_only",
+      "fields": [
+        "intervalLabel",
+        "open",
+        "close",
+        "high",
+        "low",
+        "volume",
+        "amount"
+      ],
+      "units": "成交量疑似手，成交额疑似元；三股末根成交量及收盘价与腾讯样本一致，金额单位待独立确认",
+      "quota": "unknown",
+      "retentionPermission": "协议有限制，需核实",
+      "receivedAt": "2026-11-08T04:36:16.051Z",
+      "sampleSha256": "df74a0e6516ebae7798fd2404ff7bef8aca7c89e040819a3bfd7df3d8f7f9661",
+      "sampleNote": "601398、000001、000063均返回2026-11-06的240根，09:31至15:00；请求1000根仍240根"
+    },
+    {
+      "kind": "minute_bar_5m",
+      "source": "tencent_and_eastmoney",
+      "status": "sample_ok",
+      "g0Admission": "observation_only",
+      "fields": [],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": "2026-11-08T04:29:44.497Z",
+      "sampleSha256": "feb7f8c7af473c0d1170c83ae5053c656b389971e14acff9864d400ada8364f8",
+      "sampleNote": "601398两源各返回100根，日期2026-11-04至11-06；旧缓存另有824份48点的5分钟文件"
+    },
+    {
+      "kind": "stock_quote",
+      "source": "tencent_and_eastmoney",
+      "status": "sample_ok_weekend_stale",
+      "g0Admission": "observation_only",
+      "fields": [
+        "code",
+        "price",
+        "changePct",
+        "amount",
+        "sourceQuoteTime"
+      ],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": "2026-11-08T04:36:53.446Z",
+      "sampleSha256": "b6b57fa637326ee2d8ceeb55203a4e85acae48eb588920a44acc920073a2f6db",
+      "sampleNote": "601398、000001、000063两源批量报价均返回3/3；本机周末收到时，源报价时间仍为2026-11-06"
+    },
+    {
+      "kind": "sector_members_current",
+      "source": "eastmoney",
+      "status": "sample_ok_current_only",
+      "g0Admission": "observation_only",
+      "fields": [
+        "boardId",
+        "stockCode",
+        "stockName",
+        "price",
+        "amount",
+        "marketCap"
+      ],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "协议有限制，需核实",
+      "receivedAt": "2026-11-08T04:36:53.843Z",
+      "sampleSha256": "b2038527a0a92ac65d7fa813c55dfb9c271bafca2ce78371a286d2f5ecbac751",
+      "sampleNote": "BK1283银行板块第1页声明42只且实际返回42只；仅证明当前成员分页"
+    },
+    {
+      "kind": "sector_catalog",
+      "source": "eastmoney",
+      "status": "partial_sample",
+      "g0Admission": "observation_only",
+      "fields": [],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "协议有限制，需核实",
+      "receivedAt": "2026-11-08T04:36:53.921Z",
+      "sampleSha256": "31bd8049ac74edfc6de8b579c010414e345d762c5c5116c0367db3d593ba498f",
+      "sampleNote": "行业目录第1页返回100项、声明total=496；第5页在主机与延迟主机均发生UND_ERR_SOCKET，未取得全量分页对账"
+    },
+    {
+      "kind": "sector_daily",
+      "source": "eastmoney",
+      "status": "probe_failed",
+      "g0Admission": "unknown",
+      "fields": [],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "90.BK1283银行板块日线在push2his两次、延迟主机一次均连接重置UND_ERR_SOCKET；不能判定接口永久不可用"
+    },
+    {
+      "kind": "sector_members_history",
+      "source": "cnindex",
+      "status": "requested_month_not_honored",
+      "g0Admission": "unavailable",
+      "fields": [],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": "2026-11-08T04:37:48.561Z",
+      "sampleSha256": "f1f5f71b83cf3d7c1d66f66dd4b830b95196db0c381400fb3837f6d03c697d25",
+      "sampleNote": "399311请求2024-12，HTTP 200返回5项，但首项sourceDate为2026-11-06；既有2026-09审计亦记录请求历史月份被忽略"
+    },
+    {
+      "kind": "company_announcement",
+      "source": "eastmoney",
+      "status": "sample_ok_page_1",
+      "g0Admission": "observation_only",
+      "fields": [
+        "sourceId",
+        "title",
+        "displayTime",
+        "noticeDate",
+        "stockCodes"
+      ],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": "2026-11-08T04:36:54.203Z",
+      "sampleSha256": "b6d5affabf6d253da29f6c31155de1d7744a32ecd24a00b85c57b5bcc08466f1",
+      "sampleNote": "601398公告第1页返回100项、声明总数2234；首项displayTime为2026-11-02 16:55:27:490，noticeDate为2026-11-03，证券代码匹配"
+    },
+    {
+      "kind": "trading_calendar",
+      "source": "local_manual_file",
+      "status": "verified_2026_current_file",
+      "g0Admission": "verified_available",
+      "fields": [],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "初查本地节假日文件只有6日，较交易所公告对应的2026年19个工作日休市日缺13日；已补齐至19日并与独立基准逐项对账"
+    },
+    {
+      "kind": "all_market_data",
+      "source": "tonghuashun",
+      "status": "not_connected",
+      "g0Admission": "unavailable",
+      "fields": [],
+      "units": "unknown",
+      "quota": "官方免费版高频序列150万单元格/月、日内快照200万/月、历史行情100万/月、实时行情300万/月；当前账号不可用，详见source_permission_audit.json",
+      "retentionPermission": "unknown",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "项目当前没有同花顺行情适配或已知iFinD接口账号；官方免费接口需iFinD账号及相应权限"
+    },
+    {
+      "kind": "stock_basic",
+      "source": "baostock",
+      "status": "sample_ok_pilot_candidate",
+      "g0Admission": "bounded_pilot_only",
+      "fields": [
+        "code",
+        "code_name",
+        "ipoDate",
+        "outDate",
+        "type",
+        "status"
+      ],
+      "units": "unknown",
+      "quota": "官方每日不超过5万次且禁止并发连接",
+      "retentionPermission": "官方有本地日K研究示例，完整批量用途仍待核",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "匿名登录成功，601398证券基本资料1行，含上市/退市日期、资产类型和上市状态；项目尚无适配器"
+    },
+    {
+      "kind": "stock_daily",
+      "source": "baostock",
+      "status": "sample_ok_pilot_candidate",
+      "g0Admission": "bounded_pilot_only",
+      "fields": [
+        "date",
+        "code",
+        "open",
+        "high",
+        "low",
+        "close",
+        "preclose",
+        "volume",
+        "amount",
+        "adjustflag",
+        "tradestatus",
+        "isST"
+      ],
+      "units": "volume:股, amount:元",
+      "quota": "官方每日不超过5万次且禁止并发连接；全池实际吞吐未验",
+      "retentionPermission": "仅受控个人研究试点候选，不放行全市场批量库",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "601398与000001各返回2026-11-02至11-06的5根不复权日K；沪深300指数同窗5根，含前收、成交量/额、交易状态及ST标记"
+    },
+    {
+      "kind": "all_market_codes_by_day",
+      "source": "baostock",
+      "status": "sample_ok_not_eligibility_denominator",
+      "g0Admission": "observation_only",
+      "fields": [
+        "code",
+        "tradeStatus",
+        "code_name"
+      ],
+      "units": "unknown",
+      "quota": "单次查询分页返回，持续能力未验",
+      "retentionPermission": "unknown",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "2026-11-06返回7450行全品种代码，其中沪深主板代码前缀3195行；未与资产类型、上市时长、ST、停牌和成交额联结，不能作为最终资格池"
+    },
+    {
+      "kind": "sector_members_history",
+      "source": "baostock_csrc_industry",
+      "status": "single_stock_asof_sample_ok",
+      "g0Admission": "observation_only",
+      "fields": [
+        "updateDate",
+        "code",
+        "industry",
+        "industryClassification"
+      ],
+      "units": "unknown",
+      "quota": "全市场成员覆盖与历史深度未验",
+      "retentionPermission": "unknown",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "601398请求2024-12-31返回updateDate=2024-12-30；请求2026-11-06返回updateDate=2026-11-02；仅证明单股历史行业分类响应日期被遵守，不等于全市场板块成员或主题板块"
+    },
+    {
+      "kind": "minute_bar_5m",
+      "source": "baostock",
+      "status": "sample_ok_historical_only",
+      "g0Admission": "observation_only",
+      "fields": [],
+      "units": "unknown",
+      "quota": "日内到达时效未验",
+      "retentionPermission": "unknown",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "601398在2026-11-06返回48根5分钟OHLCV/额，09:35至15:00"
+    },
+    {
+      "kind": "minute_bar_1m",
+      "source": "baostock",
+      "status": "frequency_rejected",
+      "g0Admission": "unavailable",
+      "fields": [],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "601398请求2026-11-06 frequency=1返回错误码10004012且0行；不作为一分钟成交数据源"
+    },
+    {
+      "kind": "trading_calendar",
+      "source": "baostock",
+      "status": "five_day_sample_ok",
+      "g0Admission": "bounded_pilot_only",
+      "fields": [],
+      "units": "unknown",
+      "quota": "unknown",
+      "retentionPermission": "unknown",
+      "receivedAt": null,
+      "sampleSha256": null,
+      "sampleNote": "2026-11-02至11-06返回5行calendar_date/is_trading_day；全年权威基准仍采用沪深交易所公告"
+    }
+  ],
+  "historicalEvidenceDigests": {
+    "backtest/output_data0/source_capabilities.json": "04709c5550b4c0e477e5f0973963116343e56537d1b814ac0457ee047497a6b7",
+    "backtest/output_data0/source_permission_audit.json": "94e517ac07ab96a621c7fdac645fbb68196e17ce6b6b25b4dd6485d62a5dff1b",
+    "backtest/output_data0/baostock_probe.json": "2bea32e5ea7f0e6efd56182b4a022a1a75a6ca3066fddc6b2223330710a70088",
+    "backtest/output_data0/trading_calendar_2026.json": "606c053382628104ae0d51f25ef5014afe0b0c3d723319e34f582f8c497e1bc9",
+    "backtest/output_data1/data1_gate_decision.json": "3b9076d705fc5f367052249c87c79975f78cbe5d1ac51cc62034077272631599",
+    "backtest/output_data2/data2_gate_decision.json": "a0c1316ad74602a3f1bb896819a7729bcfa8c6a425d761d37e459fb504ba2f2a",
+    "backtest/output_data3/data3_gate_decision.json": "2483f245d1a86ebb0678fb50196ecfa623547f8055dde91496eb54034a0dd073",
+    "backtest/output_data4/data4_gate_decision.json": "25c53a356430e77d0b2f587899e666335f750556d65a876b6f55bfc7e411ba06",
+    "backtest/output_data5/data5_gate_decision.json": "edbca280d1880881e69b481a205336f8b8f20e41def56d647ab45b65e0ffe2ee"
+  },
+  "protectedDataAudit": {
+    "baselinePath": "/Users/guowei/Documents/trae work/Stock-Market-Analysis/.agentflow/validation/foundation-codex-run_mwdbud2k_ca91e459/t002-r1-interrupted-protected-hashes.json",
+    "totalProtectedFiles": 1427,
+    "matched": 1427,
+    "missing": 0,
+    "changed": 0,
+    "discrepancies": [],
+    "noOriginalDataMutation": true
+  },
+  "evidenceGaps": [
+    "东方财富服务协议与法律声明限制行情复制及衍生留存，腾讯自选股协议正文未取得，同花顺需已购iFinD终端，Tushare分钟需付费权限：0元预算下无任何合格的批量1分钟留存源",
+    "单股盘中09:35一分钟OHLCV与五档报价虽已获HTTP 200小样本，但HTTP 200不等于自动批量采集与本地建库许可，亦不证明3195只主板全池盘中并发容量与到达时效",
+    "东财行业目录全量分页在第5页出现UND_ERR_SOCKET连接重置，板块日线请求出现连接重置，国证指数忽略历史月份参数：历史板块成员PIT回填不可用，仅能自2026-11-09起前向观察",
+    "公司公告缺少正文、撤回与转载簇真实源样本；公司行为缺少全市场历史可知时间（PIT）档案与送转拆分覆盖"
+  ],
+  "gate": {
+    "p0_03": "passed_with_explicit_gaps_recorded",
+    "g0SourceAdmissionReleased": false,
+    "approvedSourcesForBulkRetention": [],
+    "eligibleBoundedPilotSources": [
+      "baostock_daily_and_basic_sequential_pilot",
+      "official_2026_sse_szse_trading_calendar"
+    ],
+    "intraday1mExecutionReleased": false,
+    "fullPoolCoverageVerified": false,
+    "intradayRealTimeArrivalVerified": false,
+    "liveTradingAuthorized": false,
+    "noOriginalDataMutation": true,
+    "summary": "四类行情及成员/公告/公司行为/日历已严格分离并逐项核验配额、许可与费用；0元候选源均未获批量留存准入，仅放行2026官方交易日历与BaoStock受控日线顺序小样本试点，不放行全池批量建库与一分钟成交模拟。"
+  }
+}

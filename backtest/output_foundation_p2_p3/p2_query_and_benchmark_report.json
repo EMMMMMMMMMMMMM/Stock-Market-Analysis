@@ -1,0 +1,90 @@
+{
+  "meta": {
+    "generatedAt": "2026-11-18T02:19:32.127Z",
+    "purpose": "P2 组合查询、特征快照与本机实测压测报告（本地既有数据试点）",
+    "dbPath": "/Users/guowei/Documents/trae work/Stock-Market-Analysis/server/data/market_pilot/market_local_pilot.db",
+    "sqlSpeedProvesMarketTimeliness": false
+  },
+  "schedulerAndAlerts": {
+    "schedulerFlagDefault": false,
+    "phaseCheckTrading": {
+      "phase": "intraday_morning",
+      "shouldCollect": true,
+      "alert": null
+    },
+    "phaseCheckLunch": {
+      "phase": "lunch_break",
+      "shouldCollect": false,
+      "alert": null
+    },
+    "phaseCheckHoliday": {
+      "phase": "holiday_closed",
+      "shouldCollect": false,
+      "holidayName": "official_closed_weekday",
+      "alert": null
+    },
+    "phaseCheckDisconnect": {
+      "phase": "source_disconnected",
+      "shouldCollect": false,
+      "alert": "source_disconnect_no_synthetic_first_seen"
+    },
+    "coverageReport": {
+      "tradeDate": "2026-07-29",
+      "expectedInstrumentCount": 25,
+      "pointStats": [
+        {
+          "source_id": "legacy_eastmoney_5m_point",
+          "covered_stocks": 25,
+          "total_points": 1200,
+          "min_first_seen_at": 1788329547725,
+          "max_available_at": 1789048928924,
+          "max_lag_ms": 3760028924
+        }
+      ],
+      "missedJobsCount": 0,
+      "alerts": [
+        {
+          "level": "warn",
+          "code": "INGEST_LAG_EXCEEDED",
+          "sourceId": "legacy_eastmoney_5m_point",
+          "maxLagMs": 3760028924
+        }
+      ]
+    }
+  },
+  "featureSnapshot": {
+    "snapshotId": "snap_89e0f1fa5fa9b638",
+    "inputHash": "c1d08655702e6d007df93ad3a33b519aec66cd84441aec5d9d0c40eae856ecbe",
+    "quality": "complete",
+    "bitExactMatched": true
+  },
+  "benchmark": {
+    "machineSpec": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "nodeVersion": "v18.18.0",
+      "cpuCount": 10
+    },
+    "sampleIterations": 20,
+    "pointQueryP50Ms": 3.078,
+    "pointQueryP95Ms": 3.486,
+    "pointQueryP99Ms": 3.486,
+    "dbBytes": 15847424,
+    "walBytes": 0,
+    "queryPlanSeries": [
+      "QUERY PLAN",
+      "`--SEARCH md_price_point USING INDEX idx_md_point_asof (trade_date=? AND available_at<?)"
+    ],
+    "queryPlanMembership": [
+      "QUERY PLAN",
+      "`--SEARCH md_membership USING INDEX idx_md_membership_asof (board_id=? AND known_at<?)"
+    ]
+  },
+  "integrity": {
+    "integrityOk": true,
+    "foreignKeyViolations": 0,
+    "foreignKeyOk": true,
+    "journalMode": "wal"
+  },
+  "protectedDataZeroMutation": true
+}

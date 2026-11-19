@@ -1,0 +1,198 @@
+{
+  "meta": {
+    "generatedAt": "2026-11-18T02:44:18.909Z",
+    "purpose": "多源行情接口（东财 + 腾讯 + 同花顺探测）1m OHLCV 与五档报价入库核验报告",
+    "dbPath": "/Users/guowei/Documents/trae work/Stock-Market-Analysis/server/data/market_pilot/market_local_pilot.db",
+    "intraday1mPilotIngested": true,
+    "fullMarketBulkLicensed": false,
+    "liveTradingAuthorized": false
+  },
+  "data3SampleIngest": {
+    "quoteInserted": 0,
+    "minuteBarsInserted": 0,
+    "barResults": [
+      {
+        "code": "601398",
+        "provider": "eastmoney",
+        "tradeDate": "2026-11-09",
+        "insertedRows": 0,
+        "idempotentHit": true
+      },
+      {
+        "code": "601398",
+        "provider": "tencent",
+        "tradeDate": "2026-11-06",
+        "insertedRows": 0,
+        "idempotentHit": true
+      },
+      {
+        "code": "601398",
+        "provider": "tencent",
+        "tradeDate": "2026-11-09",
+        "insertedRows": 0,
+        "idempotentHit": true
+      },
+      {
+        "code": "000001",
+        "provider": "eastmoney",
+        "tradeDate": "2026-11-09",
+        "insertedRows": 0,
+        "idempotentHit": true
+      },
+      {
+        "code": "000001",
+        "provider": "tencent",
+        "tradeDate": "2026-11-06",
+        "insertedRows": 0,
+        "idempotentHit": true
+      },
+      {
+        "code": "000001",
+        "provider": "tencent",
+        "tradeDate": "2026-11-09",
+        "insertedRows": 0,
+        "idempotentHit": true
+      },
+      {
+        "code": "000300",
+        "provider": "eastmoney",
+        "tradeDate": "2026-11-09",
+        "insertedRows": 0,
+        "idempotentHit": true
+      },
+      {
+        "code": "000300",
+        "provider": "tencent",
+        "tradeDate": "2026-11-06",
+        "insertedRows": 0,
+        "idempotentHit": true
+      },
+      {
+        "code": "000300",
+        "provider": "tencent",
+        "tradeDate": "2026-11-09",
+        "insertedRows": 0,
+        "idempotentHit": true
+      }
+    ]
+  },
+  "liveMultiSourceFetch": {
+    "fetchedAt": "2026-11-18T02:44:18.720Z",
+    "tonghuashunProbe": {
+      "provider": "tonghuashun_10jqka",
+      "hasIfindAccountToken": false,
+      "status": "no_ifind_account_token_fallback_to_eastmoney_tencent",
+      "note": "本机未配置同花顺 iFinD 付费终端账号凭据（0元预算），1分钟 OHLCV 与实时五档报价由项目既有东财+腾讯双源接口承担"
+    }
+  },
+  "verification0935": {
+    "leakCheckBeforeRecvRows": 0,
+    "bar0935DualSourceRows": [
+      {
+        "instrument_id": "SH.000300",
+        "source_id": "eastmoney_1m_ohlcv",
+        "open_u": 40641300,
+        "high_u": 40648100,
+        "low_u": 40629600,
+        "close_u": 40630400,
+        "volume_raw": 1640352,
+        "amount_u": 473567667200
+      },
+      {
+        "instrument_id": "SH.000300",
+        "source_id": "tencent_1m_ohlcv",
+        "open_u": 40641300,
+        "high_u": 40648100,
+        "low_u": 40629600,
+        "close_u": 40630400,
+        "volume_raw": 1640352,
+        "amount_u": null
+      },
+      {
+        "instrument_id": "SH.601398",
+        "source_id": "eastmoney_1m_ohlcv",
+        "open_u": 84000,
+        "high_u": 84200,
+        "low_u": 84000,
+        "close_u": 84000,
+        "volume_raw": 54044,
+        "amount_u": 4541925700
+      },
+      {
+        "instrument_id": "SH.601398",
+        "source_id": "tencent_1m_ohlcv",
+        "open_u": 84000,
+        "high_u": 84100,
+        "low_u": 84000,
+        "close_u": 84000,
+        "volume_raw": 54044,
+        "amount_u": null
+      },
+      {
+        "instrument_id": "SZ.000001",
+        "source_id": "eastmoney_1m_ohlcv",
+        "open_u": 118200,
+        "high_u": 118400,
+        "low_u": 118100,
+        "close_u": 118300,
+        "volume_raw": 13174,
+        "amount_u": 1557779500
+      },
+      {
+        "instrument_id": "SZ.000001",
+        "source_id": "tencent_1m_ohlcv",
+        "open_u": 118200,
+        "high_u": 118300,
+        "low_u": 118100,
+        "close_u": 118300,
+        "volume_raw": 13174,
+        "amount_u": null
+      }
+    ],
+    "quoteSnapshotRows": [
+      {
+        "instrument_id": "SH.000300",
+        "source_id": "tencent_qt_quote",
+        "last_price_u": 40724100,
+        "quote_time": 1794189345000,
+        "received_at": 1794189348156
+      },
+      {
+        "instrument_id": "SH.601398",
+        "source_id": "tencent_qt_quote",
+        "last_price_u": 84700,
+        "quote_time": 1794189346000,
+        "received_at": 1794189348156
+      },
+      {
+        "instrument_id": "SZ.000001",
+        "source_id": "tencent_qt_quote",
+        "last_price_u": 118600,
+        "quote_time": 1794189345000,
+        "received_at": 1794189348156
+      }
+    ],
+    "queryPlanMinuteBar": [
+      "QUERY PLAN",
+      "`--SEARCH md_minute_bar USING INDEX idx_md_minute_asof (trade_date=? AND available_at<?)"
+    ]
+  },
+  "tableCounts": {
+    "md_source": 7,
+    "md_instrument": 66,
+    "md_capture": 937,
+    "md_quote_snapshot": 3,
+    "md_price_point": 63510,
+    "md_minute_bar": 258,
+    "md_daily_bar": 240,
+    "md_membership": 42,
+    "md_event": 200
+  },
+  "integrity": {
+    "integrityOk": true,
+    "foreignKeyViolations": 0,
+    "foreignKeyOk": true,
+    "journalMode": "wal"
+  },
+  "protectedDataZeroMutation": true
+}

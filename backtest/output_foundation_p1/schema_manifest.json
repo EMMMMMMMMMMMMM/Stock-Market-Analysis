@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "generatedAt": "2026-11-18T02:14:07.697Z",
+    "purpose": "P1-01 隔离市场库版本化迁移清单",
+    "authorizationBasis": "2026-11-17 用户明确要求使用现有本地数据先行跑通（条件性本地试点，保留精度限制）",
+    "dbPath": "/Users/guowei/Documents/trae work/Stock-Market-Analysis/server/data/market_pilot/market_local_pilot.db"
+  },
+  "appliedMigrations": [
+    {
+      "version": "001_init_market_schema",
+      "checksum": "42b251276f65ba360a3a7e5a6b2b142fcbb212d71919bd4bc05dff16196ef456",
+      "applied_at": "2026-11-18T02:14:07.674Z"
+    }
+  ],
+  "tables": [
+    "md_board",
+    "md_capture",
+    "md_corporate_action",
+    "md_coverage",
+    "md_daily_bar",
+    "md_event",
+    "md_feature_snapshot",
+    "md_ingest_job",
+    "md_instrument",
+    "md_membership",
+    "md_minute_bar",
+    "md_price_point",
+    "md_quote_snapshot",
+    "md_schema_migrations",
+    "md_source",
+    "md_trading_session",
+    "md_watermark"
+  ],
+  "integrity": {
+    "integrityOk": true,
+    "foreignKeyViolations": 0,
+    "foreignKeyOk": true,
+    "journalMode": "wal"
+  }
+}

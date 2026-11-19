@@ -1,0 +1,481 @@
+{
+  "meta": {
+    "generatedAt": "2026-11-19T04:11:37.380Z",
+    "purpose": "P3-01~05 短线策略多周期独立账本、G2b统计冻结、Holdout验证与稳健性压测研究报告",
+    "marketDbPath": "/Users/guowei/Documents/trae work/Stock-Market-Analysis/server/data/market_pilot/market_local_pilot.db",
+    "intraday1mExecutionReleased": false,
+    "liveTradingAuthorized": false,
+    "slippageBpsDefault": 15,
+    "strategyVersion": "short_term_v1.1",
+    "initialCashYuan": 30000,
+    "maxPositions": 2,
+    "targetPositionBudgetYuan": 15000,
+    "drawdownPauseThresholdPct": 10,
+    "g2bStatus": "STATISTICS_FROZEN_AND_PRE_REGISTERED"
+  },
+  "g2bStatisticsFreeze": {
+    "statisticsHash": "stat_g2b_0a88ff2be5332bd28408d553",
+    "manifest": {
+      "schemaVersion": "short_term_g2b_v1",
+      "strategyVersion": "short_term_v1.1",
+      "variantId": "STRAT_C_REBOUND",
+      "horizon": 5,
+      "executionHash": "exec_e09191da06a8f81aeaff",
+      "developmentWindow": {
+        "startDate": "2026-02-01",
+        "endDate": "2026-08-26",
+        "totalTrades": 4,
+        "winRatePct": 75,
+        "profitFactor": 2.05,
+        "totalNetPnlYuan": 834.75,
+        "maxDrawdownPct": 10.48
+      },
+      "holdoutWindow": {
+        "startDate": "2026-08-27",
+        "endDate": "2026-11-06",
+        "releasePolicy": "g2b_pre_registered_locked"
+      },
+      "fixedParameters": {
+        "initialCashYuan": 30000,
+        "maxPositions": 2,
+        "slippageBps": 15,
+        "commissionRate": 0.00025,
+        "minCommissionYuan": 5,
+        "stampTaxRate": 0.0005,
+        "transferFeeRate": 0.00001,
+        "enableMa20Filter": true,
+        "stopLossPct": 6,
+        "drawdownPauseThresholdPct": 10,
+        "resumePolicy": "neverWithinRun"
+      },
+      "preRegisteredHypothesis": {
+        "primaryEndpoint": "horizon_5_net_return_diff",
+        "economicThreshold": "gross_trade_expectancy_positive_and_pf_gt_1",
+        "candidateMinTrades": 10
+      },
+      "timestamp": "2026-11-19T00:00:00.000Z"
+    }
+  },
+  "bestDevelopmentVariant": {
+    "runId": "p3_dev_strat_c_rebound_h5",
+    "accountId": "acct_p3_dev_strat_c_rebound_h5",
+    "variantId": "STRAT_C_REBOUND",
+    "horizon": 5,
+    "phase": "development",
+    "statisticsHash": null,
+    "enableMa20Filter": true,
+    "stopLossPct": null,
+    "totalTrades": 4,
+    "winTrades": 3,
+    "winRatePct": 75,
+    "profitFactor": 2.05,
+    "totalNetPnlYuan": 834.75,
+    "maxDrawdownPct": 10.48,
+    "paused": true,
+    "verdict": "engineering_pass"
+  },
+  "holdoutOutOfSampleResult": {
+    "runId": "p3_holdout_strat_c_rebound_h5",
+    "accountId": "acct_p3_holdout_strat_c_rebound_h5",
+    "variantId": "STRAT_C_REBOUND",
+    "horizon": 5,
+    "phase": "holdout",
+    "statisticsHash": "stat_g2b_0a88ff2be5332bd28408d553",
+    "enableMa20Filter": true,
+    "stopLossPct": 6,
+    "totalTrades": 0,
+    "winTrades": 0,
+    "winRatePct": 0,
+    "profitFactor": 0,
+    "totalNetPnlYuan": 0,
+    "maxDrawdownPct": 0,
+    "paused": false,
+    "verdict": "insufficient"
+  },
+  "developmentMatrix12": [
+    {
+      "runId": "p3_dev_strat_c_rebound_h1",
+      "accountId": "acct_p3_dev_strat_c_rebound_h1",
+      "variantId": "STRAT_C_REBOUND",
+      "horizon": 1,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": true,
+      "stopLossPct": null,
+      "totalTrades": 12,
+      "winTrades": 5,
+      "winRatePct": 41.67,
+      "profitFactor": 0.54,
+      "totalNetPnlYuan": -2375.64,
+      "maxDrawdownPct": 15.12,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_strat_c_rebound_h3",
+      "accountId": "acct_p3_dev_strat_c_rebound_h3",
+      "variantId": "STRAT_C_REBOUND",
+      "horizon": 3,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": true,
+      "stopLossPct": null,
+      "totalTrades": 9,
+      "winTrades": 4,
+      "winRatePct": 44.44,
+      "profitFactor": 0.89,
+      "totalNetPnlYuan": -365.21,
+      "maxDrawdownPct": 10.25,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_strat_c_rebound_h5",
+      "accountId": "acct_p3_dev_strat_c_rebound_h5",
+      "variantId": "STRAT_C_REBOUND",
+      "horizon": 5,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": true,
+      "stopLossPct": null,
+      "totalTrades": 4,
+      "winTrades": 3,
+      "winRatePct": 75,
+      "profitFactor": 2.05,
+      "totalNetPnlYuan": 834.75,
+      "maxDrawdownPct": 10.48,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_h1_momentum_h1",
+      "accountId": "acct_p3_dev_h1_momentum_h1",
+      "variantId": "H1_MOMENTUM",
+      "horizon": 1,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": false,
+      "stopLossPct": null,
+      "totalTrades": 22,
+      "winTrades": 5,
+      "winRatePct": 22.73,
+      "profitFactor": 0.26,
+      "totalNetPnlYuan": -4100.56,
+      "maxDrawdownPct": 13.67,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_h1_momentum_h3",
+      "accountId": "acct_p3_dev_h1_momentum_h3",
+      "variantId": "H1_MOMENTUM",
+      "horizon": 3,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": false,
+      "stopLossPct": null,
+      "totalTrades": 8,
+      "winTrades": 0,
+      "winRatePct": 0,
+      "profitFactor": 0,
+      "totalNetPnlYuan": -4355.27,
+      "maxDrawdownPct": 14.52,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_h1_momentum_h5",
+      "accountId": "acct_p3_dev_h1_momentum_h5",
+      "variantId": "H1_MOMENTUM",
+      "horizon": 5,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": false,
+      "stopLossPct": null,
+      "totalTrades": 6,
+      "winTrades": 0,
+      "winRatePct": 0,
+      "profitFactor": 0,
+      "totalNetPnlYuan": -3458.72,
+      "maxDrawdownPct": 11.53,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_b1_sector_h1",
+      "accountId": "acct_p3_dev_b1_sector_h1",
+      "variantId": "B1_SECTOR",
+      "horizon": 1,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": false,
+      "stopLossPct": null,
+      "totalTrades": 26,
+      "winTrades": 6,
+      "winRatePct": 23.08,
+      "profitFactor": 0.24,
+      "totalNetPnlYuan": -3323.2,
+      "maxDrawdownPct": 11.08,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_b1_sector_h3",
+      "accountId": "acct_p3_dev_b1_sector_h3",
+      "variantId": "B1_SECTOR",
+      "horizon": 3,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": false,
+      "stopLossPct": null,
+      "totalTrades": 8,
+      "winTrades": 0,
+      "winRatePct": 0,
+      "profitFactor": 0,
+      "totalNetPnlYuan": -3624.06,
+      "maxDrawdownPct": 12.11,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_b1_sector_h5",
+      "accountId": "acct_p3_dev_b1_sector_h5",
+      "variantId": "B1_SECTOR",
+      "horizon": 5,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": false,
+      "stopLossPct": null,
+      "totalTrades": 8,
+      "winTrades": 2,
+      "winRatePct": 25,
+      "profitFactor": 0.08,
+      "totalNetPnlYuan": -2991.55,
+      "maxDrawdownPct": 10.92,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_b0_liquidity_h1",
+      "accountId": "acct_p3_dev_b0_liquidity_h1",
+      "variantId": "B0_LIQUIDITY",
+      "horizon": 1,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": false,
+      "stopLossPct": null,
+      "totalTrades": 26,
+      "winTrades": 6,
+      "winRatePct": 23.08,
+      "profitFactor": 0.24,
+      "totalNetPnlYuan": -3323.2,
+      "maxDrawdownPct": 11.08,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_b0_liquidity_h3",
+      "accountId": "acct_p3_dev_b0_liquidity_h3",
+      "variantId": "B0_LIQUIDITY",
+      "horizon": 3,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": false,
+      "stopLossPct": null,
+      "totalTrades": 8,
+      "winTrades": 0,
+      "winRatePct": 0,
+      "profitFactor": 0,
+      "totalNetPnlYuan": -3624.06,
+      "maxDrawdownPct": 12.11,
+      "paused": true,
+      "verdict": "engineering_pass"
+    },
+    {
+      "runId": "p3_dev_b0_liquidity_h5",
+      "accountId": "acct_p3_dev_b0_liquidity_h5",
+      "variantId": "B0_LIQUIDITY",
+      "horizon": 5,
+      "phase": "development",
+      "statisticsHash": null,
+      "enableMa20Filter": false,
+      "stopLossPct": null,
+      "totalTrades": 8,
+      "winTrades": 2,
+      "winRatePct": 25,
+      "profitFactor": 0.08,
+      "totalNetPnlYuan": -2991.55,
+      "maxDrawdownPct": 10.92,
+      "paused": true,
+      "verdict": "engineering_pass"
+    }
+  ],
+  "robustnessAudit": {
+    "slippageStressTest": {
+      "test": "slippage_stress_0_10_20_bps",
+      "passed": true,
+      "matrix": [
+        {
+          "slippageBps": 0,
+          "totalTrades": 4,
+          "winRatePct": 75,
+          "profitFactor": 2.33,
+          "totalNetPnlYuan": 1002.19,
+          "maxDrawdownPct": 10.16,
+          "verdict": "engineering_pass"
+        },
+        {
+          "slippageBps": 10,
+          "totalTrades": 4,
+          "winRatePct": 75,
+          "profitFactor": 2.14,
+          "totalNetPnlYuan": 890.59,
+          "maxDrawdownPct": 10.37,
+          "verdict": "engineering_pass"
+        },
+        {
+          "slippageBps": 20,
+          "totalTrades": 4,
+          "winRatePct": 75,
+          "profitFactor": 1.96,
+          "totalNetPnlYuan": 778.95,
+          "maxDrawdownPct": 10.59,
+          "verdict": "engineering_pass"
+        }
+      ]
+    },
+    "topTradesAudit": {
+      "test": "without_top_trades_analysis_and_replay",
+      "baselineNetPnlYuan": 834.75,
+      "baselineTrades": 4,
+      "baselineProfitFactor": 2.05,
+      "top1Trade": {
+        "securityId": "SZ.000938",
+        "pnlYuan": 930.11,
+        "profitSharePct": 111.42
+      },
+      "top3Trades": [
+        {
+          "securityId": "SZ.000938",
+          "pnlYuan": 930.11
+        },
+        {
+          "securityId": "SZ.002177",
+          "pnlYuan": 593.6
+        },
+        {
+          "securityId": "SH.601088",
+          "pnlYuan": 107.91
+        }
+      ],
+      "top3ProfitSharePct": 195.46,
+      "withoutTop1Replay": {
+        "excludedSecurityId": "SZ.000938",
+        "totalTrades": 3,
+        "totalNetPnlYuan": -95.37,
+        "profitFactor": 0.88,
+        "winRatePct": 66.67,
+        "maxDrawdownPct": 10.31,
+        "verdict": "engineering_pass"
+      },
+      "withoutTop3Replay": {
+        "excludedSecurityIds": [
+          "SZ.000938",
+          "SZ.002177",
+          "SH.601088"
+        ],
+        "totalTrades": 4,
+        "totalNetPnlYuan": -2830.41,
+        "profitFactor": 0.15,
+        "winRatePct": 25,
+        "maxDrawdownPct": 13.37,
+        "verdict": "engineering_pass"
+      },
+      "passed": false
+    },
+    "leaveOneStockOut": {
+      "test": "leave_one_stock_out",
+      "stocksCount": 4,
+      "allProfitableAfterExclusion": false,
+      "details": [
+        {
+          "leftOutSecurityId": "SH.600522",
+          "leftOutPnlYuan": -796.88,
+          "remainingPnlYuan": 1631.63,
+          "remainsProfitable": true
+        },
+        {
+          "leftOutSecurityId": "SZ.002177",
+          "leftOutPnlYuan": 593.6,
+          "remainingPnlYuan": 241.15,
+          "remainsProfitable": true
+        },
+        {
+          "leftOutSecurityId": "SH.601088",
+          "leftOutPnlYuan": 107.91,
+          "remainingPnlYuan": 726.83,
+          "remainsProfitable": true
+        },
+        {
+          "leftOutSecurityId": "SZ.000938",
+          "leftOutPnlYuan": 930.11,
+          "remainingPnlYuan": -95.37,
+          "remainsProfitable": false
+        }
+      ]
+    },
+    "leaveOneMonthOut": {
+      "test": "leave_one_month_out",
+      "monthsCount": 2,
+      "details": [
+        {
+          "leftOutMonth": "2026-03",
+          "leftOutPnlYuan": -203.28,
+          "remainingPnlYuan": 1038.03,
+          "remainsProfitable": true
+        },
+        {
+          "leftOutMonth": "2026-04",
+          "leftOutPnlYuan": 1038.03,
+          "remainingPnlYuan": -203.28,
+          "remainsProfitable": false
+        }
+      ]
+    },
+    "clusterBootstrap": {
+      "test": "cluster_bootstrap_by_month",
+      "iterations": 1000,
+      "clustersCount": 2,
+      "meanPnlYuan": 840.95,
+      "ci95Lower": -406.56,
+      "ci95Upper": 2076.05,
+      "positiveAt95Ci": false
+    }
+  },
+  "verdictSummary": {
+    "developmentVerdict": "engineering_pass",
+    "holdoutVerdict": "insufficient",
+    "g2bPassed": true,
+    "robustnessPassed": false,
+    "sampleStatus": {
+      "developmentTrades": 4,
+      "holdoutTrades": 0,
+      "sampleAdequateNotice": "开发段样本为 4 笔（低于 10 笔预注册门槛），因此 verdict 保持为 engineering_pass，不伪造通过",
+      "stratCReboundAssessment": {
+        "variantId": "STRAT_C_REBOUND",
+        "enableMa20Filter": true,
+        "developmentTradesByHorizon": {
+          "h1": 12,
+          "h3": 9,
+          "h5": 4
+        },
+        "sampleThreshold": 10,
+        "sampleAdequate": false,
+        "status": "insufficient",
+        "verdict": "engineering_pass",
+        "notice": "开发段策略 C + MA20 交易笔数为 9 笔（低于预注册 >=10 笔门槛）"
+      }
+    }
+  },
+  "protectedDataZeroMutation": true
+}

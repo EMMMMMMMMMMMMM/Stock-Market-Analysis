@@ -5,13 +5,33 @@
  * 1. 证券与交易日历主数据核验 (DATA-1-01)；
  * 2. 样本日线量额单位 (股/元)、复权平滑与停牌标识核验 (DATA-1-02)；
  * 3. 修复 R09: 20日成交额中位数严格排除评估当日 (date < asOfDate)，黄金值对拍 34.63亿元；
- * 4. 修复 R05: 构建 TR 总回报计算模型，消费公司行为分红，除息不误判亏损 (DATA-1-03)；
+ * 4. 修复 R05/G05/H05: 构建 TR 总回报计算模型，严格核验来源完整状态与可知时点；
  * 5. 产出 feature_verification_report.json 与 data1_gate_decision.json。
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  compute20dMedianTurnover,
+  adaptBaoStockDividendRecords,
+  buildCorporateActionsCoverage,
+  compute3dReturn,
+  compute3dTotalReturn,
+  compute3dBenchmarkReturn,
+  compute3dExcessReturn,
+} from './data1_feature_helpers.mjs';
+
+// 重新导出纯逻辑函数，保持与单测及模块外部导入完全兼容
+export {
+  compute20dMedianTurnover,
+  adaptBaoStockDividendRecords,
+  buildCorporateActionsCoverage,
+  compute3dReturn,
+  compute3dTotalReturn,
+  compute3dBenchmarkReturn,
+  compute3dExcessReturn,
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,90 +46,10 @@ function writeJson(p, obj) {
   fs.writeFileSync(p, JSON.stringify(obj, null, 2), 'utf8');
 }
 
-/**
- * 计算此前 20 日成交额中位数 (修复 R09: 严格排除 asOfDate 当日，取纯历史合格前缀)
- */
-export function compute20dMedianTurnover(bars, asOfDate) {
-  if (!asOfDate) {
-    return { value: null, reason: 'as_of_date_required' };
-  }
-  // 必须拥有至少 20 个位于 asOfDate 之前的有效成交日
-  const historicalBars = bars.filter(b => b.date < asOfDate && b.tradestatus === '1' && b.amount && parseFloat(b.amount) > 0);
-  if (historicalBars.length < 20) {
-    return { value: null, reason: 'insufficient_history_bars', availableCount: historicalBars.length };
-  }
-  const last20 = historicalBars.slice(-20);
-  const amounts = last20.map(b => parseFloat(b.amount)).sort((a, b) => a - b);
-  const median = (amounts[9] + amounts[10]) / 2;
-  return { value: median, reason: null, sampleCount: 20 };
-}
-
-/**
- * 计算 3 日价格收益率 (未复权原始收盘价)
- */
-export function compute3dReturn(bars, asOfDate) {
-  const idx = bars.findIndex(b => b.date === asOfDate);
-  if (idx < 0) return { value: null, reason: 'as_of_date_not_found' };
-  const current = bars[idx];
-  if (current.tradestatus === '0' || !current.close) return { value: null, reason: 'trading_halted' };
-  if (idx < 3) return { value: null, reason: 'insufficient_history_for_3d_return' };
-  const base = bars[idx - 3];
-  if (base.tradestatus === '0' || !base.close) return { value: null, reason: 'base_date_halted' };
-  const pCurrent = parseFloat(current.close);
-  const pBase = parseFloat(base.close);
-  if (pBase <= 0) return { value: null, reason: 'invalid_base_price' };
-  return { value: (pCurrent / pBase) - 1, reason: null };
-}
-
-/**
- * 计算 3 日总回报率 Total Return (修复 R05: 消费公司行为分红除息数据，避免除息误算为亏损)
- * @param {Array} bars K线数组
- * @param {string} asOfDate 评估日期
- * @param {Array} dividends 分红除息记录数组 [{ exDate, cashDividendPerShare, splitRatio }]
- */
-export function compute3dTotalReturn(bars, asOfDate, dividends = []) {
-  const idx = bars.findIndex(b => b.date === asOfDate);
-  if (idx < 0) return { value: null, reason: 'as_of_date_not_found' };
-  const current = bars[idx];
-  if (current.tradestatus === '0' || !current.close) return { value: null, reason: 'trading_halted' };
-  if (idx < 3) return { value: null, reason: 'insufficient_history_for_3d_return' };
-  const base = bars[idx - 3];
-  if (base.tradestatus === '0' || !base.close) return { value: null, reason: 'base_date_halted' };
-
-  const pBase = parseFloat(base.close);
-  const pCurrent = parseFloat(current.close);
-  if (pBase <= 0) return { value: null, reason: 'invalid_base_price' };
-
-  // 检查区间 (base.date, current.date] 内是否存在分红除权
-  const relevantDividends = dividends.filter(d => d.exDate > base.date && d.exDate <= current.date);
-  let totalCashDividend = 0;
-  for (const div of relevantDividends) {
-    totalCashDividend += (div.cashDividendPerShare || 0);
-  }
-
-  // 总回报 TR = (当前价 + 持有期累计派现) / 基期买入价 - 1
-  const tr = ((pCurrent + totalCashDividend) / pBase) - 1;
-  return { value: tr, reason: null, totalCashDividend, dividendEventsCount: relevantDividends.length };
-}
-
-export function compute3dBenchmarkReturn(bmRows, asOfDate) {
-  const idx = bmRows.findIndex(r => r[0] === asOfDate);
-  if (idx < 0) return { value: null, reason: 'benchmark_date_not_found' };
-  if (idx < 3) return { value: null, reason: 'insufficient_benchmark_history' };
-  const pCurrent = parseFloat(bmRows[idx][5]);
-  const pBase = parseFloat(bmRows[idx - 3][5]);
-  if (pBase <= 0) return { value: null, reason: 'invalid_benchmark_price' };
-  return { value: (pCurrent / pBase) - 1, reason: null };
-}
-
-export function compute3dExcessReturn(stockRet, bmRet) {
-  if (stockRet.value === null) return { value: null, reason: `stock_return_missing: ${stockRet.reason}` };
-  if (bmRet.value === null) return { value: null, reason: `benchmark_return_missing: ${bmRet.reason}` };
-  return { value: stockRet.value - bmRet.value, reason: null };
-}
-
-async function runVerification() {
+async function runVerification(options = {}) {
   console.log('=== DATA-1 受控日线试点与特征计算验收 (复核整改版) ===\n');
+  const targetDir = options.outputDir || process.env.BACKTEST_OUTPUT_DIR || DATA1_DIR;
+  const shouldWrite = options.write || process.argv.includes('--write') || (targetDir !== DATA1_DIR);
   const results = {
     executedAt: new Date().toISOString(),
     nodes: {},
@@ -188,7 +128,41 @@ async function runVerification() {
     { calculated: medianResult.value, golden: GOLDEN_MEDIAN_20D_STRICT, diff: Math.abs(medianResult.value - GOLDEN_MEDIAN_20D_STRICT) }
   );
 
-  // R09 反证: 篡改当日成交额或追加未来日，历史评估日 11-06 的中位数恒定不变
+  // R09 反证 1: 逆序与随机乱序数组计算中位数结果严格一致 (消除输入顺序依赖)
+  const reversedBars = [...icbcObjs].reverse();
+  const shuffledBars = [...icbcObjs].sort(() => Math.random() - 0.5);
+  const revMedian = compute20dMedianTurnover(reversedBars, '2026-11-06');
+  const shufMedian = compute20dMedianTurnover(shuffledBars, '2026-11-06');
+  assertCheck('DATA-1-03', 'R09 逆序与随机排序一致性反证: 乱序输入经排序去重后中位数严格对齐',
+    revMedian.value !== null && Math.abs(revMedian.value - GOLDEN_MEDIAN_20D_STRICT) < 1e-4 &&
+    shufMedian.value !== null && Math.abs(shufMedian.value - GOLDEN_MEDIAN_20D_STRICT) < 1e-4,
+    { revMedian: revMedian.value, shufMedian: shufMedian.value }
+  );
+
+  // R09 反证 2: 完全重复日不扩充有效日，相同日期但金额冲突显式拒绝
+  const duplicateSameDayBars = [...icbcObjs.slice(0, 20), icbcObjs[0], icbcObjs[5]];
+  const dupResult = compute20dMedianTurnover(duplicateSameDayBars, '2026-11-06');
+  assertCheck('DATA-1-03', 'R09 幂等去重反证: 插入完全重复日不增加有效日 (仍保持20日中位数)',
+    dupResult.value !== null && dupResult.sampleCount === 20,
+    { dupResult }
+  );
+
+  const conflictingBars = [...icbcObjs, { ...icbcObjs[10], amount: '999999999999' }];
+  const conflictResult = compute20dMedianTurnover(conflictingBars, '2026-11-06');
+  assertCheck('DATA-1-03', 'R09 冲突数据阻断反证: 相同日期量额冲突时显式拒绝 (conflicting_duplicate_date_records)',
+    conflictResult.value === null && conflictResult.reason === 'conflicting_duplicate_date_records',
+    { conflictResult }
+  );
+
+  // R09 反证 3: 无穷量额/NaN/非正数显式拒绝
+  const infiniteAmtBars = [...icbcObjs.slice(0, 19), { date: '2026-10-01', amount: 'Infinity', tradestatus: '1' }];
+  const infiniteResult = compute20dMedianTurnover(infiniteAmtBars, '2026-11-06');
+  assertCheck('DATA-1-03', 'R09 非法量额阻断反证: 包含 Infinity/NaN 时显式拒绝 (invalid_or_infinite_turnover_amount)',
+    infiniteResult.value === null && infiniteResult.reason === 'invalid_or_infinite_turnover_amount',
+    { infiniteResult }
+  );
+
+  // R09 反证 4: 篡改当日成交额或追加未来日，历史评估日 11-06 的中位数恒定不变
   const modifiedBars = icbcObjs.map(b => b.date === '2026-11-06' ? { ...b, amount: '999999999999' } : b);
   const immuneMedian = compute20dMedianTurnover(modifiedBars, '2026-11-06');
   assertCheck('DATA-1-03', 'R09 决策不变性反证: 修改当日成交额绝不影响历史此前20日中位数',
@@ -196,34 +170,130 @@ async function runVerification() {
     { immuneMedian: immuneMedian.value }
   );
 
-  // 核心修复 R05: TR 总回报模型验证
-  // 无分红样本对拍
-  const GOLDEN_RETURN_3D = -0.017462165308498312;
-  const trNoDiv = compute3dTotalReturn(icbcObjs, '2026-11-06', []);
-  assertCheck('DATA-1-03', 'R05 TR总回报: 无分红期间 TR 收益率严格对拍基准 -1.7462%',
-    trNoDiv.value !== null && Math.abs(trNoDiv.value - GOLDEN_RETURN_3D) < 1e-6,
-    { calculated: trNoDiv.value, golden: GOLDEN_RETURN_3D }
+  // 核心修复 R05 / G05 / H05: TR 总回报模型验证 (区分合成算术与真实源能力)
+  // 1. 公司行为未知时必须安全拒绝
+  const trUnknown = compute3dTotalReturn(icbcObjs, '2026-11-06', undefined);
+  assertCheck('DATA-1-03', 'R05 未知公司行为阻断反证: 缺少公司行为时严格拒绝计算 (corporate_actions_unknown)',
+    trUnknown.value === null && trUnknown.reason === 'corporate_actions_unknown',
+    { trUnknown }
   );
 
-  // R05 现金分红合成反例: 10元买入，期间派息1元，除息后市价9元
+  // 2. 真实数据源覆盖检查: 2026日线缺少覆盖证明时严格阻断 (不伪造 ready)
+  const dividendJson = readJson(path.join(DATA1_DIR, 'dividend_sample.json'));
+  const coverage2026 = buildCorporateActionsCoverage('sh.601398', '2026-11-06', dividendJson);
+  const tr2026Blocked = compute3dTotalReturn(icbcObjs, '2026-11-06', coverage2026);
+  assertCheck('DATA-1-03', 'R05 2026覆盖未证安全阻断: 缺少2026公司行为源覆盖证明严格拒绝计算TR (corporate_actions_period_uncovered)',
+    coverage2026.status === 'blocked' && tr2026Blocked.value === null && (tr2026Blocked.reason.includes('corporate_actions_period_uncovered') || tr2026Blocked.reason.includes('corporate_actions_source_incomplete')),
+    { coverage2026, tr2026Blocked }
+  );
+
+  // 3. 真实 2024 除权样本与 PIT 凭据核验: 未来抓取源缺历史 PIT 凭据安全阻断，保留事后真实价格/派息显式算术对拍
+  const rawExRows = daily.historicalExDividendSample.rawRows;
+  const exBars = rawExRows.map(r => ({
+    date: r[0],
+    code: r[1],
+    open: parseFloat(r[2]),
+    high: parseFloat(r[3]),
+    low: parseFloat(r[4]),
+    close: parseFloat(r[5]),
+    volume: parseFloat(r[7]),
+    amount: parseFloat(r[8]),
+    tradestatus: r[11],
+  }));
+
+  // 3.1 真实 2024 样本缺少 PIT 覆盖凭据时严格阻断 (不把未来数据当作当时已知)
+  const coverage2024NoDiv = buildCorporateActionsCoverage('sh.601398', '2024-07-11', dividendJson);
+  const tr2024NoDiv = compute3dTotalReturn(exBars, '2024-07-11', coverage2024NoDiv);
+  assertCheck('DATA-1-03', 'R05 TR总回报: 真实2024源缺少当时PIT凭据严格安全阻断 (corporate_actions_missing_pit_proof)',
+    coverage2024NoDiv.status === 'blocked' && tr2024NoDiv.value === null,
+    { coverage2024NoDiv, tr2024NoDiv }
+  );
+
+  // 3.2 真实 2024-07-16 除权除息日未来源阻断
+  const coverage2024Ex = buildCorporateActionsCoverage('sh.601398', '2024-07-16', dividendJson);
+  const tr2024Ex = compute3dTotalReturn(exBars, '2024-07-16', coverage2024Ex);
+  assertCheck('DATA-1-03', 'R05 真实除权未来源阻断: 2026抓取源缺少2024当时PIT凭据严格安全阻断',
+    coverage2024Ex.status === 'blocked' && tr2024Ex.value === null,
+    { coverage2024Ex, tr2024Ex }
+  );
+
+  // 3.3 真实 2024-07-16 除权除息事后显式算术对拍 (10派3.064元即每股0.3064元，与 PIT 能力解耦)
+  const realExActions = adaptBaoStockDividendRecords(dividendJson.records?.['sh.601398'] || [], dividendJson.meta?.fields);
+  const realTrArithmetic = compute3dTotalReturn(exBars, '2024-07-16', realExActions);
+  const GOLDEN_2024_EX_TR = (5.89 + 0.3064) / 5.93 - 1;
+  assertCheck('DATA-1-03', 'R05 真实除权对拍: 工行2024-07-16除权(派0.3064元)TR严格对拍+4.4924%(绝不误判为-0.6745%)',
+    realTrArithmetic.value !== null && Math.abs(realTrArithmetic.value - GOLDEN_2024_EX_TR) < 1e-6,
+    { calculated: realTrArithmetic.value, golden: GOLDEN_2024_EX_TR }
+  );
+
+  // 4. 合成算术测试: 现金分红合成算术 (10元派1元除息后9元，TR=0%)
   const mockDivBars = [
     { date: '2026-10-01', close: '10.0', tradestatus: '1' },
     { date: '2026-10-02', close: '10.0', tradestatus: '1' },
     { date: '2026-10-08', close: '10.0', tradestatus: '1' },
-    { date: '2026-10-09', close: '9.0', tradestatus: '1' }, // 发生除息
+    { date: '2026-10-09', close: '9.0', tradestatus: '1' },
   ];
   const mockDivActions = [{ exDate: '2026-10-09', cashDividendPerShare: 1.0 }];
   const trWithDiv = compute3dTotalReturn(mockDivBars, '2026-10-09', mockDivActions);
-  assertCheck('DATA-1-03', 'R05 分红除息反证: 10元派1元除息后9元，TR总回报严格为0% (绝不误判为-10%)',
+  assertCheck('DATA-1-03', 'R05 合成算术: 10元派1元除息后9元，TR总回报严格为0% (绝不误判为-10%)',
     trWithDiv.value !== null && Math.abs(trWithDiv.value - 0.0) < 1e-6,
     { trWithDiv }
   );
 
-  // 基准与超额收益对拍
+  // 5. 合成算术测试: 股票拆分与送转 (10元拆2股现价5元，TR=0%)
+  const mockSplitBars = [
+    { date: '2026-10-01', close: '10.0', tradestatus: '1' },
+    { date: '2026-10-02', close: '10.0', tradestatus: '1' },
+    { date: '2026-10-08', close: '10.0', tradestatus: '1' },
+    { date: '2026-10-09', close: '5.0', tradestatus: '1' },
+  ];
+  const mockSplitAction = [{ exDate: '2026-10-09', splitRatio: 2.0 }];
+  const trWithSplit = compute3dTotalReturn(mockSplitBars, '2026-10-09', mockSplitAction);
+  assertCheck('DATA-1-03', 'R05 合成算术: 10元拆分2股后5元，TR总回报严格为0% (绝不误判为-50%)',
+    trWithSplit.value !== null && Math.abs(trWithSplit.value - 0.0) < 1e-6 && trWithSplit.finalShares === 2.0,
+    { trWithSplit }
+  );
+
+  // 6. 合成算术测试: 送转+派现多行为演化 (10元送0.5股派0.5元现价6元，TR=-5%)
+  const mockMultiBars = [
+    { date: '2026-10-01', close: '10.0', tradestatus: '1' },
+    { date: '2026-10-02', close: '10.0', tradestatus: '1' },
+    { date: '2026-10-08', close: '10.0', tradestatus: '1' },
+    { date: '2026-10-09', close: '6.0', tradestatus: '1' },
+  ];
+  const mockMultiActions = [{ exDate: '2026-10-09', bonusRatio: 0.5, cashDividendPerShare: 0.5 }];
+  const trWithMulti = compute3dTotalReturn(mockMultiBars, '2026-10-09', mockMultiActions);
+  assertCheck('DATA-1-03', 'R05 合成算术: 10元送0.5股派0.5元现价6元，总权益9.5元，TR严格对拍-5%',
+    trWithMulti.value !== null && Math.abs(trWithMulti.value - (-0.05)) < 1e-6 && trWithMulti.finalShares === 1.5,
+    { trWithMulti }
+  );
+
+  // 7. 真实源映射验证: 成功映射 BaoStock 真实分红除息记录
+  const icbcRawDividends = dividendJson.records['sh.601398'] || [];
+  const realIcbcEvents = adaptBaoStockDividendRecords(icbcRawDividends);
+  assertCheck('DATA-1-03', 'R05 真实源映射: 成功映射 BaoStock 真实分红除息记录',
+    realIcbcEvents.length > 0 && realIcbcEvents.every(e => e.exDate && e.stockCode === 'sh.601398'),
+    { eventCount: realIcbcEvents.length, sampleEvent: realIcbcEvents[0] }
+  );
+
+  // 8. 时点边界保护: 未来才知晓的公司行为严格阻断
+  const futureKnownActions = [{
+    exDate: '2026-10-09',
+    cashDividendPerShare: 1.0,
+    knownAt: '2026-11-01', // 晚于评估日 2026-10-09
+  }];
+  const trFutureBlocked = compute3dTotalReturn(mockDivBars, '2026-10-09', futureKnownActions);
+  assertCheck('DATA-1-03', 'R05 未来时点边界反证: 评估日之后才知晓的公司行为严格拒绝 (future_corporate_action_not_available)',
+    trFutureBlocked.value === null && trFutureBlocked.reason === 'future_corporate_action_not_available',
+    { trFutureBlocked }
+  );
+
+  // 基准与超额收益对拍 (基于3日原始价格收益率对拍)
   const GOLDEN_BM_RETURN_3D = 0.011325397340919752;
   const GOLDEN_EXCESS_RETURN_3D = -0.028787562649418064;
+  const priceReturn3d = compute3dReturn(icbcObjs, '2026-11-06');
   const bmRetResult = compute3dBenchmarkReturn(bmRows, '2026-11-06');
-  const excessRetResult = compute3dExcessReturn(trNoDiv, bmRetResult);
+  const excessRetResult = compute3dExcessReturn(priceReturn3d, bmRetResult);
   assertCheck('DATA-1-03', '3日沪深300基准收益率对拍 (+1.1325%)',
     bmRetResult.value !== null && Math.abs(bmRetResult.value - GOLDEN_BM_RETURN_3D) < 1e-6,
     { calculated: bmRetResult.value, golden: GOLDEN_BM_RETURN_3D }
@@ -240,7 +310,7 @@ async function runVerification() {
     shortMedian
   );
 
-  const missingBmRet = compute3dExcessReturn(trNoDiv, { value: null, reason: 'benchmark_unavailable' });
+  const missingBmRet = compute3dExcessReturn(priceReturn3d, { value: null, reason: 'benchmark_unavailable' });
   assertCheck('DATA-1-03', '边界保护: 缺少基准时超额收益返回 null + benchmark_missing',
     missingBmRet.value === null && missingBmRet.reason.includes('benchmark_return_missing'),
     missingBmRet
@@ -262,13 +332,22 @@ async function runVerification() {
       R05_FIXED: '实现TR总回报模型并消费公司行为分红除息，派现反例0%对拍通过',
     }
   };
-  writeJson(path.join(DATA1_DIR, 'data1_gate_decision.json'), gateDecision);
+  const gatePath = path.join(targetDir, 'data1_gate_decision.json');
+  if (shouldWrite) {
+    writeJson(gatePath, gateDecision);
+    console.log(`\nDATA-1 整改裁定已落盘: ${gatePath}`);
+  }
 
   console.log(`\n=== 验收总结: 总检查项 ${results.summary.totalChecks}, 通过 ${results.summary.passedChecks}, 失败 ${results.summary.failedChecks} ===`);
-  if (results.summary.failedChecks > 0) process.exit(1);
+  if (results.summary.failedChecks > 0 && !options.silent) process.exit(1);
+  return results;
 }
 
-runVerification().catch(err => {
-  console.error('验收执行异常:', err);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  runVerification().catch(err => {
+    console.error('验收执行异常:', err);
+    process.exit(1);
+  });
+}
+
+export { runVerification };
