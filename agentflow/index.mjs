@@ -18,7 +18,9 @@ const flow = new AgentFlow({ moduleDir: DIR });
 await flow.init();
 
 const INSTRUCTIONS = `
-AgentFlow 只能由用户在 Codex 对话中明确要求运行时触发；普通开发请求不自动进入流程。先遵守项目 AGENTS.md 和 PROJECT_MEMORY.md。
+AgentFlow 只能由用户在 Codex 对话中明确要求运行时触发；普通开发请求不自动进入流程。先读 AGENTS.md、PROJECT_MEMORY.md 与 docs/规范/规范_AgentFlow控制.md，按任务行为、改动路径和关键词联合路由读取其余命中模块；代码实施／验收细则见 docs/规范/规范_工程开发与验收.md。
+每轮清单记录命中模块与已读章节／来源；无法判断先只读定位，必要正文缺失或冲突不实施依赖改动，续接／交接时重核。读取规则不构成启动授权；测试前核查持久化／网络副作用。
+涉及页面／组件展示的编排与验收按 docs/规范/规范_UI样式一致性.md 执行，读取 app/src/styles/global.css、app/src/theme.ts 和现有参考页面，保留组件／公共样式复用及桌面／窄屏、数据三态的视觉一致性完成条件；只保存截图或功能正常不足以通过，不把通用规范清单拆为额外业务任务。
 2026-11-04用户最新计数规则优先：新批默认tokenLimitScope=round。新节点、同节点新一轮的Token额度及轮内执行/网络重试/失败计数归零；历史round序号、总Token和总执行次数保留审计，不用作新策略的跨轮阻断。同一轮接力/重连不刷新额度，本轮内部网络失败仍最多重试3次。旧task/batch须use_round_budget及roundBudgetUpdate={confirm:true,expectedScope,authorizationSource}正式迁移，核验退出/凭据/仓库，不派发模型；当前轮已用额度保留，下一轮才重置。后文累计额度和extend_rounds规则仅适用旧task/batch策略。聊天轮换与人工闸门仍保留。
 用户要求运行计划时：
 1. 调用 agentflow_list_plans，在对话中列出 docs/待实现的计划/ 内仍有未完成 Checklist 的文件；等待用户选定具体文件，不得代选。

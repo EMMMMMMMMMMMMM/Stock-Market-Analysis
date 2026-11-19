@@ -18,7 +18,7 @@ export async function preparePlan(flow, planPath, { workflow, planHash } = {}) {
     return {
       mode, planPath, planHash: plan.hash, planFile: plan.full,
       maxRounds: flow.config.maxReviewRounds,
-      instructions: "当前 Codex 读取原计划，仅将未完成实施项编为节点，排除代码示例、已完成项、可选项和未来观察；保留章节定位、验收条件与顺序依赖。用同一工具提交 workflow 与 planHash，再展示节点并等待用户确认开始。"
+      instructions: "当前 Codex 先读 AGENTS.md、PROJECT_MEMORY.md 与 docs/规范/规范_AgentFlow控制.md，按任务行为、改动路径和关键词联合路由读取命中模块，并在清单记录已读章节／来源；无法判断先只读定位，必要正文缺失不编造已读。读取规则不构成启动授权。再读取原计划，仅将未完成实施项编为节点，排除代码示例、已完成项、可选项和未来观察；保留章节定位、验收条件与顺序依赖。用同一工具提交 workflow 与 planHash，再按用户已有范围和启动授权处理；未获启动授权时展示节点并等待用户确认开始。"
     };
   }
   const compiled = workflow || await compilePlan({

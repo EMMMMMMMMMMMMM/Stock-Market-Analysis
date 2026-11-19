@@ -1,5 +1,7 @@
 # AgentFlow 在 Codex 对话中的使用
 
+> 控制与授权规则集中维护于[AgentFlow控制规范](../docs/规范/规范_AgentFlow控制.md)；本文件保留工具参数、恢复与兼容协议。旧运行与实机验证快照见[流程记忆](../docs/记忆/记忆_AgentFlow授权与运行状态.md)，不能当作当前运行状态。
+
 2026-11-03补修：网络重连前因计划记录保护中断，且本轮尚无最终实施报告时，正式进度核查可凭同轮执行／原生退出／网络重试身份和磁盘ERROR结果恢复实施中断闸门；上一轮FAIL保留。核查不派发模型；continue_fix消费一次恢复凭据后沿原轮次重试，累计预算不清零。当前轮已有验收请求、最终报告、身份不符或非网络失败仍拒绝，不将错误报告转换为SUCCESS。
 
 AgentFlow 的用户入口是 Codex 软件中的对话。Codex 通过 MCP 工具选择计划、解释节点、汇报 Antigravity 实施与 Codex 验收进度，并在每个节点验收通过后等待用户决定。无需打开网页。
@@ -174,7 +176,7 @@ macOS未接入终止通道的原生成员会留下阻塞标记，即使之后自
 
 ### 每轮独立额度及重试计数（2026-11-05）
 
-**每轮独立计数（2026-11-04用户明确，2026-11-05实现）**：新批默认tokenLimitScope=round；新节点和同节点新一轮均重新获得完整Token额度，轮内执行次数、网络重试及失败计数归零。历史round序号、总Token及总执行次数继续累计审计，不用于新策略跨轮阻断。同轮接力/重连不刷新额度；本轮内部连续网络失败仍最多重试3次。聊天轮换、退出确认与PASS人工闸门保留。旧task/batch经use_round_budget正式迁移，不直接改state、不派发模型；迁移当前轮占用保留，下一轮才重置。
+现行每轮独立计数及其对旧策略的优先级以[控制规范](../docs/规范/规范_AgentFlow控制.md)为准；下列内容仅说明正式迁移接口与旧策略兼容。
 
 正式迁移参数：agentflow_control(action="use_round_budget",roundBudgetUpdate={confirm:true,expectedScope:"task"或"batch",authorizationSource})。核对控制凭据、原作用域、退出和仓库；拒绝重复/无授权/退出未确认/仓库变化。仅登记策略与历史计数快照，不提高单轮额度、不派发模型。新round不受历史maxRounds阻断；round仅作历史编号，状态roundLimit=null，roundBudget展示本轮计数，tokenUsage与budget.executions展示累计总账。旧显式task/batch保留extend_rounds等原保护。
 

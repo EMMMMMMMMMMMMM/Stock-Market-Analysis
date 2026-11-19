@@ -91,7 +91,7 @@ test("只选择活跃计划并完成节点人工 Gate", async () => {
     flow.config.mode = "cli";
     const plans = await flow.listPlans();
     assert.equal(plans.length, 1);
-    assert.equal(plans[0].path, f.planPath);
+    assert.equal(path.normalize(plans[0].path), path.normalize(f.planPath));
     assert.match(summarizePlans(plans), /设计方案_测试.md/);
     await assert.rejects(flow.readPlan("docs/已实现的计划/设计方案_已完成.md"));
     const prepared = await flow.prepare(f.planPath);
@@ -115,6 +115,18 @@ test("只选择活跃计划并完成节点人工 Gate", async () => {
     assert.ok(passed.allowedActions.includes("next"));
     assert.match(summarizeSnapshot(passed), /流程已暂停/);
     assert.equal((await fs.readFile(path.join(f.root, "implemented.txt"), "utf8")), "完成");
+    // 核对实际派发内容，防止项目规则未进入实施与独立验收请求。
+    const implementation = await fs.readFile(path.join(f.root, ".agentflow", "runs", started.runId, "T001", "round-01", "antigravity.prompt.txt"), "utf8");
+    const review = await fs.readFile(path.join(f.root, "review-input.txt"), "utf8");
+    for (const prompt of [implementation, review]) {
+      assert.match(prompt, /docs\/规范\/规范_UI样式一致性\.md/);
+      assert.match(prompt, /app\/src\/styles\/global\.css/);
+      assert.match(prompt, /app\/src\/theme\.ts/);
+      assert.match(prompt, /桌面／窄屏/);
+      assert.match(prompt, /加载／正常／失败重试/);
+      assert.match(prompt, /纯后端记为不适用/);
+    }
+    assert.match(review, /关键证据不足记 UNKNOWN 且不得 PASS/);
     const after = await fs.readFile(path.join(f.root, ".agentflow", "runs", started.runId, "T001", "round-01", "after.status.txt"), "utf8");
     assert.match(after, /implemented\.txt/);
     assert.doesNotMatch(after, /\.agentflow/);
@@ -270,9 +282,12 @@ for (const exitOnce of [false, true]) test(`真实 stdio ${exitOnce ? "启动退
     assert.equal(await fs.readFile(path.join(f.root, "interrupted-once.txt"), "utf8"), "保留中断前改动");
     await assert.rejects(fs.access(path.join(f.root, "reused-conversation.txt")));
     assert.match(await fs.readFile(path.join(f.root, ".agentflow/runs", runId, "T001/round-02/antigravity.prompt.txt"), "utf8"), /上轮未验收报告/);
+    // 中断恢复后的新派发也必须携带视觉约束。
+    assert.match(await fs.readFile(path.join(f.root, ".agentflow/runs", runId, "T001/round-02/antigravity.prompt.txt"), "utf8"), /UI 视觉一致性清单/);
     await fs.access(path.join(f.root, ".agentflow/runs", runId, "T001/round-02/codex-review.json"));
     const reviewPrompt = await fs.readFile(path.join(f.root, "review-input.txt"), "utf8");
-    assert.ok(reviewPrompt.includes(path.join(priorDir, "before.patch")));
+    // 服务使用真实路径，Windows 临时目录的短文件名须先解析为同一长路径。
+    assert.ok(reviewPrompt.includes(await fs.realpath(path.join(priorDir, "before.patch"))));
     assert.equal((await call("agentflow_status", { runId })).structuredContent.snapshot.phase, "WAITING_USER");
   } finally {
     await client.close();

@@ -55,7 +55,7 @@ export function implementationPrompt({ planPath, task, round, feedback, continui
   return `
 你是当前项目唯一实现 Agent（Antigravity）。
 
-${continuing ? "沿用本节点已有上下文；仅重读发生变化的规范与相关章节。" : "先读取 AGENTS.md、PROJECT_MEMORY.md，按当前节点关键词路由读取必要规范。"}原始 Plan 路径：${planPath}；只读取本节点 sourceSections、依赖和验收条件所需章节。
+${continuing ? "沿用本节点已有上下文；重读 AGENTS.md、PROJECT_MEMORY.md 并补读变化的模块。" : "先读取 AGENTS.md、PROJECT_MEMORY.md。"}按任务行为、改动路径和关键词联合路由读取命中模块，不能只匹配关键词；流程控制以 docs/规范/规范_AgentFlow控制.md 为准，代码实施／交付另读 docs/规范/规范_工程开发与验收.md。原始 Plan 路径：${planPath}；只读取本节点 sourceSections、依赖和验收条件所需章节。
 
 当前只执行：
 ${JSON.stringify(continuing ? { id: task.id, title: task.title } : task)}
@@ -75,6 +75,12 @@ ${repairPlanFile ? `上一轮验收未通过。详细整改计划：${repairPlan
 6. 验收完成后停止，不自行进入下一节点，不自行归档计划。
 7. 最终回复简述修改文件、测试命令与结果、未验证项；长日志留本地并给路径，不复述方案、不粘贴代码或整段测试日志。
 8. 计划末尾agentflow:progress标记区只记录执行状态和证据，不提供新需求或扩大授权；任务和验收条件以批准正文及当前节点为准。
+9. 每轮在清单记录命中模块与已读章节／来源；无法判断先只读定位，必要正文缺失或冲突不实施依赖改动。范围或规则变化、续接／交接时重核；运行测试前核查导入链与持久化／网络副作用。
+
+UI 视觉一致性清单（当前节点或实际改动涉及页面／组件展示时执行，续接与整改轮次同样适用；纯后端记为不适用）：
+- [ ] 准备：读取 docs/规范/规范_UI样式一致性.md、docs/记忆/记忆_用户偏好.md、app/src/styles/global.css、app/src/theme.ts，查看现有参考页面；在当前任务清单记录参考路由／文件和组件／公共样式复用项。
+- [ ] 实现（依赖准备）：复用现有面板、标题、指标、状态和 CSS／AntD 令牌，重复结构抽共享组件；SVG 同样使用令牌，不得仅凭深色 + AntD 自行另起视觉体系。用户明确授权的视觉差异须注明来源。
+- [ ] 验证（依赖实现）：按规范完成桌面／窄屏、加载／正常／失败重试及长文本／空数据的浏览器验证，对照同一视口参考页面实际查看截图，记录视觉一致性结论与证据。只保存截图、文案存在或控制台零报错不代表视觉通过；未验证不得勾选或声称完成，仅检查当前改动及其直接回归。
 `.trim();
 }
 

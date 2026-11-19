@@ -62,7 +62,7 @@ export async function reviewContext(flow, runId, controllerToken) {
     previousReview: updated.lastReview ? { verdict: updated.lastReview.verdict, summary: updated.lastReview.summary, issues: updated.lastReview.issues } : null,
     repairPlanFile: updated.lastRepairPlanFile || null,
     policy: updated.policy || null,
-    instructions: "当前 Codex 独立只读验收：核对原计划相关章节、真实代码与调用链，按需运行必要测试；执行报告仅作线索。逐项给 PASS/FAIL/UNKNOWN 与证据，全部必须项通过且无阻塞才能PASS。FAIL的repairPlan须覆盖全部阻塞问题，包含文件／行号／函数、触发／成因／影响、具体步骤、正常／异常／边界验收及验证命令；建议放nonBlockingNotes。提交本requestId及领取后的controllerToken；PASS按本运行autoAdvance授权推进，否则停人工闸门。"
+    instructions: "当前 Codex 独立只读验收：先读 AGENTS.md、PROJECT_MEMORY.md，按任务行为、改动路径和关键词联合路由读取命中模块；验收细则见 docs/规范/规范_工程开发与验收.md，流程控制见 docs/规范/规范_AgentFlow控制.md。核对清单的命中模块与已读章节／来源，无法判断先只读定位，关键记录缺失不猜测已遵守；测试前核查持久化／网络副作用。核对原计划相关章节、真实代码与调用链，按需运行必要测试；执行报告仅作线索。逐项给 PASS/FAIL/UNKNOWN 与证据，全部必须项通过且无阻塞才能PASS。涉及页面／组件展示时读取 docs/规范/规范_UI样式一致性.md、docs/记忆/记忆_用户偏好.md、app/src/styles/global.css、app/src/theme.ts 与现有参考页面；独立检查公共组件／样式复用、硬编码偏离，并实际查看同一视口参考截图，核对桌面／窄屏、加载／正常／失败重试及长文本／空数据的视觉一致性证据。仅保存截图、文案存在或控制台零报错不足以通过；已证实未经授权的偏离判FAIL，关键证据不足记UNKNOWN且不得PASS；只检查当前改动及其直接回归，纯后端记为不适用。FAIL的repairPlan须覆盖全部阻塞问题，包含文件／行号／函数、触发／成因／影响、具体步骤、正常／异常／边界验收及验证命令；建议放nonBlockingNotes。提交本requestId及领取后的controllerToken；PASS按本运行autoAdvance授权推进，否则停人工闸门。"
   };
 }
 

@@ -17,6 +17,12 @@ test("真实 stdio 对话准备与独立验收：零额外 Codex 调用、轻量
     assert.equal(waiting.timeline, undefined);
     assert.equal(waiting.currentTask.acceptanceCriteria, undefined);
     const context = await call("agentflow_review_context", { runId: started.runId });
+    // 默认对话验收路径也须接收视觉约束，不能只更新旧版 CLI 验收描述。
+    assert.match(context.instructions, /docs\/规范\/规范_UI样式一致性\.md/);
+    assert.match(context.instructions, /app\/src\/styles\/global\.css/);
+    assert.match(context.instructions, /app\/src\/theme\.ts/);
+    assert.match(context.instructions, /桌面／窄屏/);
+    assert.match(context.instructions, /关键证据不足记UNKNOWN且不得PASS/);
     assert.equal((await fs.readFile(path.join(root, "probe.txt"), "utf8")), "完成");
     assert.ok(context.after.fingerprint);
     assert.match(context.executionFile, /antigravity.result.json$/);

@@ -1,0 +1,232 @@
+{
+  "date": "2026-11-19",
+  "passed": 49,
+  "failed": 0,
+  "localLinks": 62,
+  "limits": {
+    "AGENTS.md": 2727,
+    "PROJECT_MEMORY.md": 2246
+  },
+  "originalHashes": null,
+  "checkedFiles": {
+    "AGENTS.md": "7e4b1c219467b1f6f9acf3ca6b1483dff7e5817cc3ac0a7aaedbdaa5d9ef3abf",
+    "PROJECT_MEMORY.md": "56d710c3cc5c32c140485823a8ccca1654b7d1961ef9095ce37ee9837d4d66c1",
+    "docs/规范/规范_工程开发与验收.md": "1a075bad3b115e5732292aaab9953bd679dc1e4bbbe50f89b8929887360f88fe",
+    "docs/规范/规范_AgentFlow控制.md": "7d3c68b1c4cac43a3e48f9c5c823c7b3a850d19f1c10c1c30fe30405994fcd4e",
+    "docs/记忆/记忆_AgentFlow授权与运行状态.md": "811367f05ee1285e9925c003592572913bd705c7f67aee304c9c8d0081a3f8a6",
+    "docs/规范/规范_需求与设计方案.md": "2f641849a69b7b3c8cdf27d370299f075885258e8796fa20ee20fac85fc27e66",
+    "docs/规范/规范_UI样式一致性.md": "c0a48cc227ce5ebadbcb390189d9054ce72abfeb2b2908855d5d63d222c77ff5",
+    "docs/记忆/记忆_用户偏好.md": "ed1825e3c623c8377cdf6fd64bc361c01493984a2647a1917b2690742bf8deb9",
+    "docs/记忆/记忆_实现硬约束.md": "ee57e8d8ef039204519721f8361a02fd3afbdaa565b822a73f4095a8014970ff",
+    "docs/待实现的计划/设计方案_Agent规则入口模块化与记忆索引精简.md": "deefddb92bd70877552fea9456925e0e5103715e133db398cf016ae88d00a850",
+    "agentflow/engine-support.mjs": "9faf51d5726c98a45cb3f78714456c30421dcb9eee0c448e161f95dc24e43e50",
+    "agentflow/agents.mjs": "b8578451ce3430b0d02899d0887928119a17d320bfb04e2419e559af727d23f2",
+    "agentflow/index.mjs": "e4780510d04350535204a53634cb5f96b4acd0712fb9eea925ce14c385c7ea29",
+    "agentflow/preparation.mjs": "a6b5b59a27d9a91765bf0f2667b73cdd4dba5c30537b9d177234a3149f66e9a5",
+    "agentflow/review-service.mjs": "fe78457877f3f5ee3ee07bc645c0d3badb19e1e64e267d2828bb8e4328561c14",
+    "agentflow/handoff-service.mjs": "b52ea296b4e82be10a476b5fe4ebac8fb384cab6621c798e790b6cdd7ed009b9",
+    "agentflow/INTEGRATE.md": "36f80b32e5bc6832977554a2715a599ba162fe53227c306c7ed6df151804bc4d",
+    "scripts/verify_agent_rule_routing.mjs": "f3e35ec1e9a09cc6192cbae11e7777335689d96c047c08280207bb64e3fcf140",
+    "scripts/verify_agent_rules.vitest.config.mjs": "406942f6076fbb14d792912b936853e639bc6b4127be095f34c80ee2c0a7ebf6",
+    "scripts/__tests__/agentRuleRouting.test.mjs": "540d6dc01afc6e6225a9f91c7cb6d2e7a8de833278ed044bfe1da7187cc1430e"
+  },
+  "checks": [
+    {
+      "name": "本地链接与章节：AGENTS.md",
+      "status": "PASS"
+    },
+    {
+      "name": "本地链接与章节：PROJECT_MEMORY.md",
+      "status": "PASS"
+    },
+    {
+      "name": "本地链接与章节：docs/规范/规范_工程开发与验收.md",
+      "status": "PASS"
+    },
+    {
+      "name": "本地链接与章节：docs/规范/规范_AgentFlow控制.md",
+      "status": "PASS"
+    },
+    {
+      "name": "本地链接与章节：docs/记忆/记忆_AgentFlow授权与运行状态.md",
+      "status": "PASS"
+    },
+    {
+      "name": "本地链接与章节：docs/规范/规范_需求与设计方案.md",
+      "status": "PASS"
+    },
+    {
+      "name": "本地链接与章节：docs/规范/规范_UI样式一致性.md",
+      "status": "PASS"
+    },
+    {
+      "name": "本地链接与章节：docs/记忆/记忆_用户偏好.md",
+      "status": "PASS"
+    },
+    {
+      "name": "本地链接与章节：docs/记忆/记忆_实现硬约束.md",
+      "status": "PASS"
+    },
+    {
+      "name": "本地链接与章节：docs/待实现的计划/设计方案_Agent规则入口模块化与记忆索引精简.md",
+      "status": "PASS"
+    },
+    {
+      "name": "入口长度：AGENTS.md",
+      "status": "PASS"
+    },
+    {
+      "name": "入口长度：PROJECT_MEMORY.md",
+      "status": "PASS"
+    },
+    {
+      "name": "旧章节定位：2.1",
+      "status": "PASS"
+    },
+    {
+      "name": "旧章节定位：2.2",
+      "status": "PASS"
+    },
+    {
+      "name": "旧章节定位：2.3",
+      "status": "PASS"
+    },
+    {
+      "name": "旧章节定位：2.4",
+      "status": "PASS"
+    },
+    {
+      "name": "旧章节定位：2.5",
+      "status": "PASS"
+    },
+    {
+      "name": "旧章节定位：2.6",
+      "status": "PASS"
+    },
+    {
+      "name": "路由：行为、路径与关键词联合，多项取并集",
+      "status": "PASS"
+    },
+    {
+      "name": "无法判断、冲突与核读记录的兜底",
+      "status": "PASS"
+    },
+    {
+      "name": "路由声明覆盖：按钮任务无样式关键词仍命中UI",
+      "status": "PASS"
+    },
+    {
+      "name": "路由声明覆盖：前端布局与主题路径命中UI",
+      "status": "PASS"
+    },
+    {
+      "name": "路由声明覆盖：代码实施与审查命中工程",
+      "status": "PASS"
+    },
+    {
+      "name": "路由声明覆盖：信号协议回测读取权威与已证边界",
+      "status": "PASS"
+    },
+    {
+      "name": "路由声明覆盖：抓取缓存写入读取数据规范",
+      "status": "PASS"
+    },
+    {
+      "name": "路由声明覆盖：流程仅明确使用或维护时命中",
+      "status": "PASS"
+    },
+    {
+      "name": "UI间接调用链与入口路径声明",
+      "status": "PASS"
+    },
+    {
+      "name": "依赖版本以实际配置为准，样式规范不自动改版本",
+      "status": "PASS"
+    },
+    {
+      "name": "测试运行前的持久化隔离与副作用检查",
+      "status": "PASS"
+    },
+    {
+      "name": "目录与缓存同名情形不扩大适用范围",
+      "status": "PASS"
+    },
+    {
+      "name": "必读正文与实际示例路径可读取",
+      "status": "PASS"
+    },
+    {
+      "name": "普通开发不自动启动流程",
+      "status": "PASS"
+    },
+    {
+      "name": "普通按方案开发与流程维护不构成启动授权",
+      "status": "PASS"
+    },
+    {
+      "name": "工程关键红线完整",
+      "status": "PASS"
+    },
+    {
+      "name": "流程授权与新旧策略边界完整",
+      "status": "PASS"
+    },
+    {
+      "name": "新想法反方与支持视角保留",
+      "status": "PASS"
+    },
+    {
+      "name": "关键业务未放行状态保留",
+      "status": "PASS"
+    },
+    {
+      "name": "合并Git授权保留日期、范围与例外",
+      "status": "PASS"
+    },
+    {
+      "name": "接入说明指向唯一控制规范与历史分卷",
+      "status": "PASS"
+    },
+    {
+      "name": "实际实施提示词：续接=false／整改=false",
+      "status": "PASS"
+    },
+    {
+      "name": "实际实施提示词：续接=false／整改=true",
+      "status": "PASS"
+    },
+    {
+      "name": "实际实施提示词：续接=true／整改=false",
+      "status": "PASS"
+    },
+    {
+      "name": "实际实施提示词：续接=true／整改=true",
+      "status": "PASS"
+    },
+    {
+      "name": "实际默认对话编译说明：模块、核读与启动边界",
+      "status": "PASS"
+    },
+    {
+      "name": "实际编译提示词：联合路由且不扩展业务任务",
+      "status": "PASS"
+    },
+    {
+      "name": "实际CLI验收提示词：工程与流程模块",
+      "status": "PASS"
+    },
+    {
+      "name": "默认对话验收指令：命中模块与视觉要求",
+      "status": "PASS"
+    },
+    {
+      "name": "MCP／交接入口：agentflow/index.mjs",
+      "status": "PASS"
+    },
+    {
+      "name": "MCP／交接入口：agentflow/handoff-service.mjs",
+      "status": "PASS"
+    }
+  ],
+  "limitsOfVerification": "路由声明覆盖与真实提示词构造检查，不是自然语言分类器或自动加载器；未观察真实Agent的读取工具记录，未运行模型、生产业务或浏览器，不证明实际命中和遵循。"
+}

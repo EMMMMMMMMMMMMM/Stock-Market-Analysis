@@ -55,7 +55,7 @@ function shortPrompt(state) {
   return [
     "接手已获用户授权的 AgentFlow 运行，使用当前项目的新对话上下文。",
     `项目：${state.handoff.packetFile}`,
-    "- [ ] 准备：读取 AGENTS.md、PROJECT_MEMORY.md 和上方交接JSON；只按当前节点原文定位补读必要材料。",
+    "- [ ] 准备：读取 AGENTS.md、PROJECT_MEMORY.md、docs/规范/规范_AgentFlow控制.md 和上方交接JSON；按当前节点行为、改动路径和关键词联合路由补读命中模块，记录已读章节／来源，缺失或冲突不实施依赖改动；只按当前节点原文定位必要材料。",
     "- [ ] 接手：先生成并保存claimRequestId与receiverToken两个UUID到项目.agentflow/claims/的本次领取文件，再调用agentflow_handoff(action=claim)，使用它们及交接文件内runId、handoffId、claimToken。应答丢失时用同一对UUID重试；不能重新生成。结果返回controllerToken，后续验收和控制均带该凭据。",
     "- [ ] 执行／验收：接手工具恢复当前节点。用agentflow_wait等待，AWAITING_REVIEW时独立只读验收，TFINAL须验全部前序与组合回归。FAIL提交完整repairPlan。HANDOFF_REQUIRED继续按协议创建新对话；不能重新start、重编译或重复实施已通过节点。新对话缺少AgentFlow工具时保留预约，如实报告恢复缺口。",
     "- [ ] 推进目标：若交接包含advanceRequest，保留其sourceTaskId与targetTaskId；历史依赖复验PASS由服务接续原目标，不重复要求用户授权、不重新实施历史PASS。只有抵达目标节点的PASS才沿原人工闸门。",
