@@ -149,7 +149,10 @@ export function runFoundationP1Pilot(options = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const res = runFoundationP1Pilot();
+    const rootDir = process.cwd();
+    const defaultReport = path.join(rootDir, 'backtest', 'output_foundation_p1', 'schema_manifest.json');
+    const skipWrite = fs.existsSync(defaultReport) || process.argv.includes('--rebuild-db') || process.argv.includes('--skip-write-reports');
+    const res = runFoundationP1Pilot({ skipWriteReports: skipWrite });
     console.log('[P1 本地既有数据隔离建库与导入完成]', {
       dbPath: res.g1Report.dbPath,
       rowCounts: res.g1Report.rowCounts,

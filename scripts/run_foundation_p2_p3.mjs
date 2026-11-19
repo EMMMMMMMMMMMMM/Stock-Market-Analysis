@@ -159,7 +159,10 @@ export function runFoundationP2P3Pilot(options = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const res = runFoundationP2P3Pilot();
+    const rootDir = process.cwd();
+    const defaultReport = path.join(rootDir, 'backtest', 'output_foundation_p2_p3', 'p2_query_and_benchmark_report.json');
+    const skipWrite = fs.existsSync(defaultReport) || process.argv.includes('--rebuild-db') || process.argv.includes('--skip-write-reports');
+    const res = runFoundationP2P3Pilot({ skipWriteReports: skipWrite });
     console.log('[P2/P3 本地既有数据试点验证与交接完成]', {
       snapshotId: res.benchmarkReport.featureSnapshot.snapshotId,
       bitExactMatched: res.benchmarkReport.featureSnapshot.bitExactMatched,

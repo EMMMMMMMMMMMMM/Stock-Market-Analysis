@@ -101,8 +101,8 @@ export function expandMarketPilotPool(options = {}) {
       `);
 
       stmts.push(`
-        INSERT OR IGNORE INTO md_membership (board_id, instrument_id, known_at, effective_from, effective_to, revision)
-        VALUES (${sqlVal(item.boardId)}, ${sqlVal(iden.instrumentId)}, ${sqlVal(nowMs)}, '2026-01-01', NULL, 1);
+        INSERT OR IGNORE INTO md_membership (board_id, instrument_id, known_at, effective_from, effective_to, revision, capture_id)
+        VALUES (${sqlVal(item.boardId)}, ${sqlVal(iden.instrumentId)}, ${sqlVal(nowMs)}, '2026-01-01', NULL, 1, ${sqlVal(capId)});
       `);
 
       if (!processedSecIds.has(iden.instrumentId)) {
