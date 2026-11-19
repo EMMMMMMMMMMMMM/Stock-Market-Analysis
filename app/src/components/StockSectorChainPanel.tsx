@@ -11,9 +11,19 @@
 import React, { useMemo } from 'react';
 import { Skeleton, Button, Tag, Alert } from 'antd';
 import { ReloadOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { SectorLink } from './SectorLink';
 import { resolveEtfRelation } from '../core/sectorNavigation';
 import type { ChainResult, ChainNode } from '../core/sector';
+
+/** 系统支持直接跳转指数行情的标准代码集合 (如 sh000300, sz399006 等) */
+const SUPPORTED_INDEX_CODES = new Set([
+  'sh000300',
+  'sz399006',
+  'sh000688',
+  'sh000905',
+  'sh000016',
+]);
 
 export interface StockSectorChainPanelProps {
   /** 股票或 ETF 代码（如 "600519" 或 "515050"） */
@@ -56,14 +66,19 @@ export const StockSectorChainPanel: React.FC<StockSectorChainPanelProps> = ({
   chain = [],
   chainLoading = false,
 }) => {
+  // 检测当前是否处于 React Router 上下文（支持 SPA 路由或测试/静态环境兜底）
+  const inRouter = useInRouterContext();
+
   // 解析 ETF 关系（宽基 vs 主题 vs 未收录）
   const etfRelation = useMemo(() => {
     if (!isEtf) return null;
     return resolveEtfRelation(stockCode, stockName);
   }, [isEtf, stockCode, stockName]);
 
-  // 板块归属三态渲染
+  // 板块归属三态渲染（ETF 标的专属视图，不再渲染个股口径的行业与概念空态）
   const renderSectorSection = () => {
+    if (isEtf) return null;
+
     if (sectorStatus === 'loading') {
       return (
         <div style={{ padding: '8px 0' }}>
@@ -112,6 +127,9 @@ export const StockSectorChainPanel: React.FC<StockSectorChainPanelProps> = ({
             style={{ background: 'rgba(255, 255, 255, 0.05)' }}
           />
         ))}
+        {!industry && concepts.length === 0 && (
+          <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>暂无所属行业与概念</span>
+        )}
         {/* 板块今日涨跌幅：缺失显示“—”，绝不补0 */}
         <span
           className={`num sector-pct ${
@@ -152,19 +170,64 @@ export const StockSectorChainPanel: React.FC<StockSectorChainPanelProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
           <InfoCircleOutlined style={{ color: 'var(--accent)' }} />
           <span style={{ fontWeight: 600, color: 'var(--text)' }}>
-            {etfRelation.relationType === 'broad_index' ? '宽基指数跟踪' : '主题 ETF 标的'}
+            {etfRelation.relationType === 'broad_index'
+              ? '宽基指数跟踪'
+              : etfRelation.relationType === 'theme_index'
+                ? '主题 ETF 标的'
+                : 'ETF 关联信息'}
           </span>
-          {etfRelation.isVerified && <Tag color="blue">官方资料核验</Tag>}
+          {etfRelation.isVerified ? (
+            <Tag color="blue">官方资料核验</Tag>
+          ) : (
+            <Tag color="default">未官方核验</Tag>
+          )}
         </div>
 
-        {etfRelation.targetIndex && (
-          <div style={{ color: 'var(--text-dim)', marginTop: 4 }}>
-            跟踪指数：
-            <b style={{ color: 'var(--text)', marginLeft: 4 }}>
-              {etfRelation.targetIndex.name} ({etfRelation.targetIndex.code})
-            </b>
-          </div>
-        )}
+        {etfRelation.targetIndex && (() => {
+          const prefix = (etfRelation.targetIndex.marketPrefix || '').toLowerCase();
+          const fullCode = `${prefix}${etfRelation.targetIndex.code}`;
+          const isRouteSupported = (prefix === 'sh' || prefix === 'sz') && SUPPORTED_INDEX_CODES.has(fullCode);
+
+          return (
+            <div style={{ color: 'var(--text-dim)', marginTop: 4 }}>
+              跟踪指数：
+              {isRouteSupported ? (
+                inRouter ? (
+                  <Link
+                    to={`/stock/${fullCode}`}
+                    style={{
+                      color: 'var(--accent)',
+                      marginLeft: 4,
+                      fontWeight: 600,
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    {etfRelation.targetIndex.name} ({etfRelation.targetIndex.code})
+                  </Link>
+                ) : (
+                  <a
+                    href={`/stock/${fullCode}`}
+                    style={{
+                      color: 'var(--accent)',
+                      marginLeft: 4,
+                      fontWeight: 600,
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    {etfRelation.targetIndex.name} ({etfRelation.targetIndex.code})
+                  </a>
+                )
+              ) : (
+                <b style={{ color: 'var(--text)', marginLeft: 4 }}>
+                  {etfRelation.targetIndex.name} ({etfRelation.targetIndex.code})
+                  <span style={{ fontSize: 12, color: 'var(--text-faint)', fontWeight: 'normal', marginLeft: 6 }}>
+                    （指数行情暂未直接收录）
+                  </span>
+                </b>
+              )}
+            </div>
+          );
+        })()}
 
         {etfRelation.themeSectorKeywords && etfRelation.themeSectorKeywords.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
@@ -182,17 +245,29 @@ export const StockSectorChainPanel: React.FC<StockSectorChainPanelProps> = ({
     );
   };
 
-  // 产业链区块渲染（宽基 ETF 明确不生成细分产业链）
+  // 产业链区块渲染（区分宽基与候选主题 ETF）
   const renderChainFlow = () => {
-    // 宽基 ETF：不强行生成细分产业链
+    // 宽基或未建立产业链映射的 ETF
     if (etfRelation && !etfRelation.hasChain) {
+      if (etfRelation.relationType === 'broad_index') {
+        return (
+          <div style={{ marginTop: 12 }}>
+            <Alert
+              type="info"
+              showIcon
+              title="宽基指数无需细分产业链"
+              description="该标的为宽基综合指数 ETF（如沪深300/创业板指），成分股覆盖多行业全市场，请参考上方跟踪指数及持仓分布。"
+            />
+          </div>
+        );
+      }
       return (
         <div style={{ marginTop: 12 }}>
           <Alert
             type="info"
             showIcon
-            title="宽基指数无需细分产业链"
-            description="该标的为宽基综合指数 ETF（如沪深300/创业板指），成分股覆盖多行业全市场，请参考上方跟踪指数及持仓分布。"
+            title="暂无产业链映射"
+            description="该 ETF 尚未建立官方产业链映射，可参考上方候选主题检索。"
           />
         </div>
       );
@@ -229,7 +304,7 @@ export const StockSectorChainPanel: React.FC<StockSectorChainPanelProps> = ({
           <div className="placeholder-box" style={{ padding: 16, marginTop: 8 }}>
             <p>
               {chainLoaded?.source === 'fallback' || chainLoaded?.chain?.length === 0
-                ? '产业链暂不可用（LLM 未配置或生成失败）'
+                ? '暂未匹配到上下游产业链数据'
                 : '产业链检索中…'}
             </p>
           </div>
@@ -260,8 +335,8 @@ export const StockSectorChainPanel: React.FC<StockSectorChainPanelProps> = ({
 
   return (
     <section className="panel sec stock-sector-chain-panel" style={{ marginBottom: 16 }}>
-      {/* 顶部标题区 */}
-      <div className="sec-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      {/* 顶部标题区（保持左对齐，防止 ::before 装饰条撕裂） */}
+      <div className="sec-title" style={{ display: 'flex', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>{isEtf ? 'ETF 标的指数与关联赛道' : '板块归属与上下游产业链'}</span>
           <span
