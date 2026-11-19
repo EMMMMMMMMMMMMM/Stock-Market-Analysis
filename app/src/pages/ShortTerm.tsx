@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Select, Space, Spin, Tabs, Typography } from 'antd';
+import { Alert, Button, Card, Select, Space, Spin, Tabs } from 'antd';
 import { ReloadOutlined, PlayCircleOutlined, LineChartOutlined, DashboardOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useShortTerm } from '../hooks/useShortTerm';
@@ -10,8 +10,7 @@ import {
 } from '../components/shortTerm/ShortTermPanels';
 import { H2BacktestPanel } from '../components/shortTerm/H2BacktestPanel';
 import type { ShortTermHorizon, ShortTermVariant } from '../core/shortTerm/types';
-
-const { Title, Text } = Typography;
+import { formatPaperRunLabel, formatShortTermVariant } from '../core/shortTerm/strategyFormatter';
 
 export default function ShortTerm() {
   const navigate = useNavigate();
@@ -54,15 +53,25 @@ export default function ShortTerm() {
       ),
       children: (
         <>
-          <Card size="small" style={{ marginBottom: 16 }}>
+          <Card
+            size="small"
+            style={{
+              marginBottom: 16,
+              background: 'var(--panel)',
+              borderColor: 'var(--border-soft)',
+              borderRadius: 'var(--radius)',
+            }}
+          >
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <div>
-                <Title level={4} style={{ margin: 0 }}>1～5 日板块消息短线研究与模拟账本</Title>
-                <Text type="secondary" style={{ fontSize: 12 }}>
+                <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>
+                  1～5 日板块消息短线研究与模拟账本
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
                   独立消费隔离市场试点库 · 10 万模拟资金 · 支持 MA20 大势过滤与单笔止损 · 严格 T+1 与 5% 回撤熔断
-                </Text>
+                </div>
               </div>
-              <Space wrap>
+              <Space wrap size={8}>
                 <Select
                   value={tradeDate}
                   onChange={setTradeDate}
@@ -77,12 +86,12 @@ export default function ShortTerm() {
                 <Select<ShortTermVariant>
                   value={variantId}
                   onChange={setVariantId}
-                  style={{ width: 170 }}
+                  style={{ width: 195 }}
                   options={[
-                    { value: 'STRAT_C_REBOUND', label: '策略C: 急跌探底反弹' },
-                    { value: 'H1_MOMENTUM', label: 'H1: 均线放量突破' },
-                    { value: 'B1_SECTOR', label: 'B1: 板块成分对照' },
-                    { value: 'B0_LIQUIDITY', label: 'B0: 流动性对照' },
+                    { value: 'STRAT_C_REBOUND', label: formatShortTermVariant('STRAT_C_REBOUND') },
+                    { value: 'H1_MOMENTUM', label: formatShortTermVariant('H1_MOMENTUM') },
+                    { value: 'B1_SECTOR', label: formatShortTermVariant('B1_SECTOR') },
+                    { value: 'B0_LIQUIDITY', label: formatShortTermVariant('B0_LIQUIDITY') },
                   ]}
                 />
                 <Select<ShortTermHorizon>
@@ -98,7 +107,7 @@ export default function ShortTerm() {
                 <Select<string>
                   value={enableMa20Filter ? 'on' : 'off'}
                   onChange={(val) => setEnableMa20Filter(val === 'on')}
-                  style={{ width: 135 }}
+                  style={{ width: 145 }}
                   options={[
                     { value: 'on', label: 'MA20过滤: 开启' },
                     { value: 'off', label: 'MA20过滤: 关闭' },
@@ -107,7 +116,7 @@ export default function ShortTerm() {
                 <Select<string>
                   value={stopLossPct === null ? 'none' : String(stopLossPct)}
                   onChange={(val) => setStopLossPct(val === 'none' ? null : Number(val))}
-                  style={{ width: 135 }}
+                  style={{ width: 140 }}
                   options={[
                     { value: 'none', label: '单笔止损: 关闭' },
                     { value: '3.5', label: '单笔止损: -3.5%' },
@@ -118,18 +127,11 @@ export default function ShortTerm() {
                   value={selectedRunId || undefined}
                   placeholder="选择模拟运行"
                   onChange={setSelectedRunId}
-                  style={{ width: 280 }}
-                  options={runs.map((r) => {
-                    const maBadge = r.enableMa20Filter ? 'MA20' : '无MA20';
-                    const slBadge = r.stopLossPct ? `SL-${r.stopLossPct}%` : '无止损';
-                    const returnBadge = r.released === false || r.totalReturnPct === null
-                      ? '[封存未释放]'
-                      : `${r.totalReturnPct >= 0 ? '+' : ''}${r.totalReturnPct}%`;
-                    return {
-                      value: r.runId,
-                      label: `${r.variantId} (T+${r.horizon}|${maBadge}|${slBadge}) ${returnBadge}`,
-                    };
-                  })}
+                  style={{ width: 340 }}
+                  options={runs.map((r) => ({
+                    value: r.runId,
+                    label: formatPaperRunLabel(r),
+                  }))}
                 />
                 <Button icon={<ReloadOutlined />} onClick={refresh} loading={loading}>
                   刷新
@@ -184,8 +186,14 @@ export default function ShortTerm() {
   ];
 
   return (
-    <div style={{ padding: '20px 24px', maxWidth: 1440, margin: '0 auto' }}>
-      <Tabs defaultActiveKey="shadow" items={tabItems} size="middle" />
+    <div className="page-wrap">
+      <div className="dash-head" style={{ marginBottom: 16 }}>
+        <div>
+          <div className="page-title">短线研究 · 趋势与埋伏工作台</div>
+          <div className="page-sub">1～5 日超额收益探索 · 科技/银行/零售行业池回测 · 纯 SVG 日 K 信号复盘</div>
+        </div>
+      </div>
+      <Tabs defaultActiveKey="h2_backtest" items={tabItems} size="middle" />
     </div>
   );
 }

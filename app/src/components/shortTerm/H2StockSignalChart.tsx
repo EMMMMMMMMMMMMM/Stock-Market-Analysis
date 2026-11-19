@@ -1,12 +1,13 @@
 /**
- * H2 纯 SVG 复盘可视化组件（单文件 <= 320 行，纯中文注释）
+ * H2 纯 SVG 复盘可视化组件（单文件 <= 380 行，纯中文注释）
  * 包含：
- * 1. H2StockKLineChart: 个股日 K 蜡烛线 + MA20 曲线 + B(研究买点)/S(退出卖点) 标记与悬停气泡；
- * 2. H2EquityComparisonChart: 组合净值对比曲线 + 样本外(2023-01-01)切分竖线与回撤提示。
+ * 1. H2StockKLineChart: 个股日 K 蜡烛线 + MA20 曲线 + B(研究买点)/S(退出卖点) 标记与悬停气泡，全宽自适应拉伸撑满；
+ * 2. H2EquityComparisonChart: 组合净值对比曲线 + 样本外(2023-01-01)切分竖线与回撤提示，自适应撑满父容器。
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { H2StockBar, H2EquityPoint } from '../../api/shortTermH2';
+import { formatH2VariantKey } from '../../core/shortTerm/strategyFormatter';
 
 interface KLineChartProps {
   bars: H2StockBar[];
@@ -22,7 +23,7 @@ interface KLineChartProps {
 }
 
 /**
- * 1. 个股 K 线买卖点复盘图
+ * 1. 个股 K 线买卖点复盘图（全宽自适应拉满，消除左右留白）
  */
 export const H2StockKLineChart: React.FC<KLineChartProps> = ({
   bars,
@@ -36,19 +37,37 @@ export const H2StockKLineChart: React.FC<KLineChartProps> = ({
   netReturn,
   reason,
 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(1100);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
+  // 动态监听父容器真实宽度，彻底拉伸 K 线图消除左右留白
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const updateWidth = () => {
+      if (containerRef.current) {
+        const w = containerRef.current.clientWidth;
+        if (w > 200) {
+          setChartWidth(Math.round(w) - 16);
+        }
+      }
+    };
+    updateWidth();
+    const ro = new ResizeObserver(() => updateWidth());
+    ro.observe(containerRef.current);
+    return () => ro.disconnect();
+  }, []);
+
   if (!bars || bars.length === 0) {
-    return <div style={{ color: '#888', padding: 24, textAlign: 'center' }}>暂无对应 K 线数据</div>;
+    return <div style={{ color: 'var(--text-dim)', padding: 24, textAlign: 'center' }}>暂无对应 K 线数据</div>;
   }
 
-  const chartWidth = 720;
-  const chartHeight = 264;
-  const padLeft = 45;
+  const chartHeight = 310;
+  const padLeft = 48;
   const padRight = 24;
-  const padTop = 38;
-  const padBottom = 38;
-  const plotWidth = chartWidth - padLeft - padRight;
+  const padTop = 32;
+  const padBottom = 32;
+  const plotWidth = Math.max(100, chartWidth - padLeft - padRight);
   const plotHeight = chartHeight - padTop - padBottom;
 
   let minP = Infinity;
@@ -66,7 +85,7 @@ export const H2StockKLineChart: React.FC<KLineChartProps> = ({
 
   const getY = (val: number) => padTop + plotHeight - ((val - pBottom) / pRange) * plotHeight;
   const stepX = plotWidth / bars.length;
-  const candleW = Math.max(2, Math.min(8, stepX * 0.7));
+  const candleW = Math.max(3, Math.min(20, stepX * 0.72));
 
   // 判断 B/S 是否距离较近（<= 6 根 K 线时左右错开文字，避免短持仓标签重叠）
   const idxB = entryDate ? bars.findIndex((b) => b.date === entryDate) : -1;
@@ -86,43 +105,82 @@ export const H2StockKLineChart: React.FC<KLineChartProps> = ({
   const activeBar = hoveredIndex !== null ? bars[hoveredIndex] : null;
 
   return (
-    <div style={{ position: 'relative', background: '#141414', borderRadius: 8, padding: 8, border: '1px solid #303030' }}>
+    <div
+      ref={containerRef}
+      style={{
+        width: '100%',
+        position: 'relative',
+        background: 'var(--panel-2)',
+        borderRadius: 'var(--radius-sm)',
+        padding: '8px 8px 4px',
+        border: '1px solid var(--border-soft)',
+        boxSizing: 'border-box',
+      }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, padding: '0 8px' }}>
         <div>
-          <span style={{ color: '#fff', fontWeight: 600, fontSize: 13, marginRight: 8 }}>{name} ({code})</span>
-          <span style={{ color: '#faad14', fontSize: 11, marginRight: 12 }}>— MA20</span>
-          {reason && <span style={{ color: '#aaa', fontSize: 11 }}>退出原因: {reason}</span>}
+          <span style={{ color: 'var(--text)', fontWeight: 600, fontSize: 13, marginRight: 8 }}>{name} ({code})</span>
+          <span style={{ color: 'var(--warn)', fontSize: 11, marginRight: 12 }}>— MA20</span>
+          {reason && <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>退出原因: {reason}</span>}
         </div>
         <div>
           {pnlYuan !== undefined && (
-            <span style={{ color: pnlYuan >= 0 ? '#ff4d4f' : '#52c41a', fontWeight: 600, fontSize: 12 }}>
+            <span className="num" style={{ color: pnlYuan >= 0 ? 'var(--up)' : 'var(--down)', fontWeight: 600, fontSize: 12 }}>
               {pnlYuan >= 0 ? `+${pnlYuan}` : pnlYuan}元 ({((netReturn || 0) * 100).toFixed(2)}%)
             </span>
           )}
         </div>
       </div>
 
-      <svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`} style={{ overflow: 'visible' }}>
+      <svg
+        width="100%"
+        height={chartHeight}
+        viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+        preserveAspectRatio="none"
+        style={{ display: 'block', overflow: 'visible' }}
+      >
         {/* 背景参考线与 Y 轴刻度 */}
         {[0, 0.33, 0.66, 1].map((pct, i) => {
           const pVal = pBottom + pRange * pct;
           const y = getY(pVal);
           return (
             <g key={i}>
-              <line x1={padLeft} y1={y} x2={chartWidth - padRight} y2={y} stroke="#262626" strokeDasharray="2,2" />
-              <text x={padLeft - 6} y={y + 3} textAnchor="end" fill="#666" fontSize={9}>{pVal.toFixed(2)}</text>
+              <line x1={padLeft} y1={y} x2={chartWidth - padRight} y2={y} stroke="var(--border)" strokeDasharray="2,2" />
+              <text x={padLeft - 6} y={y + 3} textAnchor="end" fill="var(--text-faint)" fontSize={9} className="num">{pVal.toFixed(2)}</text>
             </g>
           );
         })}
 
+        {/* X 轴日期刻度（均匀分布 5 组时间标签，消除空旷感） */}
+        {[0, 0.25, 0.5, 0.75, 1].map((pct, idx) => {
+          const barIdx = Math.min(bars.length - 1, Math.floor((bars.length - 1) * pct));
+          const b = bars[barIdx];
+          if (!b) return null;
+          const cx = padLeft + barIdx * stepX + stepX / 2;
+          const anchor = idx === 0 ? 'start' : idx === 4 ? 'end' : 'middle';
+          return (
+            <text
+              key={b.date}
+              x={cx}
+              y={chartHeight - 10}
+              textAnchor={anchor}
+              fill="var(--text-faint)"
+              fontSize={9}
+              className="num"
+            >
+              {b.date}
+            </text>
+          );
+        })}
+
         {/* MA20 均线 */}
-        {maPath && <path d={maPath} fill="none" stroke="#faad14" strokeWidth={1.2} opacity={0.85} />}
+        {maPath && <path d={maPath} fill="none" stroke="var(--warn)" strokeWidth={1.2} opacity={0.85} />}
 
         {/* 蜡烛线与买卖点标记 */}
         {bars.map((b, i) => {
           const cx = padLeft + i * stepX + stepX / 2;
           const isUp = b.close >= b.open;
-          const color = isUp ? '#ff4d4f' : '#52c41a';
+          const color = isUp ? 'var(--up)' : 'var(--down)';
           const yOpen = getY(b.open);
           const yClose = getY(b.close);
           const yTop = Math.min(yOpen, yClose);
@@ -132,10 +190,10 @@ export const H2StockKLineChart: React.FC<KLineChartProps> = ({
           const yLow = getY(b.low);
           const yHigh = getY(b.high);
           // 买点圆标置于 K 线最低价下方，文字置于圆标下方；短持仓时向左偏移防重叠
-          const bCircleY = Math.min(chartHeight - 22, yLow + 14);
+          const bCircleY = Math.min(chartHeight - 26, yLow + 14);
           const bTextX = isBSClose ? cx - 4 : cx;
           const bAnchor = isBSClose ? 'end' : 'middle';
-          // 卖点圆标置于 K 线最高价上方，文字置于圆标上方 11px 处避免遮挡圆标；短持仓时向右偏移
+          // 卖点圆标置于 K 线最高价上方，文字置于圆标上方 11px 处；短持仓时向右偏移
           const sCircleY = Math.max(22, yHigh - 14);
           const sTextX = isBSClose ? cx + 4 : cx;
           const sAnchor = isBSClose ? 'start' : 'middle';
@@ -150,10 +208,10 @@ export const H2StockKLineChart: React.FC<KLineChartProps> = ({
               {/* B 买点标签（置于 K 线下方） */}
               {isB && (
                 <g>
-                  <line x1={cx} y1={yLow + 2} x2={cx} y2={bCircleY - 8} stroke="#52c41a" strokeWidth={1} strokeDasharray="1,1" />
-                  <circle cx={cx} cy={bCircleY} r={7.5} fill="#52c41a" stroke="#fff" strokeWidth={1} />
+                  <line x1={cx} y1={yLow + 2} x2={cx} y2={bCircleY - 8} stroke="var(--down)" strokeWidth={1} strokeDasharray="1,1" />
+                  <circle cx={cx} cy={bCircleY} r={7.5} fill="var(--down)" stroke="#fff" strokeWidth={1} />
                   <text x={cx} y={bCircleY + 3} textAnchor="middle" fill="#fff" fontSize={9} fontWeight="bold">B</text>
-                  <text x={bTextX} y={bCircleY + 17} textAnchor={bAnchor} fill="#73d13d" fontSize={8.5}>
+                  <text x={bTextX} y={bCircleY + 16} textAnchor={bAnchor} fill="var(--down)" fontSize={8.5}>
                     买:{entryPrice?.toFixed(2) || b.open}
                   </text>
                 </g>
@@ -162,10 +220,10 @@ export const H2StockKLineChart: React.FC<KLineChartProps> = ({
               {/* S 卖点标签（置于 K 线上方） */}
               {isS && (
                 <g>
-                  <line x1={cx} y1={yHigh - 2} x2={cx} y2={sCircleY + 8} stroke="#1890ff" strokeWidth={1} strokeDasharray="1,1" />
-                  <circle cx={cx} cy={sCircleY} r={7.5} fill="#1890ff" stroke="#fff" strokeWidth={1} />
+                  <line x1={cx} y1={yHigh - 2} x2={cx} y2={sCircleY + 8} stroke="var(--accent)" strokeWidth={1} strokeDasharray="1,1" />
+                  <circle cx={cx} cy={sCircleY} r={7.5} fill="var(--accent)" stroke="#fff" strokeWidth={1} />
                   <text x={cx} y={sCircleY + 3} textAnchor="middle" fill="#fff" fontSize={9} fontWeight="bold">S</text>
-                  <text x={sTextX} y={sCircleY - 11} textAnchor={sAnchor} fill="#69c0ff" fontSize={8.5}>
+                  <text x={sTextX} y={sCircleY - 11} textAnchor={sAnchor} fill="var(--accent)" fontSize={8.5}>
                     卖:{exitPrice?.toFixed(2) || b.close}
                   </text>
                 </g>
@@ -216,7 +274,7 @@ interface EquityChartProps {
 }
 
 /**
- * 2. 组合净值对比曲线图（纯 SVG）
+ * 2. 组合净值对比曲线图（纯 SVG，全宽自适应拉满）
  */
 export const H2EquityComparisonChart: React.FC<EquityChartProps> = ({
   selectedCurve,
@@ -225,17 +283,35 @@ export const H2EquityComparisonChart: React.FC<EquityChartProps> = ({
   benchmarkLabel,
   initialCash = 30000,
 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(1100);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const updateWidth = () => {
+      if (containerRef.current) {
+        const w = containerRef.current.clientWidth;
+        if (w > 200) {
+          setChartWidth(Math.round(w) - 16);
+        }
+      }
+    };
+    updateWidth();
+    const ro = new ResizeObserver(() => updateWidth());
+    ro.observe(containerRef.current);
+    return () => ro.disconnect();
+  }, []);
+
   if (!selectedCurve || selectedCurve.length === 0) {
-    return <div style={{ color: '#888', padding: 24, textAlign: 'center' }}>暂无净值数据</div>;
+    return <div style={{ color: 'var(--text-dim)', padding: 24, textAlign: 'center' }}>暂无净值数据</div>;
   }
 
-  const chartWidth = 720;
   const chartHeight = 220;
   const padLeft = 52;
   const padRight = 24;
   const padTop = 24;
   const padBottom = 25;
-  const plotWidth = chartWidth - padLeft - padRight;
+  const plotWidth = Math.max(100, chartWidth - padLeft - padRight);
   const plotHeight = chartHeight - padTop - padBottom;
 
   let minNav = initialCash * 0.9;
@@ -274,24 +350,41 @@ export const H2EquityComparisonChart: React.FC<EquityChartProps> = ({
   const holdoutX = holdoutIdx > 0 ? padLeft + holdoutIdx * stepX : null;
 
   return (
-    <div style={{ position: 'relative', background: '#141414', borderRadius: 8, padding: 8, border: '1px solid #303030' }}>
+    <div
+      ref={containerRef}
+      style={{
+        width: '100%',
+        position: 'relative',
+        background: 'var(--panel-2)',
+        borderRadius: 'var(--radius-sm)',
+        padding: '8px 8px 4px',
+        border: '1px solid var(--border-soft)',
+        boxSizing: 'border-box',
+      }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, padding: '0 8px' }}>
         <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-          <span style={{ color: '#1890ff', fontSize: 12, fontWeight: 600 }}>● {selectedLabel}</span>
-          {benchmarkLabel && <span style={{ color: '#8c8c8c', fontSize: 12 }}>— — {benchmarkLabel} (基准追强)</span>}
+          <span style={{ color: 'var(--accent)', fontSize: 12, fontWeight: 600 }}>● {formatH2VariantKey(selectedLabel)}</span>
+          {benchmarkLabel && <span style={{ color: 'var(--text-dim)', fontSize: 12 }}>— — {formatH2VariantKey(benchmarkLabel)} (基准追强)</span>}
         </div>
-        <span style={{ color: '#888', fontSize: 11 }}>本金: {initialCash.toLocaleString()} 元</span>
+        <span className="num" style={{ color: 'var(--text-dim)', fontSize: 11 }}>本金: {initialCash.toLocaleString()} 元</span>
       </div>
 
-      <svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`} style={{ overflow: 'visible' }}>
+      <svg
+        width="100%"
+        height={chartHeight}
+        viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+        preserveAspectRatio="none"
+        style={{ display: 'block', overflow: 'visible' }}
+      >
         {/* 背景刻度 */}
         {[0, 0.5, 1].map((pct, i) => {
           const val = navBottom + navRange * pct;
           const y = getY(val);
           return (
             <g key={i}>
-              <line x1={padLeft} y1={y} x2={chartWidth - padRight} y2={y} stroke="#262626" strokeDasharray="2,2" />
-              <text x={padLeft - 6} y={y + 3} textAnchor="end" fill="#666" fontSize={9}>{Math.round(val).toLocaleString()}</text>
+              <line x1={padLeft} y1={y} x2={chartWidth - padRight} y2={y} stroke="var(--border)" strokeDasharray="2,2" />
+              <text x={padLeft - 6} y={y + 3} textAnchor="end" fill="var(--text-faint)" fontSize={9} className="num">{Math.round(val).toLocaleString()}</text>
             </g>
           );
         })}
@@ -305,14 +398,14 @@ export const H2EquityComparisonChart: React.FC<EquityChartProps> = ({
         )}
 
         {/* 基准曲线 */}
-        {benchPath && <path d={benchPath} fill="none" stroke="#666" strokeWidth={1.2} strokeDasharray="4,2" />}
+        {benchPath && <path d={benchPath} fill="none" stroke="var(--text-faint)" strokeWidth={1.2} strokeDasharray="4,2" />}
 
         {/* 所选策略曲线 */}
-        {selPath && <path d={selPath} fill="none" stroke="#1890ff" strokeWidth={2} />}
+        {selPath && <path d={selPath} fill="none" stroke="var(--accent)" strokeWidth={2} />}
 
         {/* 起止日期 */}
-        <text x={padLeft} y={chartHeight - 8} fill="#666" fontSize={9}>{selectedCurve[0]?.date}</text>
-        <text x={chartWidth - padRight} y={chartHeight - 8} textAnchor="end" fill="#666" fontSize={9}>{selectedCurve[n - 1]?.date}</text>
+        <text x={padLeft} y={chartHeight - 8} fill="var(--text-faint)" fontSize={9} className="num">{selectedCurve[0]?.date}</text>
+        <text x={chartWidth - padRight} y={chartHeight - 8} textAnchor="end" fill="var(--text-faint)" fontSize={9} className="num">{selectedCurve[n - 1]?.date}</text>
       </svg>
     </div>
   );

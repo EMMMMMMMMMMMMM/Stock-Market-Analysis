@@ -58,6 +58,65 @@ export interface H2LatestSignal {
   triggerReason: string;
 }
 
+export interface H2LifecycleMetrics {
+  totalStocks: number;
+  ma20FlatOrUpPct: number;
+  lowVolRatioPct: number;
+  breakoutPct: number;
+  avgAmplitudePct: number;
+}
+
+export interface H2LifecycleData {
+  phase: 'ambush' | 'launch' | 'trending' | 'consolidation';
+  phaseName: string;
+  description: string;
+  actionGuidance: string;
+  metrics: H2LifecycleMetrics;
+}
+
+export interface H2CatalystWindowData {
+  windowType: string;
+  windowName: string;
+  stage: string;
+  stageName: string;
+  targetDate: string;
+  daysRemaining: number;
+  progressPct: number;
+  description: string;
+  focusKey?: string;
+}
+
+export interface H2DividendWindowData {
+  supported: boolean;
+  summary: string;
+  stage: string;
+  stageName: string;
+  nextMilestone: string;
+  estimatedDividendYield: string;
+  description: string;
+}
+
+export interface H2RecentEvent {
+  id: string;
+  code: string;
+  name: string;
+  title: string;
+  date: string;
+  type: 'performance' | 'dividend' | 'technology' | 'general';
+}
+
+export interface H2CatalystCalendarData {
+  available: boolean;
+  message?: string;
+  sector: string;
+  sectorName: string;
+  asOfDate?: string;
+  lifecycle?: H2LifecycleData;
+  catalystWindow?: H2CatalystWindowData;
+  dividendWindow?: H2DividendWindowData | null;
+  recentEvents?: H2RecentEvent[];
+}
+
 export interface H2EquityPoint {
   date: string;
   nav: number;
@@ -205,4 +264,17 @@ export async function postH2Refresh(): Promise<H2RefreshResult> {
     },
     45000
   );
+}
+
+/**
+ * 获取 H2 轻量化催化日历与板块生命周期身位
+ */
+export async function fetchH2CatalystCalendar(
+  params: { sector: string },
+  signal?: AbortSignal
+): Promise<H2CatalystCalendarData> {
+  const query = new URLSearchParams();
+  if (params.sector) query.set('sector', params.sector);
+  const qs = query.toString();
+  return fetchJson<H2CatalystCalendarData>(`/api/short-term/h2/catalyst-calendar${qs ? `?${qs}` : ''}`, { signal });
 }

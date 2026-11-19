@@ -11,7 +11,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Alert, Button, Card, Col, Radio, Row, Select, Space, Spin, Table, Tag, Typography, message,
+  Alert, Button, Card, Col, Radio, Row, Select, Space, Spin, Table, Tag, message,
 } from 'antd';
 import { ReloadOutlined, CloudSyncOutlined } from '@ant-design/icons';
 import {
@@ -28,8 +28,23 @@ import { H2StockKLineChart, H2EquityComparisonChart } from './H2StockSignalChart
 import { H2TradesTable } from './H2TradesTable';
 import { H2MetricsCards } from './H2MetricsCards';
 import { H2LatestSignalsCard } from './H2LatestSignalsCard';
+import { H2CatalystCalendarCard } from './H2CatalystCalendarCard';
+import { formatH2VariantKey } from '../../core/shortTerm/strategyFormatter';
 
-const { Text } = Typography;
+const createLatestSignalTrade = (first: H2LatestSignal): H2TradeItem => ({
+  sigId: `${first.code}|${first.signalDate}`,
+  code: first.code,
+  name: first.name,
+  entryDate: first.signalDate,
+  exitDate: '',
+  entryPrice: first.close,
+  exitPrice: 0,
+  shares: 0,
+  pnlYuan: 0,
+  netReturn: 0,
+  heldDays: 0,
+  reason: `最新研究买点 · ${first.triggerReason}`,
+});
 
 export const H2BacktestPanel: React.FC = () => {
   // 合并行业与策略为单一查询状态对象，杜绝分步更新触发二次请求
@@ -62,21 +77,7 @@ export const H2BacktestPanel: React.FC = () => {
         if (sortedTrades.length > 0) {
           setSelectedTrade(sortedTrades[0]);
         } else if (data.latestSignals && data.latestSignals.length > 0) {
-          const first = data.latestSignals[0];
-          setSelectedTrade({
-            sigId: `${first.code}|${first.signalDate}`,
-            code: first.code,
-            name: first.name,
-            entryDate: first.signalDate,
-            exitDate: '',
-            entryPrice: first.close,
-            exitPrice: 0,
-            shares: 0,
-            pnlYuan: 0,
-            netReturn: 0,
-            heldDays: 0,
-            reason: `最新研究买点 · ${first.triggerReason}`,
-          });
+          setSelectedTrade(createLatestSignalTrade(data.latestSignals[0]));
         } else {
           setSelectedTrade(null);
           setChartData(null);
@@ -124,31 +125,12 @@ export const H2BacktestPanel: React.FC = () => {
     return () => ctrl.abort();
   }, [selectedTrade, filter.sector]);
 
-  // 3. 点击最新买点记录联动 K 线
-  const handleSelectLatestSignal = (sig: H2LatestSignal) => {
-    setSelectedTrade({
-      sigId: `${sig.code}|${sig.signalDate}`,
-      code: sig.code,
-      name: sig.name,
-      entryDate: sig.signalDate,
-      exitDate: '',
-      entryPrice: sig.close,
-      exitPrice: 0,
-      shares: 0,
-      pnlYuan: 0,
-      netReturn: 0,
-      heldDays: 0,
-      reason: `最新研究买点 · ${sig.triggerReason}`,
-    });
-  };
-
-  // 4. 点击排行榜个股联动 K 线
+  // 3. 点击最新买点/榜单记录联动 K 线
+  const handleSelectLatestSignal = (sig: H2LatestSignal) => setSelectedTrade(createLatestSignalTrade(sig));
   const handleSelectRankStock = (rank: H2StockRanking) => {
-    const matchingTrade = overview?.trades?.find((t) => t.code === rank.code);
-    if (matchingTrade) {
-      setSelectedTrade(matchingTrade);
-    } else {
-      setSelectedTrade({
+    const matching = overview?.trades?.find((t) => t.code === rank.code);
+    setSelectedTrade(
+      matching || {
         sigId: `${rank.code}|rank`,
         code: rank.code,
         name: rank.name,
@@ -161,11 +143,11 @@ export const H2BacktestPanel: React.FC = () => {
         netReturn: 0,
         heldDays: 0,
         reason: `个股排行联动 (${rank.tradeCount}笔 胜率${rank.winRatePct}%)`,
-      });
-    }
+      },
+    );
   };
 
-  // 5. 在线同步东财日线并重跑回测
+  // 4. 在线同步东财日线并重跑回测
   const handleOnlineRefresh = async () => {
     setRefreshing(true);
     try {
@@ -184,10 +166,17 @@ export const H2BacktestPanel: React.FC = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* 顶部控制栏 */}
-      <Card size="small" style={{ background: '#1f1f1f', borderColor: '#303030' }}>
+      <Card
+        size="small"
+        style={{
+          background: 'var(--panel)',
+          borderColor: 'var(--border-soft)',
+          borderRadius: 'var(--radius)',
+        }}
+      >
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <Space wrap>
-            <span style={{ color: '#aaa', fontSize: 13 }}>行业池:</span>
+          <Space wrap size={12}>
+            <span style={{ color: 'var(--text-dim)', fontSize: 13 }}>行业池:</span>
             <Radio.Group
               value={filter.sector}
               onChange={(e) => setFilter({ sector: e.target.value, variantKey: null })}
@@ -198,19 +187,19 @@ export const H2BacktestPanel: React.FC = () => {
               <Radio.Button value="retail">零售池 (负期望警示)</Radio.Button>
             </Radio.Group>
 
-            <span style={{ color: '#aaa', fontSize: 13, marginLeft: 8 }}>策略变体:</span>
+            <span style={{ color: 'var(--text-dim)', fontSize: 13, marginLeft: 4 }}>策略变体:</span>
             <Select
               value={filter.variantKey || overview?.currentVariantKey}
               onChange={(val) => setFilter((prev) => ({ ...prev, variantKey: val }))}
-              style={{ minWidth: 220 }}
+              style={{ minWidth: 260 }}
               options={overview?.summaryTable?.map((s) => ({
                 value: s.variantKey,
-                label: `${s.variantKey} (净利:${s.netPnlYuan >= 0 ? '+' : ''}${s.netPnlYuan}元|PF:${s.profitFactor})`,
+                label: formatH2VariantKey(s.variantKey),
               }))}
             />
           </Space>
 
-          <Space>
+          <Space size={8}>
             <Button icon={<ReloadOutlined />} onClick={() => doFetchOverview(filter.sector, filter.variantKey)} loading={loading}>
               刷新
             </Button>
@@ -240,20 +229,58 @@ export const H2BacktestPanel: React.FC = () => {
         verdict={overview?.verdict}
       />
 
-      {/* 最新交易日研究买点扫描 & 个股盈亏排行 */}
-      <H2LatestSignalsCard
-        latestSignals={overview?.latestSignals || []}
-        stockRankings={overview?.stockRankings || []}
-        dataEndDate={overview?.dataEndDate}
-        variantKey={filter.variantKey || overview?.currentVariantKey}
-        selectedCode={selectedTrade?.code}
-        onSelectLatestSignal={handleSelectLatestSignal}
-        onSelectRankStock={handleSelectRankStock}
-      />
+      {/* 趋势与埋伏轻量催化日历与板块生命周期身位 */}
+      <H2CatalystCalendarCard sector={filter.sector} />
 
-      {/* 主体联动区：个股买点明细 (左) + K 线复盘图 (右) */}
-      <Row gutter={16}>
-        <Col xs={24} lg={11}>
+      {/* 个股 K 线复盘 · 研究买点 (B) 与退出卖点 (S)（通栏宽屏复盘，联动选股与明细） */}
+      <Card
+        title={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ width: 3, height: 13, background: 'var(--accent)', borderRadius: 2 }} />
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+                个股 K 线复盘 · 研究买点 (B) 与退出卖点 (S)
+              </span>
+            </div>
+            {selectedTrade && (
+              <Tag color="geekblue" style={{ margin: 0 }}>
+                {selectedTrade.name} ({selectedTrade.code})
+              </Tag>
+            )}
+          </div>
+        }
+        size="small"
+        style={{
+          background: 'var(--panel)',
+          borderColor: 'var(--border-soft)',
+          borderRadius: 'var(--radius)',
+        }}
+      >
+        <Spin spinning={chartLoading} wrapperClassName="h2-kline-spin">
+          {chartData ? (
+            <H2StockKLineChart
+              bars={chartData.bars}
+              code={selectedTrade?.code || chartData.code}
+              name={selectedTrade?.name || chartData.name}
+              entryDate={selectedTrade?.entryDate}
+              exitDate={selectedTrade?.exitDate}
+              entryPrice={selectedTrade?.entryPrice}
+              exitPrice={selectedTrade?.exitPrice}
+              pnlYuan={selectedTrade?.pnlYuan}
+              netReturn={selectedTrade?.netReturn}
+              reason={selectedTrade?.reason}
+            />
+          ) : (
+            <div style={{ color: 'var(--text-dim)', padding: 48, textAlign: 'center' }}>
+              请在下方最新买点或交易列表中选择记录查看 K 线复盘
+            </div>
+          )}
+        </Spin>
+      </Card>
+
+      {/* 选股与交易明细双列对齐：左列为个股逐笔买卖点清单，右列为最新交易日买点与排行 */}
+      <Row gutter={[16, 16]}>
+        <Col xs={24} lg={12}>
           <H2TradesTable
             trades={overview?.trades || []}
             selectedTrade={selectedTrade}
@@ -261,53 +288,38 @@ export const H2BacktestPanel: React.FC = () => {
           />
         </Col>
 
-        {/* 右侧：纯 SVG K 线买卖点复盘图 */}
-        <Col xs={24} lg={13}>
-          <Card
-            title={
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 13, fontWeight: 600 }}>个股 K 线复盘 · 研究买点 (B) 与退出卖点 (S)</span>
-                {selectedTrade && (
-                  <Tag color="geekblue" style={{ margin: 0 }}>
-                    {selectedTrade.name} ({selectedTrade.code})
-                  </Tag>
-                )}
-              </div>
-            }
-            size="small"
-            style={{ background: '#1f1f1f', borderColor: '#303030' }}
-          >
-            <Spin spinning={chartLoading}>
-              {chartData ? (
-                <H2StockKLineChart
-                  bars={chartData.bars}
-                  code={selectedTrade?.code || chartData.code}
-                  name={selectedTrade?.name || chartData.name}
-                  entryDate={selectedTrade?.entryDate}
-                  exitDate={selectedTrade?.exitDate}
-                  entryPrice={selectedTrade?.entryPrice}
-                  exitPrice={selectedTrade?.exitPrice}
-                  pnlYuan={selectedTrade?.pnlYuan}
-                  netReturn={selectedTrade?.netReturn}
-                  reason={selectedTrade?.reason}
-                />
-              ) : (
-                <div style={{ color: '#888', padding: 48, textAlign: 'center' }}>
-                  请在上方最新买点或左侧交易列表选择记录查看 K 线复盘
-                </div>
-              )}
-            </Spin>
-          </Card>
+        <Col xs={24} lg={12}>
+          <H2LatestSignalsCard
+            latestSignals={overview?.latestSignals || []}
+            stockRankings={overview?.stockRankings || []}
+            dataEndDate={overview?.dataEndDate}
+            variantKey={filter.variantKey || overview?.currentVariantKey}
+            selectedCode={selectedTrade?.code}
+            onSelectLatestSignal={handleSelectLatestSignal}
+            onSelectRankStock={handleSelectRankStock}
+          />
         </Col>
       </Row>
 
-      {/* 组合整体回测效果汇总区 */}
-      <Row gutter={16}>
+      {/* 组合整体回测效果汇总区 (左 12 + 右 12 对称两列，与上方纵向中线严格对齐) */}
+      <Row gutter={[16, 16]}>
         <Col xs={24} lg={12}>
           <Card
-            title={<span style={{ fontSize: 13, fontWeight: 600 }}>组合按日净值曲线（所选策略 vs 基准追强）</span>}
+            title={
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 3, height: 13, background: 'var(--accent)', borderRadius: 2 }} />
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+                  组合按日净值曲线（所选策略 vs 基准追强）
+                </span>
+              </div>
+            }
             size="small"
-            style={{ background: '#1f1f1f', borderColor: '#303030' }}
+            style={{
+              background: 'var(--panel)',
+              borderColor: 'var(--border-soft)',
+              borderRadius: 'var(--radius)',
+              height: '100%',
+            }}
           >
             {overview?.equityCurves && (
               <H2EquityComparisonChart
@@ -322,9 +334,21 @@ export const H2BacktestPanel: React.FC = () => {
 
         <Col xs={24} lg={12}>
           <Card
-            title={<span style={{ fontSize: 13, fontWeight: 600 }}>{overview?.sectorName || ''} · 6 组策略变体横向对比</span>}
+            title={
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 3, height: 13, background: 'var(--accent)', borderRadius: 2 }} />
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+                  {overview?.sectorName || ''} · 6 组策略变体横向对比
+                </span>
+              </div>
+            }
             size="small"
-            style={{ background: '#1f1f1f', borderColor: '#303030' }}
+            style={{
+              background: 'var(--panel)',
+              borderColor: 'var(--border-soft)',
+              borderRadius: 'var(--radius)',
+              height: '100%',
+            }}
           >
             <Table
               size="small"
@@ -335,40 +359,32 @@ export const H2BacktestPanel: React.FC = () => {
               rowClassName={(record) => (record.variantKey === (filter.variantKey || overview?.currentVariantKey) ? 'ant-table-row-selected' : '')}
               columns={[
                 {
-                  title: '策略变体',
+                  title: '策略变体 (中英对照)',
                   dataIndex: 'variantKey',
                   key: 'variantKey',
                   render: (k: string) => (
-                    <Text strong style={{ color: k === (filter.variantKey || overview?.currentVariantKey) ? '#1890ff' : '#ddd', fontSize: 11 }}>
-                      {k}
-                    </Text>
+                    <span style={{ color: k === (filter.variantKey || overview?.currentVariantKey) ? 'var(--accent)' : 'var(--text)', fontSize: 11, fontWeight: 600 }}>
+                      {formatH2VariantKey(k)}
+                    </span>
                   ),
                 },
-                { title: '笔数', dataIndex: 'trades', key: 'trades', align: 'right', width: 60 },
-                { title: '胜率', dataIndex: 'winRatePct', key: 'winRatePct', align: 'right', width: 65, render: (v: number) => `${v}%` },
-                { title: 'PF', dataIndex: 'profitFactor', key: 'profitFactor', align: 'right', width: 55 },
+                { title: '笔数', dataIndex: 'trades', key: 'trades', align: 'right', width: 55, render: (v: number) => <span className="num">{v}</span> },
+                { title: '胜率', dataIndex: 'winRatePct', key: 'winRatePct', align: 'right', width: 60, render: (v: number) => <span className="num">{v}%</span> },
+                { title: 'PF', dataIndex: 'profitFactor', key: 'profitFactor', align: 'right', width: 50, render: (v: number) => <span className="num">{v}</span> },
                 {
                   title: '10bps净利',
                   dataIndex: 'netPnlYuan',
                   key: 'netPnlYuan',
                   align: 'right',
-                  render: (v: number) => (
-                    <span style={{ color: v >= 0 ? '#ff4d4f' : '#52c41a', fontWeight: 600 }}>
-                      {v >= 0 ? `+${v}` : v}
-                    </span>
-                  ),
+                  render: (v: number) => <span className="num" style={{ color: v >= 0 ? 'var(--up)' : 'var(--down)', fontWeight: 600 }}>{v >= 0 ? `+${v}` : v}</span>,
                 },
                 {
                   title: '稳健性',
                   dataIndex: 'robustnessPassed',
                   key: 'robustnessPassed',
                   align: 'center',
-                  width: 70,
-                  render: (pass: boolean) => (
-                    <Tag color={pass ? 'green' : 'red'} style={{ margin: 0, fontSize: 10 }}>
-                      {pass ? 'PASS' : 'FAIL'}
-                    </Tag>
-                  ),
+                  width: 65,
+                  render: (pass: boolean) => <span className={`tag ${pass ? 'tag-pass' : 'tag-fail'}`} style={{ fontSize: 11 }}>{pass ? 'PASS' : 'FAIL'}</span>,
                 },
               ]}
             />

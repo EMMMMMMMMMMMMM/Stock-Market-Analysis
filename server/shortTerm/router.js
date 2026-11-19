@@ -7,6 +7,7 @@ const express = require('express');
 const crypto = require('crypto');
 const repo = require('./repository');
 const h2Service = require('./h2BacktestService');
+const catalystService = require('./catalystCalendarService');
 
 const router = express.Router();
 
@@ -235,6 +236,16 @@ router.get('/api/short-term/h2/stock-chart', (req, res) => {
     return sendOk(res, data, { code, entryDate, exitDate });
   } catch (err) {
     return sendErr(res, 500, 'H2_CHART_ERROR', err.message, true, { code });
+  }
+});
+
+router.get('/api/short-term/h2/catalyst-calendar', (req, res) => {
+  const sector = req.query.sector ? String(req.query.sector) : 'tech';
+  try {
+    const data = catalystService.getH2CatalystCalendar({ sector });
+    return sendOk(res, data, { sector }, data.available ? 'complete' : 'partial');
+  } catch (err) {
+    return sendErr(res, 500, 'H2_CALENDAR_ERROR', err.message, true, { sector });
   }
 });
 

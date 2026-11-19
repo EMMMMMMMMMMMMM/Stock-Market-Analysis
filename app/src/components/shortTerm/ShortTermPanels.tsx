@@ -1,4 +1,15 @@
-import { Alert, Card, Col, Descriptions, Row, Space, Statistic, Table, Tag, Typography } from 'antd';
+/**
+ * 短线影子监控区块面板组件（单文件 <= 400 行，纯中文注释）
+ * 全面接入全站设计系统：var(--panel) / var(--border-soft) / .tag / .num / 涨跌色
+ * 包含：
+ * 1. DataStatusSection: 数据底座与前向快照状态
+ * 2. CandidatesAndEvidenceSection: 每日候选池与规则证据
+ * 3. AccountAndOrdersSection: 模拟账户资金、T+1库存与委托流水
+ * 4. OutcomesAndVerdictSection: 模拟回测评估结果与自动裁定
+ */
+
+import React from 'react';
+import { Alert, Card, Col, Descriptions, Row, Space, Statistic, Table } from 'antd';
 import type { CoverageData, CandidatesResponseData } from '../../api/shortTerm';
 import type {
   ShortTermAccountDetail,
@@ -9,8 +20,13 @@ import type {
   ShortTermStatusData,
 } from '../../core/shortTerm/types';
 
-const { Text } = Typography;
+const panelCardStyle: React.CSSProperties = {
+  background: 'var(--panel)',
+  borderColor: 'var(--border-soft)',
+  borderRadius: 'var(--radius)',
+};
 
+/** 1. 数据底座与闸门状态卡片 */
 export function DataStatusSection({
   status,
   coverage,
@@ -19,31 +35,66 @@ export function DataStatusSection({
   coverage: CoverageData | null;
 }) {
   return (
-    <Card size="small" title="1. 数据底座与闸门状态（隔离试点模式）">
+    <Card
+      size="small"
+      style={panelCardStyle}
+      title={
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+          1. 数据底座与闸门状态（隔离试点模式）
+        </span>
+      }
+    >
       <Row gutter={[16, 12]}>
         <Col xs={12} sm={6}>
-          <Statistic title="股票池覆盖" value={status?.marketPoolStocks ?? 0} suffix="只" />
+          <Statistic
+            title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>股票池覆盖</span>}
+            value={status?.marketPoolStocks ?? 0}
+            suffix="只"
+            valueStyle={{ fontSize: 18, color: 'var(--text)' }}
+            className="num"
+          />
         </Col>
         <Col xs={12} sm={6}>
-          <Statistic title="最新行情日期" value={status?.latestMarketDate || '-'} />
+          <Statistic
+            title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>最新行情日期</span>}
+            value={status?.latestMarketDate || '-'}
+            valueStyle={{ fontSize: 18, color: 'var(--text)' }}
+            className="num"
+          />
         </Col>
         <Col xs={12} sm={6}>
-          <Statistic title="当日日线覆盖" value={coverage?.dailyStocks ?? 0} suffix="只" />
+          <Statistic
+            title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>当日日线覆盖</span>}
+            value={coverage?.dailyStocks ?? 0}
+            suffix="只"
+            valueStyle={{ fontSize: 18, color: 'var(--text)' }}
+            className="num"
+          />
         </Col>
         <Col xs={12} sm={6}>
-          <Statistic title="公告证据累计" value={coverage?.eventsUpToDate ?? 0} suffix="条" />
+          <Statistic
+            title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>公告证据累计</span>}
+            value={coverage?.eventsUpToDate ?? 0}
+            suffix="条"
+            valueStyle={{ fontSize: 18, color: 'var(--text)' }}
+            className="num"
+          />
         </Col>
       </Row>
+
       <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <Tag color={status?.marketPilotConnected ? 'green' : 'red'}>
+        <span className={`tag ${status?.marketPilotConnected ? 'tag-pass' : 'tag-fail'}`}>
           试点市场库：{status?.marketPilotConnected ? '已连接' : '未连接'}
-        </Tag>
-        <Tag color="blue">1m 实盘执行：未放行 (试点研究)</Tag>
-        <Tag color={coverage?.quality === 'complete' ? 'green' : 'orange'}>
+        </span>
+        <span className="tag tag-accent">1m 实盘执行：未放行 (试点研究)</span>
+        <span className={`tag ${coverage?.quality === 'complete' ? 'tag-pass' : 'tag-warn'}`}>
           当日质量：{coverage?.quality || 'unknown'}
-        </Tag>
-        <Tag color="default">G0/G1/G2：{status?.gates.g0} / {status?.gates.g1} / {status?.gates.g2}</Tag>
+        </span>
+        <span className="tag tag-neutral">
+          G0/G1/G2：{status?.gates.g0} / {status?.gates.g1} / {status?.gates.g2}
+        </span>
       </div>
+
       {coverage?.missingReasons?.length ? (
         <Alert
           type="info"
@@ -56,6 +107,7 @@ export function DataStatusSection({
   );
 }
 
+/** 2. 每日候选与消息证据卡片 */
 export function CandidatesAndEvidenceSection({
   candidates,
   onSelectStock,
@@ -71,8 +123,8 @@ export function CandidatesAndEvidenceSection({
         const code6 = r.securityId.replace(/^(SH|SZ)\./, '');
         return (
           <Space size={6}>
-            <a onClick={() => onSelectStock(code6)}>{r.name}</a>
-            <Text type="secondary" style={{ fontSize: 12 }}>{r.securityId}</Text>
+            <a onClick={() => onSelectStock(code6)} style={{ fontWeight: 600 }}>{r.name}</a>
+            <span className="num" style={{ fontSize: 11, color: 'var(--text-dim)' }}>{r.securityId}</span>
           </Space>
         );
       },
@@ -80,40 +132,61 @@ export function CandidatesAndEvidenceSection({
     {
       title: '入选',
       dataIndex: 'eligible',
-      width: 90,
+      width: 95,
       render: (v: boolean, r: ShortTermCandidateItem) =>
-        v ? <Tag color="green">#{r.rank} 入选</Tag> : <Tag>排除</Tag>,
+        v ? <span className="tag tag-pass">#{r.rank} 入选</span> : <span className="tag tag-neutral">排除</span>,
     },
     {
       title: 'MA20趋势',
       dataIndex: 'ma20Pass',
       width: 115,
       render: (v: boolean | null | undefined, r: ShortTermCandidateItem) => {
-        if (v === null || v === undefined) return <Tag>-</Tag>;
+        if (v === null || v === undefined) return <span className="tag tag-neutral">-</span>;
         return (
           <div>
-            <Tag color={v ? 'green' : 'volcano'}>{v ? '通过' : '走弱'}</Tag>
-            {r.ma20Yuan ? <div style={{ fontSize: 11, color: 'var(--text-faint)' }}>MA20: {r.ma20Yuan}</div> : null}
+            <span className={`tag ${v ? 'tag-pass' : 'tag-fail'}`}>{v ? '通过' : '走弱'}</span>
+            {r.ma20Yuan ? <div className="num" style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 2 }}>MA20: {r.ma20Yuan}</div> : null}
           </div>
         );
       },
     },
-    { title: '收盘(元)', dataIndex: 'closeYuan', width: 90 },
+    {
+      title: '收盘(元)',
+      dataIndex: 'closeYuan',
+      width: 85,
+      render: (v: number) => <span className="num" style={{ fontWeight: 600 }}>¥{v}</span>,
+    },
     {
       title: '3日涨跌',
       dataIndex: 'ret3dPct',
       width: 95,
-      render: (v: number) => <Text type={v >= 0 ? 'danger' : 'success'}>{v.toFixed(2)}%</Text>,
+      render: (v: number) => (
+        <span className={`num ${v >= 0 ? 'up' : 'down'}`} style={{ fontWeight: 600 }}>
+          {v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2)}%
+        </span>
+      ),
     },
-    { title: '量比', dataIndex: 'volRatio', width: 75 },
-    { title: '振幅位置', dataIndex: 'closeInRangePos', width: 90 },
+    {
+      title: '量比',
+      dataIndex: 'volRatio',
+      width: 75,
+      render: (v: number) => <span className="num">{v}</span>,
+    },
+    {
+      title: '振幅位置',
+      dataIndex: 'closeInRangePos',
+      width: 90,
+      render: (v: number) => <span className="num">{v}</span>,
+    },
     {
       title: '板块与公告证据',
       dataIndex: 'latestNoticeTitle',
       render: (_: unknown, r: ShortTermCandidateItem) => (
         <div>
-          {r.boardName && <Tag color="cyan">{r.boardName}</Tag>}
-          {r.eventCount > 0 && <Tag color="purple">公告 {r.eventCount} 条</Tag>}
+          <Space size={4} style={{ marginBottom: 2 }}>
+            {r.boardName && <span className="tag tag-accent">{r.boardName}</span>}
+            {r.eventCount > 0 && <span className="tag tag-neutral">公告 {r.eventCount} 条</span>}
+          </Space>
           <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>
             {r.latestNoticeTitle || r.reasons.join('；')}
           </div>
@@ -125,20 +198,26 @@ export function CandidatesAndEvidenceSection({
   return (
     <Card
       size="small"
-      title={`2. 每日候选与消息证据（快照：${candidates?.snapshotId || '未生成'}，入选 ${candidates?.eligibleCount ?? 0} / ${candidates?.totalCount ?? 0}）`}
+      style={panelCardStyle}
+      title={
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+          2. 每日候选与消息证据（快照：{candidates?.snapshotId || '未生成'}，入选 {candidates?.eligibleCount ?? 0} / {candidates?.totalCount ?? 0}）
+        </span>
+      }
     >
       <Table
         rowKey={(r) => `${r.snapshotId}_${r.securityId}`}
         size="small"
         dataSource={candidates?.items || []}
         columns={columns}
-        pagination={{ pageSize: 8 }}
+        pagination={{ pageSize: 8, size: 'small' }}
         scroll={{ x: 760 }}
       />
     </Card>
   );
 }
 
+/** 3. 模拟账户与委托流水卡片 */
 export function AccountAndOrdersSection({
   account,
   orders,
@@ -149,27 +228,41 @@ export function AccountAndOrdersSection({
   return (
     <Row gutter={[16, 16]}>
       <Col xs={24} lg={10}>
-        <Card size="small" title="3. 模拟账户与 T+1 库存状态">
+        <Card
+          size="small"
+          style={{ ...panelCardStyle, height: '100%' }}
+          title={
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+              3. 模拟账户与 T+1 库存状态
+            </span>
+          }
+        >
           {account ? (
             <>
               <Descriptions size="small" column={2} bordered>
-                <Descriptions.Item label="账户净值">{account.navYuan.toLocaleString()} 元</Descriptions.Item>
-                <Descriptions.Item label="可用现金">{account.availableCashYuan.toLocaleString()} 元</Descriptions.Item>
-                <Descriptions.Item label="持仓市值">{account.marketValueYuan.toLocaleString()} 元</Descriptions.Item>
+                <Descriptions.Item label="账户净值">
+                  <span className="num" style={{ fontWeight: 600 }}>{account.navYuan.toLocaleString()} 元</span>
+                </Descriptions.Item>
+                <Descriptions.Item label="可用现金">
+                  <span className="num">{account.availableCashYuan.toLocaleString()} 元</span>
+                </Descriptions.Item>
+                <Descriptions.Item label="持仓市值">
+                  <span className="num">{account.marketValueYuan.toLocaleString()} 元</span>
+                </Descriptions.Item>
                 <Descriptions.Item label="高水位回撤">
-                  <Tag color={account.paused ? 'red' : 'blue'}>
+                  <span className={`tag ${account.paused ? 'tag-fail' : 'tag-accent'}`}>
                     {account.drawdownPct}% {account.paused ? '(已触发5%熔断)' : ''}
-                  </Tag>
+                  </span>
                 </Descriptions.Item>
                 <Descriptions.Item label="MA20大势过滤">
-                  <Tag color={account.enableMa20Filter ? 'green' : 'default'}>
+                  <span className={`tag ${account.enableMa20Filter ? 'tag-pass' : 'tag-neutral'}`}>
                     {account.enableMa20Filter ? '已开启' : '未开启'}
-                  </Tag>
+                  </span>
                 </Descriptions.Item>
                 <Descriptions.Item label="单笔止损阈值">
-                  <Tag color={account.stopLossPct ? 'purple' : 'default'}>
+                  <span className={`tag ${account.stopLossPct ? 'tag-warn' : 'tag-neutral'}`}>
                     {account.stopLossPct ? `-${account.stopLossPct}%` : '未设置'}
-                  </Tag>
+                  </span>
                 </Descriptions.Item>
               </Descriptions>
               <Table
@@ -181,37 +274,55 @@ export function AccountAndOrdersSection({
                 locale={{ emptyText: '当前期末空仓（已全部按期限平仓）' }}
                 columns={[
                   { title: '标的', dataIndex: 'name' },
-                  { title: '买入日', dataIndex: 'acquiredTradeDate' },
-                  { title: '持仓/可卖', render: (_, r) => `${r.qty} / ${r.sellableQty}` },
-                  { title: '浮盈(元)', dataIndex: 'unrealizedPnlYuan' },
+                  { title: '买入日', dataIndex: 'acquiredTradeDate', render: (d: string) => <span className="num">{d}</span> },
+                  { title: '持仓/可卖', render: (_, r) => <span className="num">{r.qty} / {r.sellableQty}</span> },
+                  {
+                    title: '浮盈(元)',
+                    dataIndex: 'unrealizedPnlYuan',
+                    render: (v: number) => (
+                      <span className={`num ${v >= 0 ? 'up' : 'down'}`} style={{ fontWeight: 600 }}>
+                        {v >= 0 ? `+${v}` : v}
+                      </span>
+                    ),
+                  },
                 ]}
               />
             </>
           ) : (
-            <Text type="secondary">暂无选中模拟运行账户</Text>
+            <div style={{ color: 'var(--text-dim)', padding: 24, textAlign: 'center' }}>
+              暂无选中模拟运行账户
+            </div>
           )}
         </Card>
       </Col>
       <Col xs={24} lg={14}>
-        <Card size="small" title={`4. 模拟委托与成交流水（最近 ${orders.length} 笔）`}>
+        <Card
+          size="small"
+          style={{ ...panelCardStyle, height: '100%' }}
+          title={
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+              4. 模拟委托与成交流水（最近 {orders.length} 笔）
+            </span>
+          }
+        >
           <Table
             rowKey="orderId"
             size="small"
             dataSource={orders}
-            pagination={{ pageSize: 6 }}
+            pagination={{ pageSize: 6, size: 'small' }}
             scroll={{ x: 640 }}
             columns={[
-              { title: '提交时间', dataIndex: 'submittedAt', width: 155, render: (v: string) => v.slice(0, 16).replace('T', ' ') },
+              { title: '提交时间', dataIndex: 'submittedAt', width: 140, render: (v: string) => <span className="num">{v.slice(0, 16).replace('T', ' ')}</span> },
               { title: '标的', dataIndex: 'name', width: 90 },
               {
                 title: '方向',
                 dataIndex: 'side',
                 width: 70,
-                render: (s: string) => <Tag color={s === 'BUY' ? 'red' : 'green'}>{s === 'BUY' ? '买入' : '卖出'}</Tag>,
+                render: (s: string) => <span className={`tag ${s === 'BUY' ? 'tag-up' : 'tag-down'}`}>{s === 'BUY' ? '买入' : '卖出'}</span>,
               },
-              { title: '数量', dataIndex: 'filledQty', width: 75 },
-              { title: '成交价', dataIndex: 'avgFillPriceYuan', width: 85 },
-              { title: '税费(元)', dataIndex: 'feeYuan', width: 80 },
+              { title: '数量', dataIndex: 'filledQty', width: 75, render: (v: number) => <span className="num">{v}</span> },
+              { title: '成交价', dataIndex: 'avgFillPriceYuan', width: 85, render: (v: number) => <span className="num">¥{v}</span> },
+              { title: '税费(元)', dataIndex: 'feeYuan', width: 80, render: (v: number) => <span className="num">{v}</span> },
               { title: '原因', dataIndex: 'reason' },
             ]}
           />
@@ -221,6 +332,7 @@ export function AccountAndOrdersSection({
   );
 }
 
+/** 4. 研究评估结果与自动裁定卡片 */
 export function OutcomesAndVerdictSection({
   outcomes,
   report,
@@ -229,48 +341,110 @@ export function OutcomesAndVerdictSection({
   report: ShortTermReportLatest | null;
 }) {
   return (
-    <Card size="small" title="5. 研究评估结果与自动裁定">
+    <Card
+      size="small"
+      style={panelCardStyle}
+      title={
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+          5. 研究评估结果与自动裁定
+        </span>
+      }
+    >
       {report ? (
         <Row gutter={[16, 12]} style={{ marginBottom: 12 }}>
-          <Col xs={12} sm={4}><Statistic title="总成交笔数" value={report.summary.totalTrades} /></Col>
-          <Col xs={12} sm={4}><Statistic title="胜率" value={report.summary.winRatePct} suffix="%" /></Col>
-          <Col xs={12} sm={4}><Statistic title="盈亏比(PF)" value={report.summary.profitFactor} /></Col>
-          <Col xs={12} sm={6}><Statistic title="扣费净盈亏" value={report.summary.totalNetPnlYuan} suffix="元" /></Col>
+          <Col xs={12} sm={4}>
+            <Statistic
+              title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>总成交笔数</span>}
+              value={report.summary.totalTrades}
+              valueStyle={{ fontSize: 18, color: 'var(--text)' }}
+              className="num"
+            />
+          </Col>
+          <Col xs={12} sm={4}>
+            <Statistic
+              title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>胜率</span>}
+              value={report.summary.winRatePct}
+              suffix="%"
+              valueStyle={{ fontSize: 18, color: 'var(--text)' }}
+              className="num"
+            />
+          </Col>
+          <Col xs={12} sm={4}>
+            <Statistic
+              title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>盈亏比(PF)</span>}
+              value={report.summary.profitFactor}
+              valueStyle={{ fontSize: 18, color: 'var(--warn)' }}
+              className="num"
+            />
+          </Col>
+          <Col xs={12} sm={6}>
+            <Statistic
+              title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>扣费净盈亏</span>}
+              value={report.summary.totalNetPnlYuan}
+              suffix="元"
+              valueStyle={{
+                fontSize: 18,
+                color: report.summary.totalNetPnlYuan >= 0 ? 'var(--up)' : 'var(--down)',
+              }}
+              className="num"
+            />
+          </Col>
           <Col xs={24} sm={6}>
-            <div style={{ fontSize: 12, color: 'var(--text-faint)', marginBottom: 4 }}>研究裁定结论</div>
-            <Tag color={report.verdict === 'candidate' ? 'green' : 'orange'} style={{ fontSize: 14, padding: '2px 10px' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>研究裁定结论</div>
+            <span
+              className={`tag ${report.verdict === 'candidate' ? 'tag-pass' : 'tag-warn'}`}
+              style={{ fontSize: 13, padding: '3px 10px' }}
+            >
               {report.verdict}
-            </Tag>
+            </span>
           </Col>
         </Row>
       ) : null}
+
       {report?.checks?.length ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           {report.checks.map((c) => (
-            <Tag key={c.key} color={c.passed ? 'green' : 'volcano'}>
+            <span key={c.key} className={`tag ${c.passed ? 'tag-pass' : 'tag-fail'}`}>
               {c.passed ? '✓' : '✗'} {c.label}：{c.detail}
-            </Tag>
+            </span>
           ))}
         </div>
       ) : null}
+
       <Table
         rowKey="outcomeId"
         size="small"
         dataSource={outcomes}
-        pagination={{ pageSize: 6 }}
+        pagination={{ pageSize: 6, size: 'small' }}
         columns={[
-          { title: '平仓日', dataIndex: 'tradeDate', width: 110 },
-          { title: '标的', dataIndex: 'securityId', width: 110 },
-          { title: '期限', dataIndex: 'horizon', width: 70, render: (h: number) => `T+${h}` },
-          { title: '口径', dataIndex: 'basis', width: 130 },
+          { title: '平仓日', dataIndex: 'tradeDate', width: 105, render: (d: string) => <span className="num">{d}</span> },
+          { title: '标的', dataIndex: 'securityId', width: 110, render: (s: string) => <span className="num">{s}</span> },
+          { title: '期限', dataIndex: 'horizon', width: 65, render: (h: number) => <span className="num">T+{h}</span> },
+          { title: '口径', dataIndex: 'basis', width: 120 },
           {
             title: '净收益率',
             dataIndex: 'netReturnPct',
-            width: 100,
-            render: (v: number | null) => v === null ? '-' : <Text type={v > 0 ? 'danger' : 'success'}>{v.toFixed(2)}%</Text>,
+            width: 95,
+            render: (v: number | null) =>
+              v === null ? (
+                '-'
+              ) : (
+                <span className={`num ${v >= 0 ? 'up' : 'down'}`} style={{ fontWeight: 600 }}>
+                  {v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2)}%
+                </span>
+              ),
           },
-          { title: '净盈亏(元)', dataIndex: 'netPnlYuan', width: 110 },
-          { title: '状态', dataIndex: 'status', width: 90 },
+          {
+            title: '净盈亏(元)',
+            dataIndex: 'netPnlYuan',
+            width: 105,
+            render: (pnl: number) => (
+              <span className={`num ${pnl >= 0 ? 'up' : 'down'}`} style={{ fontWeight: 600 }}>
+                {pnl >= 0 ? `+${pnl}` : pnl}
+              </span>
+            ),
+          },
+          { title: '状态', dataIndex: 'status', width: 85 },
         ]}
       />
     </Card>

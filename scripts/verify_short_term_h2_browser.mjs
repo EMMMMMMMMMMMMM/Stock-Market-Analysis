@@ -3,12 +3,13 @@
  * 严格验证：
  * 1. 验证 /short-term 页面加载，切换至「个股买点与回测复盘」Tab；
  * 2. 验证切换行业仅触发 1 次 /api/short-term/h2/overview 请求（防重复请求断言）；
- * 3. 验证「最新交易日研究买点 / 个股盈亏排行」卡片正常渲染；
- * 4. 验证点击最新买点联动右侧纯 SVG K 线（含 B 点），且无重叠报错；
- * 5. 验证底部纯 SVG 净值曲线与 6 组策略变体横向对比表；
- * 6. 控制台零报错断言 (console.error = 0, pageerror = 0)；
- * 7. 保存验收截图至 artifacts/short_term/h2_backtest_panel_verified.png；
- * 8. 纯中文注释，单文件严格 <= 400 行。
+ * 3. 验证「行业池正下方机器判定」为轻量紧凑深色金融条（含胜率、PF与推荐变体）；
+ * 4. 验证点击最新买点联动 K 线（含 B 点），且 K 线在宽屏下彻底自适应拉伸撑满（宽度 > 1000px）；
+ * 5. 验证左右两列（逐笔买卖与最新买点/排行）高度严格对齐（480px）；
+ * 6. 验证左右两边表格分页器位于同一水平线（Y 轴位置偏差 <= 2px），零遮挡且滚动顺畅；
+ * 7. 控制台零报错断言 (console.error = 0, pageerror = 0)；
+ * 8. 保存验收截图至 artifacts/short_term/h2_backtest_panel_verified.png；
+ * 9. 纯中文注释，单文件严格 <= 350 行。
  */
 
 import http from 'node:http';
@@ -20,8 +21,24 @@ import { verifyProtectedHashes } from './verify_data_foundation_p0.mjs';
 
 const rootDir = process.cwd();
 const baselinePath = path.join(rootDir, 'backtest', 'output_foundation_p0_baseline', 'protected_hashes_baseline.json');
-const chromePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const screenshotPath = path.join(rootDir, 'artifacts', 'short_term', 'h2_backtest_panel_verified.png');
+
+function getBrowserExecutablePath() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium-browser',
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return null;
+}
 
 function findFreePort(startPort = 4400) {
   return new Promise((resolve) => {
@@ -113,13 +130,13 @@ async function main() {
 
   try {
     browser = await puppeteer.launch({
-      executablePath: chromePath,
+      executablePath: getBrowserExecutablePath(),
       headless: true,
       args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
     });
 
     const page = await browser.newPage();
-    await page.setViewport({ width: 1440, height: 1180 });
+    await page.setViewport({ width: 1440, height: 1200 });
 
     page.on('pageerror', (err) => {
       errors.push(`PageError: ${err.message}`);
@@ -133,7 +150,6 @@ async function main() {
       }
     });
 
-    // 监听网络请求以统计切换行业请求次数
     let overviewRequests = [];
     page.on('request', (req) => {
       if (req.url().includes('/api/short-term/h2/overview')) {
@@ -163,18 +179,20 @@ async function main() {
     const checks = {
       hasH2Tab: pageContent.includes('个股买点与回测复盘'),
       hasSectorTech: pageContent.includes('科技池 (动量优于埋伏)'),
-      hasVerdict: pageContent.includes('预注册机器判定结论'),
+      hasVerdict: pageContent.includes('机器判定'),
       hasMetricsCard: pageContent.includes('3万本金净盈亏') && pageContent.includes('盈亏比 (PF)'),
-      hasLatestCard: pageContent.includes('最新交易日研究买点') || pageContent.includes('研究买点 · 非周 K 生产 B 信号'),
+      hasCatalystRadar: pageContent.includes('趋势与埋伏催化雷达') && pageContent.includes('板块生命周期身位状态机'),
+      hasLatestCard: pageContent.includes('最新买点扫描 & 个股盈亏排行'),
       hasTradeList: pageContent.includes('个股逐笔买卖点清单'),
       hasKLineHeader: pageContent.includes('个股 K 线复盘 · 研究买点 (B) 与退出卖点 (S)'),
       hasEquityCurve: pageContent.includes('组合按日净值曲线'),
       hasVariantComparison: pageContent.includes('6 组策略变体横向对比'),
+      noYellowAlert: !pageContent.includes('ant-alert-warning'),
     };
 
     console.log('核心元素检查结果:', checks);
     for (const [key, ok] of Object.entries(checks)) {
-      if (!ok) throw new Error(`界面缺少核心区块: ${key}`);
+      if (!ok) throw new Error(`界面缺少核心区块或包含旧样式: ${key}`);
     }
 
     // 6. 验证防重复请求：切换行业仅触发 1 次 overview 请求
@@ -187,7 +205,6 @@ async function main() {
     });
     await new Promise((resolve) => setTimeout(resolve, 1500));
 
-    console.log(`银行池切换触发 overview 请求次数: ${overviewRequests.length}`);
     if (overviewRequests.length !== 1) {
       throw new Error(`切行业重复请求！期望 1 次，实际触发 ${overviewRequests.length} 次`);
     }
@@ -201,65 +218,116 @@ async function main() {
     });
     await new Promise((resolve) => setTimeout(resolve, 1500));
 
-    console.log(`科技池切换触发 overview 请求次数: ${overviewRequests.length}`);
     if (overviewRequests.length !== 1) {
       throw new Error(`切回科技池重复请求！期望 1 次，实际触发 ${overviewRequests.length} 次`);
     }
 
-    // 7. 测试最新买点卡片联动 K 线（若有最新买点点击联动，验证 SVG 渲染及 B 点）
-    console.log('测试最新买点卡片交互与 K 线渲染...');
-    const latestClicked = await page.evaluate(() => {
+    // 7. 测试最新买点卡片交互与 K 线全宽拉满
+    console.log('测试最新买点卡片交互与 K 线拉满宽度...');
+    await page.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('button'));
-      const viewKBtn = btns.find((b) => b.textContent.includes('查看 K 线'));
-      if (viewKBtn) {
-        viewKBtn.click();
-        return true;
-      }
-      return false;
+      const viewKBtn = btns.find((b) => b.textContent.includes('K线') || b.textContent.includes('查看 K 线'));
+      if (viewKBtn) viewKBtn.click();
     });
+    await new Promise((resolve) => setTimeout(resolve, 1200));
 
-    if (latestClicked) {
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-    }
-
-    // 8. 验证纯 SVG K 线图与 B 标记正常渲染且无重叠
-    const svgInspection = await page.evaluate(() => {
+    const klineCheck = await page.evaluate(() => {
       const svgs = Array.from(document.querySelectorAll('svg'));
-      let hasBMarker = false;
-      let candleCount = 0;
-
       for (const svg of svgs) {
         const textElements = Array.from(svg.querySelectorAll('text')).map((t) => t.textContent.trim());
         if (textElements.includes('B')) {
-          hasBMarker = true;
-          candleCount = svg.querySelectorAll('rect').length;
-          break;
+          const rect = svg.getBoundingClientRect();
+          return {
+            hasBMarker: true,
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            candleCount: svg.querySelectorAll('rect').length,
+          };
         }
       }
-
-      return { hasBMarker, candleCount, totalSvgCount: svgs.length };
+      return { hasBMarker: false, width: 0, height: 0, candleCount: 0 };
     });
 
-    console.log('纯 SVG K 线复盘检查:', svgInspection);
-    if (!svgInspection.hasBMarker) {
-      throw new Error(`SVG K 线复盘图未渲染 B 研究买点: ${JSON.stringify(svgInspection)}`);
+    console.log('K 线图渲染断言:', klineCheck);
+    if (!klineCheck.hasBMarker) {
+      throw new Error('K 线图中未发现 B 研究买点');
+    }
+    if (klineCheck.width < 1000) {
+      throw new Error(`K 线图未铺满宽度！期望 >= 1000px，实际仅为 ${klineCheck.width}px`);
     }
 
-    // 9. 测试切换「个股盈亏排行」Tab
-    console.log('测试切换最新买点卡片到「个股盈亏排行」Tab...');
-    await page.evaluate(() => {
-      const tabs = Array.from(document.querySelectorAll('.ant-tabs-tab-btn'));
-      const rankTab = tabs.find((t) => t.textContent.includes('个股盈亏排行'));
-      if (rankTab) rankTab.click();
+    // 8. 验证 6 个指标卡高度统一（88px）及左右两列卡片高度严格对齐（520px）
+    console.log('验证 6 个指标卡等高 (88px) 与左右两列卡片等高 (520px)...');
+    const metricHeights = await page.evaluate(() => {
+      const stats = Array.from(document.querySelectorAll('.ant-statistic'));
+      return stats.map((s) => Math.round(s.closest('.ant-card')?.getBoundingClientRect().height || 0));
     });
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    console.log('6 个核心指标卡高度:', metricHeights);
+    if (metricHeights.some((h) => Math.abs(h - 88) > 2)) {
+      throw new Error(`指标卡高度不统一: ${JSON.stringify(metricHeights)}`);
+    }
 
-    // 截图保存
+    const cardHeightsBefore = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll('.ant-card'));
+      const tradeCard = cards.find((c) => c.textContent.includes('个股逐笔买卖点清单'));
+      const latestCard = cards.find((c) => c.textContent.includes('最新买点扫描 & 个股盈亏排行'));
+      return {
+        tradeCardHeight: tradeCard ? Math.round(tradeCard.getBoundingClientRect().height) : 0,
+        latestCardHeight: latestCard ? Math.round(latestCard.getBoundingClientRect().height) : 0,
+      };
+    });
+
+    console.log('初始左右卡片高度:', cardHeightsBefore);
+    if (Math.abs(cardHeightsBefore.tradeCardHeight - cardHeightsBefore.latestCardHeight) > 2) {
+      throw new Error(`左右两列卡片高度不对称: ${JSON.stringify(cardHeightsBefore)}`);
+    }
+
+    // 点击切换「盈亏排行」单选按钮
+    console.log('切换到「盈亏排行」单选按钮并复查高度与分页器对齐...');
+    await page.evaluate(() => {
+      const radios = Array.from(document.querySelectorAll('.ant-radio-button-wrapper'));
+      const rankRadio = radios.find((r) => r.textContent.includes('盈亏排行'));
+      if (rankRadio) rankRadio.click();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    const cardHeightsAfter = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll('.ant-card'));
+      const latestCard = cards.find((c) => c.textContent.includes('最新买点扫描 & 个股盈亏排行'));
+      return latestCard ? Math.round(latestCard.getBoundingClientRect().height) : 0;
+    });
+
+    console.log('切换后右侧卡片高度:', cardHeightsAfter);
+    if (Math.abs(cardHeightsAfter - cardHeightsBefore.latestCardHeight) > 2) {
+      throw new Error(`切换单选发生高度抖动！之前: ${cardHeightsBefore.latestCardHeight}px, 之后: ${cardHeightsAfter}px`);
+    }
+
+    // 9. 验证左右两边表格分页器位于同一水平线（Top 绝对偏差 <= 2px）
+    const paginationAlignment = await page.evaluate(() => {
+      const paginations = Array.from(document.querySelectorAll('.ant-pagination'));
+      if (paginations.length >= 2) {
+        const top0 = Math.round(paginations[0].getBoundingClientRect().top);
+        const top1 = Math.round(paginations[1].getBoundingClientRect().top);
+        return {
+          leftTop: top0,
+          rightTop: top1,
+          diff: Math.abs(top0 - top1),
+        };
+      }
+      return null;
+    });
+
+    console.log('左右两边分页器水平对齐检查:', paginationAlignment);
+    if (!paginationAlignment || paginationAlignment.diff > 2) {
+      throw new Error(`左右两边分页器不在同一水平线上！检查结果: ${JSON.stringify(paginationAlignment)}`);
+    }
+
+    // 10. 截图保存
     fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
     await page.screenshot({ path: screenshotPath, fullPage: true });
     console.log(`端到端验收截图已保存: ${screenshotPath}`);
 
-    // 10. 控制台零报错断言
+    // 11. 控制台零报错断言
     console.log(`控制台与页面报错数: ${errors.length}`);
     if (errors.length > 0) {
       console.error('发现未预期报错:', errors);
@@ -270,8 +338,10 @@ async function main() {
     return {
       success: true,
       checks,
-      overviewSingleRequestPassed: true,
-      svgInspection,
+      klineCheck,
+      cardHeightsBefore,
+      cardHeightsAfter,
+      paginationAlignment,
       screenshotPath,
       errorsCount: errors.length,
     };

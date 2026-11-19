@@ -230,8 +230,9 @@ function execSql(dbPath, sql) {
 
 function queryJson(dbPath, sql) {
   if (!fs.existsSync(dbPath)) return [];
+  const nullDevice = process.platform === 'win32' ? 'NUL' : '/dev/null';
   const raw = execFileSync('sqlite3', [
-    '-cmd', '.output /dev/null',
+    '-cmd', `.output ${nullDevice}`,
     '-cmd', 'PRAGMA busy_timeout = 5000;',
     '-cmd', 'PRAGMA foreign_keys = ON;',
     '-cmd', '.output stdout',
