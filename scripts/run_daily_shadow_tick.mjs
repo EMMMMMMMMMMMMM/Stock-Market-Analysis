@@ -16,6 +16,7 @@ const require = createRequire(import.meta.url);
 const { runSchedulerTick } = require('../server/shortTerm/scheduler.js');
 const { runPaperSimulation } = require('../server/shortTerm/paperEngine.js');
 const { resolvePaths } = require('../server/shortTerm/repository.js');
+const { getShanghaiDateStr } = require('../server/shortTerm/dailyIngestService.js');
 
 export async function runDailyShadowTick(options = {}) {
   const rootDir = process.cwd();
@@ -30,28 +31,34 @@ export async function runDailyShadowTick(options = {}) {
     throw new Error('受保护基线发生篡改');
   }
 
-  // 2. 调度执行 20:00 截断（带自动增量拉数与 st_jobs 幂等锁）
-  const tradeDate = options.tradeDate || '2026-11-18';
+  // 2. 调度执行 20:00 截断（带自动后复权增量拉数、断层回补与 st_jobs 幂等锁）
+  const tradeDate = options.tradeDate || getShanghaiDateStr();
   const tickRes = await runSchedulerTick({
     ...paths,
     collectionEnabled: true,
     tradeDate,
     forceRun: true,
+    forceFetch: Boolean(options.forceFetch),
+    backfillLimit: Number(options.backfillLimit) || 60,
   });
 
   console.log('[20:00 截断调度执行结果]:', {
     ok: tickRes.ok,
     skipped: tickRes.skipped,
+    quality: tickRes.quality,
     tradeDate: tickRes.tradeDate,
-    snapshotId: tickRes.snapshotId,
+    snapshots: tickRes.snapshots,
   });
 
-  // 3. 推进前向影子账户跟踪（策略 C 与 H1）
+  // 3. 推进前向影子账户跟踪（策略 C 与 H1，区间延伸至最新 tradeDate）
+  const forwardStartDate = options.startDate || '2026-10-09';
   const simC = runPaperSimulation(paths.stDbPath, paths.marketDbPath, {
     variantId: 'STRAT_C_REBOUND',
     horizon: 5,
     enableMa20Filter: true,
-    phase: 'development',
+    phase: 'forward_pilot',
+    startDate: forwardStartDate,
+    endDate: tradeDate,
     runId: `forward_shadow_strat_c_h5_${tradeDate.replace(/-/g, '')}`,
   });
 
@@ -59,7 +66,9 @@ export async function runDailyShadowTick(options = {}) {
     variantId: 'H1_MOMENTUM',
     horizon: 1,
     enableMa20Filter: true,
-    phase: 'development',
+    phase: 'forward_pilot',
+    startDate: forwardStartDate,
+    endDate: tradeDate,
     runId: `forward_shadow_h1_h1_${tradeDate.replace(/-/g, '')}`,
   });
 
@@ -79,7 +88,10 @@ export async function runDailyShadowTick(options = {}) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runDailyShadowTick({ tradeDate: process.argv[2] || '2026-11-18' })
+  runDailyShadowTick({
+    tradeDate: process.argv[2] || getShanghaiDateStr(),
+    forceFetch: process.argv.includes('--force-fetch'),
+  })
     .then(() => process.exit(0))
     .catch((err) => {
       console.error('[前向影子跟踪推进失败]', err);

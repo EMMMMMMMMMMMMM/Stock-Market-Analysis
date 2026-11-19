@@ -42,15 +42,19 @@ async function collectEodMarketSnapshot(stDbPath, marketDbPath, options = {}) {
 
   const targetDate = options.tradeDate || getShanghaiDateStr();
 
-  // 1. 检查当天日线记录，若缺失或不足则自动触发增量拉取
+  // 1. 检查当天后复权日线记录，若缺失或不足则自动触发增量拉取与断层回补
   const countBefore = queryJson(
     marketDbPath,
-    `SELECT COUNT(DISTINCT instrument_id) AS c FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)};`,
+    `SELECT COUNT(DISTINCT instrument_id) AS c FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)} AND adjust_flag = 'hfq';`,
   )[0]?.c || 0;
 
-  if (countBefore < 120 && options.autoFetch !== false) {
+  if ((countBefore < 120 || Boolean(options.forceFetch)) && options.autoFetch !== false) {
     try {
-      await ingestEodMarketData(marketDbPath, { tradeDate: targetDate });
+      await ingestEodMarketData(marketDbPath, {
+        tradeDate: targetDate,
+        force: Boolean(options.forceFetch),
+        backfillLimit: Number(options.backfillLimit) || 60,
+      });
     } catch (err) {
       console.warn(`[采集器] 交易日 ${targetDate} 增量拉取遇到异常: ${err.message}`);
     }
@@ -81,7 +85,7 @@ async function collectEodMarketSnapshot(stDbPath, marketDbPath, options = {}) {
     };
   }
 
-  // 2. 幂等登记 st_inputs 原始凭据
+  // 3. 幂等登记 st_inputs 原始凭据
   const nowIso = new Date().toISOString();
   const inputPayload = {
     tradeDate: targetDate,
@@ -107,15 +111,17 @@ async function collectEodMarketSnapshot(stDbPath, marketDbPath, options = {}) {
     execSql(stDbPath, inputStmts.join('\n'));
   }
 
-  // 3. 20:00 截断生成并落盘候选快照 (包含策略 C 与 H1 变体)
+  // 4. 20:00 截断生成并落盘候选快照 (包含策略 C 与 H1 变体)
   const snapC = buildAndCommitSnapshot(stDbPath, marketDbPath, targetDate, 'STRAT_C_REBOUND', { enableMa20Filter: true });
   const snapH1 = buildAndCommitSnapshot(stDbPath, marketDbPath, targetDate, 'H1_MOMENTUM', { enableMa20Filter: true });
+  const hasCandidates = (snapC.total || 0) > 0 || (snapH1.total || 0) > 0;
+  const quality = !hasCandidates ? 'unavailable' : (totalStocks >= 20 ? 'complete' : 'partial');
 
   return {
     ok: true,
     tradeDate: targetDate,
     contentHash,
-    quality: totalStocks >= 20 ? 'complete' : 'partial',
+    quality,
     coverage: {
       totalStocks,
       activeStocks: Number(barStats?.active_stocks || 0),
@@ -124,8 +130,8 @@ async function collectEodMarketSnapshot(stDbPath, marketDbPath, options = {}) {
       totalEvents: Number(eventStats?.total_events || 0),
     },
     snapshots: [
-      { variantId: 'STRAT_C_REBOUND', snapshotId: snapC.snapshotId, eligible: snapC.eligible, reused: snapC.reused },
-      { variantId: 'H1_MOMENTUM', snapshotId: snapH1.snapshotId, eligible: snapH1.eligible, reused: snapH1.reused },
+      { variantId: 'STRAT_C_REBOUND', snapshotId: snapC.snapshotId, poolSize: snapC.total, eligible: snapC.eligible, reused: snapC.reused },
+      { variantId: 'H1_MOMENTUM', snapshotId: snapH1.snapshotId, poolSize: snapH1.total, eligible: snapH1.eligible, reused: snapH1.reused },
     ],
   };
 }

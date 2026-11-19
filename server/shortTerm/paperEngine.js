@@ -77,22 +77,18 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
   const stockNames = new Map();
   const dailyRows = queryJson(
     marketDbPath,
-    `WITH preferred_source AS (
-       SELECT instrument_id, source_id, adjust_flag,
+    `WITH preferred_adjust AS (
+       SELECT instrument_id, adjust_flag,
               ROW_NUMBER() OVER (
                 PARTITION BY instrument_id
                 ORDER BY
-                  CASE adjust_flag WHEN 'raw' THEN 1 WHEN 'hfq' THEN 2 ELSE 9 END ASC,
-                  CASE source_id
-                    WHEN 'local_data15_daily_pilot' THEN 1
-                    WHEN 'baostock_daily_pilot' THEN 2
-                    WHEN 'local_data15_pool' THEN 3
-                    ELSE 9
-                  END ASC
+                  CASE WHEN COUNT(DISTINCT trade_date) >= 21 THEN 0 ELSE 1 END ASC,
+                  CASE adjust_flag WHEN 'hfq' THEN 1 WHEN 'raw' THEN 2 ELSE 9 END ASC,
+                  COUNT(DISTINCT trade_date) DESC
               ) AS pref_rn
        FROM md_daily_bar
-       WHERE trade_date >= '2026-01-05'
-       GROUP BY instrument_id, source_id, adjust_flag
+       WHERE trade_date >= '2026-01-05' AND trade_date <= ${sqlVal(endDate)}
+       GROUP BY instrument_id, adjust_flag
      ),
      ranked AS (
        SELECT d.instrument_id, COALESCE(i.name, d.instrument_id) AS name, d.trade_date,
@@ -101,14 +97,21 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
               d.is_st, d.trade_status,
               ROW_NUMBER() OVER (
                 PARTITION BY d.instrument_id, d.trade_date
-                ORDER BY d.revision DESC
+                ORDER BY
+                  CASE d.source_id
+                    WHEN 'local_data15_pool' THEN 1
+                    WHEN 'local_data15_daily_pilot' THEN 2
+                    WHEN 'eastmoney_daily_incremental' THEN 3
+                    WHEN 'baostock_daily_pilot' THEN 4
+                    ELSE 9
+                  END ASC,
+                  d.revision DESC
               ) AS day_rn
        FROM md_daily_bar d
        JOIN md_instrument i ON i.instrument_id = d.instrument_id
-       JOIN preferred_source ps ON ps.instrument_id = d.instrument_id
-                              AND ps.source_id = d.source_id
-                              AND ps.adjust_flag = d.adjust_flag
-                              AND ps.pref_rn = 1
+       JOIN preferred_adjust pa ON pa.instrument_id = d.instrument_id
+                               AND pa.adjust_flag = d.adjust_flag
+                               AND pa.pref_rn = 1
        WHERE d.trade_date >= '2026-01-05' AND d.trade_date <= ${sqlVal(endDate)}
      )
      SELECT instrument_id, name, trade_date, open_u, high_u, low_u, close_u, volume_shares, is_st, trade_status

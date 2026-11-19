@@ -102,14 +102,26 @@ async function runSchedulerTick(options = {}) {
     return schedulerState.lastResult;
   }
 
-  // 2. 基于 st_jobs 的幂等防护与租约锁
+  // 2. 基于 st_jobs 的幂等防护与租约锁（盘中 15:00 前或空快照不可锁死盘后正式截断）
   const jobKey = `job_eod_collect_${targetDate}`;
   const existingJobs = queryJson(paths.stDbPath, `SELECT * FROM st_jobs WHERE job_key = ${sqlVal(jobKey)};`);
   if (existingJobs.length > 0) {
     const j = existingJobs[0];
-    if (j.state === 'succeeded') {
-      schedulerState.lastResult = { ok: true, skipped: true, reason: 'idempotent_already_succeeded', jobKey, tradeDate: targetDate };
-      return schedulerState.lastResult;
+    if (j.state === 'succeeded' && !options.forceRun) {
+      let prevQuality = 'complete';
+      try {
+        const parsed = j.result_ref ? JSON.parse(j.result_ref) : null;
+        if (parsed && parsed.quality) prevQuality = parsed.quality;
+      } catch {
+        // 忽略旧格式解析失败，按默认口径处理
+      }
+      const marketCloseMs = Date.parse(`${targetDate}T15:00:00+08:00`);
+      const prevUpdatedMs = Date.parse(j.updated_at || j.created_at || '');
+      const isValidPostClose = Number.isFinite(prevUpdatedMs) && prevUpdatedMs >= marketCloseMs && prevQuality === 'complete';
+      if (isValidPostClose) {
+        schedulerState.lastResult = { ok: true, skipped: true, reason: 'idempotent_already_succeeded', jobKey, tradeDate: targetDate };
+        return schedulerState.lastResult;
+      }
     }
     const leaseUntilMs = j.lease_until ? Date.parse(j.lease_until) : 0;
     if (j.state === 'running' && leaseUntilMs > Date.now()) {
@@ -129,6 +141,8 @@ async function runSchedulerTick(options = {}) {
     const res = await collectEodMarketSnapshot(paths.stDbPath, paths.marketDbPath, {
       collectionEnabled: true,
       tradeDate: targetDate,
+      forceFetch: Boolean(options.forceFetch),
+      backfillLimit: options.backfillLimit,
     });
 
     execSql(paths.stDbPath, `
