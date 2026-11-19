@@ -1,0 +1,88 @@
+/**
+ * 短线每日前向影子跟踪与快照生成验证脚本（CommonJS/ESM 混部兼容）
+ * 严格职责：
+ * 1. 模拟调度器执行每日盘后数据增量拉取与 20:00 截断不可变快照；
+ * 2. 模拟次日 09:35 影子委托与账户估值推进；
+ * 3. 校验受保护数据基线零篡改；
+ * 4. 纯中文注释，单文件代码控制在 400 行以内。
+ */
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { verifyProtectedHashes } from './verify_data_foundation_p0.mjs';
+
+const require = createRequire(import.meta.url);
+const { runSchedulerTick } = require('../server/shortTerm/scheduler.js');
+const { runPaperSimulation } = require('../server/shortTerm/paperEngine.js');
+const { resolvePaths } = require('../server/shortTerm/repository.js');
+
+export async function runDailyShadowTick(options = {}) {
+  const rootDir = process.cwd();
+  const baselinePath = path.join(rootDir, 'backtest', 'output_foundation_p0_baseline', 'protected_hashes_baseline.json');
+  const paths = resolvePaths(options);
+
+  console.log('[开始执行每日短线前向影子跟踪单步推进]');
+
+  // 1. 基线核验
+  const audit = verifyProtectedHashes(baselinePath, rootDir);
+  if (!audit.noOriginalDataMutation) {
+    throw new Error('受保护基线发生篡改');
+  }
+
+  // 2. 调度执行 20:00 截断（带自动增量拉数与 st_jobs 幂等锁）
+  const tradeDate = options.tradeDate || '2026-11-18';
+  const tickRes = await runSchedulerTick({
+    ...paths,
+    collectionEnabled: true,
+    tradeDate,
+    forceRun: true,
+  });
+
+  console.log('[20:00 截断调度执行结果]:', {
+    ok: tickRes.ok,
+    skipped: tickRes.skipped,
+    tradeDate: tickRes.tradeDate,
+    snapshotId: tickRes.snapshotId,
+  });
+
+  // 3. 推进前向影子账户跟踪（策略 C 与 H1）
+  const simC = runPaperSimulation(paths.stDbPath, paths.marketDbPath, {
+    variantId: 'STRAT_C_REBOUND',
+    horizon: 5,
+    enableMa20Filter: true,
+    phase: 'development',
+    runId: `forward_shadow_strat_c_h5_${tradeDate.replace(/-/g, '')}`,
+  });
+
+  const simH1 = runPaperSimulation(paths.stDbPath, paths.marketDbPath, {
+    variantId: 'H1_MOMENTUM',
+    horizon: 1,
+    enableMa20Filter: true,
+    phase: 'development',
+    runId: `forward_shadow_h1_h1_${tradeDate.replace(/-/g, '')}`,
+  });
+
+  const result = {
+    ok: true,
+    tradeDate,
+    schedulerTick: tickRes,
+    forwardShadow: {
+      stratC: { runId: simC.runId, totalTrades: simC.totalTrades, netPnlYuan: simC.totalNetPnlYuan },
+      h1: { runId: simH1.runId, totalTrades: simH1.totalTrades, netPnlYuan: simH1.totalNetPnlYuan },
+    },
+    protectedDataZeroMutation: audit.noOriginalDataMutation,
+  };
+
+  console.log('[前向影子跟踪单步推进完成]:', result);
+  return result;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runDailyShadowTick({ tradeDate: process.argv[2] || '2026-11-18' })
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error('[前向影子跟踪推进失败]', err);
+      process.exit(1);
+    });
+}

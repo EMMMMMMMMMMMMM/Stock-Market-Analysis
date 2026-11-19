@@ -97,6 +97,9 @@ app.use(createMinutesStreamRouter({
 }));
 const quantRouter = require('./quant/router');
 app.use(quantRouter);
+const shortTermRouter = require('./shortTerm/router');
+app.use(shortTermRouter);
+const { startShortTermScheduler, stopShortTermScheduler } = require('./shortTerm/scheduler');
 const { telemetryRouter } = require('./telemetryRouter');
 app.use(telemetryRouter);
 
@@ -774,6 +777,19 @@ const onListening = () => {
   } catch (err) {
     console.error('[StockRadar] 快照调度器启动失败:', err.message);
   }
+  try {
+    // 依用户明确指令开启 P5 前向影子采集跟踪（liveTradingAuthorized 仍保持 false）
+    startShortTermScheduler({ collectionEnabled: true });
+  } catch (err) {
+    console.error('[StockRadar] 短线调度器启动失败:', err.message);
+  }
 };
+
+process.on('SIGTERM', () => {
+  try { stopShortTermScheduler(); } catch (_) {}
+});
+process.on('SIGINT', () => {
+  try { stopShortTermScheduler(); } catch (_) {}
+});
 if (isolatedLlm) app.listen(PORT, '127.0.0.1', onListening);
 else app.listen(PORT, onListening);

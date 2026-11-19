@@ -23,6 +23,7 @@ const NAV_ITEMS = [
   { key: '/alerts', icon: <AlertOutlined />, label: '预警中心' },
   { key: '/account', icon: <WalletOutlined />, label: '账户交易' },
   { key: '/workbench', icon: <ScheduleOutlined />, label: '交易工作台' },
+  { key: '/short-term', icon: <BarChartOutlined />, label: '短线研究' },
   { key: '/report', icon: <BarChartOutlined />, label: '策略报表' },
   { key: '/model-settings', icon: <SettingOutlined />, label: '模型设置' },
 ];

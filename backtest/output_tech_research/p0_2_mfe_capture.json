@@ -1,0 +1,733 @@
+{
+  "meta": {
+    "reportId": "P0-2-MFE-CAPTURE-DIAGNOSIS",
+    "generatedAt": "2026-11-19T08:23:26.778Z",
+    "authoritativeBaseline": "docs/待实现的计划/设计方案_技术分析与形态增强研究总纲.md §四 P0-2",
+    "anchorVerification": {
+      "modeBL3ClosedCount": 166,
+      "auditL3ClosedCount": 166,
+      "passed": true
+    },
+    "mainPoolSectorCoverage": {
+      "totalStocks": 49,
+      "bankStocks": 3,
+      "retailStocks": 1,
+      "techStocks": 6,
+      "otherStocks": 39,
+      "coverageNote": "主池 49 只股票中仅覆盖银行 3 只、零售 1 只、科技 6 只，合计 10 只，其余 39 只为其他行业；进入 H2 三行业研究存在显著的标的池覆盖缺口。"
+    }
+  },
+  "preregistrationVerdict": {
+    "decision": "CAPTURE_SATISFACTORY_PRIORITIZE_STOCK_PICKING",
+    "unlockP2_1": false,
+    "l3WinCaptureMedian": 0.6604,
+    "modeAWinCaptureMedian": 0.6232,
+    "reasoning": "L3 盈利单中位捕获率达 66.04%（Mode A 为 62.32%），均显著超过 60% 预注册门槛。表明现有退出机制在吃到主升浪时抓取比例充足，退出端无明显结构性过早离场缺陷。主要矛盾在于选股假启动、保本退出较多及主池选择偏差，建议 P2-1 宽追踪/阶梯减仓降级，研发精力优先聚焦 P0-1（主池偏差与无偏对照）及建仓端节奏研究。"
+  },
+  "l3AccountCaliber": {
+    "label": "实盘参考账户口径（Mode B L3 166 笔）",
+    "totalN": 166,
+    "winN": 80,
+    "winRate": 0.4819,
+    "meanReturn": 0.0935,
+    "hold20WBaseline": {
+      "winRate": 0.5542,
+      "meanReturn": 0.1129,
+      "strategyDelta": -0.0194
+    },
+    "captureStats": {
+      "allTrades": {
+        "n": 163,
+        "mean": -1.6155,
+        "median": -0.0066,
+        "p25": -0.9724,
+        "p75": 0.6533,
+        "min": -111.1168,
+        "max": 0.9492
+      },
+      "winTrades": {
+        "n": 80,
+        "mean": 0.6277,
+        "median": 0.6604,
+        "p25": 0.542,
+        "p75": 0.7555,
+        "min": 0.0704,
+        "max": 0.9492
+      },
+      "winCaptureHistogram": [
+        {
+          "bin": "< 20%",
+          "count": 4,
+          "ratio": 0.05
+        },
+        {
+          "bin": "20% ~ 40%",
+          "count": 5,
+          "ratio": 0.0625
+        },
+        {
+          "bin": "40% ~ 60%",
+          "count": 23,
+          "ratio": 0.2875
+        },
+        {
+          "bin": "60% ~ 80%",
+          "count": 36,
+          "ratio": 0.45
+        },
+        {
+          "bin": ">= 80%",
+          "count": 12,
+          "ratio": 0.15
+        }
+      ]
+    },
+    "mfeMaeStats": {
+      "winMfePct": {
+        "n": 80,
+        "mean": 0.3996,
+        "median": 0.3248,
+        "p25": 0.21,
+        "p75": 0.485,
+        "min": 0.0466,
+        "max": 1.4966
+      },
+      "lossMaePct": {
+        "n": 86,
+        "mean": 0.0874,
+        "median": 0.0853,
+        "p25": 0.045,
+        "p75": 0.1258,
+        "min": 0,
+        "max": 0.226
+      },
+      "winMfeHistogram": [
+        {
+          "bin": "< 10%",
+          "count": 7,
+          "ratio": 0.0875
+        },
+        {
+          "bin": "10% ~ 20%",
+          "count": 12,
+          "ratio": 0.15
+        },
+        {
+          "bin": "20% ~ 30%",
+          "count": 15,
+          "ratio": 0.1875
+        },
+        {
+          "bin": "30% ~ 50%",
+          "count": 26,
+          "ratio": 0.325
+        },
+        {
+          "bin": ">= 50%",
+          "count": 20,
+          "ratio": 0.25
+        }
+      ],
+      "lossMaeHistogram": [
+        {
+          "bin": "< 5%",
+          "count": 23,
+          "ratio": 0.2674
+        },
+        {
+          "bin": "5% ~ 10%",
+          "count": 27,
+          "ratio": 0.314
+        },
+        {
+          "bin": "10% ~ 15%",
+          "count": 27,
+          "ratio": 0.314
+        },
+        {
+          "bin": "15% ~ 20%",
+          "count": 7,
+          "ratio": 0.0814
+        },
+        {
+          "bin": ">= 20%",
+          "count": 2,
+          "ratio": 0.0233
+        }
+      ]
+    },
+    "byExitReason": {
+      "时间退出": {
+        "n": 58,
+        "winCount": 37,
+        "winRate": 0.6379,
+        "meanReturn": 0.0882,
+        "overallCapture": {
+          "n": 58,
+          "mean": -0.3986,
+          "median": 0.3605,
+          "p25": -0.1969,
+          "p75": 0.73,
+          "min": -19.1459,
+          "max": 0.9492
+        },
+        "winCapture": {
+          "n": 37,
+          "mean": 0.5984,
+          "median": 0.6807,
+          "p25": 0.4057,
+          "p75": 0.7891,
+          "min": 0.0704,
+          "max": 0.9492
+        }
+      },
+      "止损": {
+        "n": 38,
+        "winCount": 0,
+        "winRate": 0,
+        "meanReturn": -0.1482,
+        "overallCapture": {
+          "n": 35,
+          "mean": -7.638,
+          "median": -3.2194,
+          "p25": -7.5932,
+          "p75": -1.7098,
+          "min": -111.1168,
+          "max": -1.3018
+        },
+        "winCapture": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        }
+      },
+      "保本退出": {
+        "n": 22,
+        "winCount": 0,
+        "winRate": 0,
+        "meanReturn": -0.002,
+        "overallCapture": {
+          "n": 22,
+          "mean": -0.0119,
+          "median": -0.0112,
+          "p25": -0.0139,
+          "p75": -0.0089,
+          "min": -0.0296,
+          "max": -0.0066
+        },
+        "winCapture": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        }
+      },
+      "追踪止盈": {
+        "n": 35,
+        "winCount": 35,
+        "winRate": 1,
+        "meanReturn": 0.3643,
+        "overallCapture": {
+          "n": 35,
+          "mean": 0.6557,
+          "median": 0.6489,
+          "p25": 0.5718,
+          "p75": 0.7344,
+          "min": 0.5165,
+          "max": 0.8453
+        },
+        "winCapture": {
+          "n": 35,
+          "mean": 0.6557,
+          "median": 0.6489,
+          "p25": 0.5718,
+          "p75": 0.7344,
+          "min": 0.5165,
+          "max": 0.8453
+        }
+      },
+      "跳空止损": {
+        "n": 13,
+        "winCount": 8,
+        "winRate": 0.6154,
+        "meanReturn": 0.2561,
+        "overallCapture": {
+          "n": 13,
+          "mean": 0.3403,
+          "median": 0.5449,
+          "p25": -0.0711,
+          "p75": 0.6682,
+          "min": -0.2287,
+          "max": 0.7882
+        },
+        "winCapture": {
+          "n": 8,
+          "mean": 0.6408,
+          "median": 0.655,
+          "p25": 0.5466,
+          "p75": 0.7429,
+          "min": 0.4475,
+          "max": 0.7882
+        }
+      }
+    },
+    "bySector": {
+      "科技": {
+        "n": 18,
+        "winCount": 5,
+        "winRate": 0.2778,
+        "meanReturn": 0.1192,
+        "overallCapture": {
+          "n": 18,
+          "mean": -1.5483,
+          "median": -0.0093,
+          "p25": -1.7077,
+          "p75": 0.3878,
+          "min": -12.8092,
+          "max": 0.8387
+        },
+        "winCapture": {
+          "n": 5,
+          "mean": 0.7335,
+          "median": 0.7692,
+          "p25": 0.745,
+          "p75": 0.7955,
+          "min": 0.5193,
+          "max": 0.8387
+        }
+      },
+      "零售": {
+        "n": 1,
+        "winCount": 1,
+        "winRate": 1,
+        "meanReturn": 0.7916,
+        "overallCapture": {
+          "n": 1,
+          "mean": 0.8451,
+          "median": 0.8451,
+          "p25": 0.8451,
+          "p75": 0.8451,
+          "min": 0.8451,
+          "max": 0.8451
+        },
+        "winCapture": {
+          "n": 1,
+          "mean": 0.8451,
+          "median": 0.8451,
+          "p25": 0.8451,
+          "p75": 0.8451,
+          "min": 0.8451,
+          "max": 0.8451
+        }
+      },
+      "银行": {
+        "n": 19,
+        "winCount": 8,
+        "winRate": 0.4211,
+        "meanReturn": 0.0046,
+        "overallCapture": {
+          "n": 18,
+          "mean": -1.1953,
+          "median": -0.0098,
+          "p25": -0.661,
+          "p75": 0.5846,
+          "min": -19.072,
+          "max": 0.9492
+        },
+        "winCapture": {
+          "n": 8,
+          "mean": 0.6494,
+          "median": 0.624,
+          "p25": 0.5407,
+          "p75": 0.6985,
+          "min": 0.5173,
+          "max": 0.9492
+        }
+      },
+      "其他": {
+        "n": 128,
+        "winCount": 66,
+        "winRate": 0.5156,
+        "meanReturn": 0.0976,
+        "overallCapture": {
+          "n": 126,
+          "mean": -1.7047,
+          "median": 0.1573,
+          "p25": -1.0448,
+          "p75": 0.6623,
+          "min": -111.1168,
+          "max": 0.9473
+        },
+        "winCapture": {
+          "n": 66,
+          "mean": 0.6138,
+          "median": 0.6529,
+          "p25": 0.54,
+          "p75": 0.7466,
+          "min": 0.0704,
+          "max": 0.9473
+        }
+      }
+    }
+  },
+  "modeAResearchCaliber": {
+    "label": "全样本研究逐笔口径（Mode A 371 笔）",
+    "totalN": 371,
+    "winN": 174,
+    "winRate": 0.469,
+    "meanReturn": 0.0586,
+    "hold20WBaseline": {
+      "winRate": 0.5364,
+      "meanReturn": 0.0741,
+      "strategyDelta": -0.0155
+    },
+    "captureStats": {
+      "allTrades": {
+        "n": 366,
+        "mean": -1.9357,
+        "median": -0.0072,
+        "p25": -1.5434,
+        "p75": 0.6149,
+        "min": -87.091,
+        "max": 0.9919
+      },
+      "winTrades": {
+        "n": 174,
+        "mean": 0.6153,
+        "median": 0.6232,
+        "p25": 0.5245,
+        "p75": 0.7468,
+        "min": 0.0205,
+        "max": 0.9919
+      },
+      "winCaptureHistogram": [
+        {
+          "bin": "< 20%",
+          "count": 8,
+          "ratio": 0.046
+        },
+        {
+          "bin": "20% ~ 40%",
+          "count": 13,
+          "ratio": 0.0747
+        },
+        {
+          "bin": "40% ~ 60%",
+          "count": 56,
+          "ratio": 0.3218
+        },
+        {
+          "bin": "60% ~ 80%",
+          "count": 73,
+          "ratio": 0.4195
+        },
+        {
+          "bin": ">= 80%",
+          "count": 24,
+          "ratio": 0.1379
+        }
+      ]
+    },
+    "mfeMaeStats": {
+      "winMfePct": {
+        "n": 174,
+        "mean": 0.3582,
+        "median": 0.3176,
+        "p25": 0.2129,
+        "p75": 0.4364,
+        "min": 0.0466,
+        "max": 1.4966
+      },
+      "lossMaePct": {
+        "n": 197,
+        "mean": 0.1023,
+        "median": 0.1022,
+        "p25": 0.0513,
+        "p75": 0.1462,
+        "min": 0,
+        "max": 0.3706
+      },
+      "winMfeHistogram": [
+        {
+          "bin": "< 10%",
+          "count": 14,
+          "ratio": 0.0805
+        },
+        {
+          "bin": "10% ~ 20%",
+          "count": 25,
+          "ratio": 0.1437
+        },
+        {
+          "bin": "20% ~ 30%",
+          "count": 38,
+          "ratio": 0.2184
+        },
+        {
+          "bin": "30% ~ 50%",
+          "count": 62,
+          "ratio": 0.3563
+        },
+        {
+          "bin": ">= 50%",
+          "count": 35,
+          "ratio": 0.2011
+        }
+      ],
+      "lossMaeHistogram": [
+        {
+          "bin": "< 5%",
+          "count": 48,
+          "ratio": 0.2437
+        },
+        {
+          "bin": "5% ~ 10%",
+          "count": 49,
+          "ratio": 0.2487
+        },
+        {
+          "bin": "10% ~ 15%",
+          "count": 59,
+          "ratio": 0.2995
+        },
+        {
+          "bin": "15% ~ 20%",
+          "count": 31,
+          "ratio": 0.1574
+        },
+        {
+          "bin": ">= 20%",
+          "count": 10,
+          "ratio": 0.0508
+        }
+      ]
+    },
+    "byExitReason": {
+      "时间退出": {
+        "n": 116,
+        "winCount": 78,
+        "winRate": 0.6724,
+        "meanReturn": 0.0874,
+        "overallCapture": {
+          "n": 116,
+          "mean": -0.3332,
+          "median": 0.4037,
+          "p25": -0.2484,
+          "p75": 0.7548,
+          "min": -19.1459,
+          "max": 0.9919
+        },
+        "winCapture": {
+          "n": 78,
+          "mean": 0.6098,
+          "median": 0.6876,
+          "p25": 0.4026,
+          "p75": 0.8224,
+          "min": 0.0205,
+          "max": 0.9919
+        }
+      },
+      "止损": {
+        "n": 98,
+        "winCount": 0,
+        "winRate": 0,
+        "meanReturn": -0.1665,
+        "overallCapture": {
+          "n": 93,
+          "mean": -7.716,
+          "median": -3.511,
+          "p25": -7.9874,
+          "p75": -1.8921,
+          "min": -87.091,
+          "max": -1.0354
+        },
+        "winCapture": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        }
+      },
+      "追踪止盈": {
+        "n": 79,
+        "winCount": 79,
+        "winRate": 1,
+        "meanReturn": 0.286,
+        "overallCapture": {
+          "n": 79,
+          "mean": 0.6294,
+          "median": 0.6176,
+          "p25": 0.555,
+          "p75": 0.6978,
+          "min": 0.4922,
+          "max": 0.8451
+        },
+        "winCapture": {
+          "n": 79,
+          "mean": 0.6294,
+          "median": 0.6176,
+          "p25": 0.555,
+          "p75": 0.6978,
+          "min": 0.4922,
+          "max": 0.8451
+        }
+      },
+      "跳空止损": {
+        "n": 27,
+        "winCount": 17,
+        "winRate": 0.6296,
+        "meanReturn": 0.2006,
+        "overallCapture": {
+          "n": 27,
+          "mean": -0.0514,
+          "median": 0.4475,
+          "p25": -0.112,
+          "p75": 0.6247,
+          "min": -6.9721,
+          "max": 0.7882
+        },
+        "winCapture": {
+          "n": 17,
+          "mean": 0.5745,
+          "median": 0.5705,
+          "p25": 0.52,
+          "p75": 0.7414,
+          "min": 0.1732,
+          "max": 0.7882
+        }
+      },
+      "保本退出": {
+        "n": 51,
+        "winCount": 0,
+        "winRate": 0,
+        "meanReturn": -0.002,
+        "overallCapture": {
+          "n": 51,
+          "mean": -0.0109,
+          "median": -0.0102,
+          "p25": -0.0123,
+          "p75": -0.0088,
+          "min": -0.0296,
+          "max": -0.0059
+        },
+        "winCapture": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    "bySector": {
+      "科技": {
+        "n": 34,
+        "winCount": 12,
+        "winRate": 0.3529,
+        "meanReturn": 0.0651,
+        "overallCapture": {
+          "n": 34,
+          "mean": -1.8275,
+          "median": -0.008,
+          "p25": -2.0813,
+          "p75": 0.5631,
+          "min": -12.8092,
+          "max": 0.8387
+        },
+        "winCapture": {
+          "n": 12,
+          "mean": 0.611,
+          "median": 0.6889,
+          "p25": 0.5631,
+          "p75": 0.757,
+          "min": 0.0285,
+          "max": 0.8387
+        }
+      },
+      "零售": {
+        "n": 7,
+        "winCount": 3,
+        "winRate": 0.4286,
+        "meanReturn": 0.1088,
+        "overallCapture": {
+          "n": 7,
+          "mean": -1.1533,
+          "median": -0.0087,
+          "p25": -2.3629,
+          "p75": 0.6189,
+          "min": -5.4215,
+          "max": 0.8451
+        },
+        "winCapture": {
+          "n": 3,
+          "mean": 0.6943,
+          "median": 0.7005,
+          "p25": 0.6189,
+          "p75": 0.7728,
+          "min": 0.5373,
+          "max": 0.8451
+        }
+      },
+      "银行": {
+        "n": 40,
+        "winCount": 15,
+        "winRate": 0.375,
+        "meanReturn": 0.0096,
+        "overallCapture": {
+          "n": 39,
+          "mean": -1.7791,
+          "median": -0.0134,
+          "p25": -1.4226,
+          "p75": 0.6134,
+          "min": -19.072,
+          "max": 0.9492
+        },
+        "winCapture": {
+          "n": 15,
+          "mean": 0.7032,
+          "median": 0.6948,
+          "p25": 0.6057,
+          "p75": 0.7909,
+          "min": 0.5173,
+          "max": 0.9492
+        }
+      },
+      "其他": {
+        "n": 290,
+        "winCount": 144,
+        "winRate": 0.4966,
+        "meanReturn": 0.0634,
+        "overallCapture": {
+          "n": 286,
+          "mean": -1.989,
+          "median": 0.0455,
+          "p25": -1.5206,
+          "p75": 0.6195,
+          "min": -87.091,
+          "max": 0.9919
+        },
+        "winCapture": {
+          "n": 144,
+          "mean": 0.6048,
+          "median": 0.6189,
+          "p25": 0.5188,
+          "p75": 0.7408,
+          "min": 0.0205,
+          "max": 0.9919
+        }
+      }
+    }
+  }
+}
