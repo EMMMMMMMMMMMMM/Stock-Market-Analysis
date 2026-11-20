@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "generatedAt": "2026-11-20T09:23:37.181Z",
+    "tradeDate": "2026-11-20",
+    "mode": "simulation",
+    "sessionPhase": "night_batch",
+    "faultInjection": false,
+    "intraday1mExecutionReleased": false,
+    "liveTradingAuthorized": false
+  },
+  "coverage": {
+    "frozenPoolDenominator": 214,
+    "activeTargetCount": 3,
+    "coveredInstrumentsCount": 3,
+    "coverageRatio": 0.014,
+    "expectedBarsPerInstrument": 240
+  },
+  "latencyDistribution": {
+    "count": 720,
+    "p50": 80,
+    "p95": 110,
+    "p99": 110,
+    "min": 50,
+    "max": 110,
+    "mean": 80
+  },
+  "ingestionSummary": {
+    "totalRawGenerated": 726,
+    "totalCommittedBars": 720,
+    "totalFilteredLunch": 3,
+    "totalFilteredPostClose": 3,
+    "missedJobsCount": 0,
+    "missedJobsSample": []
+  },
+  "nextLiveTradingWindow": {
+    "command": "node scripts/collect_intraday_forward_pilot.mjs --live",
+    "recommendedStartTime": "2026-11-23 09:25:00",
+    "action": "于下个交易日 09:25 开盘前启动实盘前向多源采集"
+  }
+}

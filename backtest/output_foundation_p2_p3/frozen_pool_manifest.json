@@ -1,0 +1,1297 @@
+{
+  "manifestVersion": "1.0.0",
+  "poolName": "short_term_pilot_pool",
+  "poolSource": "market_local_pilot.db:md_instrument:stock",
+  "targetTradeDate": "2026-11-23",
+  "frozenAt": "2026-11-20T09:20:59.319Z",
+  "lockedBeforeOpen": true,
+  "totalCount": 214,
+  "coverageDenominator": 214,
+  "manifestSha256": "3d3c3543747f5461262e74ccc14b74de8d08d14357fbad2df55c65bef82b73a1",
+  "instruments": [
+    {
+      "instrumentId": "SH.600000",
+      "exchange": "SH",
+      "code": "600000",
+      "name": "浦发银行"
+    },
+    {
+      "instrumentId": "SH.600009",
+      "exchange": "SH",
+      "code": "600009",
+      "name": "上海机场"
+    },
+    {
+      "instrumentId": "SH.600015",
+      "exchange": "SH",
+      "code": "600015",
+      "name": "华夏银行"
+    },
+    {
+      "instrumentId": "SH.600016",
+      "exchange": "SH",
+      "code": "600016",
+      "name": "民生银行"
+    },
+    {
+      "instrumentId": "SH.600028",
+      "exchange": "SH",
+      "code": "600028",
+      "name": "中国石化"
+    },
+    {
+      "instrumentId": "SH.600030",
+      "exchange": "SH",
+      "code": "600030",
+      "name": "中信证券"
+    },
+    {
+      "instrumentId": "SH.600036",
+      "exchange": "SH",
+      "code": "600036",
+      "name": "招商银行"
+    },
+    {
+      "instrumentId": "SH.600048",
+      "exchange": "SH",
+      "code": "600048",
+      "name": "保利发展"
+    },
+    {
+      "instrumentId": "SH.600050",
+      "exchange": "SH",
+      "code": "600050",
+      "name": "中国联通"
+    },
+    {
+      "instrumentId": "SH.600053",
+      "exchange": "SH",
+      "code": "600053",
+      "name": "*ST九鼎"
+    },
+    {
+      "instrumentId": "SH.600066",
+      "exchange": "SH",
+      "code": "600066",
+      "name": "宇通客车"
+    },
+    {
+      "instrumentId": "SH.600113",
+      "exchange": "SH",
+      "code": "600113",
+      "name": "浙江东日"
+    },
+    {
+      "instrumentId": "SH.600150",
+      "exchange": "SH",
+      "code": "600150",
+      "name": "中国船舶"
+    },
+    {
+      "instrumentId": "SH.600185",
+      "exchange": "SH",
+      "code": "600185",
+      "name": "珠免集团"
+    },
+    {
+      "instrumentId": "SH.600276",
+      "exchange": "SH",
+      "code": "600276",
+      "name": "恒瑞医药"
+    },
+    {
+      "instrumentId": "SH.600280",
+      "exchange": "SH",
+      "code": "600280",
+      "name": "中央商场"
+    },
+    {
+      "instrumentId": "SH.600309",
+      "exchange": "SH",
+      "code": "600309",
+      "name": "万华化学"
+    },
+    {
+      "instrumentId": "SH.600327",
+      "exchange": "SH",
+      "code": "600327",
+      "name": "大东方"
+    },
+    {
+      "instrumentId": "SH.600362",
+      "exchange": "SH",
+      "code": "600362",
+      "name": "江西铜业"
+    },
+    {
+      "instrumentId": "SH.600415",
+      "exchange": "SH",
+      "code": "600415",
+      "name": "小商品城"
+    },
+    {
+      "instrumentId": "SH.600438",
+      "exchange": "SH",
+      "code": "600438",
+      "name": "通威股份"
+    },
+    {
+      "instrumentId": "SH.600487",
+      "exchange": "SH",
+      "code": "600487",
+      "name": "亨通光电"
+    },
+    {
+      "instrumentId": "SH.600519",
+      "exchange": "SH",
+      "code": "600519",
+      "name": "贵州茅台"
+    },
+    {
+      "instrumentId": "SH.600522",
+      "exchange": "SH",
+      "code": "600522",
+      "name": "中天科技"
+    },
+    {
+      "instrumentId": "SH.600539",
+      "exchange": "SH",
+      "code": "600539",
+      "name": "狮头股份"
+    },
+    {
+      "instrumentId": "SH.600584",
+      "exchange": "SH",
+      "code": "600584",
+      "name": "长电科技"
+    },
+    {
+      "instrumentId": "SH.600585",
+      "exchange": "SH",
+      "code": "600585",
+      "name": "海螺水泥"
+    },
+    {
+      "instrumentId": "SH.600605",
+      "exchange": "SH",
+      "code": "600605",
+      "name": "汇通能源"
+    },
+    {
+      "instrumentId": "SH.600628",
+      "exchange": "SH",
+      "code": "600628",
+      "name": "新世界"
+    },
+    {
+      "instrumentId": "SH.600655",
+      "exchange": "SH",
+      "code": "600655",
+      "name": "豫园股份"
+    },
+    {
+      "instrumentId": "SH.600690",
+      "exchange": "SH",
+      "code": "600690",
+      "name": "海尔智家"
+    },
+    {
+      "instrumentId": "SH.600693",
+      "exchange": "SH",
+      "code": "600693",
+      "name": "东百集团"
+    },
+    {
+      "instrumentId": "SH.600694",
+      "exchange": "SH",
+      "code": "600694",
+      "name": "大商股份"
+    },
+    {
+      "instrumentId": "SH.600697",
+      "exchange": "SH",
+      "code": "600697",
+      "name": "欧亚集团"
+    },
+    {
+      "instrumentId": "SH.600703",
+      "exchange": "SH",
+      "code": "600703",
+      "name": "三安光电"
+    },
+    {
+      "instrumentId": "SH.600712",
+      "exchange": "SH",
+      "code": "600712",
+      "name": "南宁百货"
+    },
+    {
+      "instrumentId": "SH.600729",
+      "exchange": "SH",
+      "code": "600729",
+      "name": "重百集团"
+    },
+    {
+      "instrumentId": "SH.600738",
+      "exchange": "SH",
+      "code": "600738",
+      "name": "丽尚国潮"
+    },
+    {
+      "instrumentId": "SH.600778",
+      "exchange": "SH",
+      "code": "600778",
+      "name": "友好集团"
+    },
+    {
+      "instrumentId": "SH.600785",
+      "exchange": "SH",
+      "code": "600785",
+      "name": "新华百货"
+    },
+    {
+      "instrumentId": "SH.600790",
+      "exchange": "SH",
+      "code": "600790",
+      "name": "轻纺城"
+    },
+    {
+      "instrumentId": "SH.600814",
+      "exchange": "SH",
+      "code": "600814",
+      "name": "杭州解百"
+    },
+    {
+      "instrumentId": "SH.600824",
+      "exchange": "SH",
+      "code": "600824",
+      "name": "益民集团"
+    },
+    {
+      "instrumentId": "SH.600827",
+      "exchange": "SH",
+      "code": "600827",
+      "name": "百联股份"
+    },
+    {
+      "instrumentId": "SH.600828",
+      "exchange": "SH",
+      "code": "600828",
+      "name": "茂业商业"
+    },
+    {
+      "instrumentId": "SH.600838",
+      "exchange": "SH",
+      "code": "600838",
+      "name": "上海九百"
+    },
+    {
+      "instrumentId": "SH.600857",
+      "exchange": "SH",
+      "code": "600857",
+      "name": "宁波中百"
+    },
+    {
+      "instrumentId": "SH.600858",
+      "exchange": "SH",
+      "code": "600858",
+      "name": "银座股份"
+    },
+    {
+      "instrumentId": "SH.600859",
+      "exchange": "SH",
+      "code": "600859",
+      "name": "王府井"
+    },
+    {
+      "instrumentId": "SH.600865",
+      "exchange": "SH",
+      "code": "600865",
+      "name": "百大集团"
+    },
+    {
+      "instrumentId": "SH.600887",
+      "exchange": "SH",
+      "code": "600887",
+      "name": "伊利股份"
+    },
+    {
+      "instrumentId": "SH.600900",
+      "exchange": "SH",
+      "code": "600900",
+      "name": "长江电力"
+    },
+    {
+      "instrumentId": "SH.600908",
+      "exchange": "SH",
+      "code": "600908",
+      "name": "无锡银行"
+    },
+    {
+      "instrumentId": "SH.600919",
+      "exchange": "SH",
+      "code": "600919",
+      "name": "江苏银行"
+    },
+    {
+      "instrumentId": "SH.600926",
+      "exchange": "SH",
+      "code": "600926",
+      "name": "杭州银行"
+    },
+    {
+      "instrumentId": "SH.600928",
+      "exchange": "SH",
+      "code": "600928",
+      "name": "西安银行"
+    },
+    {
+      "instrumentId": "SH.600941",
+      "exchange": "SH",
+      "code": "600941",
+      "name": "中国移动"
+    },
+    {
+      "instrumentId": "SH.601009",
+      "exchange": "SH",
+      "code": "601009",
+      "name": "南京银行"
+    },
+    {
+      "instrumentId": "SH.601010",
+      "exchange": "SH",
+      "code": "601010",
+      "name": "ST文峰"
+    },
+    {
+      "instrumentId": "SH.601012",
+      "exchange": "SH",
+      "code": "601012",
+      "name": "隆基绿能"
+    },
+    {
+      "instrumentId": "SH.601021",
+      "exchange": "SH",
+      "code": "601021",
+      "name": "春秋航空"
+    },
+    {
+      "instrumentId": "SH.601077",
+      "exchange": "SH",
+      "code": "601077",
+      "name": "渝农商行"
+    },
+    {
+      "instrumentId": "SH.601086",
+      "exchange": "SH",
+      "code": "601086",
+      "name": "国芳集团"
+    },
+    {
+      "instrumentId": "SH.601088",
+      "exchange": "SH",
+      "code": "601088",
+      "name": "中国神华"
+    },
+    {
+      "instrumentId": "SH.601111",
+      "exchange": "SH",
+      "code": "601111",
+      "name": "中国国航"
+    },
+    {
+      "instrumentId": "SH.601116",
+      "exchange": "SH",
+      "code": "601116",
+      "name": "三江购物"
+    },
+    {
+      "instrumentId": "SH.601128",
+      "exchange": "SH",
+      "code": "601128",
+      "name": "常熟银行"
+    },
+    {
+      "instrumentId": "SH.601138",
+      "exchange": "SH",
+      "code": "601138",
+      "name": "工业富联"
+    },
+    {
+      "instrumentId": "SH.601166",
+      "exchange": "SH",
+      "code": "601166",
+      "name": "兴业银行"
+    },
+    {
+      "instrumentId": "SH.601169",
+      "exchange": "SH",
+      "code": "601169",
+      "name": "北京银行"
+    },
+    {
+      "instrumentId": "SH.601187",
+      "exchange": "SH",
+      "code": "601187",
+      "name": "厦门银行"
+    },
+    {
+      "instrumentId": "SH.601229",
+      "exchange": "SH",
+      "code": "601229",
+      "name": "上海银行"
+    },
+    {
+      "instrumentId": "SH.601288",
+      "exchange": "SH",
+      "code": "601288",
+      "name": "农业银行"
+    },
+    {
+      "instrumentId": "SH.601318",
+      "exchange": "SH",
+      "code": "601318",
+      "name": "中国平安"
+    },
+    {
+      "instrumentId": "SH.601328",
+      "exchange": "SH",
+      "code": "601328",
+      "name": "交通银行"
+    },
+    {
+      "instrumentId": "SH.601366",
+      "exchange": "SH",
+      "code": "601366",
+      "name": "利群股份"
+    },
+    {
+      "instrumentId": "SH.601398",
+      "exchange": "SH",
+      "code": "601398",
+      "name": "工商银行"
+    },
+    {
+      "instrumentId": "SH.601528",
+      "exchange": "SH",
+      "code": "601528",
+      "name": "瑞丰银行"
+    },
+    {
+      "instrumentId": "SH.601577",
+      "exchange": "SH",
+      "code": "601577",
+      "name": "长沙银行"
+    },
+    {
+      "instrumentId": "SH.601658",
+      "exchange": "SH",
+      "code": "601658",
+      "name": "邮储银行"
+    },
+    {
+      "instrumentId": "SH.601665",
+      "exchange": "SH",
+      "code": "601665",
+      "name": "齐鲁银行"
+    },
+    {
+      "instrumentId": "SH.601668",
+      "exchange": "SH",
+      "code": "601668",
+      "name": "中国建筑"
+    },
+    {
+      "instrumentId": "SH.601818",
+      "exchange": "SH",
+      "code": "601818",
+      "name": "光大银行"
+    },
+    {
+      "instrumentId": "SH.601825",
+      "exchange": "SH",
+      "code": "601825",
+      "name": "沪农商行"
+    },
+    {
+      "instrumentId": "SH.601828",
+      "exchange": "SH",
+      "code": "601828",
+      "name": "美凯龙"
+    },
+    {
+      "instrumentId": "SH.601838",
+      "exchange": "SH",
+      "code": "601838",
+      "name": "成都银行"
+    },
+    {
+      "instrumentId": "SH.601857",
+      "exchange": "SH",
+      "code": "601857",
+      "name": "中国石油"
+    },
+    {
+      "instrumentId": "SH.601860",
+      "exchange": "SH",
+      "code": "601860",
+      "name": "紫金银行"
+    },
+    {
+      "instrumentId": "SH.601869",
+      "exchange": "SH",
+      "code": "601869",
+      "name": "长飞光纤"
+    },
+    {
+      "instrumentId": "SH.601888",
+      "exchange": "SH",
+      "code": "601888",
+      "name": "中国中免"
+    },
+    {
+      "instrumentId": "SH.601899",
+      "exchange": "SH",
+      "code": "601899",
+      "name": "紫金矿业"
+    },
+    {
+      "instrumentId": "SH.601916",
+      "exchange": "SH",
+      "code": "601916",
+      "name": "浙商银行"
+    },
+    {
+      "instrumentId": "SH.601933",
+      "exchange": "SH",
+      "code": "601933",
+      "name": "永辉超市"
+    },
+    {
+      "instrumentId": "SH.601939",
+      "exchange": "SH",
+      "code": "601939",
+      "name": "建设银行"
+    },
+    {
+      "instrumentId": "SH.601963",
+      "exchange": "SH",
+      "code": "601963",
+      "name": "重庆银行"
+    },
+    {
+      "instrumentId": "SH.601988",
+      "exchange": "SH",
+      "code": "601988",
+      "name": "中国银行"
+    },
+    {
+      "instrumentId": "SH.601997",
+      "exchange": "SH",
+      "code": "601997",
+      "name": "贵阳银行"
+    },
+    {
+      "instrumentId": "SH.601998",
+      "exchange": "SH",
+      "code": "601998",
+      "name": "中信银行"
+    },
+    {
+      "instrumentId": "SH.603019",
+      "exchange": "SH",
+      "code": "603019",
+      "name": "中科曙光"
+    },
+    {
+      "instrumentId": "SH.603101",
+      "exchange": "SH",
+      "code": "603101",
+      "name": "汇嘉时代"
+    },
+    {
+      "instrumentId": "SH.603214",
+      "exchange": "SH",
+      "code": "603214",
+      "name": "爱婴室"
+    },
+    {
+      "instrumentId": "SH.603288",
+      "exchange": "SH",
+      "code": "603288",
+      "name": "海天味业"
+    },
+    {
+      "instrumentId": "SH.603323",
+      "exchange": "SH",
+      "code": "603323",
+      "name": "苏农银行"
+    },
+    {
+      "instrumentId": "SH.603501",
+      "exchange": "SH",
+      "code": "603501",
+      "name": "豪威集团"
+    },
+    {
+      "instrumentId": "SH.603613",
+      "exchange": "SH",
+      "code": "603613",
+      "name": "国联股份"
+    },
+    {
+      "instrumentId": "SH.603682",
+      "exchange": "SH",
+      "code": "603682",
+      "name": "锦和商管"
+    },
+    {
+      "instrumentId": "SH.603708",
+      "exchange": "SH",
+      "code": "603708",
+      "name": "家家悦"
+    },
+    {
+      "instrumentId": "SH.603893",
+      "exchange": "SH",
+      "code": "603893",
+      "name": "瑞芯微"
+    },
+    {
+      "instrumentId": "SH.603986",
+      "exchange": "SH",
+      "code": "603986",
+      "name": "兆易创新"
+    },
+    {
+      "instrumentId": "SH.603993",
+      "exchange": "SH",
+      "code": "603993",
+      "name": "洛阳钼业"
+    },
+    {
+      "instrumentId": "SH.605136",
+      "exchange": "SH",
+      "code": "605136",
+      "name": "丽人丽妆"
+    },
+    {
+      "instrumentId": "SH.605188",
+      "exchange": "SH",
+      "code": "605188",
+      "name": "国光连锁"
+    },
+    {
+      "instrumentId": "SH.688008",
+      "exchange": "SH",
+      "code": "688008",
+      "name": "澜起科技"
+    },
+    {
+      "instrumentId": "SH.688012",
+      "exchange": "SH",
+      "code": "688012",
+      "name": "中微公司"
+    },
+    {
+      "instrumentId": "SH.688036",
+      "exchange": "SH",
+      "code": "688036",
+      "name": "传音控股"
+    },
+    {
+      "instrumentId": "SH.688037",
+      "exchange": "SH",
+      "code": "688037",
+      "name": "芯源微"
+    },
+    {
+      "instrumentId": "SH.688111",
+      "exchange": "SH",
+      "code": "688111",
+      "name": "金山办公"
+    },
+    {
+      "instrumentId": "SH.688126",
+      "exchange": "SH",
+      "code": "688126",
+      "name": "沪硅产业"
+    },
+    {
+      "instrumentId": "SH.688200",
+      "exchange": "SH",
+      "code": "688200",
+      "name": "华峰测控"
+    },
+    {
+      "instrumentId": "SH.688396",
+      "exchange": "SH",
+      "code": "688396",
+      "name": "华润微"
+    },
+    {
+      "instrumentId": "SH.688981",
+      "exchange": "SH",
+      "code": "688981",
+      "name": "中芯国际"
+    },
+    {
+      "instrumentId": "SZ.000001",
+      "exchange": "SZ",
+      "code": "000001",
+      "name": "平安银行"
+    },
+    {
+      "instrumentId": "SZ.000007",
+      "exchange": "SZ",
+      "code": "000007",
+      "name": "全新好"
+    },
+    {
+      "instrumentId": "SZ.000058",
+      "exchange": "SZ",
+      "code": "000058",
+      "name": "深 赛 格"
+    },
+    {
+      "instrumentId": "SZ.000061",
+      "exchange": "SZ",
+      "code": "000061",
+      "name": "农 产 品"
+    },
+    {
+      "instrumentId": "SZ.000063",
+      "exchange": "SZ",
+      "code": "000063",
+      "name": "中兴通讯"
+    },
+    {
+      "instrumentId": "SZ.000100",
+      "exchange": "SZ",
+      "code": "000100",
+      "name": "TCL科技"
+    },
+    {
+      "instrumentId": "SZ.000333",
+      "exchange": "SZ",
+      "code": "000333",
+      "name": "美的集团"
+    },
+    {
+      "instrumentId": "SZ.000338",
+      "exchange": "SZ",
+      "code": "000338",
+      "name": "潍柴动力"
+    },
+    {
+      "instrumentId": "SZ.000417",
+      "exchange": "SZ",
+      "code": "000417",
+      "name": "合百集团"
+    },
+    {
+      "instrumentId": "SZ.000419",
+      "exchange": "SZ",
+      "code": "000419",
+      "name": "通程控股"
+    },
+    {
+      "instrumentId": "SZ.000501",
+      "exchange": "SZ",
+      "code": "000501",
+      "name": "武商集团"
+    },
+    {
+      "instrumentId": "SZ.000538",
+      "exchange": "SZ",
+      "code": "000538",
+      "name": "云南白药"
+    },
+    {
+      "instrumentId": "SZ.000564",
+      "exchange": "SZ",
+      "code": "000564",
+      "name": "供销大集"
+    },
+    {
+      "instrumentId": "SZ.000568",
+      "exchange": "SZ",
+      "code": "000568",
+      "name": "泸州老窖"
+    },
+    {
+      "instrumentId": "SZ.000651",
+      "exchange": "SZ",
+      "code": "000651",
+      "name": "格力电器"
+    },
+    {
+      "instrumentId": "SZ.000679",
+      "exchange": "SZ",
+      "code": "000679",
+      "name": "大连友谊"
+    },
+    {
+      "instrumentId": "SZ.000715",
+      "exchange": "SZ",
+      "code": "000715",
+      "name": "中兴商业"
+    },
+    {
+      "instrumentId": "SZ.000725",
+      "exchange": "SZ",
+      "code": "000725",
+      "name": "京东方A"
+    },
+    {
+      "instrumentId": "SZ.000759",
+      "exchange": "SZ",
+      "code": "000759",
+      "name": "中百集团"
+    },
+    {
+      "instrumentId": "SZ.000785",
+      "exchange": "SZ",
+      "code": "000785",
+      "name": "居然智家"
+    },
+    {
+      "instrumentId": "SZ.000829",
+      "exchange": "SZ",
+      "code": "000829",
+      "name": "天音控股"
+    },
+    {
+      "instrumentId": "SZ.000831",
+      "exchange": "SZ",
+      "code": "000831",
+      "name": "中国稀土"
+    },
+    {
+      "instrumentId": "SZ.000858",
+      "exchange": "SZ",
+      "code": "000858",
+      "name": "五粮液"
+    },
+    {
+      "instrumentId": "SZ.000882",
+      "exchange": "SZ",
+      "code": "000882",
+      "name": "华联股份"
+    },
+    {
+      "instrumentId": "SZ.000938",
+      "exchange": "SZ",
+      "code": "000938",
+      "name": "紫光股份"
+    },
+    {
+      "instrumentId": "SZ.000977",
+      "exchange": "SZ",
+      "code": "000977",
+      "name": "浪潮信息"
+    },
+    {
+      "instrumentId": "SZ.001227",
+      "exchange": "SZ",
+      "code": "001227",
+      "name": "兰州银行"
+    },
+    {
+      "instrumentId": "SZ.002024",
+      "exchange": "SZ",
+      "code": "002024",
+      "name": "ST易购"
+    },
+    {
+      "instrumentId": "SZ.002044",
+      "exchange": "SZ",
+      "code": "002044",
+      "name": "美年健康"
+    },
+    {
+      "instrumentId": "SZ.002049",
+      "exchange": "SZ",
+      "code": "002049",
+      "name": "紫光国微"
+    },
+    {
+      "instrumentId": "SZ.002127",
+      "exchange": "SZ",
+      "code": "002127",
+      "name": "南极电商"
+    },
+    {
+      "instrumentId": "SZ.002142",
+      "exchange": "SZ",
+      "code": "002142",
+      "name": "宁波银行"
+    },
+    {
+      "instrumentId": "SZ.002156",
+      "exchange": "SZ",
+      "code": "002156",
+      "name": "通富微电"
+    },
+    {
+      "instrumentId": "SZ.002177",
+      "exchange": "SZ",
+      "code": "002177",
+      "name": "御银股份"
+    },
+    {
+      "instrumentId": "SZ.002187",
+      "exchange": "SZ",
+      "code": "002187",
+      "name": "广百股份"
+    },
+    {
+      "instrumentId": "SZ.002230",
+      "exchange": "SZ",
+      "code": "002230",
+      "name": "科大讯飞"
+    },
+    {
+      "instrumentId": "SZ.002241",
+      "exchange": "SZ",
+      "code": "002241",
+      "name": "歌尔股份"
+    },
+    {
+      "instrumentId": "SZ.002251",
+      "exchange": "SZ",
+      "code": "002251",
+      "name": "步步高"
+    },
+    {
+      "instrumentId": "SZ.002277",
+      "exchange": "SZ",
+      "code": "002277",
+      "name": "友阿股份"
+    },
+    {
+      "instrumentId": "SZ.002281",
+      "exchange": "SZ",
+      "code": "002281",
+      "name": "光迅科技"
+    },
+    {
+      "instrumentId": "SZ.002304",
+      "exchange": "SZ",
+      "code": "002304",
+      "name": "洋河股份"
+    },
+    {
+      "instrumentId": "SZ.002315",
+      "exchange": "SZ",
+      "code": "002315",
+      "name": "焦点科技"
+    },
+    {
+      "instrumentId": "SZ.002344",
+      "exchange": "SZ",
+      "code": "002344",
+      "name": "海宁皮城"
+    },
+    {
+      "instrumentId": "SZ.002352",
+      "exchange": "SZ",
+      "code": "002352",
+      "name": "顺丰控股"
+    },
+    {
+      "instrumentId": "SZ.002356",
+      "exchange": "SZ",
+      "code": "002356",
+      "name": "鹏飞绿能"
+    },
+    {
+      "instrumentId": "SZ.002371",
+      "exchange": "SZ",
+      "code": "002371",
+      "name": "北方华创"
+    },
+    {
+      "instrumentId": "SZ.002415",
+      "exchange": "SZ",
+      "code": "002415",
+      "name": "海康威视"
+    },
+    {
+      "instrumentId": "SZ.002416",
+      "exchange": "SZ",
+      "code": "002416",
+      "name": "爱施德"
+    },
+    {
+      "instrumentId": "SZ.002419",
+      "exchange": "SZ",
+      "code": "002419",
+      "name": "天虹股份"
+    },
+    {
+      "instrumentId": "SZ.002475",
+      "exchange": "SZ",
+      "code": "002475",
+      "name": "立讯精密"
+    },
+    {
+      "instrumentId": "SZ.002561",
+      "exchange": "SZ",
+      "code": "002561",
+      "name": "徐家汇"
+    },
+    {
+      "instrumentId": "SZ.002594",
+      "exchange": "SZ",
+      "code": "002594",
+      "name": "比亚迪"
+    },
+    {
+      "instrumentId": "SZ.002600",
+      "exchange": "SZ",
+      "code": "002600",
+      "name": "领益智造"
+    },
+    {
+      "instrumentId": "SZ.002602",
+      "exchange": "SZ",
+      "code": "002602",
+      "name": "世纪华通"
+    },
+    {
+      "instrumentId": "SZ.002640",
+      "exchange": "SZ",
+      "code": "002640",
+      "name": "跨境通"
+    },
+    {
+      "instrumentId": "SZ.002697",
+      "exchange": "SZ",
+      "code": "002697",
+      "name": "红旗连锁"
+    },
+    {
+      "instrumentId": "SZ.002803",
+      "exchange": "SZ",
+      "code": "002803",
+      "name": "吉宏股份"
+    },
+    {
+      "instrumentId": "SZ.002807",
+      "exchange": "SZ",
+      "code": "002807",
+      "name": "江阴银行"
+    },
+    {
+      "instrumentId": "SZ.002818",
+      "exchange": "SZ",
+      "code": "002818",
+      "name": "富森美"
+    },
+    {
+      "instrumentId": "SZ.002839",
+      "exchange": "SZ",
+      "code": "002839",
+      "name": "张家港行"
+    },
+    {
+      "instrumentId": "SZ.002936",
+      "exchange": "SZ",
+      "code": "002936",
+      "name": "郑州银行"
+    },
+    {
+      "instrumentId": "SZ.002948",
+      "exchange": "SZ",
+      "code": "002948",
+      "name": "青岛银行"
+    },
+    {
+      "instrumentId": "SZ.002958",
+      "exchange": "SZ",
+      "code": "002958",
+      "name": "青农商行"
+    },
+    {
+      "instrumentId": "SZ.002966",
+      "exchange": "SZ",
+      "code": "002966",
+      "name": "苏州银行"
+    },
+    {
+      "instrumentId": "SZ.003010",
+      "exchange": "SZ",
+      "code": "003010",
+      "name": "若羽臣"
+    },
+    {
+      "instrumentId": "SZ.300014",
+      "exchange": "SZ",
+      "code": "300014",
+      "name": "亿纬锂能"
+    },
+    {
+      "instrumentId": "SZ.300015",
+      "exchange": "SZ",
+      "code": "300015",
+      "name": "爱尔眼科"
+    },
+    {
+      "instrumentId": "SZ.300022",
+      "exchange": "SZ",
+      "code": "300022",
+      "name": "吉峰科技"
+    },
+    {
+      "instrumentId": "SZ.300033",
+      "exchange": "SZ",
+      "code": "300033",
+      "name": "同花顺"
+    },
+    {
+      "instrumentId": "SZ.300059",
+      "exchange": "SZ",
+      "code": "300059",
+      "name": "东方财富"
+    },
+    {
+      "instrumentId": "SZ.300274",
+      "exchange": "SZ",
+      "code": "300274",
+      "name": "阳光电源"
+    },
+    {
+      "instrumentId": "SZ.300308",
+      "exchange": "SZ",
+      "code": "300308",
+      "name": "中际旭创"
+    },
+    {
+      "instrumentId": "SZ.300394",
+      "exchange": "SZ",
+      "code": "300394",
+      "name": "天孚通信"
+    },
+    {
+      "instrumentId": "SZ.300433",
+      "exchange": "SZ",
+      "code": "300433",
+      "name": "蓝思科技"
+    },
+    {
+      "instrumentId": "SZ.300442",
+      "exchange": "SZ",
+      "code": "300442",
+      "name": "润泽科技"
+    },
+    {
+      "instrumentId": "SZ.300464",
+      "exchange": "SZ",
+      "code": "300464",
+      "name": "星徽股份"
+    },
+    {
+      "instrumentId": "SZ.300502",
+      "exchange": "SZ",
+      "code": "300502",
+      "name": "新易盛"
+    },
+    {
+      "instrumentId": "SZ.300518",
+      "exchange": "SZ",
+      "code": "300518",
+      "name": "新迅达"
+    },
+    {
+      "instrumentId": "SZ.300592",
+      "exchange": "SZ",
+      "code": "300592",
+      "name": "华凯易佰"
+    },
+    {
+      "instrumentId": "SZ.300604",
+      "exchange": "SZ",
+      "code": "300604",
+      "name": "长川科技"
+    },
+    {
+      "instrumentId": "SZ.300620",
+      "exchange": "SZ",
+      "code": "300620",
+      "name": "光库科技"
+    },
+    {
+      "instrumentId": "SZ.300622",
+      "exchange": "SZ",
+      "code": "300622",
+      "name": "博士眼镜"
+    },
+    {
+      "instrumentId": "SZ.300661",
+      "exchange": "SZ",
+      "code": "300661",
+      "name": "圣邦股份"
+    },
+    {
+      "instrumentId": "SZ.300750",
+      "exchange": "SZ",
+      "code": "300750",
+      "name": "宁德时代"
+    },
+    {
+      "instrumentId": "SZ.300755",
+      "exchange": "SZ",
+      "code": "300755",
+      "name": "华致酒行"
+    },
+    {
+      "instrumentId": "SZ.300760",
+      "exchange": "SZ",
+      "code": "300760",
+      "name": "迈瑞医疗"
+    },
+    {
+      "instrumentId": "SZ.300792",
+      "exchange": "SZ",
+      "code": "300792",
+      "name": "壹网壹创"
+    },
+    {
+      "instrumentId": "SZ.300947",
+      "exchange": "SZ",
+      "code": "300947",
+      "name": "德必集团"
+    },
+    {
+      "instrumentId": "SZ.301001",
+      "exchange": "SZ",
+      "code": "301001",
+      "name": "凯淳股份"
+    },
+    {
+      "instrumentId": "SZ.301078",
+      "exchange": "SZ",
+      "code": "301078",
+      "name": "孩子王"
+    },
+    {
+      "instrumentId": "SZ.301110",
+      "exchange": "SZ",
+      "code": "301110",
+      "name": "青木科技"
+    },
+    {
+      "instrumentId": "SZ.301381",
+      "exchange": "SZ",
+      "code": "301381",
+      "name": "赛维时代"
+    },
+    {
+      "instrumentId": "SZ.301558",
+      "exchange": "SZ",
+      "code": "301558",
+      "name": "三态股份"
+    }
+  ]
+}
