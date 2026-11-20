@@ -3,15 +3,29 @@ import type { Period } from '../core/types';
 
 export type ChartPeriod = Period | 'intraday';
 export interface ChartLayers { signals: boolean; insight: boolean; events: boolean; trades: boolean; pressure: boolean; pattern: boolean }
-const KEY = 'stock-chart-layer-settings-v1';
-export const defaultLayers: ChartLayers = { signals: true, insight: false, events: false, trades: true, pressure: true, pattern: true };
+const LEGACY_KEY = 'stock-chart-layer-settings-v1';
+const KEY = 'stock-chart-layer-settings-v2';
+// 默认隐藏 B/S 标记，避免与短线埋伏/轮动视角混淆；用户仍可在「图表标注筛选」中按需开启。
+export const defaultLayers: ChartLayers = { signals: false, insight: false, events: false, trades: true, pressure: true, pattern: true };
 
 export function loadChartLayers(period: ChartPeriod): ChartLayers {
   try {
-    const stored = JSON.parse(localStorage.getItem(KEY) || '{}')[period];
-    // 旧播放开关不再属于图层偏好，避免再次保存已废弃的字段。
-    if (stored) delete stored.playback;
-    return { ...defaultLayers, ...stored };
+    const rawV2 = localStorage.getItem(KEY);
+    if (rawV2) {
+      const stored = JSON.parse(rawV2)[period];
+      if (stored) delete stored.playback;
+      return { ...defaultLayers, ...stored };
+    }
+    // 从 v1 平滑迁移：保留其他图层偏好，但将 B/S 标记重置为默认关闭。
+    const rawV1 = localStorage.getItem(LEGACY_KEY);
+    if (rawV1) {
+      const legacy = JSON.parse(rawV1)[period];
+      if (legacy) {
+        delete legacy.playback;
+        return { ...defaultLayers, ...legacy, signals: false };
+      }
+    }
+    return { ...defaultLayers };
   }
   catch { return { ...defaultLayers }; }
 }

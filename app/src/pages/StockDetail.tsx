@@ -959,9 +959,9 @@ export default function StockDetail() {
       <section className="panel sec" style={{ marginBottom: 16 }}>
         <div className="kline-head">
           <div className="sec-title" style={{ marginBottom: 0 }}>
-            {period === 'intraday' ? '分时走势' : 'K 线走势 · B/S 信号'}
+            {period === 'intraday' ? '分时走势' : layers.signals ? 'K 线走势 · B/S 信号' : 'K 线走势'}
             <span className={`tag ${chartTag.cls}`} style={{ marginLeft: 8 }}>{chartTag.text}</span>
-            {period !== 'intraday' && (
+            {period !== 'intraday' && layers.signals && (
               <span className={`tag ${period === 'week' ? 'tag-accent' : 'tag-warn'}`} style={{ marginLeft: 8 }}>
                 {period === 'week' ? 'V4.1 引擎口径' : 'V3.0 指标 · 观察层'}
               </span>
@@ -988,8 +988,8 @@ export default function StockDetail() {
             ))}
           </div>
         </div>
-        {/* 周K 决策层口径自解释：引擎只认零轴上金叉入场（信号稀疏属设计），最近信号/被拒金叉直接可见 */}
-        {period === 'week' && (
+        {/* 周K 决策层口径自解释：仅在用户主动开启 B/S 标记时展示，默认保持图表区简洁 */}
+        {period === 'week' && layers.signals && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: 12, color: 'var(--text-dim)', padding: '4px 0 6px' }}>
             <span>周K · 决策层：仅「零轴上 MACD 金叉」才入场（V4.1 引擎 · 15 年回测口径），信号稀疏属设计而非数据缺失</span>
             {lastEngPt && (

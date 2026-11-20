@@ -21,10 +21,10 @@ describe('ChartLayerControls · loadChartLayers & saveChartLayers 本地持久�
     localStorage.clear();
   });
 
-  test('未持久化时返回默认图层配置', () => {
+  test('未持久化时返回默认图层配置（B/S 标记默认关闭）', () => {
     const layers = loadChartLayers('intraday');
     expect(layers).toEqual(defaultLayers);
-    expect(layers.signals).toBe(true);
+    expect(layers.signals).toBe(false);
     expect(layers.insight).toBe(false);
   });
 
@@ -38,24 +38,27 @@ describe('ChartLayerControls · loadChartLayers & saveChartLayers 本地持久�
 
     const loaded = loadChartLayers('intraday');
     expect(loaded.insight).toBe(true);
+    expect(loaded.signals).toBe(true);
 
     // 其他周期不受影响，保持默认
     const daily = loadChartLayers('day');
     expect(daily.insight).toBe(false);
+    expect(daily.signals).toBe(false);
   });
 
   test('localStorage 数据损坏时安全回退到默认图层', () => {
-    localStorage.setItem('stock-chart-layer-settings-v1', 'invalid-json{{{');
+    localStorage.setItem('stock-chart-layer-settings-v2', 'invalid-json{{{');
     const loaded = loadChartLayers('day');
     expect(loaded).toEqual(defaultLayers);
   });
 
-  test('旧播放偏好被丢弃，原有图层偏好继续保留', () => {
-    localStorage.setItem('stock-chart-layer-settings-v1', JSON.stringify({ intraday: { playback: true, insight: true } }));
+  test('旧 v1 偏好迁移时丢弃播放字段、保留其他偏好并将 B/S 标记重置为默认关闭', () => {
+    localStorage.setItem('stock-chart-layer-settings-v1', JSON.stringify({ intraday: { playback: true, insight: true, signals: true } }));
     const loaded = loadChartLayers('intraday');
-    expect(loaded).toEqual({ ...defaultLayers, insight: true });
+    expect(loaded).toEqual({ ...defaultLayers, insight: true, signals: false });
     saveChartLayers('intraday', loaded);
-    expect(JSON.parse(localStorage.getItem('stock-chart-layer-settings-v1')!).intraday).not.toHaveProperty('playback');
+    expect(JSON.parse(localStorage.getItem('stock-chart-layer-settings-v2')!).intraday).not.toHaveProperty('playback');
+    expect(JSON.parse(localStorage.getItem('stock-chart-layer-settings-v2')!).intraday.signals).toBe(false);
   });
 });
 
