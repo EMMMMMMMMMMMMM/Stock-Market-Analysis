@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const root = process.cwd();
-const plan = 'docs/待实现的计划/设计方案_Agent规则入口模块化与记忆索引精简.md';
+const plan = 'docs/已实现的计划/设计方案_Agent规则入口模块化与记忆索引精简.md';
 const engineering = 'docs/规范/规范_工程开发与验收.md';
 const control = 'docs/规范/规范_AgentFlow控制.md';
 const flowMemory = 'docs/记忆/记忆_AgentFlow授权与运行状态.md';

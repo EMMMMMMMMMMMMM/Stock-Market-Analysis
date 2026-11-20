@@ -10,6 +10,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
 import { verifyProtectedHashes } from './verify_data_foundation_p0.mjs';
@@ -84,19 +85,26 @@ async function main() {
     throw new Error('受保护基线发生篡改');
   }
 
-  // 1. 启动本地 3210 后端服务
-  const backendPort = 3210;
-  const backendProc = spawn('node', ['server/index.js'], {
+  // 1. 启动独立隔离后端服务（隔离 DATA_DIR/QUANT_DB_PATH 与禁用引擎，避免写污染及触发实盘止损浮层）
+  const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sma-st-browser-'));
+  const backendPort = await findFreePort(43210);
+  const backendProc = spawn(process.execPath, ['server/index.js'], {
     cwd: rootDir,
     stdio: 'pipe',
-    env: { ...process.env, PORT: String(backendPort) },
+    env: {
+      ...process.env,
+      PORT: String(backendPort),
+      DATA_DIR: tmpDataDir,
+      QUANT_DB_PATH: path.join(tmpDataDir, 'quant.db'),
+      DISABLE_ENGINE: 'true',
+    },
   });
 
   // 等待后端启动
   await new Promise((resolve) => setTimeout(resolve, 2000));
 
   // 2. 启动前端静态托管服务（指向已构建的 app/dist）
-  const frontendPort = await findFreePort(4300);
+  const frontendPort = await findFreePort(backendPort + 1);
   const staticServer = await startStaticServer(path.join(rootDir, 'app', 'dist'), frontendPort, backendPort);
 
   const errors = [];
@@ -130,12 +138,24 @@ async function main() {
     console.log(`导航到短线工作台: ${targetUrl}`);
     await page.goto(targetUrl, { waitUntil: 'networkidle2', timeout: 15000 });
 
-    // 等待核心 DOM 加载
-    await page.waitForSelector('h4', { timeout: 10000 });
+    // 等待核心标题与 Tab 栏加载，并切换至「短线影子监控」Tab（默认打开 Tab 2）
+    await page.waitForSelector('.page-title', { timeout: 10000 });
+    await page.waitForSelector('.ant-tabs-nav', { timeout: 10000 });
+    await page.evaluate(() => {
+      const tabs = Array.from(document.querySelectorAll('.ant-tabs-tab-btn'));
+      const shadowTab = tabs.find((t) => t.textContent && t.textContent.includes('短线影子监控'));
+      if (shadowTab) shadowTab.click();
+    });
+    await page.waitForFunction(
+      () => document.body.innerText.includes('数据底座与闸门状态'),
+      { timeout: 10000 },
+    );
+    await new Promise((r) => setTimeout(r, 800));
 
     // 4. 验证五大核心区域标题与卡片渲染
     const pageText = await page.evaluate(() => document.body.innerText);
     const checks = {
+      hasPageTitle: pageText.includes('短线研究 · 趋势与埋伏工作台'),
       hasHeader: pageText.includes('1～5 日板块消息短线研究与模拟账本'),
       hasDataCoverage: pageText.includes('数据底座与闸门状态'),
       hasCandidates: pageText.includes('候选标的') || pageText.includes('候选'),
@@ -294,6 +314,7 @@ async function main() {
     }
     staticServer.close();
     backendProc.kill('SIGKILL');
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
   }
 }
 

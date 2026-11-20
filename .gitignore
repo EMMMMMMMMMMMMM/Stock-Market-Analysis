@@ -77,3 +77,6 @@ scripts/screenshots/
 
 .npm-cache/
 .bin/
+
+# ===== 测试与验收截图产物（仅留本机，不入远端）=====
+artifacts/
