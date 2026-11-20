@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Skeleton, Space, Tag } from 'antd';
+import { Alert, Button, Card, Skeleton, Space } from 'antd';
 import type { AnalysisSnapshot } from '../../core/quant';
 import { fetchSector } from '../../api/market';
 import { getChain, getChainAsync } from '../../core/sector';
@@ -171,7 +171,7 @@ export function IndustryChainTab({ snapshot, stockName: propStockName, industryN
   return <div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
       <h3 style={{ margin: 0 }}>{details.chainName ?? info.chainName}</h3>
-      {parentName && <Tag color="blue">母赛道：{parentName}</Tag>}
+      {parentName && <span className="tag tag-sm tag-accent">母赛道：{parentName}</span>}
     </div>
     {details.subChains && details.subChains.length > 0 && (
       <div style={{ fontSize: 12, color: '#9aa5b8', marginBottom: 8 }}>
@@ -184,7 +184,7 @@ export function IndustryChainTab({ snapshot, stockName: propStockName, industryN
     <Space align="start" wrap style={{ width: '100%' }}>
       {(['upstream', 'midstream', 'downstream'] as const).map((tier) => <Card key={tier} title={labels[tier]} size="small" style={{ minWidth: 190, background: '#1a1f2c' }}>
         {details.nodes!.filter((n) => n.tier === tier).map((node) => <div key={node.nodeId} style={{ marginBottom: 9, padding: 7, border: node.nodeId === info.nodeId ? '1px solid #9f7aea' : '1px solid #2d3748', borderRadius: 5 }}>
-          <b><SectorLink name={node.nodeName} /></b> {node.nodeId === info.nodeId && <Tag color="purple">当前股票</Tag>}
+          <b><SectorLink name={node.nodeName} /></b> {node.nodeId === info.nodeId && <span className="tag tag-sm tag-warn">当前股票</span>}
           <div style={{ fontSize: 12, color: '#9aa5b8' }}>{node.roleLevel ? ({ leader: '链主龙头', core_supplier: '核心供应商', supporting: '普通配套', unknown: '产业链节点' }[node.roleLevel] ?? '产业链节点') : '产业链节点'}</div>
           {node.nodeId === info.nodeId && <div style={{ fontSize: 12 }}>同节点可比：{info.peerStockCodes?.join('、') || '暂无'}</div>}
         </div>)}

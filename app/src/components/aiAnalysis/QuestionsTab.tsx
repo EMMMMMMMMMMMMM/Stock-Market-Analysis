@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Card, Tag, Typography, Button, Input, Space, Alert, Spin } from 'antd';
+import { Card, Typography, Button, Input, Space, Alert, Spin } from 'antd';
 import {
   QuestionCircleOutlined,
   CheckCircleOutlined,
@@ -26,7 +26,7 @@ import {
   type QuantQuestion,
 } from '../../core/quant';
 import { useQuestionAi } from './useQuestionAi';
-import { categoryColor, categoryLabels } from './questionCategories';
+import { categoryLabels } from './questionCategories';
 
 const { Text, Paragraph } = Typography;
 
@@ -277,7 +277,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
         <Text style={{ color: '#a0aec0', fontSize: 12 }}>
           💡 点击问题卡片展开/收起深度量化诊断：
         </Text>
-        <Tag color="cyan">已就绪 {questions.length} 项多维诊断</Tag>
+        <span className="tag tag-sm tag-accent">已就绪 <span className="num">{questions.length}</span> 项多维诊断</span>
       </div>
 
       {questions.map((q) => {
@@ -321,9 +321,9 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({ snapshot }) => {
                   {q.question}
                 </Text>
                 <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Tag color={categoryColor[q.category] || 'default'} style={{ fontSize: 11 }}>
+                  <span className="tag tag-sm tag-neutral" style={{ fontSize: 11 }}>
                     {categoryLabels[q.category] || q.category}
-                  </Tag>
+                  </span>
                   <Text style={{ color: '#718096', fontSize: 11 }}>
                     依赖特征：{q.requires.join(', ')}
                   </Text>

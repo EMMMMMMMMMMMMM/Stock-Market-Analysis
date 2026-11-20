@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Card, Tag, Typography, Space, Descriptions, Divider } from 'antd';
+import { Card, Typography, Space, Descriptions, Divider } from 'antd';
 import { CheckCircleOutlined, InfoCircleOutlined, FireOutlined } from '@ant-design/icons';
 import type { AnalysisSnapshot } from '../../core/quant';
 
@@ -48,20 +48,20 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({ snapshot }) => {
               <Title level={4} style={{ color: '#f7fafc', margin: 0 }}>
                 {stageConfig.label}
               </Title>
-              <Tag color={stageConfig.color} style={{ fontSize: 12, padding: '2px 8px' }}>
+              <span className="tag tag-accent" style={{ fontSize: 12, padding: '2px 8px' }}>
                 {stageConfig.label}
-              </Tag>
+              </span>
             </div>
           </div>
           <div style={{ textAlign: 'right' }}>
             <Text style={{ color: '#a0aec0', fontSize: 12 }}>数据质量评估</Text>
             <div style={{ marginTop: 4 }}>
               {hasValidScore ? (
-                <Tag color={isComplete ? 'success' : 'warning'}>
-                  {dq.score}分 · {isComplete ? '完整' : '部分'}
-                </Tag>
+                <span className={`tag ${isComplete ? 'tag-pass' : 'tag-warn'}`}>
+                  <span className="num">{dq.score}</span>分 · {isComplete ? '完整' : '部分'}
+                </span>
               ) : (
-                <Tag color="default">数据不足 · 未知</Tag>
+                <span className="tag tag-neutral">数据不足 · 未知</span>
               )}
             </div>
           </div>
@@ -115,10 +115,10 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({ snapshot }) => {
         <Card title={<span style={{ color: '#e2e8f0', fontSize: 14 }}>核心量化标签</span>} style={{ background: '#1a1f2c', borderColor: '#2d3748' }}>
           <Space wrap size={[8, 8]}>
             {snapshot.keywords.map((k, i) => (
-              <Tag key={i} color="geekblue" style={{ fontSize: 12, padding: '3px 8px', borderRadius: 4 }}>
+              <span key={i} className="tag tag-accent" style={{ fontSize: 12, padding: '3px 8px' }}>
                 <FireOutlined style={{ marginRight: 4 }} />
                 {k}
-              </Tag>
+              </span>
             ))}
           </Space>
         </Card>

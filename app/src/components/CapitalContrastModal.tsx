@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Input, Modal, Skeleton, Space, Tag } from 'antd';
+import { Alert, Button, Input, Modal, Skeleton, Space } from 'antd';
 import { fetchDailyKLine } from '../api/market';
 import { alignNormalizedSeries, computeRelativeStrength, diagnoseContrastMetrics, type ContrastPoint } from '../core/contrastAnalyzer';
 
@@ -185,7 +185,7 @@ export default function CapitalContrastModal({ code, open, onClose }: Props) {
       </div>
 
       <Space wrap>
-        <Tag>A：{codeA}</Tag>
+        <span className="tag tag-neutral">A：<span className="num">{codeA}</span></span>
         <Input
           aria-label="B 侧股票代码"
           placeholder="B 侧六位代码"

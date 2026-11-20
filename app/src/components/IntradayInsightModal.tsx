@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Modal, Popover, Skeleton, Space, Tag } from 'antd';
+import { Alert, Button, Modal, Popover, Skeleton, Space } from 'antd';
 import { fetchMinutesStream, type MinutesStreamResponse } from '../api/market';
 import { computeIntradayMetrics } from '../core/intradayInsight';
 import IntradayChartSVG from './IntradayChartSVG';
@@ -24,7 +24,9 @@ export default function IntradayInsightModal({ code, date, onClose }: Props) {
   return <Modal title={`${date ?? ''} 分时总结`} open={!!date} onCancel={onClose} footer={null} width={800}>
     {loading ? <Skeleton active paragraph={{ rows: 5 }} /> : result?.ok && metrics ? <>
       <Space wrap style={{ marginBottom: 10 }}>
-        <Tag>{result.source}</Tag><Tag>{result.granularity}</Tag><Tag>缓存：{result.cacheHit ? '命中' : '未命中'}</Tag>
+        <span className="tag tag-sm tag-neutral">{result.source}</span>
+        <span className="tag tag-sm tag-neutral">{result.granularity}</span>
+        <span className="tag tag-sm tag-accent">缓存：{result.cacheHit ? '命中' : '未命中'}</span>
       </Space>
       <Popover content={<div>{metrics.summary.map((s) => <p key={s}>{s}</p>)}</div>} title="分时结构摘要" trigger="hover">
         <Button>查看摘要</Button>

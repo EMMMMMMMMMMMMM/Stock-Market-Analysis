@@ -11,7 +11,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Modal, Radio, Input, Alert, Tag, Form } from 'antd';
+import { Modal, Radio, Input, Alert, Form } from 'antd';
 import type { PlanItem } from '../api/workbench';
 import { isRiskReviewCurrent } from '../core/profitRealization';
 import { isAiReviewWriteEnabled } from '../core/rolloutStages';
@@ -112,7 +112,7 @@ export const PlanRiskReviewModal: React.FC<Props> = ({ open, onClose, plan, onSa
       title={
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>AI 排雷人工复核</span>
-          <Tag color="cyan">观察层记录</Tag>
+          <span className="tag tag-sm tag-accent">观察层记录</span>
           {plan.code && <span style={{ color: 'var(--text-faint)', fontSize: 13 }}>{plan.codeName} ({plan.code})</span>}
         </div>
       }

@@ -9,7 +9,7 @@
  * 6. 完备三态：加载骨架 / 真实数据 / 失败重试
  */
 import React, { useMemo } from 'react';
-import { Skeleton, Button, Tag, Alert } from 'antd';
+import { Skeleton, Button, Alert } from 'antd';
 import { ReloadOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { SectorLink } from './SectorLink';
@@ -177,9 +177,9 @@ export const StockSectorChainPanel: React.FC<StockSectorChainPanelProps> = ({
                 : 'ETF 关联信息'}
           </span>
           {etfRelation.isVerified ? (
-            <Tag color="blue">官方资料核验</Tag>
+            <span className="tag tag-sm tag-accent">官方资料核验</span>
           ) : (
-            <Tag color="default">未官方核验</Tag>
+            <span className="tag tag-sm tag-neutral">未官方核验</span>
           )}
         </div>
 

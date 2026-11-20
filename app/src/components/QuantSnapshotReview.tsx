@@ -5,22 +5,22 @@
  */
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Table, Button, Input, Tag, Space, Alert, Empty, Spin } from 'antd';
+import { Table, Button, Input, Space, Alert, Empty, Spin } from 'antd';
 import { ReloadOutlined, SearchOutlined, EyeOutlined } from '@ant-design/icons';
 import { fetchSnapshotsApi } from '../api/quant';
 import type { AnalysisSnapshot } from '../core/quant';
 import { AIAnalysisDrawer } from './aiAnalysis/AIAnalysisDrawer';
 
 /** 阶段状态徽章配色字典 */
-const STAGE_TAGS: Record<string, { color: string; label: string }> = {
-  starting: { color: 'blue', label: '启动' },
-  strengthening: { color: 'cyan', label: '走强' },
-  accelerating: { color: 'orange', label: '加速' },
-  climax: { color: 'red', label: '高潮' },
-  weakening: { color: 'purple', label: '衰竭' },
-  retreating: { color: 'volcano', label: '退潮' },
-  range: { color: 'default', label: '震荡' },
-  unknown: { color: 'default', label: '未知' },
+const STAGE_TAGS: Record<string, { tagClass: string; label: string }> = {
+  starting: { tagClass: 'tag-accent', label: '启动' },
+  strengthening: { tagClass: 'tag-pass', label: '走强' },
+  accelerating: { tagClass: 'tag-warn', label: '加速' },
+  climax: { tagClass: 'tag-fail', label: '高潮' },
+  weakening: { tagClass: 'tag-warn', label: '衰竭' },
+  retreating: { tagClass: 'tag-neutral', label: '退潮' },
+  range: { tagClass: 'tag-neutral', label: '震荡' },
+  unknown: { tagClass: 'tag-neutral', label: '未知' },
 };
 
 export const QuantSnapshotReview: React.FC = () => {
@@ -66,13 +66,14 @@ export const QuantSnapshotReview: React.FC = () => {
       dataIndex: 'tradeDate',
       key: 'tradeDate',
       width: 110,
+      render: (val: string) => <span className="num">{val || '--'}</span>,
     },
     {
       title: '标的代码',
       dataIndex: 'stockCode',
       key: 'stockCode',
       width: 100,
-      render: (val: string) => <strong>{val || '--'}</strong>,
+      render: (val: string) => <strong className="num">{val || '--'}</strong>,
     },
     {
       title: '生命周期阶段',
@@ -80,8 +81,8 @@ export const QuantSnapshotReview: React.FC = () => {
       key: 'stage',
       width: 100,
       render: (stage: string) => {
-        const meta = STAGE_TAGS[stage] || { color: 'default', label: stage || '未知' };
-        return <Tag color={meta.color}>{meta.label}</Tag>;
+        const meta = STAGE_TAGS[stage] || { tagClass: 'tag-neutral', label: stage || '未知' };
+        return <span className={`tag tag-sm ${meta.tagClass}`}>{meta.label}</span>;
       },
     },
     {
@@ -89,7 +90,7 @@ export const QuantSnapshotReview: React.FC = () => {
       dataIndex: 'triggerPrice',
       key: 'triggerPrice',
       width: 100,
-      render: (val: number) => (val !== undefined ? `¥${val.toFixed(2)}` : '--'),
+      render: (val: number) => (val !== undefined ? <span className="num">¥{val.toFixed(2)}</span> : '--'),
     },
     {
       title: '触发来源',

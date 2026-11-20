@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Empty, Typography, Tag, Skeleton, Alert, Button } from 'antd';
+import { Card, Empty, Typography, Skeleton, Alert, Button } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import type { AnalysisSnapshot } from '../../core/quant';
 import { fetchStockNews } from '../../api/market';
@@ -123,12 +123,12 @@ export const NewsTab: React.FC<NewsTabProps> = ({ snapshot }) => {
                   <span>{item.time}</span>
                 </div>
               </div>
-              <Tag
-                color={item.sentiment === 'bull' ? 'red' : item.sentiment === 'bear' ? 'green' : 'default'}
+              <span
+                className={`tag tag-sm ${item.sentiment === 'bull' ? 'tag-fail' : item.sentiment === 'bear' ? 'tag-pass' : 'tag-neutral'}`}
                 style={{ fontSize: 11, flexShrink: 0 }}
               >
                 {item.sentiment === 'bull' ? '偏多' : item.sentiment === 'bear' ? '偏空' : '中性'}
-              </Tag>
+              </span>
             </div>
           </Card>
         ))}

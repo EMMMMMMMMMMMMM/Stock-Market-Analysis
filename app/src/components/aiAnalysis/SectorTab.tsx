@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Card, Progress, Typography, Tag, Space, Alert, Skeleton } from 'antd';
+import { Card, Progress, Typography, Space, Alert, Skeleton } from 'antd';
 import { ApartmentOutlined, CrownOutlined } from '@ant-design/icons';
 import { isEtfCode, type AnalysisSnapshot } from '../../core/quant';
 
@@ -86,9 +86,9 @@ export const SectorTab: React.FC<SectorTabProps> = ({
               <div>
                 <Text style={{ color: '#a0aec0', fontSize: 12 }}>共振状态</Text>
                 <div style={{ marginTop: 4 }}>
-                  <Tag color={resonanceConfig.color} style={{ fontSize: 14, padding: '3px 10px' }}>
+                  <span className="tag tag-accent" style={{ fontSize: 13, padding: '3px 10px' }}>
                     {resonanceConfig.label}
-                  </Tag>
+                  </span>
                 </div>
               </div>
               {snapshot.sectorCode && (
@@ -133,9 +133,9 @@ export const SectorTab: React.FC<SectorTabProps> = ({
             />
             <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
               <Text style={{ color: '#a0aec0', fontSize: 12 }}>判定建议身位：</Text>
-              <Tag color="default" style={{ fontSize: 13, padding: '2px 8px' }}>
+              <span className="tag tag-neutral" style={{ fontSize: 12, padding: '2px 8px' }}>
                 指数基金（不适用）
-              </Tag>
+              </span>
             </div>
           </div>
         ) : isSectorLoading ? (
@@ -215,9 +215,9 @@ export const SectorTab: React.FC<SectorTabProps> = ({
                           <Text style={{ color: '#cbd5e0', fontSize: 12 }}>详细状态/缺项：</Text>
                           <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                             {missing.map((f: string, i: number) => (
-                              <Tag key={i} color={isSourceError ? 'red' : 'orange'} style={{ margin: 0, fontSize: 11 }}>
+                              <span key={i} className={`tag tag-sm ${isSourceError ? 'tag-fail' : 'tag-warn'}`} style={{ margin: 0, fontSize: 11 }}>
                                 {f}
-                              </Tag>
+                              </span>
                             ))}
                           </div>
                         </div>
@@ -250,9 +250,9 @@ export const SectorTab: React.FC<SectorTabProps> = ({
             })()}
             <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
               <Text style={{ color: '#a0aec0', fontSize: 12 }}>判定建议身位：</Text>
-              <Tag color="default" style={{ fontSize: 13, padding: '2px 8px' }}>
+              <span className="tag tag-neutral" style={{ fontSize: 12, padding: '2px 8px' }}>
                 数据不足（暂不评分）
-              </Tag>
+              </span>
             </div>
           </div>
         ) : (
@@ -316,19 +316,19 @@ export const SectorTab: React.FC<SectorTabProps> = ({
             <div style={{ marginTop: 4, padding: 10, background: '#141824', borderRadius: 6 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <Text style={{ color: '#a0aec0', fontSize: 12 }}>判定建议身位：</Text>
-                <Tag
-                  color={
+                <span
+                  className={`tag ${
                     roleType === 'leader'
-                      ? 'red'
+                      ? 'tag-fail'
                       : roleType === 'center'
-                      ? 'blue'
+                      ? 'tag-accent'
                       : roleType === 'independent'
-                      ? 'purple'
+                      ? 'tag-warn'
                       : roleType === 'follower'
-                      ? 'cyan'
-                      : 'default'
-                  }
-                  style={{ fontSize: 13, padding: '2px 8px' }}
+                      ? 'tag-pass'
+                      : 'tag-neutral'
+                  }`}
+                  style={{ fontSize: 12, padding: '2px 8px' }}
                 >
                   {roleType === 'leader'
                     ? '领涨标杆 (Leader)'
@@ -339,7 +339,7 @@ export const SectorTab: React.FC<SectorTabProps> = ({
                     : roleType === 'follower'
                     ? '跟随梯队 (Follower)'
                     : '常规观察态'}
-                </Tag>
+                </span>
               </div>
               <div style={{ marginTop: 6, fontSize: 12, color: '#718096' }}>
                 {leaderScore !== null && leaderScore >= 70

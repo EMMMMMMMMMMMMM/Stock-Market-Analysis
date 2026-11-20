@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Card, Tag, Typography, Alert, Row, Col, Statistic, Spin } from 'antd';
+import { Card, Typography, Alert, Row, Col, Statistic, Spin } from 'antd';
 import { HistoryOutlined, LineChartOutlined } from '@ant-design/icons';
 import {
   fetchOutcomeApi,
@@ -79,9 +79,9 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ snapshot }) => {
               <HistoryOutlined style={{ marginRight: 6, color: '#63b3ed' }} />
               当前快照后验表现 (Outcome)
             </span>
-            <Tag color={outcome && outcome.status === 'complete' ? 'success' : 'processing'}>
+            <span className={`tag tag-sm ${outcome && outcome.status === 'complete' ? 'tag-pass' : 'tag-accent'}`}>
               {outcome ? outcome.status.toUpperCase() : 'PENDING'}
-            </Tag>
+            </span>
           </div>
         }
         style={{ background: '#1a1f2c', borderColor: '#2d3748' }}
@@ -148,7 +148,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ snapshot }) => {
               历史相似样本后验胜率
             </span>
             {similarStats && (
-              <Tag color="purple">匹配层级：{similarStats.matchLevel}</Tag>
+              <span className="tag tag-sm tag-accent">匹配层级：{similarStats.matchLevel}</span>
             )}
           </div>
         }

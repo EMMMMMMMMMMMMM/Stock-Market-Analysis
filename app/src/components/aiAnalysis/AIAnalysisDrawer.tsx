@@ -5,7 +5,7 @@
  */
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Drawer, Tabs, Tag, Button, Space } from 'antd';
+import { Drawer, Tabs, Button, Space } from 'antd';
 import { ExperimentOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   buildAnalysisSnapshot, determineQuantStage, determineQuantResonance, resolveBenchmarkForTarget,
@@ -531,9 +531,9 @@ export const AIAnalysisDrawer: React.FC<AIAnalysisDrawerProps> = ({
             <span style={{ color: '#f7fafc', fontWeight: 600, fontSize: 16 }}>
               {targetName || request?.targetId || '标的'} · 多维量化诊断
             </span>
-            <Tag color="blue" style={{ marginLeft: 8, fontSize: 11 }}>
+            <span className="tag tag-sm tag-accent num" style={{ marginLeft: 8, fontSize: 11 }}>
               {request?.targetId || snapshot?.targetId}
-            </Tag>
+            </span>
           </div>
         </div>
       }

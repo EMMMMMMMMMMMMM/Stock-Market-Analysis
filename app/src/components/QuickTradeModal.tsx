@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Form, Select, InputNumber, DatePicker, TimePicker, Alert, Tag } from 'antd';
+import { Modal, Form, Select, InputNumber, DatePicker, TimePicker, Alert } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { buildStructuredPlanClosurePatch, type ExecRow } from '../core/executionLedger';
 import { recordTelemetryMetric } from '../core/telemetry';
@@ -133,9 +133,9 @@ export const QuickTradeModal: React.FC<Props> = ({ open, onClose, row, name }) =
       title={
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>快捷成交对拍录入</span>
-          <Tag color={direction === 'buy' ? 'red' : 'green'}>
+          <span className={`tag tag-sm ${direction === 'buy' ? 'tag-fail' : 'tag-pass'}`}>
             {direction === 'buy' ? '买入' : '卖出'}
-          </Tag>
+          </span>
           <span style={{ fontSize: 14, color: 'var(--text-faint)' }}>
             {name} ({row.code})
           </span>

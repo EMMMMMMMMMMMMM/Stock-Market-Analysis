@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Card, Table, Typography, Tag, Row, Col, Statistic } from 'antd';
+import { Card, Table, Typography, Row, Col, Statistic } from 'antd';
 import type { AnalysisSnapshot } from '../../core/quant';
 
 const { Text } = Typography;
@@ -56,9 +56,9 @@ export const MetricsTab: React.FC<MetricsTabProps> = ({ snapshot }) => {
         }
         const isUp = val >= 0;
         return (
-          <Tag color={isUp ? 'red' : 'green'}>
-            {isUp ? '+' : ''}{val.toFixed(2)} pp
-          </Tag>
+          <span className={`tag tag-sm ${isUp ? 'tag-fail' : 'tag-pass'}`}>
+            <span className="num">{isUp ? '+' : ''}{val.toFixed(2)}</span> pp
+          </span>
         );
       },
     },

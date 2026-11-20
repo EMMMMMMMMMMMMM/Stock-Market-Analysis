@@ -7,7 +7,7 @@
  * 4. 三态渲染：骨架屏 / 真实数据 / 失败重试
  */
 import React, { useMemo, useState } from 'react';
-import { Card, Table, Tag, Button, Skeleton, Radio, Space } from 'antd';
+import { Card, Table, Button, Skeleton, Radio, Space } from 'antd';
 import { ReloadOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import type { ColumnsType } from 'antd/es/table';
@@ -194,16 +194,12 @@ export const SectorConstituentsTable: React.FC<SectorConstituentsTableProps> = (
 
         {/* AC004 核心要求：列表截取前若干名时显式标注范围，不称全量 */}
         <div>
-          <Tag
-            color={data.isTruncated ? 'warning' : 'default'}
-            style={{
-              fontSize: 12,
-              padding: '2px 8px',
-              borderRadius: 'var(--radius-sm)',
-            }}
+          <span
+            className={`tag tag-sm ${data.isTruncated ? 'tag-warn' : 'tag-neutral'}`}
+            style={{ fontSize: 12, padding: '2px 8px' }}
           >
             {data.sampleSummary}
-          </Tag>
+          </span>
         </div>
       </div>
 

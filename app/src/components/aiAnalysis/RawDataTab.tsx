@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Card, Descriptions, Tag, Typography, Button, message } from 'antd';
+import { Card, Descriptions, Typography, Button, message } from 'antd';
 import { CopyOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import type { AnalysisSnapshot } from '../../core/quant';
 
@@ -60,7 +60,9 @@ export const RawDataTab: React.FC<RawDataTabProps> = ({ snapshot }) => {
         <Card title={<span style={{ color: '#e2e8f0', fontSize: 14 }}>数据质量评估详情</span>} style={{ background: '#1a1f2c', borderColor: '#2d3748' }}>
           <Descriptions column={2} size="small">
             <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>质量评分</span>}>
-              <Tag color={(dq.score ?? 0) >= 85 ? 'success' : 'warning'}>{dq.score ?? '--'} 分</Tag>
+              <span className={`tag tag-sm ${(dq.score ?? 0) >= 85 ? 'tag-pass' : 'tag-warn'}`}>
+                <span className="num">{dq.score ?? '--'}</span> 分
+              </span>
             </Descriptions.Item>
             <Descriptions.Item label={<span style={{ color: '#a0aec0' }}>可信状态</span>}>
               <Text style={{ color: '#cbd5e0' }}>{dq.status ? String(dq.status).toUpperCase() : '--'}</Text>
