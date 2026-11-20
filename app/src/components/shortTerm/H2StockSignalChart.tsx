@@ -119,14 +119,14 @@ export const H2StockKLineChart: React.FC<KLineChartProps> = ({
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, padding: '0 8px' }}>
         <div>
-          <span style={{ color: 'var(--text)', fontWeight: 600, fontSize: 13, marginRight: 8 }}>{name} ({code})</span>
+          <span style={{ color: 'var(--text)', fontWeight: 600, fontSize: 13, marginRight: 8 }}>{name} (<span className="num">{code}</span>)</span>
           <span style={{ color: 'var(--warn)', fontSize: 11, marginRight: 12 }}>— MA20</span>
           {reason && <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>退出原因: {reason}</span>}
         </div>
         <div>
           {pnlYuan !== undefined && (
             <span className="num" style={{ color: pnlYuan >= 0 ? 'var(--up)' : 'var(--down)', fontWeight: 600, fontSize: 12 }}>
-              {pnlYuan >= 0 ? `+${pnlYuan}` : pnlYuan}元 ({((netReturn || 0) * 100).toFixed(2)}%)
+              {pnlYuan >= 0 ? `+${pnlYuan.toFixed(2)}` : pnlYuan.toFixed(2)}元 ({((netReturn || 0) * 100).toFixed(2)}%)
             </span>
           )}
         </div>
@@ -205,25 +205,25 @@ export const H2StockKLineChart: React.FC<KLineChartProps> = ({
               {/* 实体 */}
               <rect x={cx - candleW / 2} y={yTop} width={candleW} height={yHeight} fill={color} />
 
-              {/* B 买点标签（置于 K 线下方） */}
+              {/* B 买点标签（置于 K 线下方，A股红涨买点） */}
               {isB && (
                 <g>
-                  <line x1={cx} y1={yLow + 2} x2={cx} y2={bCircleY - 8} stroke="var(--down)" strokeWidth={1} strokeDasharray="1,1" />
-                  <circle cx={cx} cy={bCircleY} r={7.5} fill="var(--down)" stroke="#fff" strokeWidth={1} />
+                  <line x1={cx} y1={yLow + 2} x2={cx} y2={bCircleY - 8} stroke="var(--up)" strokeWidth={1} strokeDasharray="1,1" />
+                  <circle cx={cx} cy={bCircleY} r={7.5} fill="var(--up)" stroke="#fff" strokeWidth={1} />
                   <text x={cx} y={bCircleY + 3} textAnchor="middle" fill="#fff" fontSize={9} fontWeight="bold">B</text>
-                  <text x={bTextX} y={bCircleY + 16} textAnchor={bAnchor} fill="var(--down)" fontSize={8.5}>
+                  <text x={bTextX} y={bCircleY + 16} textAnchor={bAnchor} fill="var(--up)" fontSize={9.5} className="num">
                     买:{entryPrice?.toFixed(2) || b.open}
                   </text>
                 </g>
               )}
 
-              {/* S 卖点标签（置于 K 线上方） */}
+              {/* S 卖点标签（置于 K 线上方，绿跌/蓝退出） */}
               {isS && (
                 <g>
                   <line x1={cx} y1={yHigh - 2} x2={cx} y2={sCircleY + 8} stroke="var(--accent)" strokeWidth={1} strokeDasharray="1,1" />
                   <circle cx={cx} cy={sCircleY} r={7.5} fill="var(--accent)" stroke="#fff" strokeWidth={1} />
                   <text x={cx} y={sCircleY + 3} textAnchor="middle" fill="#fff" fontSize={9} fontWeight="bold">S</text>
-                  <text x={sTextX} y={sCircleY - 11} textAnchor={sAnchor} fill="var(--accent)" fontSize={8.5}>
+                  <text x={sTextX} y={sCircleY - 11} textAnchor={sAnchor} fill="var(--accent)" fontSize={9.5} className="num">
                     卖:{exitPrice?.toFixed(2) || b.close}
                   </text>
                 </g>
@@ -252,10 +252,10 @@ export const H2StockKLineChart: React.FC<KLineChartProps> = ({
               fill="rgba(0,0,0,0.85)"
               stroke="#434343"
             />
-            <text x={Math.min(chartWidth - 140, Math.max(padLeft, padLeft + hoveredIndex * stepX - 45)) + 6} y={padTop + 18} fill="#fff" fontSize={9}>
+            <text x={Math.min(chartWidth - 140, Math.max(padLeft, padLeft + hoveredIndex * stepX - 45)) + 6} y={padTop + 18} fill="#fff" fontSize={9} className="num">
               {activeBar.date} 开:{activeBar.open} 收:{activeBar.close}
             </text>
-            <text x={Math.min(chartWidth - 140, Math.max(padLeft, padLeft + hoveredIndex * stepX - 45)) + 6} y={padTop + 30} fill="#faad14" fontSize={9}>
+            <text x={Math.min(chartWidth - 140, Math.max(padLeft, padLeft + hoveredIndex * stepX - 45)) + 6} y={padTop + 30} fill="#faad14" fontSize={9} className="num">
               高:{activeBar.high} 低:{activeBar.low} MA20:{activeBar.ma20 || '—'}
             </text>
           </g>

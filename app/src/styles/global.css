@@ -58,9 +58,20 @@ a:hover { opacity: .85; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- 数字排版 ---------- */
-.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.num,
+.num *,
+.stat-value,
+.stat-value *,
+.ant-statistic-content-value,
+.ant-statistic-content-value *,
+svg text.num {
+  font-family: var(--font-num) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em;
+}
 .up { color: var(--up); }
 .down { color: var(--down); }
+.stat-unit { font-size: 11px; font-weight: normal; color: var(--text-dim); margin-left: 3px; }
 
 /* ---------- 通用面板 ---------- */
 .panel {
@@ -95,6 +106,11 @@ a:hover { opacity: .85; }
   padding: 3px 8px;
   border-radius: 4px;
   white-space: nowrap;
+}
+.tag-sm {
+  font-size: 11px;
+  padding: 2px 6px;
+  line-height: 1.2;
 }
 .tag-up { background: var(--up-soft); color: var(--up); }
 .tag-down { background: var(--down-soft); color: var(--down); }

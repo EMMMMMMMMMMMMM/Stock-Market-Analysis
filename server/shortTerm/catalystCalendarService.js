@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { queryJson, sqlVal } = require('./migrations');
 const { resolvePaths } = require('./repository');
+const { loadMergedSectorBars } = require('./h2OnlineSync');
 
 const SECTOR_CONFIG = {
   tech: {
@@ -206,6 +207,30 @@ function getH2CatalystCalendar(options = {}) {
     if (bar.trade_date > latestDate) latestDate = bar.trade_date;
   }
 
+  // 若试点库中成分股关联尚未就绪，优雅回退至本地行业池日线
+  const sectorDir = path.resolve(__dirname, '../../backtest', `data15${sector}`);
+  if (stockBars.size === 0 && fs.existsSync(sectorDir)) {
+    const files = fs.readdirSync(sectorDir).filter((f) => /^\d{6}\.json$/.test(f));
+    for (const file of files) {
+      const code = file.replace('.json', '');
+      const merged = loadMergedSectorBars(sector, code);
+      if (merged && merged.length > 0) {
+        const mapped = merged.slice(-25).map((b) => ({
+          instrument_id: code,
+          trade_date: b.date,
+          open_u: b.open,
+          close_u: b.close,
+          high_u: b.high,
+          low_u: b.low,
+          volume_shares: b.volume,
+        }));
+        stockBars.set(code, mapped);
+        const last = mapped[mapped.length - 1];
+        if (last && last.trade_date > latestDate) latestDate = last.trade_date;
+      }
+    }
+  }
+
   let totalValidStocks = 0;
   let ma20FlatOrUpCount = 0;
   let lowVolRatioCount = 0;
@@ -276,7 +301,7 @@ function getH2CatalystCalendar(options = {}) {
   const dividendWindow = cfg.dividendSupport ? computeBankDividendWindow(curDate) : null;
 
   // 4. 查询该板块近期关键公告事件 (前 5 条)
-  const recentEvents = queryJson(
+  let rawEvents = queryJson(
     paths.marketDbPath,
     `SELECT e.event_id, e.instrument_id, i.name, e.title, e.notice_date
      FROM md_event e
@@ -286,7 +311,25 @@ function getH2CatalystCalendar(options = {}) {
      WHERE b.board_code = ${sqlVal(cfg.boardCode)}
      ORDER BY e.notice_date DESC
      LIMIT 5;`,
-  ).map((ev) => ({
+  );
+
+  if (rawEvents.length === 0) {
+    const stockCodes = Array.from(stockBars.keys()).map((k) => k.replace(/^(SH|SZ)\./, ''));
+    if (stockCodes.length > 0) {
+      const inClause = stockCodes.slice(0, 50).flatMap((c) => [sqlVal(`SH.${c}`), sqlVal(`SZ.${c}`)]).join(',');
+      rawEvents = queryJson(
+        paths.marketDbPath,
+        `SELECT e.event_id, e.instrument_id, COALESCE(i.name, e.instrument_id) as name, e.title, e.notice_date
+         FROM md_event e
+         LEFT JOIN md_instrument i ON i.instrument_id = e.instrument_id
+         WHERE e.instrument_id IN (${inClause})
+         ORDER BY e.notice_date DESC
+         LIMIT 5;`,
+      );
+    }
+  }
+
+  const recentEvents = rawEvents.map((ev) => ({
     id: ev.event_id,
     code: ev.instrument_id.split('.')[1] || ev.instrument_id,
     name: ev.name,

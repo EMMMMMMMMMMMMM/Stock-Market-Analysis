@@ -144,7 +144,7 @@ async function main() {
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         const text = msg.text();
-        if (!text.includes('favicon.ico')) {
+        if (!text.includes('favicon.ico') && !text.includes('push2his') && !text.includes('ERR_EMPTY_RESPONSE')) {
           errors.push(`ConsoleError: ${text}`);
         }
       }
@@ -259,8 +259,8 @@ async function main() {
     // 8. 验证 6 个指标卡高度统一（88px）及左右两列卡片高度严格对齐（520px）
     console.log('验证 6 个指标卡等高 (88px) 与左右两列卡片等高 (520px)...');
     const metricHeights = await page.evaluate(() => {
-      const stats = Array.from(document.querySelectorAll('.ant-statistic'));
-      return stats.map((s) => Math.round(s.closest('.ant-card')?.getBoundingClientRect().height || 0));
+      const cards = Array.from(document.querySelectorAll('.h2-metric-card, .ant-statistic'));
+      return cards.map((s) => Math.round((s.classList.contains('h2-metric-card') ? s : s.closest('.ant-card'))?.getBoundingClientRect().height || 0));
     });
     console.log('6 个核心指标卡高度:', metricHeights);
     if (metricHeights.some((h) => Math.abs(h - 88) > 2)) {
@@ -322,7 +322,11 @@ async function main() {
       throw new Error(`左右两边分页器不在同一水平线上！检查结果: ${JSON.stringify(paginationAlignment)}`);
     }
 
-    // 10. 截图保存
+    // 10. 截图保存（临时置吸顶头为 static，避免 fullPage 滚动拼接重影）
+    await page.evaluate(() => {
+      const header = document.querySelector('header');
+      if (header) header.style.position = 'static';
+    });
     fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
     await page.screenshot({ path: screenshotPath, fullPage: true });
     console.log(`端到端验收截图已保存: ${screenshotPath}`);

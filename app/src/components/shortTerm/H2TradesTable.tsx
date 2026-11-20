@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
-import { Card, Input, Radio, Table, Tag, Button } from 'antd';
+import { Card, Input, Radio, Table, Button } from 'antd';
 import { ExportOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import type { H2TradeItem } from '../../api/shortTermH2';
@@ -47,7 +47,7 @@ export const H2TradesTable: React.FC<H2TradesTableProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ width: 3, height: 13, background: 'var(--accent)', borderRadius: 2 }} />
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
-              个股逐笔买卖点清单 ({filteredTrades.length} 笔)
+              个股逐笔买卖点清单 (<span className="num">{filteredTrades.length}</span> 笔)
             </span>
           </div>
 
@@ -117,7 +117,7 @@ export const H2TradesTable: React.FC<H2TradesTableProps> = ({
               render: (code: string, row: H2TradeItem) => (
                 <div>
                   <div style={{ fontWeight: 600, color: 'var(--text)' }}>{row.name}</div>
-                  <div className="num" style={{ fontSize: 10, color: 'var(--text-dim)' }}>{code}</div>
+                  <div className="num" style={{ fontSize: 11, color: 'var(--text-dim)' }}>{code}</div>
                 </div>
               ),
             },
@@ -134,13 +134,12 @@ export const H2TradesTable: React.FC<H2TradesTableProps> = ({
               width: 105,
               render: (_: any, r: H2TradeItem) => (
                 <div style={{ fontSize: 11 }}>
-                  <div className="num" style={{ color: 'var(--text-dim)' }}>{r.heldDays}天 · {r.exitDate}</div>
-                  <Tag
-                    color={r.reason.includes('止损') ? 'red' : 'blue'}
-                    style={{ fontSize: 9, padding: '0 4px', margin: 0 }}
+                  <div className="num" style={{ color: 'var(--text-dim)', marginBottom: 2 }}>{r.heldDays}天 · {r.exitDate}</div>
+                  <span
+                    className={`tag tag-sm ${r.reason.includes('止损') ? 'tag-fail' : 'tag-neutral'}`}
                   >
                     {r.reason}
-                  </Tag>
+                  </span>
                 </div>
               ),
             },
@@ -159,8 +158,8 @@ export const H2TradesTable: React.FC<H2TradesTableProps> = ({
                     fontSize: 11,
                   }}
                 >
-                  <div>{pnl >= 0 ? `+${pnl}` : pnl}元</div>
-                  <div style={{ fontSize: 10 }}>{(r.netReturn * 100).toFixed(1)}%</div>
+                  <div>{pnl >= 0 ? `+${pnl.toFixed(2)}` : pnl.toFixed(2)}元</div>
+                  <div style={{ fontSize: 11, opacity: 0.85 }}>{(r.netReturn * 100).toFixed(1)}%</div>
                 </div>
               ),
             },

@@ -11,7 +11,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Alert, Button, Card, Col, Radio, Row, Select, Space, Spin, Table, Tag, message,
+  Alert, Button, Card, Col, Radio, Row, Select, Space, Spin, Table, message,
 } from 'antd';
 import { ReloadOutlined, CloudSyncOutlined } from '@ant-design/icons';
 import {
@@ -243,9 +243,10 @@ export const H2BacktestPanel: React.FC = () => {
               </span>
             </div>
             {selectedTrade && (
-              <Tag color="geekblue" style={{ margin: 0 }}>
-                {selectedTrade.name} ({selectedTrade.code})
-              </Tag>
+              <span className="tag tag-accent" style={{ fontSize: 12 }}>
+                <span style={{ fontWeight: 600 }}>{selectedTrade.name}</span>
+                <span className="num" style={{ marginLeft: 4, opacity: 0.85 }}>{selectedTrade.code}</span>
+              </span>
             )}
           </div>
         }
@@ -376,7 +377,7 @@ export const H2BacktestPanel: React.FC = () => {
                   dataIndex: 'netPnlYuan',
                   key: 'netPnlYuan',
                   align: 'right',
-                  render: (v: number) => <span className="num" style={{ color: v >= 0 ? 'var(--up)' : 'var(--down)', fontWeight: 600 }}>{v >= 0 ? `+${v}` : v}</span>,
+                  render: (v: number) => <span className="num" style={{ color: v >= 0 ? 'var(--up)' : 'var(--down)', fontWeight: 600 }}>{v >= 0 ? `+${v.toLocaleString('zh-CN')}` : v.toLocaleString('zh-CN')}</span>,
                 },
                 {
                   title: '稳健性',

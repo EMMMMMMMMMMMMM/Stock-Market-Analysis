@@ -1,13 +1,14 @@
 /**
  * H2 组合核心指标卡与机器判定横幅组件（单文件 <= 180 行，纯中文注释）
  * 展示 3 万元本金净盈亏、胜率与笔数、盈亏比(PF)、最大回撤、样本外Holdout、Top1剔除重放等指标。
- * 1. 6 个指标卡统一固定高度 88px，内部布局严格对齐；
- * 2. 彻底去除内联单独 fontFamily 设置，全量继承全局系统字体与 className="num"；
- * 3. 机器判定横幅轻量紧凑，对齐全站看板设计。
+ * 1. 彻底移除 AntD Statistic 与 Card 外壳，对齐全站标准 .stat-card / .stat-label / .stat-value 体系；
+ * 2. 6 个指标卡统一固定高度 88px，内部布局与基线严格对齐；
+ * 3. 所有数字与金额全量强制应用 .num 等宽排版（var(--font-num)）；
+ * 4. 机器判定横幅轻量紧凑，对齐全站看板设计。
  */
 
 import React from 'react';
-import { Card, Col, Row, Statistic } from 'antd';
+import { Col, Row } from 'antd';
 import { ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
 import type { H2SummaryData, H2VerdictData } from '../../api/shortTermH2';
 import { formatH2VariantKey } from '../../core/shortTerm/strategyFormatter';
@@ -21,20 +22,14 @@ interface H2MetricsCardsProps {
 
 const metricCardStyle: React.CSSProperties = {
   background: 'var(--panel)',
-  borderColor: 'var(--border-soft)',
+  border: '1px solid var(--border-soft)',
   borderRadius: 'var(--radius)',
   height: 88,
-  display: 'flex',
-  flexDirection: 'column',
-  justifyContent: 'center',
-};
-
-const metricCardBodyStyle: React.CSSProperties = {
-  padding: '8px 12px',
-  height: '100%',
+  padding: '12px 14px',
   display: 'flex',
   flexDirection: 'column',
   justifyContent: 'space-between',
+  boxSizing: 'border-box',
 };
 
 export const H2MetricsCards: React.FC<H2MetricsCardsProps> = ({
@@ -54,7 +49,7 @@ export const H2MetricsCards: React.FC<H2MetricsCardsProps> = ({
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: 10,
-            padding: '7px 12px',
+            padding: '8px 14px',
             marginBottom: 12,
             background: verdict.worthyForFrontend
               ? 'rgba(76, 141, 255, 0.08)'
@@ -72,7 +67,7 @@ export const H2MetricsCards: React.FC<H2MetricsCardsProps> = ({
             fontSize: 12,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1, minWidth: 320 }}>
             <span
               className={`tag ${
                 verdict.worthyForFrontend
@@ -85,13 +80,13 @@ export const H2MetricsCards: React.FC<H2MetricsCardsProps> = ({
             >
               {sectorName || ''} · 机器判定
             </span>
-            <span style={{ color: 'var(--text)', fontWeight: 500 }}>
+            <span style={{ color: 'var(--text)', fontWeight: 500, lineHeight: 1.5 }}>
               {verdict.recommendation}
             </span>
           </div>
 
           {summary && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, color: 'var(--text-dim)', fontSize: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, color: 'var(--text-dim)', fontSize: 12, flexShrink: 0 }}>
               <span>
                 当前策略: <strong style={{ color: 'var(--accent)', fontWeight: 600 }}>{formatH2VariantKey(summary.variantKey)}</strong>
               </span>
@@ -109,87 +104,74 @@ export const H2MetricsCards: React.FC<H2MetricsCardsProps> = ({
       {/* 组合核心指标卡（统一 88px 高度，消除参差不齐） */}
       {summary && (
         <Row gutter={[12, 12]}>
+          {/* 1. 3万本金净盈亏 */}
           <Col xs={12} sm={8} md={4}>
-            <Card size="small" style={metricCardStyle} styles={{ body: metricCardBodyStyle }}>
-              <Statistic
-                title={<span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>3万本金净盈亏</span>}
-                value={summary.netPnlYuan}
-                precision={2}
-                valueStyle={{
-                  color: summary.netPnlYuan >= 0 ? 'var(--up)' : 'var(--down)',
-                  fontSize: 18,
-                  lineHeight: 1.2,
-                }}
-                prefix={summary.netPnlYuan >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
-                suffix={<span className="num" style={{ fontSize: 11, marginLeft: 2 }}>元</span>}
-                className="num"
-              />
-            </Card>
+            <div className="panel stat-card h2-metric-card" style={metricCardStyle}>
+              <div className="stat-label">3万本金净盈亏</div>
+              <div className={`num stat-value ${summary.netPnlYuan >= 0 ? 'up' : 'down'}`} style={{ fontSize: 18, marginTop: 4 }}>
+                {summary.netPnlYuan >= 0 ? <ArrowUpOutlined style={{ fontSize: 13, marginRight: 2 }} /> : <ArrowDownOutlined style={{ fontSize: 13, marginRight: 2 }} />}
+                {summary.netPnlYuan >= 0 ? `+${summary.netPnlYuan.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : summary.netPnlYuan.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <span className="stat-unit">元</span>
+              </div>
+            </div>
           </Col>
+
+          {/* 2. 胜率 (平仓笔数) */}
           <Col xs={12} sm={8} md={4}>
-            <Card size="small" style={metricCardStyle} styles={{ body: metricCardBodyStyle }}>
-              <Statistic
-                title={<span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>胜率 (平仓笔数)</span>}
-                value={summary.winRatePct}
-                suffix={<span className="num" style={{ fontSize: 11, marginLeft: 2 }}>% ({summary.trades}笔)</span>}
-                valueStyle={{ fontSize: 18, color: 'var(--text)', lineHeight: 1.2 }}
-                className="num"
-              />
-            </Card>
+            <div className="panel stat-card h2-metric-card" style={metricCardStyle}>
+              <div className="stat-label">胜率 (平仓笔数)</div>
+              <div className="num stat-value" style={{ fontSize: 18, marginTop: 4, color: 'var(--text)' }}>
+                {summary.winRatePct.toFixed(1)}%
+                <span className="stat-unit">({summary.trades}笔)</span>
+              </div>
+            </div>
           </Col>
+
+          {/* 3. 盈亏比 (PF) */}
           <Col xs={12} sm={8} md={4}>
-            <Card size="small" style={metricCardStyle} styles={{ body: metricCardBodyStyle }}>
-              <Statistic
-                title={<span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>盈亏比 (PF)</span>}
-                value={summary.profitFactor}
-                valueStyle={{
-                  color: summary.profitFactor >= 1.2 ? 'var(--warn)' : 'var(--text)',
-                  fontSize: 18,
-                  lineHeight: 1.2,
-                }}
-                className="num"
-              />
-            </Card>
+            <div className="panel stat-card h2-metric-card" style={metricCardStyle}>
+              <div className="stat-label">盈亏比 (PF)</div>
+              <div className="num stat-value" style={{ fontSize: 18, marginTop: 4, color: summary.profitFactor >= 1.2 ? 'var(--warn)' : 'var(--text)' }}>
+                {summary.profitFactor.toFixed(2)}
+              </div>
+            </div>
           </Col>
+
+          {/* 4. 最大回撤 */}
           <Col xs={12} sm={8} md={4}>
-            <Card size="small" style={metricCardStyle} styles={{ body: metricCardBodyStyle }}>
-              <Statistic
-                title={<span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>最大回撤</span>}
-                value={summary.maxDrawdownPct}
-                suffix={<span className="num" style={{ fontSize: 11, marginLeft: 2 }}>%</span>}
-                valueStyle={{ color: 'var(--down)', fontSize: 18, lineHeight: 1.2 }}
-                className="num"
-              />
-            </Card>
+            <div className="panel stat-card h2-metric-card" style={metricCardStyle}>
+              <div className="stat-label">最大回撤</div>
+              <div className="num stat-value down" style={{ fontSize: 18, marginTop: 4 }}>
+                {summary.maxDrawdownPct.toFixed(1)}%
+              </div>
+            </div>
           </Col>
+
+          {/* 5. 样本外盈亏 */}
           <Col xs={12} sm={8} md={4}>
-            <Card size="small" style={metricCardStyle} styles={{ body: metricCardBodyStyle }}>
-              <Statistic
-                title={<span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>样本外盈亏</span>}
-                value={summary.holdoutPnlYuan}
-                precision={2}
-                valueStyle={{
-                  color: summary.holdoutPnlYuan >= 0 ? 'var(--up)' : 'var(--warn)',
-                  fontSize: 18,
-                  lineHeight: 1.2,
-                }}
-                suffix={<span className="num" style={{ fontSize: 11, marginLeft: 2 }}>元</span>}
-                className="num"
-              />
-            </Card>
+            <div className="panel stat-card h2-metric-card" style={metricCardStyle}>
+              <div className="stat-label">样本外 Holdout 盈亏</div>
+              <div className={`num stat-value ${summary.holdoutPnlYuan >= 0 ? 'up' : 'down'}`} style={{ fontSize: 18, marginTop: 4 }}>
+                {summary.holdoutPnlYuan >= 0 ? `+${summary.holdoutPnlYuan.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : summary.holdoutPnlYuan.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <span className="stat-unit">元</span>
+              </div>
+            </div>
           </Col>
+
+          {/* 6. Top1剔除稳健性 */}
           <Col xs={12} sm={8} md={4}>
-            <Card size="small" style={metricCardStyle} styles={{ body: metricCardBodyStyle }}>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>Top1剔除重放</div>
-              <div>
-                <span className={`tag ${summary.robustnessPassed ? 'tag-pass' : 'tag-fail'}`} style={{ fontSize: 11 }}>
-                  {summary.robustnessPassed ? 'PASS (稳健)' : 'FAIL (脆弱)'}
+            <div className="panel stat-card h2-metric-card" style={metricCardStyle}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stat-label">Top1剔除重放</span>
+                <span className={`tag tag-sm ${summary.robustnessPassed ? 'tag-pass' : 'tag-fail'}`}>
+                  {summary.robustnessPassed ? 'PASS' : 'FAIL'}
                 </span>
               </div>
-              <div className="num" style={{ fontSize: 11, color: 'var(--text-faint)' }}>
-                重放净利:{summary.top1ExcludedPnl}元
+              <div className={`num stat-value ${summary.top1ExcludedPnl >= 0 ? 'up' : 'down'}`} style={{ fontSize: 16, marginTop: 4 }}>
+                {summary.top1ExcludedPnl >= 0 ? `+${summary.top1ExcludedPnl.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : summary.top1ExcludedPnl.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <span className="stat-unit">元</span>
               </div>
-            </Card>
+            </div>
           </Col>
         </Row>
       )}

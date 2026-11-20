@@ -174,6 +174,7 @@ function loadMergedSectorBars(sector, code) {
   }
 
   const raw = JSON.parse(fs.readFileSync(histPath, 'utf-8'));
+  if (!Array.isArray(raw.rows)) return [];
   const cols = raw.cols || ['date', 'open', 'close', 'high', 'low', 'volume', 'amount'];
   const dIdx = cols.indexOf('date');
   const oIdx = cols.indexOf('open');

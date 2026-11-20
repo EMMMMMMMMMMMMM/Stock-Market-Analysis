@@ -9,7 +9,7 @@
  */
 
 import React from 'react';
-import { Alert, Card, Col, Descriptions, Row, Space, Statistic, Table } from 'antd';
+import { Alert, Card, Col, Descriptions, Row, Space, Table } from 'antd';
 import type { CoverageData, CandidatesResponseData } from '../../api/shortTerm';
 import type {
   ShortTermAccountDetail,
@@ -44,41 +44,38 @@ export function DataStatusSection({
         </span>
       }
     >
-      <Row gutter={[16, 12]}>
+      <Row gutter={[12, 12]}>
         <Col xs={12} sm={6}>
-          <Statistic
-            title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>股票池覆盖</span>}
-            value={status?.marketPoolStocks ?? 0}
-            suffix="只"
-            valueStyle={{ fontSize: 18, color: 'var(--text)' }}
-            className="num"
-          />
+          <div className="panel stat-card" style={{ padding: '10px 12px', background: 'var(--panel-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-sm)' }}>
+            <div className="stat-label">股票池覆盖</div>
+            <div className="num stat-value" style={{ fontSize: 18, marginTop: 2 }}>
+              {status?.marketPoolStocks ?? 0} <span className="stat-unit">只</span>
+            </div>
+          </div>
         </Col>
         <Col xs={12} sm={6}>
-          <Statistic
-            title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>最新行情日期</span>}
-            value={status?.latestMarketDate || '-'}
-            valueStyle={{ fontSize: 18, color: 'var(--text)' }}
-            className="num"
-          />
+          <div className="panel stat-card" style={{ padding: '10px 12px', background: 'var(--panel-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-sm)' }}>
+            <div className="stat-label">最新行情日期</div>
+            <div className="num stat-value" style={{ fontSize: 18, marginTop: 2 }}>
+              {status?.latestMarketDate || '-'}
+            </div>
+          </div>
         </Col>
         <Col xs={12} sm={6}>
-          <Statistic
-            title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>当日日线覆盖</span>}
-            value={coverage?.dailyStocks ?? 0}
-            suffix="只"
-            valueStyle={{ fontSize: 18, color: 'var(--text)' }}
-            className="num"
-          />
+          <div className="panel stat-card" style={{ padding: '10px 12px', background: 'var(--panel-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-sm)' }}>
+            <div className="stat-label">当日日线覆盖</div>
+            <div className="num stat-value" style={{ fontSize: 18, marginTop: 2 }}>
+              {coverage?.dailyStocks ?? 0} <span className="stat-unit">只</span>
+            </div>
+          </div>
         </Col>
         <Col xs={12} sm={6}>
-          <Statistic
-            title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>公告证据累计</span>}
-            value={coverage?.eventsUpToDate ?? 0}
-            suffix="条"
-            valueStyle={{ fontSize: 18, color: 'var(--text)' }}
-            className="num"
-          />
+          <div className="panel stat-card" style={{ padding: '10px 12px', background: 'var(--panel-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-sm)' }}>
+            <div className="stat-label">公告证据累计</div>
+            <div className="num stat-value" style={{ fontSize: 18, marginTop: 2 }}>
+              {coverage?.eventsUpToDate ?? 0} <span className="stat-unit">条</span>
+            </div>
+          </div>
         </Col>
       </Row>
 
@@ -351,52 +348,51 @@ export function OutcomesAndVerdictSection({
       }
     >
       {report ? (
-        <Row gutter={[16, 12]} style={{ marginBottom: 12 }}>
+        <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
           <Col xs={12} sm={4}>
-            <Statistic
-              title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>总成交笔数</span>}
-              value={report.summary.totalTrades}
-              valueStyle={{ fontSize: 18, color: 'var(--text)' }}
-              className="num"
-            />
+            <div className="panel stat-card" style={{ padding: '10px 12px', background: 'var(--panel-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-sm)' }}>
+              <div className="stat-label">总成交笔数</div>
+              <div className="num stat-value" style={{ fontSize: 18, marginTop: 2 }}>
+                {report.summary.totalTrades} <span className="stat-unit">笔</span>
+              </div>
+            </div>
           </Col>
           <Col xs={12} sm={4}>
-            <Statistic
-              title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>胜率</span>}
-              value={report.summary.winRatePct}
-              suffix="%"
-              valueStyle={{ fontSize: 18, color: 'var(--text)' }}
-              className="num"
-            />
+            <div className="panel stat-card" style={{ padding: '10px 12px', background: 'var(--panel-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-sm)' }}>
+              <div className="stat-label">胜率</div>
+              <div className="num stat-value" style={{ fontSize: 18, marginTop: 2 }}>
+                {report.summary.winRatePct.toFixed(1)}%
+              </div>
+            </div>
           </Col>
           <Col xs={12} sm={4}>
-            <Statistic
-              title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>盈亏比(PF)</span>}
-              value={report.summary.profitFactor}
-              valueStyle={{ fontSize: 18, color: 'var(--warn)' }}
-              className="num"
-            />
+            <div className="panel stat-card" style={{ padding: '10px 12px', background: 'var(--panel-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-sm)' }}>
+              <div className="stat-label">盈亏比(PF)</div>
+              <div className="num stat-value" style={{ fontSize: 18, marginTop: 2, color: 'var(--warn)' }}>
+                {report.summary.profitFactor.toFixed(2)}
+              </div>
+            </div>
           </Col>
           <Col xs={12} sm={6}>
-            <Statistic
-              title={<span style={{ fontSize: 12, color: 'var(--text-dim)' }}>扣费净盈亏</span>}
-              value={report.summary.totalNetPnlYuan}
-              suffix="元"
-              valueStyle={{
-                fontSize: 18,
-                color: report.summary.totalNetPnlYuan >= 0 ? 'var(--up)' : 'var(--down)',
-              }}
-              className="num"
-            />
+            <div className="panel stat-card" style={{ padding: '10px 12px', background: 'var(--panel-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-sm)' }}>
+              <div className="stat-label">扣费净盈亏</div>
+              <div className={`num stat-value ${report.summary.totalNetPnlYuan >= 0 ? 'up' : 'down'}`} style={{ fontSize: 18, marginTop: 2 }}>
+                {report.summary.totalNetPnlYuan >= 0 ? `+${report.summary.totalNetPnlYuan.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : report.summary.totalNetPnlYuan.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="stat-unit">元</span>
+              </div>
+            </div>
           </Col>
           <Col xs={24} sm={6}>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>研究裁定结论</div>
-            <span
-              className={`tag ${report.verdict === 'candidate' ? 'tag-pass' : 'tag-warn'}`}
-              style={{ fontSize: 13, padding: '3px 10px' }}
-            >
-              {report.verdict}
-            </span>
+            <div className="panel stat-card" style={{ padding: '10px 12px', background: 'var(--panel-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-sm)' }}>
+              <div className="stat-label" style={{ marginBottom: 4 }}>研究裁定结论</div>
+              <div>
+                <span
+                  className={`tag ${report.verdict === 'candidate' ? 'tag-pass' : 'tag-warn'}`}
+                  style={{ fontSize: 12, padding: '3px 10px' }}
+                >
+                  {report.verdict}
+                </span>
+              </div>
+            </div>
           </Col>
         </Row>
       ) : null}

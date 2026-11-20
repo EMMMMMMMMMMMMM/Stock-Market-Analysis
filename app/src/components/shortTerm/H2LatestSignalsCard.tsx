@@ -8,7 +8,7 @@
  */
 
 import React, { useState } from 'react';
-import { Card, Empty, Radio, Table, Tag, Button } from 'antd';
+import { Card, Empty, Radio, Table, Button } from 'antd';
 import { AimOutlined, TrophyOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import type { H2LatestSignal, H2StockRanking } from '../../api/shortTermH2';
 import { formatH2VariantKey } from '../../core/shortTerm/strategyFormatter';
@@ -44,7 +44,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
           <span style={{ fontWeight: 600, color: selectedCode === r.code ? 'var(--accent)' : 'var(--text)' }}>
             {r.name}
           </span>
-          <div className="num" style={{ color: 'var(--text-dim)', fontSize: 10 }}>{r.code}</div>
+          <div className="num" style={{ color: 'var(--text-dim)', fontSize: 11 }}>{r.code}</div>
         </div>
       ),
     },
@@ -53,7 +53,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
       dataIndex: 'signalDate',
       key: 'signalDate',
       width: 85,
-      render: (d: string) => <Tag color="error" style={{ fontSize: 10, margin: 0 }}>{d}</Tag>,
+      render: (d: string) => <span className="num" style={{ fontSize: 11, color: 'var(--text-dim)' }}>{d}</span>,
     },
     {
       title: '收盘 / MA20',
@@ -62,7 +62,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
       render: (_: any, r: H2LatestSignal) => (
         <div>
           <span className="num" style={{ color: 'var(--up)', fontWeight: 600, fontSize: 11 }}>¥{r.close}</span>
-          <div className="num" style={{ color: 'var(--text-dim)', fontSize: 10 }}>MA20: ¥{r.ma20}</div>
+          <div className="num" style={{ color: 'var(--text-dim)', fontSize: 11 }}>MA20: ¥{r.ma20}</div>
         </div>
       ),
     },
@@ -71,9 +71,13 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
       dataIndex: 'triggerReason',
       key: 'triggerReason',
       render: (text: string) => (
-        <Tag color="geekblue" style={{ fontSize: 10, margin: 0, maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <span
+          className="tag tag-sm tag-neutral"
+          style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-block' }}
+          title={text}
+        >
           {text}
-        </Tag>
+        </span>
       ),
     },
     {
@@ -104,7 +108,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
           <span style={{ fontWeight: 600, color: selectedCode === r.code ? 'var(--accent)' : 'var(--text)' }}>
             {r.name}
           </span>
-          <div className="num" style={{ color: 'var(--text-dim)', fontSize: 10 }}>{r.code}</div>
+          <div className="num" style={{ color: 'var(--text-dim)', fontSize: 11 }}>{r.code}</div>
         </div>
       ),
     },
@@ -114,7 +118,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
       key: 'tradeCount',
       align: 'right' as const,
       width: 75,
-      render: (v: number) => <span className="num" style={{ fontSize: 11 }}>{v}笔</span>,
+      render: (v: number) => <span className="num" style={{ fontSize: 11 }}>{v} <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>笔</span></span>,
     },
     {
       title: '胜率',
@@ -122,7 +126,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
       key: 'winRatePct',
       align: 'right' as const,
       width: 75,
-      render: (v: number) => <span className="num" style={{ fontSize: 11 }}>{v}%</span>,
+      render: (v: number) => <span className="num" style={{ fontSize: 11 }}>{v.toFixed(1)}%</span>,
     },
     {
       title: '累计净盈亏',
@@ -131,7 +135,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
       align: 'right' as const,
       render: (v: number) => (
         <span className="num" style={{ color: v >= 0 ? 'var(--up)' : 'var(--down)', fontWeight: 600, fontSize: 11 }}>
-          {v >= 0 ? `+${v}` : v} 元
+          {v >= 0 ? `+${v.toFixed(1)}` : v.toFixed(1)} <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>元</span>
         </span>
       ),
     },
