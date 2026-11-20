@@ -81,7 +81,7 @@ export default function MainLayout() {
           onClick={({ key }) => navigate(key)}
           style={{ flex: 1, minWidth: 0, background: 'transparent', borderBottom: 'none' }}
         />
-        <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>
+        <span className="header-source-tip">
           行情源：腾讯/东财公开接口
         </span>
       </Header>

@@ -181,6 +181,7 @@ export const H2BacktestPanel: React.FC = () => {
               value={filter.sector}
               onChange={(e) => setFilter({ sector: e.target.value, variantKey: null })}
               buttonStyle="solid"
+              style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4 }}
             >
               <Radio.Button value="tech">科技池 (动量优于埋伏)</Radio.Button>
               <Radio.Button value="bank">银行池 (低位埋伏跑赢)</Radio.Button>
@@ -191,7 +192,7 @@ export const H2BacktestPanel: React.FC = () => {
             <Select
               value={filter.variantKey || overview?.currentVariantKey}
               onChange={(val) => setFilter((prev) => ({ ...prev, variantKey: val }))}
-              style={{ minWidth: 260 }}
+              style={{ minWidth: 260, maxWidth: '100%' }}
               options={overview?.summaryTable?.map((s) => ({
                 value: s.variantKey,
                 label: formatH2VariantKey(s.variantKey),
@@ -221,13 +222,15 @@ export const H2BacktestPanel: React.FC = () => {
         />
       )}
 
-      {/* 机器裁定与组合核心指标卡 */}
-      <H2MetricsCards
-        sector={filter.sector}
-        sectorName={overview?.sectorName}
-        summary={currentSummary}
-        verdict={overview?.verdict}
-      />
+      <Spin spinning={loading}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* 机器裁定与组合核心指标卡 */}
+          <H2MetricsCards
+            sector={filter.sector}
+            sectorName={overview?.sectorName}
+            summary={currentSummary}
+            verdict={overview?.verdict}
+          />
 
       {/* 趋势与埋伏轻量催化日历与板块生命周期身位 */}
       <H2CatalystCalendarCard sector={filter.sector} />
@@ -235,7 +238,7 @@ export const H2BacktestPanel: React.FC = () => {
       {/* 个股 K 线复盘 · 研究买点 (B) 与退出卖点 (S)（通栏宽屏复盘，联动选股与明细） */}
       <Card
         title={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ width: 3, height: 13, background: 'var(--accent)', borderRadius: 2 }} />
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
@@ -392,6 +395,8 @@ export const H2BacktestPanel: React.FC = () => {
           </Card>
         </Col>
       </Row>
+      </div>
+      </Spin>
     </div>
   );
 };

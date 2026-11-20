@@ -43,7 +43,7 @@ export const H2TradesTable: React.FC<H2TradesTableProps> = ({
   return (
     <Card
       title={
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ width: 3, height: 13, background: 'var(--accent)', borderRadius: 2 }} />
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
@@ -100,7 +100,7 @@ export const H2TradesTable: React.FC<H2TradesTableProps> = ({
           size="small"
           dataSource={filteredTrades}
           pagination={{ pageSize: 7, showSizeChanger: false, size: 'small' }}
-          scroll={{ y: 315 }}
+          scroll={{ x: 415, y: 315 }}
           onRow={(record) => ({
             onClick: () => onSelectTrade(record),
             style: {

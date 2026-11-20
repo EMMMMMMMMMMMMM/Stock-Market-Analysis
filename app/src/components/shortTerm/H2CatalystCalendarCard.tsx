@@ -180,8 +180,8 @@ export const H2CatalystCalendarCard: React.FC<H2CatalystCalendarCardProps> = ({ 
     <>
       <Card
         title={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
               <span style={{ width: 3, height: 13, background: 'var(--accent)', borderRadius: 2 }} />
               <CompassOutlined style={{ color: 'var(--accent)', fontSize: 13 }} />
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>

@@ -127,7 +127,7 @@ export default function ShortTerm() {
                   value={selectedRunId || undefined}
                   placeholder="选择模拟运行"
                   onChange={setSelectedRunId}
-                  style={{ width: 340 }}
+                  style={{ width: 340, maxWidth: '100%' }}
                   options={runs.map((r) => ({
                     value: r.runId,
                     label: formatPaperRunLabel(r),

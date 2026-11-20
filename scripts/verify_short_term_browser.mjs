@@ -1,91 +1,30 @@
 /**
  * 1～5 日短线工作台浏览器自动化端到端验收脚本（CommonJS / ES Module 混部兼容）
  * 严格按照规范要求：
- * 1. 验证 /short-term 路由可达，导航与五大核心功能区块真实三态渲染；
- * 2. 模拟前端与 Node 后端交互：覆盖数据、候选快照、模拟持仓、订单明细与机器裁定；
- * 3. 严格捕获并断言控制台零报错 (console error = 0, pageerror = 0)；
- * 4. 纯中文注释，单文件行数控制在 400 行以内。
+ * 1. 独立动态端口 + 临时 DATA_DIR/QUANT_DB_PATH + DISABLE_ENGINE=true 隔离；
+ * 2. 1440×900 桌面视口：五大核心功能区渲染、Select 切换、刷新、防 '+null%'、截图；
+ * 3. 390×844 窄屏视口：断言 document.documentElement.scrollWidth <= window.innerWidth、卡片无遮挡、截图；
+ * 4. 受控接口 500 故障注入与重试三态：延迟加载态骨架可见、500 错误提示与重试按钮、重试恢复且控制台零未归因报错；
+ * 5. 纯中文注释，单文件行数严格控制在 400 行以内。
  */
 
-import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
 import { verifyProtectedHashes } from './verify_data_foundation_p0.mjs';
+import { findFreePort, startStaticServer } from './verify_browser_helpers.mjs';
 
 const rootDir = process.cwd();
 const baselinePath = path.join(rootDir, 'backtest', 'output_foundation_p0_baseline', 'protected_hashes_baseline.json');
 const chromePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-function findFreePort(startPort = 4200) {
-  return new Promise((resolve) => {
-    const srv = http.createServer();
-    srv.listen(startPort, '127.0.0.1', () => {
-      const port = srv.address().port;
-      srv.close(() => resolve(port));
-    });
-  });
-}
-
-function startStaticServer(distDir, port, apiProxyPort) {
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url, `http://127.0.0.1:${port}`);
-    // 代理后端 API
-    if (url.pathname.startsWith('/api/')) {
-      const proxyReq = http.request(
-        {
-          hostname: '127.0.0.1',
-          port: apiProxyPort,
-          path: req.url,
-          method: req.method,
-          headers: req.headers,
-        },
-        (proxyRes) => {
-          res.writeHead(proxyRes.statusCode, proxyRes.headers);
-          proxyRes.pipe(res);
-        },
-      );
-      proxyReq.on('error', (err) => {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: false, error: err.message }));
-      });
-      req.pipe(proxyReq);
-      return;
-    }
-
-    // 静态文件服务与 SPA 兜底
-    let filePath = path.join(distDir, url.pathname);
-    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-      filePath = path.join(distDir, 'index.html');
-    }
-    const ext = path.extname(filePath);
-    const mimeMap = {
-      '.html': 'text/html',
-      '.js': 'application/javascript',
-      '.css': 'text/css',
-      '.json': 'application/json',
-      '.png': 'image/png',
-      '.svg': 'image/svg+xml',
-    };
-    res.writeHead(200, { 'Content-Type': mimeMap[ext] || 'application/octet-stream' });
-    fs.createReadStream(filePath).pipe(res);
-  });
-
-  return new Promise((resolve) => {
-    server.listen(port, '127.0.0.1', () => resolve(server));
-  });
-}
-
 async function main() {
   console.log('[开始短线工作台端到端浏览器自动化验收]');
   const audit = verifyProtectedHashes(baselinePath, rootDir);
-  if (!audit.noOriginalDataMutation) {
-    throw new Error('受保护基线发生篡改');
-  }
+  if (!audit.noOriginalDataMutation) throw new Error('受保护基线发生篡改');
 
-  // 1. 启动独立隔离后端服务（隔离 DATA_DIR/QUANT_DB_PATH 与禁用引擎，避免写污染及触发实盘止损浮层）
   const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sma-st-browser-'));
   const backendPort = await findFreePort(43210);
   const backendProc = spawn(process.execPath, ['server/index.js'], {
@@ -100,14 +39,12 @@ async function main() {
     },
   });
 
-  // 等待后端启动
   await new Promise((resolve) => setTimeout(resolve, 2000));
-
-  // 2. 启动前端静态托管服务（指向已构建的 app/dist）
   const frontendPort = await findFreePort(backendPort + 1);
   const staticServer = await startStaticServer(path.join(rootDir, 'app', 'dist'), frontendPort, backendPort);
 
-  const errors = [];
+  const unhandledErrors = [];
+  const expectedErrors = [];
   let browser = null;
 
   try {
@@ -120,25 +57,50 @@ async function main() {
     const page = await browser.newPage();
     await page.setViewport({ width: 1440, height: 900 });
 
-    page.on('pageerror', (err) => {
-      errors.push(`PageError: ${err.message}`);
+    let interceptMode = 'none'; // 'none' | 'delay' | '500'
+
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      const url = req.url();
+      if (url.includes('/api/short-term/status')) {
+        if (interceptMode === 'delay') {
+          setTimeout(() => req.continue().catch(() => {}), 1500);
+          return;
+        }
+        if (interceptMode === '500') {
+          req.respond({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({ ok: false, error: '受控故障注入: 500 Internal Server Error' }),
+          }).catch(() => {});
+          return;
+        }
+      }
+      req.continue().catch(() => {});
     });
+
+    page.on('pageerror', (err) => {
+      if (interceptMode === '500') expectedErrors.push(`[Expected PageError] ${err.message}`);
+      else unhandledErrors.push(`PageError: ${err.message}`);
+    });
+
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         const text = msg.text();
-        // 过滤无关的第三方图标或 favicon 警告
-        if (!text.includes('favicon.ico')) {
-          errors.push(`ConsoleError: ${text}`);
+        if (text.includes('favicon.ico')) return;
+        if (interceptMode === '500' || text.includes('status of 500')) {
+          expectedErrors.push(`[Expected ConsoleError] ${text}`);
+        } else {
+          unhandledErrors.push(`ConsoleError: ${text}`);
         }
       }
     });
 
-    // 3. 导航访问 /short-term 路由
+    // 1. 导航访问 /short-term 路由并切到 Tab 1
     const targetUrl = `http://127.0.0.1:${frontendPort}/short-term`;
     console.log(`导航到短线工作台: ${targetUrl}`);
     await page.goto(targetUrl, { waitUntil: 'networkidle2', timeout: 15000 });
 
-    // 等待核心标题与 Tab 栏加载，并切换至「短线影子监控」Tab（默认打开 Tab 2）
     await page.waitForSelector('.page-title', { timeout: 10000 });
     await page.waitForSelector('.ant-tabs-nav', { timeout: 10000 });
     await page.evaluate(() => {
@@ -146,13 +108,10 @@ async function main() {
       const shadowTab = tabs.find((t) => t.textContent && t.textContent.includes('短线影子监控'));
       if (shadowTab) shadowTab.click();
     });
-    await page.waitForFunction(
-      () => document.body.innerText.includes('数据底座与闸门状态'),
-      { timeout: 10000 },
-    );
-    await new Promise((r) => setTimeout(r, 800));
+    await page.waitForFunction(() => document.body.innerText.includes('数据底座与闸门状态'), { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 600));
 
-    // 4. 验证五大核心区域标题与卡片渲染
+    // 2. 桌面视口：五大核心功能区渲染核验
     const pageText = await page.evaluate(() => document.body.innerText);
     const checks = {
       hasPageTitle: pageText.includes('短线研究 · 趋势与埋伏工作台'),
@@ -162,18 +121,15 @@ async function main() {
       hasAccount: pageText.includes('模拟账户与 T+1 库存状态'),
       hasReport: pageText.includes('研究评估结果与自动裁定'),
     };
-
     console.log('DOM 区域渲染核验结果:', checks);
     if (!checks.hasHeader) throw new Error('短线工作台顶部标题未正确渲染');
 
-    // 5. 交互验证：真实点击 AntD Select 切换大势过滤与单笔止损并断言 DOM 变化
+    // 3. 桌面视口交互验证：Select 切换 MA20 与单笔止损
     const ma20Select = await page.evaluateHandle(() => {
       const selects = Array.from(document.querySelectorAll('.ant-select'));
       return selects.find((s) => s.textContent && s.textContent.includes('MA20过滤')) || null;
     });
-
     if (ma20Select && ma20Select.asElement()) {
-      // 真实触发下拉列表（AntD 使用 mousedown / click 组合触发 selector 打开）
       await page.evaluate((el) => {
         const target = el.querySelector('.ant-select-selector') || el;
         target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
@@ -181,9 +137,8 @@ async function main() {
         target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       }, ma20Select.asElement());
       await page.waitForSelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)', { timeout: 3000 });
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, 200));
 
-      // 寻找并点击 "MA20过滤: 关闭"
       const clickedClose = await page.evaluate(() => {
         const options = Array.from(document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option'));
         const opt = options.find((o) => o.textContent && o.textContent.includes('MA20过滤: 关闭'));
@@ -195,18 +150,12 @@ async function main() {
         }
         return false;
       });
-
       if (clickedClose) {
-        await new Promise((r) => setTimeout(r, 600));
-
-        // 断言当前选中的文本变为 "MA20过滤: 关闭"
+        await new Promise((r) => setTimeout(r, 400));
         const textAfterSwitch = await page.evaluate((el) => el.textContent, ma20Select.asElement());
-        if (!textAfterSwitch.includes('MA20过滤: 关闭')) {
-          throw new Error(`MA20 大势过滤切换失败，期望包含 'MA20过滤: 关闭'，实际为: ${textAfterSwitch}`);
-        }
-        console.log('MA20 大势过滤下拉选择切换为关闭生效');
+        if (!textAfterSwitch.includes('MA20过滤: 关闭')) throw new Error('MA20 大势过滤切换失败');
+        console.log('MA20 大势过滤下拉选择切换生效');
 
-        // 切换回 "MA20过滤: 开启"
         await page.evaluate((el) => {
           const target = el.querySelector('.ant-select-selector') || el;
           target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
@@ -214,8 +163,7 @@ async function main() {
           target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         }, ma20Select.asElement());
         await page.waitForSelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)', { timeout: 3000 });
-        await new Promise((r) => setTimeout(r, 300));
-
+        await new Promise((r) => setTimeout(r, 200));
         await page.evaluate(() => {
           const options = Array.from(document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option'));
           const opt = options.find((o) => o.textContent && o.textContent.includes('MA20过滤: 开启'));
@@ -225,12 +173,11 @@ async function main() {
             opt.dispatchEvent(new MouseEvent('click', { bubbles: true }));
           }
         });
-        await new Promise((r) => setTimeout(r, 600));
-        console.log('MA20 大势过滤下拉选择切回开启生效');
+        await new Promise((r) => setTimeout(r, 400));
       }
     }
 
-    // 交互验证：单笔止损 Select 切换
+    // 单笔止损 Select 切换
     const stopLossSelect = await page.evaluateHandle(() => {
       const selects = Array.from(document.querySelectorAll('.ant-select'));
       return selects.find((s) => s.textContent && s.textContent.includes('单笔止损')) || null;
@@ -243,7 +190,7 @@ async function main() {
         target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       }, stopLossSelect.asElement());
       await page.waitForSelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)', { timeout: 3000 });
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, 200));
 
       const clickedSl = await page.evaluate(() => {
         const options = Array.from(document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option'));
@@ -256,73 +203,144 @@ async function main() {
         }
         return false;
       });
-
       if (clickedSl) {
-        await new Promise((r) => setTimeout(r, 600));
+        await new Promise((r) => setTimeout(r, 400));
         const textSl = await page.evaluate((el) => el.textContent, stopLossSelect.asElement());
-        if (!textSl.includes('-3.5%')) {
-          throw new Error(`单笔止损切换失败，期望包含 '-3.5%'，实际为: ${textSl}`);
-        }
-        console.log('单笔止损下拉选择切换为 -3.5% 生效');
+        if (!textSl.includes('-3.5%')) throw new Error('单笔止损切换失败');
+        console.log('单笔止损下拉选择切换生效');
       }
     }
 
-    // 交互验证：点击刷新按钮
-    const clickedRefresh = await page.evaluate(() => {
+    // 刷新按钮与零 '+null%'
+    await page.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('button'));
       const refreshBtn = btns.find((b) => b.textContent && b.textContent.includes('刷新'));
-      if (refreshBtn) {
-        refreshBtn.click();
-        return true;
-      }
-      return false;
+      if (refreshBtn) refreshBtn.click();
     });
-    if (clickedRefresh) {
-      await new Promise((r) => setTimeout(r, 800));
-      console.log('刷新按钮点击交互生效');
-    }
+    await new Promise((r) => setTimeout(r, 600));
 
-    // 交互与渲染验证：检查运行选择下拉框不含 '+null%' 异常文本
     const runsText = await page.evaluate(() => document.body.innerText);
     if (runsText.includes('+null%') || runsText.includes('null%')) {
       throw new Error("页面渲染中发现异常 '+null%' 文本");
     }
-    console.log("已核验页面与下拉框零 '+null%' 异常渲染");
 
-    // 6. 保存验收成功截图
+    // 保存 1440 桌面截图
     const artifactDir = path.join(rootDir, 'artifacts', 'short_term');
     fs.mkdirSync(artifactDir, { recursive: true });
     const screenshotPath = path.join(artifactDir, 'short_term_workbench_verified.png');
     await page.screenshot({ path: screenshotPath, fullPage: false });
-    console.log(`已保存浏览器端到端验收截图 -> ${screenshotPath}`);
+    console.log(`已保存桌面端到端验收截图 -> ${screenshotPath}`);
 
-    // 7. 严格断言控制台零报错
-    if (errors.length > 0) {
-      throw new Error(`浏览器验收发现错误:\n${errors.join('\n')}`);
+    // 4. 窄屏 390×844 样式核验与截图
+    console.log('开始 390×844 窄屏样式核验...');
+    await page.setViewport({ width: 390, height: 844 });
+    await new Promise((r) => setTimeout(r, 500));
+
+    const narrowCheck = await page.evaluate(() => {
+      const scrollWidth = document.documentElement.scrollWidth;
+      const innerWidth = window.innerWidth;
+      const visibleCards = Array.from(document.querySelectorAll('.ant-card')).filter((c) => {
+        const r = c.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && c.offsetParent !== null;
+      });
+      const cardsNotOverlapped = visibleCards.length >= 3 && visibleCards.every((c, i) => {
+        if (i === 0) return true;
+        const prev = visibleCards[i - 1].getBoundingClientRect();
+        const curr = c.getBoundingClientRect();
+        return curr.top >= prev.top - 5;
+      });
+      return {
+        scrollWidth,
+        innerWidth,
+        isOverflow: scrollWidth > innerWidth,
+        cardsCount: visibleCards.length,
+        cardsNotOverlapped,
+      };
+    });
+    console.log('Tab 1 窄屏 390px 核验结果:', narrowCheck);
+    if (narrowCheck.isOverflow) {
+      throw new Error(`Tab 1 窄屏横向溢出: scrollWidth (${narrowCheck.scrollWidth}) > innerWidth (${narrowCheck.innerWidth})`);
+    }
+    if (!narrowCheck.cardsNotOverlapped) {
+      throw new Error('Tab 1 窄屏卡片存在垂直重叠遮挡');
     }
 
-    console.log('[短线工作台浏览器自动化端到端验收全部通过]', {
-      route: '/short-term',
-      consoleErrorsCount: 0,
-      pageErrorsCount: 0,
+    const narrowScreenshotPath = path.join(artifactDir, 'short_term_workbench_390px.png');
+    await page.screenshot({ path: narrowScreenshotPath, fullPage: false });
+    console.log(`已保存窄屏端到端验收截图 -> ${narrowScreenshotPath}`);
+
+    // 5. 三态与 500 重试自动化验证
+    console.log('三态 A: 验证延迟加载态与 Spin 骨架...');
+    interceptMode = 'delay';
+    await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('button'));
+      const refreshBtn = btns.find((b) => b.textContent && b.textContent.includes('刷新'));
+      if (refreshBtn) refreshBtn.click();
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    const isSpinning = await page.evaluate(() => !!document.querySelector('.ant-spin-spinning'));
+    if (!isSpinning) throw new Error('延迟阶段未检测到 Spin 加载态');
+    console.log('三态 A 通过：Spin 加载态/骨架可见');
+    await new Promise((r) => setTimeout(r, 1600));
+
+    console.log('三态 B: 注入受控 HTTP 500 故障...');
+    interceptMode = '500';
+    await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('button'));
+      const refreshBtn = btns.find((b) => b.textContent && b.textContent.includes('刷新'));
+      if (refreshBtn) refreshBtn.click();
+    });
+    await page.waitForSelector('.ant-alert-error', { timeout: 5000 });
+    const alertInfo = await page.evaluate(() => {
+      const alert = document.querySelector('.ant-alert-error');
+      if (!alert) return null;
+      return {
+        hasAlert: true,
+        hasRetryBtn: !!alert.querySelector('button'),
+        desc: alert.querySelector('.ant-alert-description')?.textContent || '',
+      };
+    });
+    if (!alertInfo?.hasAlert || !alertInfo?.hasRetryBtn) {
+      throw new Error(`500 故障态未正确呈现错误提示或重试按钮: ${JSON.stringify(alertInfo)}`);
+    }
+    console.log('三态 B 通过：500 故障提示与重试按钮完备，页面未崩溃');
+
+    console.log('三态 C: 解除 500 拦截并点击重试按钮...');
+    interceptMode = 'none';
+    await page.evaluate(() => {
+      const alert = document.querySelector('.ant-alert-error');
+      const retryBtn = alert?.querySelector('button');
+      if (retryBtn) retryBtn.click();
+    });
+    await page.waitForFunction(() => !document.querySelector('.ant-alert-error'), { timeout: 8000 });
+    await page.waitForFunction(() => document.body.innerText.includes('数据底座与闸门状态'), { timeout: 5000 });
+    console.log('三态 C 通过：点击重试后数据恢复正常渲染');
+
+    // 6. 严格断言控制台零未归因报错
+    if (unhandledErrors.length > 0) {
+      throw new Error(`浏览器验收发现未归因错误:\n${unhandledErrors.join('\n')}`);
+    }
+
+    console.log('[短线工作台 Tab 1 浏览器自动化端到端验收全部通过]', {
+      route: '/short-term (Tab 1)',
+      viewportDesktop: '1440x900',
+      viewportNarrow: '390x844',
+      narrowScrollWidth: narrowCheck.scrollWidth,
+      triStateVerified: true,
+      unhandledErrorsCount: unhandledErrors.length,
+      expectedErrorsCount: expectedErrors.length,
       protectedDataZeroMutation: audit.noOriginalDataMutation,
     });
   } finally {
     if (browser) await browser.close();
-    if (typeof staticServer.closeAllConnections === 'function') {
-      staticServer.closeAllConnections();
-    }
+    if (typeof staticServer.closeAllConnections === 'function') staticServer.closeAllConnections();
     staticServer.close();
     backendProc.kill('SIGKILL');
     fs.rmSync(tmpDataDir, { recursive: true, force: true });
   }
 }
 
-main()
-  .then(() => {
-    process.exit(0);
-  })
-  .catch((err) => {
-    console.error('[短线工作台浏览器验收失败]', err);
-    process.exit(1);
-  });
+main().then(() => process.exit(0)).catch((err) => {
+  console.error('[短线工作台浏览器验收失败]', err);
+  process.exit(1);
+});

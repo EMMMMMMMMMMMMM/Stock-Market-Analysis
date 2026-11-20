@@ -173,7 +173,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
         },
       }}
       title={
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ width: 3, height: 13, background: 'var(--accent)', borderRadius: 2 }} />
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
@@ -235,7 +235,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
               dataSource={latestSignals}
               columns={signalColumns}
               pagination={false}
-              scroll={{ y: 315 }}
+              scroll={{ x: 450, y: 315 }}
               onRow={(record) => ({
                 onClick: () => onSelectLatestSignal(record),
                 style: { cursor: 'pointer' },
@@ -270,7 +270,7 @@ export const H2LatestSignalsCard: React.FC<H2LatestSignalsCardProps> = ({
             dataSource={stockRankings}
             columns={rankColumns}
             pagination={{ pageSize: 7, size: 'small', showSizeChanger: false }}
-            scroll={{ y: 315 }}
+            scroll={{ x: 400, y: 315 }}
           />
         )}
       </div>

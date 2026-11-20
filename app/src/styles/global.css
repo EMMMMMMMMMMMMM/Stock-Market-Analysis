@@ -95,6 +95,17 @@ svg text.num {
 
 /* 页面容器：统一内边距 */
 .page-wrap { padding: 20px 24px; max-width: 1440px; margin: 0 auto; }
+@media (max-width: 640px) {
+  .page-wrap { padding: 12px 10px; }
+  .header-source-tip { display: none; }
+}
+
+/* 顶部导航辅助提示 */
+.header-source-tip {
+  color: var(--text-faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
 
 /* ---------- 标签徽章 ---------- */
 .tag {

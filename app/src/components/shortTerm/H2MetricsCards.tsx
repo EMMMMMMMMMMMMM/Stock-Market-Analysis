@@ -67,7 +67,7 @@ export const H2MetricsCards: React.FC<H2MetricsCardsProps> = ({
             fontSize: 12,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1, minWidth: 320 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
             <span
               className={`tag ${
                 verdict.worthyForFrontend
@@ -86,7 +86,7 @@ export const H2MetricsCards: React.FC<H2MetricsCardsProps> = ({
           </div>
 
           {summary && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, color: 'var(--text-dim)', fontSize: 12, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 14, color: 'var(--text-dim)', fontSize: 12 }}>
               <span>
                 当前策略: <strong style={{ color: 'var(--accent)', fontWeight: 600 }}>{formatH2VariantKey(summary.variantKey)}</strong>
               </span>

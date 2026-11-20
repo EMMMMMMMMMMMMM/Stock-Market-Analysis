@@ -87,7 +87,10 @@ export function DataStatusSection({
         <span className={`tag ${coverage?.quality === 'complete' ? 'tag-pass' : 'tag-warn'}`}>
           当日质量：{coverage?.quality || 'unknown'}
         </span>
-        <span className="tag tag-neutral">
+        <span
+          className="tag tag-neutral"
+          style={{ maxWidth: '100%', whiteSpace: 'normal', height: 'auto', lineHeight: 1.4, padding: '4px 8px' }}
+        >
           G0/G1/G2：{status?.gates.g0} / {status?.gates.g1} / {status?.gates.g2}
         </span>
       </div>
@@ -197,9 +200,9 @@ export function CandidatesAndEvidenceSection({
       size="small"
       style={panelCardStyle}
       title={
-        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'normal', wordBreak: 'break-all' }}>
           2. 每日候选与消息证据（快照：{candidates?.snapshotId || '未生成'}，入选 {candidates?.eligibleCount ?? 0} / {candidates?.totalCount ?? 0}）
-        </span>
+        </div>
       }
     >
       <Table
@@ -236,7 +239,7 @@ export function AccountAndOrdersSection({
         >
           {account ? (
             <>
-              <Descriptions size="small" column={2} bordered>
+              <Descriptions size="small" column={{ xs: 1, sm: 2 }} bordered>
                 <Descriptions.Item label="账户净值">
                   <span className="num" style={{ fontWeight: 600 }}>{account.navYuan.toLocaleString()} 元</span>
                 </Descriptions.Item>
@@ -267,6 +270,7 @@ export function AccountAndOrdersSection({
                 rowKey="lotId"
                 size="small"
                 pagination={false}
+                scroll={{ x: 340 }}
                 dataSource={account.lots}
                 locale={{ emptyText: '当前期末空仓（已全部按期限平仓）' }}
                 columns={[
@@ -400,7 +404,11 @@ export function OutcomesAndVerdictSection({
       {report?.checks?.length ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           {report.checks.map((c) => (
-            <span key={c.key} className={`tag ${c.passed ? 'tag-pass' : 'tag-fail'}`}>
+            <span
+              key={c.key}
+              className={`tag ${c.passed ? 'tag-pass' : 'tag-fail'}`}
+              style={{ maxWidth: '100%', whiteSpace: 'normal', height: 'auto', lineHeight: 1.4, padding: '3px 8px' }}
+            >
               {c.passed ? '✓' : '✗'} {c.label}：{c.detail}
             </span>
           ))}
@@ -412,6 +420,7 @@ export function OutcomesAndVerdictSection({
         size="small"
         dataSource={outcomes}
         pagination={{ pageSize: 6, size: 'small' }}
+        scroll={{ x: 680 }}
         columns={[
           { title: '平仓日', dataIndex: 'tradeDate', width: 105, render: (d: string) => <span className="num">{d}</span> },
           { title: '标的', dataIndex: 'securityId', width: 110, render: (s: string) => <span className="num">{s}</span> },
