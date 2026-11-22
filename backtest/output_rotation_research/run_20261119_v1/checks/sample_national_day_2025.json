@@ -1,0 +1,97 @@
+{
+  "sampleId": "SAMPLE_NATIONAL_DAY_2025_RETAIL",
+  "status": "VERIFIED_SUCCESS",
+  "calendarAnchor": {
+    "holidayName": "2025国庆节中秋节连休",
+    "sseNoticeUrl": "https://www.sse.com.cn/disclosure/announcement/general/c/c_20241223_10767108.shtml",
+    "T_minus_10": "2025-09-16",
+    "T_minus_5": "2025-09-23",
+    "T0": "2025-09-30",
+    "T_plus_1": "2025-10-09",
+    "T_plus_5": "2025-10-16",
+    "verifiedAgainstCSIndex": true,
+    "oct1ToOct8IsMarketClosed": true
+  },
+  "rawPrices": {
+    "801200": {
+      "name": "申万商贸零售",
+      "2025-09-16": 2442.88,
+      "2025-09-23": 2285.08,
+      "2025-09-30": 2297.25,
+      "2025-10-09": 2291.46,
+      "2025-10-16": 2315.11
+    },
+    "000300": {
+      "name": "沪深300指数",
+      "2025-09-16": 4523.34,
+      "2025-09-23": 4519.78,
+      "2025-09-30": 4640.69,
+      "2025-10-09": 4709.48,
+      "2025-10-16": 4618.42
+    },
+    "000985": {
+      "name": "中证全指指数",
+      "2025-09-16": 5790.93,
+      "2025-09-23": 5742.37,
+      "2025-09-30": 5875.46,
+      "2025-10-09": 5952.85,
+      "2025-10-16": 5800.59
+    }
+  },
+  "returnsSummary": {
+    "firstSegment_T10_T5": {
+      "window": "2025-09-16 -> 2025-09-23",
+      "swRetail_801200_pct": -6.46,
+      "csi300_000300_pct": -0.08,
+      "csiAll_000985_pct": -0.84,
+      "excessOverCSI300_pp": -6.38,
+      "excessOverCSIAll_pp": -5.62
+    },
+    "secondSegment_T5_T0": {
+      "window": "2025-09-23 -> 2025-09-30",
+      "swRetail_801200_pct": 0.53,
+      "csi300_000300_pct": 2.68,
+      "csiAll_000985_pct": 2.32,
+      "excessOverCSI300_pp": -2.15,
+      "excessOverCSIAll_pp": -1.79
+    },
+    "overall_T10_T0": {
+      "window": "2025-09-16 -> 2025-09-30",
+      "swRetail_801200_pct": -5.96,
+      "csi300_000300_pct": 2.59,
+      "csiAll_000985_pct": 1.46,
+      "excessOverCSI300_pp": -8.55,
+      "excessOverCSIAll_pp": -7.42
+    },
+    "postHoliday_T0_T1": {
+      "window": "2025-09-30 -> 2025-10-09",
+      "swRetail_801200_pct": -0.25,
+      "csi300_000300_pct": 1.48,
+      "csiAll_000985_pct": 1.32
+    },
+    "postHoliday_T0_T5": {
+      "window": "2025-09-30 -> 2025-10-16",
+      "swRetail_801200_pct": 0.78,
+      "csi300_000300_pct": -0.48,
+      "csiAll_000985_pct": -1.27
+    }
+  },
+  "ordinaryTwoWeekControl": {
+    "window": "2025-09-02 -> 2025-09-16",
+    "swRetail_ret_pct": -1.1,
+    "csi300_ret_pct": 0.73,
+    "csiAll_ret_pct": 0.8,
+    "excessOverCSI300_pp": -1.83,
+    "excessOverCSIAll_pp": -1.9,
+    "finding": "零售在节前两周大幅跑输宽基 -8.55pp，劣于普通两周跑输 -1.83pp，反向证伪盲目押注国庆节前零售必涨假说"
+  },
+  "postHolidayDataExclusion": {
+    "targetDataset": "国家统计局2025年10月份社会消费品零售总额",
+    "officialUrl": "https://www.stats.gov.cn/sj/zxfbhjd/202511/t20251114_1961852.html",
+    "officialReleaseTimestamp": "2025-11-14T10:00:00+08:00",
+    "decisionCutoffDate": "2025-09-30T20:00:00+08:00",
+    "isLookAheadLeak": true,
+    "exclusionAction": "STRICTLY_EXCLUDED_FROM_PRE_HOLIDAY_SCREENING",
+    "exclusionEvidence": "发布时刻 2025-11-14 晚于节前决策时点 45 天，仅归入节后兑现复盘库，绝不进入节前候选排序"
+  }
+}

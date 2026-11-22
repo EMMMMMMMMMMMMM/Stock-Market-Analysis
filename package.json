@@ -4,6 +4,11 @@
   "scripts": {
     "dev": "concurrently -n server,app -c blue,green \"npm --prefix server start\" \"npm --prefix app run dev\"",
     "install:all": "npm --prefix server install && npm --prefix app install",
+    "test:rotation": "node ./app/node_modules/vitest/vitest.mjs run backtest/__tests__/rotationResearchAll.test.mjs --config app/vite.config.ts",
+    "test:rotation:p0": "node ./app/node_modules/vitest/vitest.mjs run backtest/__tests__/rotationResearchP0.test.mjs --config app/vite.config.ts",
+    "test:rotation:regression": "node ./app/node_modules/vitest/vitest.mjs run backtest/__tests__/rotationResearchRegression.test.mjs --config app/vite.config.ts",
+    "test:rotation:suite": "node ./app/node_modules/vitest/vitest.mjs run backtest/__tests__/rotationResearchP0.test.mjs backtest/__tests__/rotationResearchAll.test.mjs backtest/__tests__/rotationResearchRegression.test.mjs --config app/vite.config.ts",
+    "test:data3": "node ./app/node_modules/vitest/vitest.mjs run backtest/__tests__/data3ForwardIngestAndReconcile.test.mjs --config app/vite.config.ts",
     "agentflow:check": "vitest run agentflow/__tests__ --testTimeout 15000"
   },
   "devDependencies": {

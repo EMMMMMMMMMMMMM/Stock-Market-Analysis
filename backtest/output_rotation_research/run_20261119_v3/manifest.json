@@ -1,0 +1,156 @@
+{
+  "runId": "run_20261119_v3",
+  "protocolVersion": "2.0.0",
+  "generatedAt": "2026-11-22T11:18:12.119Z",
+  "frozenSeed": 20261119,
+  "environment": {
+    "nodeVersion": "v22.23.2",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "pipelineCommands": [
+    "node scripts/run_rotation_research_p0.mjs",
+    "node scripts/run_rotation_research_p1.mjs",
+    "node scripts/run_rotation_research_p2_p3.mjs",
+    "node scripts/run_rotation_research_p4.mjs",
+    "node scripts/run_rotation_research_p5.mjs"
+  ],
+  "verifiedFilesCount": 27,
+  "files": [
+    {
+      "relativePath": "protocol.json",
+      "bytes": 2831,
+      "sha256": "ffe9ba866c751e3b52e04b88db31112438849e961d769c32b4f8a0660ebe8dd5"
+    },
+    {
+      "relativePath": "sources.csv",
+      "bytes": 5786,
+      "sha256": "fc6baa7867888116713cdda21843e18bdc59e95e29a31df2631db2160aa5f0de"
+    },
+    {
+      "relativePath": "universe.csv",
+      "bytes": 3998,
+      "sha256": "dd180e168c8f9d91a6bcfdb50869da4a7a0ec1a1bf514bf0dcc556c08f1b9c4d"
+    },
+    {
+      "relativePath": "factor_inventory.csv",
+      "bytes": 8597,
+      "sha256": "f0eee63f65fb0f7773b8ca6045c13d8dbbd3d09923a670f5c2940335a104c7d0"
+    },
+    {
+      "relativePath": "calendar.csv",
+      "bytes": 84471,
+      "sha256": "8584146ecaa091c99bf28886a138c0b8a43f5e78dcb8f0abc9a7efc86b147800"
+    },
+    {
+      "relativePath": "coverage.csv",
+      "bytes": 8396,
+      "sha256": "b36a369b48c6456a4c014fbc87a95cad35bc18250e1f36282bea391f96b2b7e9"
+    },
+    {
+      "relativePath": "events.csv",
+      "bytes": 2158,
+      "sha256": "785dc4da28bf49e75e45e5198d121c5333fd60f95d78cfe60fe40ffdc44718a9"
+    },
+    {
+      "relativePath": "event_sector_map.csv",
+      "bytes": 1654,
+      "sha256": "5693e123e8461dea8771b63cab5baaaa05de85e2cea229d9d296850cc7b05f75"
+    },
+    {
+      "relativePath": "queries.csv",
+      "bytes": 772,
+      "sha256": "81b43ec7351735508852d2444961d15fe069193731216fea444c0606a7d26545"
+    },
+    {
+      "relativePath": "weekly_rotation.csv",
+      "bytes": 458478,
+      "sha256": "369a750567d04f6e5bbb8f8e3b3072e6b3b9b6884e1049d08ad868b07bf5fbcd"
+    },
+    {
+      "relativePath": "event_windows.csv",
+      "bytes": 3854,
+      "sha256": "d5d01973a1231a8f9d9ef9d6a2e68fd56e57bad1854e28377a96e5a436864b38"
+    },
+    {
+      "relativePath": "monthly_map.md",
+      "bytes": 6524,
+      "sha256": "186faad5f3c9b407e7acee77b13dc2ebf57685bd5ec280be082072cf854f34c2"
+    },
+    {
+      "relativePath": "holidays.csv",
+      "bytes": 3732,
+      "sha256": "5c5a68bd0c0f52616dfb1d6e42e79eda781e9fc517c8226d856304ffbef7ea81"
+    },
+    {
+      "relativePath": "holiday_controls.csv",
+      "bytes": 5373,
+      "sha256": "06595d2c5e3d1f50750afbc2d2d28cbeb86d2fc346d704099fe7fa8bd7c6ed69"
+    },
+    {
+      "relativePath": "tests.csv",
+      "bytes": 2281,
+      "sha256": "2bc4e36ae9eb02326c19eab43a5097e72aa244f66bd95627a98e76c3a3566632"
+    },
+    {
+      "relativePath": "factor_delta.csv",
+      "bytes": 1129,
+      "sha256": "1e494a548ad9a0bb7cbb12e93ccc6c4e6789437270f01a7aa3caf99c5491a031"
+    },
+    {
+      "relativePath": "rotation_board.md",
+      "bytes": 1679,
+      "sha256": "e7dd6d29359986661f03a6c1856aac347a92d38fb4229da71110ff35954bd48d"
+    },
+    {
+      "relativePath": "opportunities.csv",
+      "bytes": 18183,
+      "sha256": "75bbae512ca19a6ed603f1f77299efd0ba2a2aa2bd8ec3e1608d08597685cf4e"
+    },
+    {
+      "relativePath": "orders.csv",
+      "bytes": 301517,
+      "sha256": "0c15884e0523219b5a6fc708de1be948b2236b5dd51c35eedd48ba0ea8963b44"
+    },
+    {
+      "relativePath": "nav.csv",
+      "bytes": 125528,
+      "sha256": "b0b5d779c75a552d769bef0fe33a2620493d108288391b2f534836c3a6094bbf"
+    },
+    {
+      "relativePath": "account_compare.csv",
+      "bytes": 2746,
+      "sha256": "5ce7f81bb5cbc36b2d2713fb50ad73704347512023496bfb678aa0f4f87caa88"
+    },
+    {
+      "relativePath": "checks/source_probes.csv",
+      "bytes": 4300,
+      "sha256": "df1e0422effaa2b62ea9d8db404edecdac84f4b4e5a997f0fce959b2bb029857"
+    },
+    {
+      "relativePath": "checks/sample_national_day_2025.json",
+      "bytes": 3303,
+      "sha256": "cb909889993c983a9586855ff31b365ff2790e882e05d742bec95d21f15ca37d"
+    },
+    {
+      "relativePath": "checks/acceptance.csv",
+      "bytes": 6593,
+      "sha256": "dc3960a3055cc1b785feea120c8375e9048efe754413864faba60b7c67a964c6"
+    },
+    {
+      "relativePath": "prices/market_turnover.csv",
+      "bytes": 38379,
+      "sha256": "277584190085ce645a3578518a31c724c8f9e47ff94bae76f0039ae471ae037e"
+    },
+    {
+      "relativePath": "prices/benchmarks/000300_long.json",
+      "bytes": 1568356,
+      "sha256": "2064a95afb6535d059bb0a843f7187fce3c3beaf04efbff450f229a652e1c5a1"
+    },
+    {
+      "relativePath": "prices/benchmarks/000985_long.json",
+      "bytes": 1641487,
+      "sha256": "8420c5c623b535226f3de55192f673df72c5da7f013d968496a61e26f405e352"
+    }
+  ]
+}
