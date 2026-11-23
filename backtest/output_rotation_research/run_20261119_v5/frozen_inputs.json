@@ -1,0 +1,211 @@
+{
+  "frozenAt": "2026-11-23T07:52:50.725Z",
+  "totalFiles": 41,
+  "files": [
+    {
+      "relativePath": "protocol.json",
+      "bytes": 2831,
+      "sha256": "a45092e7dba62723bcfb27c34362e0fece6a767273a8f338463502005d66de13"
+    },
+    {
+      "relativePath": "prices/market_turnover.csv",
+      "bytes": 38379,
+      "sha256": "277584190085ce645a3578518a31c724c8f9e47ff94bae76f0039ae471ae037e"
+    },
+    {
+      "relativePath": "prices/benchmarks/000300_long.json",
+      "bytes": 1568356,
+      "sha256": "2064a95afb6535d059bb0a843f7187fce3c3beaf04efbff450f229a652e1c5a1"
+    },
+    {
+      "relativePath": "prices/benchmarks/000985_long.json",
+      "bytes": 1641487,
+      "sha256": "8420c5c623b535226f3de55192f673df72c5da7f013d968496a61e26f405e352"
+    },
+    {
+      "relativePath": "prices/etfs/510300.csv",
+      "bytes": 46957,
+      "sha256": "3e75ece816a5d07e36e3b854b169d33cc360c7efdcffbde810f98109c17bd0dc"
+    },
+    {
+      "relativePath": "prices/etfs/512480.csv",
+      "bytes": 46811,
+      "sha256": "042ff6776de3786ce62d3b7c6e6e390e7dd40add8f4a6fc6ff667b59c85620a6"
+    },
+    {
+      "relativePath": "prices/etfs/512800.csv",
+      "bytes": 46187,
+      "sha256": "e688ebd02877db5cac6c30a3fa621c91f1892fc3f7d4dd365dc23fd0464e0b8f"
+    },
+    {
+      "relativePath": "prices/etfs/512010.csv",
+      "bytes": 46450,
+      "sha256": "121998f6d1f2e02e04665afc9e54ef11bc9ce48ed097874a3e404a67b1b300c3"
+    },
+    {
+      "relativePath": "prices/etfs/512880.csv",
+      "bytes": 46941,
+      "sha256": "135d21e069b87e0f2a97daa48574b764d0f6bf908866b47d16b55abcf2c148bc"
+    },
+    {
+      "relativePath": "prices/etfs/515050.csv",
+      "bytes": 45528,
+      "sha256": "4f15d68f83ee62354472f7064e72b1ca0773b4ccaa4feee3f016ec0b19eb06d6"
+    },
+    {
+      "relativePath": "prices/sectors/SW801010.json",
+      "bytes": 1806032,
+      "sha256": "8428c6b2412ffee16120874232daf49ef00ce76f4edf513b45c68cd41255b162"
+    },
+    {
+      "relativePath": "prices/sectors/SW801030.json",
+      "bytes": 1813591,
+      "sha256": "649280c0668da8c946726ecd9537283977059e216fb732f91f16cae9478b5b45"
+    },
+    {
+      "relativePath": "prices/sectors/SW801040.json",
+      "bytes": 1810341,
+      "sha256": "7090e2897b9f59e9955d92121db450b2f36adf0ead9d15061309f883ed6061f5"
+    },
+    {
+      "relativePath": "prices/sectors/SW801050.json",
+      "bytes": 1812693,
+      "sha256": "ec33a0af03885819da87ca3cd3a74ca12dac8410979a271a2534296e366379f9"
+    },
+    {
+      "relativePath": "prices/sectors/SW801080.json",
+      "bytes": 1809347,
+      "sha256": "9fc986606560a79eac22fe7e6126d453d1317562b8b1a3eaf3b0e6852ffe7a92"
+    },
+    {
+      "relativePath": "prices/sectors/SW801110.json",
+      "bytes": 1804764,
+      "sha256": "fb55d6b24460ff620a7b08dab8555a987ee8182f6697dc3e47d4512eb44c6384"
+    },
+    {
+      "relativePath": "prices/sectors/SW801120.json",
+      "bytes": 1819330,
+      "sha256": "8d56dcd986911e1aaf6f378c93639ff253642694347aaa06e1d423fb60f0cf7c"
+    },
+    {
+      "relativePath": "prices/sectors/SW801130.json",
+      "bytes": 1804870,
+      "sha256": "4eabc07a9e1a5e9fc0d83bf550d57b61e6ffb8305853494560c42fc392df0a89"
+    },
+    {
+      "relativePath": "prices/sectors/SW801140.json",
+      "bytes": 1805875,
+      "sha256": "6a4ac0482115783ba29ffdeef60310e604f4033d84303bdc0543ada234461a38"
+    },
+    {
+      "relativePath": "prices/sectors/SW801150.json",
+      "bytes": 1814396,
+      "sha256": "e903a3949d67cdde1b9c66f0969684940973b1b8e79d9390e12a90ce484b4571"
+    },
+    {
+      "relativePath": "prices/sectors/SW801160.json",
+      "bytes": 1809866,
+      "sha256": "d522db9f83f74c0fd8d81b51a9f60ecdc8d79b017f9e373c287fad0231ae9d48"
+    },
+    {
+      "relativePath": "prices/sectors/SW801170.json",
+      "bytes": 1812518,
+      "sha256": "17f8729637578699b3ba4da3c65c178bf8f5cd56c6b4920dd6f4a8f1c2423d5a"
+    },
+    {
+      "relativePath": "prices/sectors/SW801180.json",
+      "bytes": 1812712,
+      "sha256": "74f643aa36a174d85dc688a721c5f8a40945753ddcf42b80c3b72662e898c174"
+    },
+    {
+      "relativePath": "prices/sectors/SW801200.json",
+      "bytes": 1808526,
+      "sha256": "2053a321371fee052f6cb1f2e4df78b2a2277d0faf75c6ade192e3eae9b26df0"
+    },
+    {
+      "relativePath": "prices/sectors/SW801210.json",
+      "bytes": 1809014,
+      "sha256": "c1aea78fe3a5fa4da06f86849080accb56d8cc90550f934ae4fa645684607f4e"
+    },
+    {
+      "relativePath": "prices/sectors/SW801230.json",
+      "bytes": 1801824,
+      "sha256": "fa364b4b431dd270e2e5d96424ee6a82b441bc7e179291147baf9d87866a7ce1"
+    },
+    {
+      "relativePath": "prices/sectors/SW801710.json",
+      "bytes": 858993,
+      "sha256": "e7d99584514eaa4b8fbbc7685814a2e8be5c2af43a7a951dfb8873b71fe93d0b"
+    },
+    {
+      "relativePath": "prices/sectors/SW801720.json",
+      "bytes": 860251,
+      "sha256": "8992ce16a2f33f14c71c71f9f2f23e35a6e3d3e7cf64735a1e6e914ce14bba0e"
+    },
+    {
+      "relativePath": "prices/sectors/SW801730.json",
+      "bytes": 864846,
+      "sha256": "bc782f510d5ed4f0bd4d590d3b8ea3a6d805919d5e74ec43da46bbeda5bdb111"
+    },
+    {
+      "relativePath": "prices/sectors/SW801740.json",
+      "bytes": 857975,
+      "sha256": "32c0a64e575b0d20a379d1c4495ff1af77935795c76b37fa3388f9d5dd16d74c"
+    },
+    {
+      "relativePath": "prices/sectors/SW801750.json",
+      "bytes": 862734,
+      "sha256": "92d859a6bfe89996848854d0d40f04d94091d4de0ead35720c2cc9c72bd06dbe"
+    },
+    {
+      "relativePath": "prices/sectors/SW801760.json",
+      "bytes": 849982,
+      "sha256": "b1fe9cb27d7243fe401c983b56cbb6de432f626636706a3003117c009fcd9557"
+    },
+    {
+      "relativePath": "prices/sectors/SW801770.json",
+      "bytes": 860653,
+      "sha256": "f89d026394dae0b692f1e53d12e3df67945dde9af47f3a0aa636eeabf7a44972"
+    },
+    {
+      "relativePath": "prices/sectors/SW801780.json",
+      "bytes": 860467,
+      "sha256": "a502067469b0b38b60c6e3d1cc7d6e971ad9db29acdf03d8c1cfbebcae242d27"
+    },
+    {
+      "relativePath": "prices/sectors/SW801790.json",
+      "bytes": 860331,
+      "sha256": "df54258479d5e80cdeb27765ae738506a09aa660beb2792aff6e6c38cff47ec7"
+    },
+    {
+      "relativePath": "prices/sectors/SW801880.json",
+      "bytes": 861439,
+      "sha256": "37f648ff08234983f498bafc4caa818648c905d1809de245d1cecfb3c9ef381e"
+    },
+    {
+      "relativePath": "prices/sectors/SW801890.json",
+      "bytes": 860248,
+      "sha256": "1def5c5b997587d0597248e77eae5f5bae995c2f0c844c4b8193db5c0123fd33"
+    },
+    {
+      "relativePath": "prices/sectors/SW801950.json",
+      "bytes": 858409,
+      "sha256": "8f35b9304243a79b2165ed32ad2b5b9d047b619493917702e2bbb86150e38bd2"
+    },
+    {
+      "relativePath": "prices/sectors/SW801960.json",
+      "bytes": 329199,
+      "sha256": "e80f215f0159620a52078b323add2ce3e4185db9646d594b619d6ec0ee992927"
+    },
+    {
+      "relativePath": "prices/sectors/SW801970.json",
+      "bytes": 328813,
+      "sha256": "35f76088b03bbf4c6258868dfcafba678661aee3c71282a28dd45bc4f24a24bd"
+    },
+    {
+      "relativePath": "prices/sectors/SW801980.json",
+      "bytes": 328196,
+      "sha256": "d7f54cfbe02700a718d0685ccb447d8e420e3b237e8a658f57c75bad38c7a56d"
+    }
+  ]
+}

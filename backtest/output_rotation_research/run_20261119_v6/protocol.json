@@ -1,0 +1,110 @@
+{
+  "protocolVersion": "2.0.0",
+  "runId": "run_20261119_v6",
+  "generatedAt": "2026-11-23T08:17:35.267Z",
+  "primaryResearchWindow": {
+    "startDate": "2023-11-20",
+    "endDate": "2026-11-19",
+    "totalMonths": 37,
+    "splitBoundary": "2025-11-19",
+    "inSampleWindow": "2023-11-20 至 2025-11-19 (24个月)",
+    "outOfSampleWindow": "2025-11-20 至 2026-11-19 (13个月)"
+  },
+  "longHorizonSeasonalityWindow": {
+    "startDate": "2012-01-01",
+    "endDate": "2026-11-19",
+    "purpose": "节假日与季节性长序列纯指数统计检验（解决 3 年 N=3 零统计功效）",
+    "indexes": [
+      "000300",
+      "000985",
+      "801200",
+      "801780",
+      "801080"
+    ]
+  },
+  "decisionCutoffTime": "20:00:00 Asia/Shanghai",
+  "tradeExecutionTime": "Next Trading Day 09:25 (Open Auction) / 09:30",
+  "primaryHoldingHorizon": 5,
+  "policyHalfLifeVariants": {
+    "themePolicyHorizon": 2,
+    "themePolicySensitivity": 3,
+    "implementedPolicyDriftHorizon": 10,
+    "implementedPolicyDriftSensitivity": 20
+  },
+  "capitalTiers": [
+    {
+      "tierId": "TIER_30K",
+      "name": "个人小资金基准档",
+      "totalCapital": 30000,
+      "mainlineBudget": 15000,
+      "singleOrderBudget": 7500,
+      "activePositionsMax": 2,
+      "testMinimumCommission": true,
+      "testExempt5Comparison": true
+    },
+    {
+      "tierId": "TIER_300K",
+      "name": "纯净策略Alpha档",
+      "totalCapital": 300000,
+      "mainlineBudget": 150000,
+      "singleOrderBudget": 75000,
+      "activePositionsMax": 2,
+      "testMinimumCommission": false,
+      "testExempt5Comparison": false
+    }
+  ],
+  "costSchedule": {
+    "commissionRate": 0.00025,
+    "minCommissionYuan": 5,
+    "stampDutyBuyRate": 0,
+    "stampDutySellRateStock": 0.0005,
+    "stampDutySellRateEtf": 0,
+    "transferFeeRate": 0.00001,
+    "defaultSlippageBps": 15,
+    "slippageSensitivitiesBps": [
+      0,
+      10,
+      20
+    ]
+  },
+  "openGapCutoff": {
+    "highOpenMaxRatio": 0.03,
+    "lowOpenMinRatio": -0.03,
+    "sensitivities": [
+      0.02,
+      0.05,
+      null
+    ]
+  },
+  "stopLossRules": {
+    "atrMultiplier": 1.5,
+    "atrPeriod": 14,
+    "useSignalDayLow": true,
+    "timeStopLossDay": 3
+  },
+  "benchmarks": [
+    {
+      "code": "000300",
+      "name": "沪深300指数",
+      "type": "price_index",
+      "authority": "中证指数"
+    },
+    {
+      "code": "000985",
+      "name": "中证全指指数",
+      "type": "price_index",
+      "authority": "中证指数"
+    }
+  ],
+  "techProxySector": {
+    "primaryCode": "801080",
+    "primaryName": "申万电子",
+    "sensitivityCode": "801750",
+    "sensitivityName": "申万计算机"
+  },
+  "multiTestingCorrection": "Holm-Bonferroni (FWER = 0.05)",
+  "labelingModeRules": {
+    "ruleBased": "DETERMINISTIC_RULE",
+    "llmReview": "RETROSPECTIVE_REVIEW"
+  }
+}

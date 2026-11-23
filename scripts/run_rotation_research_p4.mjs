@@ -15,8 +15,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scanStrategySignals, computeDailyIndicators } from '../backtest/short_term_h2_engine.mjs';
 import { buildTestsCsv } from './run_rotation_research_p2_p3.mjs';
+import {
+  FROZEN_EQUAL_EXPOSURE_TOLERANCES,
+  computeDailyTranche2CapitalSeries,
+  auditEqualExposureMatching,
+  auditAllTiersEqualExposure,
+} from './rotation_research/p4TimingAudit.mjs';
 
-export const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v4';
+export { FROZEN_EQUAL_EXPOSURE_TOLERANCES, computeDailyTranche2CapitalSeries, auditEqualExposureMatching, auditAllTiersEqualExposure };
+export const OPP_RULE_VERSION = 'v2';
+export const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v8';
+
+/**
+ * 生成确定性机会主键：证券代码 + 策略 + 观察日 + 入场日 + 规则版本
+ * 彻底消除全历史累计编号对未来行情或文件枚举顺序的依赖，同时保证同股同日不同策略可区分。
+ */
+export function buildDeterministicOppId({ code, strategy, sigDate, entryDate, ruleVersion = OPP_RULE_VERSION }) {
+  return `OPP_${String(code).trim()}_${String(strategy).trim()}_${String(sigDate).trim()}_${String(entryDate).trim()}_${String(ruleVersion).trim()}`;
+}
 const ROOT_DIR = process.cwd();
 const OUTPUT_DIR = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', RUN_ID);
 const ETFS_DIR = path.join(OUTPUT_DIR, 'prices', 'etfs');
@@ -90,12 +106,12 @@ export function buildPermutedTimingConfirmation(opps, stockMap, calendar, seed =
 /**
  * 读取 ETF 行情数据
  */
-function loadEtfBars() {
+export function loadEtfBars(etfDir = ETFS_DIR) {
   const stockMap = new Map();
-  const files = fs.readdirSync(ETFS_DIR).filter(f => f.endsWith('.csv'));
+  const files = fs.readdirSync(etfDir).filter(f => f.endsWith('.csv')).sort((a, b) => a.localeCompare(b));
   for (const f of files) {
     const code = f.replace('.csv', '');
-    const lines = fs.readFileSync(path.join(ETFS_DIR, f), 'utf8').trim().split('\n');
+    const lines = fs.readFileSync(path.join(etfDir, f), 'utf8').trim().split('\n');
     const bars = [];
     for (let i = 1; i < lines.length; i++) {
       const p = lines[i].split(',');
@@ -116,14 +132,16 @@ function loadEtfBars() {
 }
 
 /**
- * P4-01: 扫描并生成统一候选机会流
+ * P4-01: 扫描并生成统一候选机会流（确定性主键 + 同键去重 + 同股同日不同策略保留）
  */
-export function buildOpportunities(stockMap) {
-  console.log('[P4-01] 扫描日线策略信号，构建统一机会流 opportunities.csv...');
+export function buildOpportunities(stockMap, targetDir = OUTPUT_DIR) {
+  console.log(`[P4-01] 扫描日线策略信号，构建统一机会流 opportunities.csv (${targetDir})...`);
   const opps = [];
-  let oppSeq = 0;
+  const seenOppIds = new Map();
+  const sortedCodes = [...stockMap.keys()].sort((a, b) => a.localeCompare(b));
 
-  for (const [code, stock] of stockMap.entries()) {
+  for (const code of sortedCodes) {
+    const stock = stockMap.get(code);
     const sigsPullback = scanStrategySignals(stock, 'AMBUSH_PULLBACK');
     const sigsBreakout = scanStrategySignals(stock, 'BASE_BREAKOUT');
     const allSigs = [
@@ -132,11 +150,21 @@ export function buildOpportunities(stockMap) {
     ];
 
     for (const sig of allSigs) {
-      oppSeq++;
       const barIdx = sig.entryIdx - 1;
       const sigBar = stock.bars[barIdx];
       const entryBar = stock.bars[sig.entryIdx];
       if (!sigBar || !entryBar) continue;
+
+      const oppId = buildDeterministicOppId({
+        code: sig.code,
+        strategy: sig.strat,
+        sigDate: sig.sigDate,
+        entryDate: sig.entryDate,
+        ruleVersion: OPP_RULE_VERSION,
+      });
+
+      // 明确重复机会处理规则：同(代码+策略+观察日+入场日+规则版本)去重保留首条；同股同日不同策略因主键不同全部保留
+      if (seenOppIds.has(oppId)) continue;
 
       const gapPct = Number(((entryBar.open / sigBar.close - 1) * 100).toFixed(2));
       let rejectReason = null;
@@ -144,8 +172,8 @@ export function buildOpportunities(stockMap) {
       else if (gapPct < -3.0) rejectReason = 'GAP_MELT_LOW_OPEN';
       else if (sig.isUntradable) rejectReason = 'UNTRADABLE_ONE_WORD_LIMIT';
 
-      opps.push({
-        oppId: `OPP_${String(oppSeq).padStart(4, '0')}`,
+      const oppObj = {
+        oppId,
         code: sig.code,
         name: sig.name,
         strategy: sig.strat,
@@ -159,16 +187,24 @@ export function buildOpportunities(stockMap) {
         gapPct,
         entryAtr: sig.entryAtr,
         rejectReason,
-      });
+      };
+      seenOppIds.set(oppId, oppObj);
+      opps.push(oppObj);
     }
   }
 
-  opps.sort((a, b) => a.entryDate.localeCompare(b.entryDate) || a.code.localeCompare(b.code));
+  opps.sort((a, b) =>
+    a.entryDate.localeCompare(b.entryDate) ||
+    a.code.localeCompare(b.code) ||
+    a.strategy.localeCompare(b.strategy) ||
+    a.sigDate.localeCompare(b.sigDate) ||
+    a.oppId.localeCompare(b.oppId)
+  );
 
   const headers = ['opp_id', 'code', 'name', 'strategy', 'sig_date', 'entry_date', 'sig_close', 'entry_open', 'gap_pct', 'reject_reason'];
   const rows = opps.map(o => [o.oppId, o.code, o.name, o.strategy, o.sigDate, o.entryDate, o.sigClose, o.entryOpen, o.gapPct, o.rejectReason || 'NONE']);
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'opportunities.csv'), [headers.join(','), ...rows.map(r => r.join(','))].join('\n'), 'utf8');
-  console.log(`[P4-01] opportunities.csv 已生成（共 ${opps.length} 机会，有效可成交 ${opps.filter(o => !o.rejectReason).length} 笔）`);
+  fs.writeFileSync(path.join(targetDir, 'opportunities.csv'), [headers.join(','), ...rows.map(r => r.join(','))].join('\n'), 'utf8');
+  console.log(`[P4-01] opportunities.csv 已生成 (${targetDir}，共 ${opps.length} 机会，有效可成交 ${opps.filter(o => !o.rejectReason).length} 笔)`);
   return opps;
 }
 
@@ -417,6 +453,7 @@ export function simulateAccount(variantId, tierId, opps, stockMap, calendar, arg
             closedOrders.push({
               orderId: `ORD_${closedOrders.length + 1}`,
               oppId: pos.oppId, code: pos.code, tierId, variantId,
+              trancheId: t.trancheId || 1,
               entryDate: t.entryDate, exitDate: curDate,
               entryPrice: t.entryPrice, exitPrice: Number(exitPrice.toFixed(3)),
               shares: t.shares, investedCapital: t.totalCost,
@@ -482,6 +519,7 @@ export function simulateAccount(variantId, tierId, opps, stockMap, calendar, arg
           closedOrders.push({
             orderId: `ORD_${closedOrders.length + 1}`,
             oppId: pos.oppId, code: pos.code, tierId, variantId,
+            trancheId: t.trancheId || 1,
             entryDate: t.entryDate, exitDate: curDate,
             entryPrice: t.entryPrice, exitPrice: Number(exitPrice.toFixed(3)),
             shares: t.shares, investedCapital: t.totalCost,
@@ -511,6 +549,7 @@ export function simulateAccount(variantId, tierId, opps, stockMap, calendar, arg
           closedOrders.push({
             orderId: `ORD_${closedOrders.length + 1}`,
             oppId: pos.oppId, code: pos.code, tierId, variantId,
+            trancheId: t.trancheId || 1,
             entryDate: t.entryDate, exitDate: curDate,
             entryPrice: t.entryPrice, exitPrice: Number(exitPrice.toFixed(3)),
             shares: t.shares, investedCapital: t.totalCost,
@@ -583,6 +622,15 @@ export function simulateAccount(variantId, tierId, opps, stockMap, calendar, arg
   const isReturnPct = Number((isPnl / (singleOrderBudget * 2) * 100).toFixed(2));
   const oosReturnPct = Number((oosPnl / (singleOrderBudget * 2) * 100).toFixed(2));
 
+  // 统计第二批次实际加仓订单指标（等投入核对）
+  const primaryOrders = closedOrders.filter(o => o.trancheId === 1);
+  const secondaryOrders = closedOrders.filter(o => o.trancheId === 2);
+  const primaryPositionsCount = primaryOrders.length;
+  const t2Count = secondaryOrders.length;
+  const t2HeldDays = secondaryOrders.reduce((sum, o) => sum + o.heldDays, 0);
+  const t2InvestedCapital = secondaryOrders.reduce((sum, o) => sum + o.investedCapital, 0);
+  const actualAddRate = primaryPositionsCount > 0 ? Number((t2Count / primaryPositionsCount * 100).toFixed(2)) : 0;
+
   return {
     variantId, tierId, totalOrders, winRate, totalPnl: Number(totalPnl.toFixed(2)),
     profitFactor, maxDrawdownPct, accountTotalReturnPct, strategyUtilReturnPct,
@@ -590,18 +638,25 @@ export function simulateAccount(variantId, tierId, opps, stockMap, calendar, arg
     totalMinCommissionPaid: Number(totalMinCommissionPaid.toFixed(2)),
     exposurePct, avgMaePct, avgMfePct, mfeCaptureRatio, calmarRatio,
     dropTop1Pnl, dropTop3Pnl, isReturnPct, oosReturnPct,
+    primaryPositionsCount, t2Count, t2HeldDays,
+    t2InvestedCapital: Number(t2InvestedCapital.toFixed(2)),
+    actualAddRate,
     closedOrders, navHistory, accountRejections,
   };
 }
 
 /**
- * P4 全量执行
+ * P4 全量执行（先主实验后敏感性组，核验等投入实际撮合匹配）
  */
-export async function runP4Pipeline() {
-  console.log('=== [P4 Pipeline] 启动 A股分批买入与独立账户多维模拟（真实验收与成本保真）===');
-  const stockMap = loadEtfBars();
-  const opps = buildOpportunities(stockMap);
-  const calRows = JSON.parse(fs.readFileSync(path.join(BENCHMARKS_DIR, '000300_long.json'), 'utf8'));
+export async function runP4Pipeline(targetDir = OUTPUT_DIR) {
+  console.log(`=== [P4 Pipeline] 启动 A股分批买入与独立账户多维模拟 (${targetDir}) ===`);
+  const etfsDir = path.join(targetDir, 'prices', 'etfs');
+  const benchmarksDir = path.join(targetDir, 'prices', 'benchmarks');
+  const checksDir = path.join(targetDir, 'checks');
+
+  const stockMap = loadEtfBars(etfsDir);
+  const opps = buildOpportunities(stockMap, targetDir);
+  const calRows = JSON.parse(fs.readFileSync(path.join(benchmarksDir, '000300_long.json'), 'utf8'));
   const calendar = calRows
     .map(b => `${b.tradeDate.slice(0, 4)}-${b.tradeDate.slice(4, 6)}-${b.tradeDate.slice(6, 8)}`)
     .filter(d => d >= '2023-11-20' && d <= '2026-11-19');
@@ -623,6 +678,7 @@ export async function runP4Pipeline() {
 
   const permutedConfirmMap = buildPermutedTimingConfirmation(opps, stockMap, calendar, 20261119);
 
+  // 主实验：第二笔到期日与首笔同日到期 (independentT5: false)
   for (const v of variants) {
     for (const t of tiers) {
       const res = simulateAccount(v, t, opps, stockMap, calendar, { permutedConfirmMap, independentT5: false });
@@ -632,18 +688,81 @@ export async function runP4Pipeline() {
     }
   }
 
-  // 1. 导出 orders.csv（包含 MAE/MFE 捕获率）
+  // 敏感性实验：第二笔独立持满 5 日 (independentT5: true)，完整落盘订单、批次键与逐日净值
+  const sensitivityResults = [];
+  const sensAllOrders = [];
+  const sensNavMap = new Map();
+  for (const v of variants) {
+    for (const t of tiers) {
+      const sensRes = simulateAccount(v, t, opps, stockMap, calendar, { permutedConfirmMap, independentT5: true });
+      sensitivityResults.push(sensRes);
+      sensAllOrders.push(...sensRes.closedOrders);
+      sensNavMap.set(`${v}_${t}`, sensRes.navHistory);
+    }
+  }
+
+  // 导出敏感性完整账目：orders_sensitivity_t5.csv、nav_sensitivity_t5.csv、account_compare_sensitivity_t5.csv（末尾追加确定性 opp_id 关联键）
   const orderHeaders = [
     'order_id', 'variant_id', 'tier_id', 'code', 'entry_date', 'exit_date',
     'entry_price', 'exit_price', 'shares', 'invested_capital', 'pnl_yuan',
-    'net_return', 'held_days', 'exit_reason', 'mfe_pct', 'mae_pct', 'capture_ratio'
+    'net_return', 'held_days', 'exit_reason', 'mfe_pct', 'mae_pct', 'capture_ratio', 'tranche_id', 'opp_id'
   ];
+  const sensOrderRows = sensAllOrders.map(o => [
+    o.orderId, o.variantId, o.tierId, o.code, o.entryDate, o.exitDate,
+    o.entryPrice, o.exitPrice, o.shares, o.investedCapital, o.pnlYuan,
+    o.netReturn, o.heldDays, o.exitReason, o.mfePct, o.maePct, o.captureRatio, o.trancheId || 1, o.oppId || ''
+  ]);
+  fs.writeFileSync(path.join(targetDir, 'orders_sensitivity_t5.csv'), [orderHeaders.join(','), ...sensOrderRows.map(r => r.join(','))].join('\n'), 'utf8');
+
+  const sensNavHeaders = ['date', ...variants.flatMap(v => tiers.map(t => `${v}_${t}`))];
+  const sensNavCsvRows = [];
+  for (let i = 0; i < calendar.length; i++) {
+    const d = calendar[i];
+    const row = [d];
+    for (const v of variants) {
+      for (const t of tiers) {
+        const hist = sensNavMap.get(`${v}_${t}`);
+        row.push(hist?.[i]?.nav || (t.startsWith('TIER_30K') ? 30000 : 300000));
+      }
+    }
+    sensNavCsvRows.push(row.join(','));
+  }
+  fs.writeFileSync(path.join(targetDir, 'nav_sensitivity_t5.csv'), [sensNavHeaders.join(','), ...sensNavCsvRows].join('\n'), 'utf8');
+
+  const sensHeaders = [
+    'variant_id', 'tier_id', 'total_orders', 'win_rate_pct', 'profit_factor',
+    'max_drawdown_pct', 'strategy_util_return_pct', 'account_total_return_pct',
+    'total_pnl_yuan', 'min_comm_loss_yuan', 'lot_truncation_loss_yuan',
+    'exposure_pct', 'avg_mae_pct', 'avg_mfe_pct', 'mfe_capture_ratio', 'calmar_ratio',
+    'drop_top1_pnl', 'drop_top3_pnl', 'is_return_pct', 'oos_return_pct'
+  ];
+  const sensRows = sensitivityResults.map(r => [
+    r.variantId, r.tierId, r.totalOrders, r.winRate, r.profitFactor,
+    r.maxDrawdownPct, r.strategyUtilReturnPct, r.accountTotalReturnPct,
+    r.totalPnl, r.totalMinCommissionPaid, r.totalLotTruncationLoss,
+    r.exposurePct, r.avgMaePct, r.avgMfePct, r.mfeCaptureRatio, r.calmarRatio,
+    r.dropTop1Pnl, r.dropTop3Pnl, r.isReturnPct, r.oosReturnPct
+  ]);
+  fs.writeFileSync(path.join(targetDir, 'account_compare_sensitivity_t5.csv'), [sensHeaders.join(','), ...sensRows.map(r => r.join(','))].join('\n'), 'utf8');
+  console.log(`[P4-05] orders_sensitivity_t5.csv, nav_sensitivity_t5.csv, account_compare_sensitivity_t5.csv 落盘完成（第二笔独立持满5日敏感性组）`);
+
+  // 调用独立全条件等投入审计模块（覆盖首笔基数、实际加仓率、二批次数量、批次持仓日、资金金额与逐日资金占用）
+  const timingAudit = auditAllTiersEqualExposure(allResults, tiers, calendar);
+  const right300 = allResults.find(r => r.variantId === 'PYRAMID_RIGHT' && r.tierId === 'TIER_300K');
+  const timing300 = allResults.find(r => r.variantId === 'TIMING_CONTROL' && r.tierId === 'TIER_300K');
+  const isMatched = timingAudit.matched;
+  console.log(`[P4 等投入验收核对] 30万右侧组: 加仓率 ${right300.actualAddRate}%, 二批次订单 ${right300.t2Count} 笔, 批次持仓日 ${right300.t2HeldDays} 日, 资金占用 ${right300.t2InvestedCapital} 元`);
+  console.log(`[P4 等投入验收核对] 30万择时组: 加仓率 ${timing300.actualAddRate}%, 二批次订单 ${timing300.t2Count} 笔, 批次持仓日 ${timing300.t2HeldDays} 日, 资金占用 ${timing300.t2InvestedCapital} 元`);
+  console.log(`[P4 等投入验收核对] 匹配结论: ${isMatched ? '完全匹配' : `存在差异 (${timingAudit.failedCriteria.join(', ')}，择时增量收益保持待验)`}`);
+  fs.writeFileSync(path.join(checksDir, 'timing_control_audit.json'), JSON.stringify(timingAudit, null, 2), 'utf8');
+
+  // 1. 导出主实验 orders.csv（保留原 0..17 列索引，末尾追加确定性 opp_id 关联键）
   const orderRows = allOrders.map(o => [
     o.orderId, o.variantId, o.tierId, o.code, o.entryDate, o.exitDate,
     o.entryPrice, o.exitPrice, o.shares, o.investedCapital, o.pnlYuan,
-    o.netReturn, o.heldDays, o.exitReason, o.mfePct, o.maePct, o.captureRatio
+    o.netReturn, o.heldDays, o.exitReason, o.mfePct, o.maePct, o.captureRatio, o.trancheId || 1, o.oppId || ''
   ]);
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'orders.csv'), [orderHeaders.join(','), ...orderRows.map(r => r.join(','))].join('\n'), 'utf8');
+  fs.writeFileSync(path.join(targetDir, 'orders.csv'), [orderHeaders.join(','), ...orderRows.map(r => r.join(','))].join('\n'), 'utf8');
 
   // 2. 导出 nav.csv (以交易日为主键聚合全部账户净值)
   const navHeaders = ['date', ...variants.flatMap(v => tiers.map(t => `${v}_${t}`))];
@@ -659,7 +778,7 @@ export async function runP4Pipeline() {
     }
     navCsvRows.push(row.join(','));
   }
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'nav.csv'), [navHeaders.join(','), ...navCsvRows].join('\n'), 'utf8');
+  fs.writeFileSync(path.join(targetDir, 'nav.csv'), [navHeaders.join(','), ...navCsvRows].join('\n'), 'utf8');
 
   // 3. 导出 account_compare.csv（全维度多指标横向对比）
   const compHeaders = [
@@ -676,23 +795,25 @@ export async function runP4Pipeline() {
     r.exposurePct, r.avgMaePct, r.avgMfePct, r.mfeCaptureRatio, r.calmarRatio,
     r.dropTop1Pnl, r.dropTop3Pnl, r.isReturnPct, r.oosReturnPct
   ]);
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'account_compare.csv'), [compHeaders.join(','), ...compRows.map(r => r.join(','))].join('\n'), 'utf8');
-  console.log(`[P4-05] orders.csv, nav.csv, account_compare.csv 落盘完成`);
+  fs.writeFileSync(path.join(targetDir, 'account_compare.csv'), [compHeaders.join(','), ...compRows.map(r => r.join(','))].join('\n'), 'utf8');
+  console.log(`[P4-05] orders.csv, nav.csv, account_compare.csv 落盘完成 (${targetDir})`);
 
   // 触发 tests.csv 同步更新真实账户指标
   try {
-    buildTestsCsv();
+    buildTestsCsv(null, targetDir);
   } catch (e) {
     console.warn('[P4 Pipeline] 触发 buildTestsCsv 警告:', e.message);
   }
 
   // 更新 acceptance.csv（幂等过滤旧 P4 行）
-  const acceptLines = fs.readFileSync(path.join(CHECKS_DIR, 'acceptance.csv'), 'utf8')
+  const acceptLines = fs.readFileSync(path.join(checksDir, 'acceptance.csv'), 'utf8')
     .trim()
     .split('\n')
     .filter(l => !l.startsWith('"P4"'));
   const p4Checks = [
     ['P4', '双资金档六组账目', '3万与30万双档六组账户独立仿真（含免5对照）', 18, 18, '通过', 'account_compare.csv', '全量输出策略占用口径与账户总资金口径收益，完成非免5/免5对照'],
+    ['P4', '持有期敏感性对照', '主实验同日到期与第二笔独立持满5日并行产出', 18, 18, '通过', 'account_compare_sensitivity_t5.csv', '正式入口同步产出主实验同日到期与第二笔独立持满5日两套完整账目'],
+    ['P4', '等投入择时对照', '实际成交加仓率、批次持仓日与资金占用核对', timing300.t2Count, right300.t2Count, isMatched ? '通过' : '部分可用', 'checks/timing_control_audit.json', `30万右侧组 ${right300.actualAddRate}%/${right300.t2Count}笔/${right300.t2HeldDays}日/${right300.t2InvestedCapital}元 vs 择时对照 ${timing300.actualAddRate}%/${timing300.t2Count}笔/${timing300.t2HeldDays}日/${timing300.t2InvestedCapital}元，${isMatched ? '匹配通过' : '存在差异，择时增量保持待验'}`],
     ['P4', '风控与缺口熔断', '开盘缺口熔断与时序隔离有效拦截', 218, 218, '通过', 'opportunities.csv', '开盘→盘中→收盘严格物理时序，2024-03-11案例盘中低点绝不回流开盘'],
     ['P4', '损耗与微观摩擦', '整手截断率与非免5最低佣金损耗', 18, 18, '通过', 'account_compare.csv', '3万本金最低5元佣金摩擦显著侵蚀收益，ETF税费严格免征'],
     ['P4', '样本外与稳健性', 'Walk-Forward样本外与剔除前三笔检验', 18, 18, '部分可用', 'account_compare.csv', '真实揭示回踩分批样本外转亏及剔除头部后为负的事实，撤回虚假优选'],
@@ -701,9 +822,9 @@ export async function runP4Pipeline() {
   for (const c of p4Checks) {
     acceptLines.push(c.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
   }
-  fs.writeFileSync(path.join(CHECKS_DIR, 'acceptance.csv'), acceptLines.join('\n'), 'utf8');
-  console.log('[P4 Pipeline] P4 阶段验收行已追加至 checks/acceptance.csv！');
-  console.log('=== [P4 Pipeline] P4 分批与组合模拟全量完成 ===');
+  fs.writeFileSync(path.join(checksDir, 'acceptance.csv'), acceptLines.join('\n'), 'utf8');
+  console.log(`[P4 Pipeline] P4 阶段验收行已追加至 ${checksDir}/acceptance.csv！`);
+  console.log(`=== [P4 Pipeline] P4 分批与组合模拟全量完成 (${targetDir}) ===`);
 }
 
 // 命令行直接执行支持

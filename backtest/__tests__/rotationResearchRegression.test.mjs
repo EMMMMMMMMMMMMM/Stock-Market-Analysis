@@ -15,12 +15,13 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { validatePrerequisites, readCsv } from '../../scripts/run_rotation_research_p5.mjs';
-import { simulateAccount, buildPermutedTimingConfirmation } from '../../scripts/run_rotation_research_p4.mjs';
-import { evaluateFactorIncrement } from '../../scripts/run_rotation_research_p2_p3.mjs';
-import { reconcileCoverageWithEvents } from '../../scripts/run_rotation_research_p1.mjs';
+import { validatePrerequisites, readCsv, runP5Pipeline, freezeInputManifest } from '../../scripts/run_rotation_research_p5.mjs';
+import { simulateAccount, buildPermutedTimingConfirmation, buildOpportunities, loadEtfBars, auditEqualExposureMatching, buildDeterministicOppId, OPP_RULE_VERSION } from '../../scripts/run_rotation_research_p4.mjs';
+import { evaluateFactorIncrement, buildFactorDeltaCsv } from '../../scripts/run_rotation_research_p2_p3.mjs';
+import { attachObservationFactorsToOpps, evaluateTradableSingleFactor } from '../../scripts/rotation_research/p3TradableFactorEval.mjs';
+import { reconcileCoverageWithEvents, generateCoverageFromReceipts, buildEventsAndMappings, computeAggregateResponseSha256 } from '../../scripts/run_rotation_research_p1.mjs';
 
-const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v4';
+const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v8';
 const ROOT_DIR = process.cwd();
 const OUTPUT_DIR = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', RUN_ID);
 const CHECKS_DIR = path.join(OUTPUT_DIR, 'checks');
@@ -262,23 +263,28 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
     }
   });
 
-  it('Regression 11: P5 先校验后发布门禁（复现七大异常确凿阻断，且原有发布版本哈希100%保持不变）', () => {
-    // 记录当前发布版本的报告、裁定、验收表、清单原始哈希
+  it('Regression 11: P5 先校验后发布门禁（直接调用正式P5入口重放七大异常与三大反例，且被调用目标目录5个核心文件哈希100%保持不变）', async () => {
+    // 记录被调用目标目录的报告、裁定、验收表、manifest与冻结清单原始哈希
     const targetFiles = [
       'report.md',
       'verdict.json',
       'checks/acceptance.csv',
       'manifest.json',
+      'frozen_inputs.json',
     ];
     const initialHashes = new Map();
     for (const f of targetFiles) {
       initialHashes.set(f, getSha256(path.join(OUTPUT_DIR, f)));
     }
 
-    // 创建一个受控的隔离目录沙箱测试门禁阻断逻辑
+    // 创建一个受控的隔离目录沙箱测试门禁阻断逻辑，并记录沙箱自身原始哈希
     const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p5_sandbox');
     if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
     fs.cpSync(OUTPUT_DIR, sandboxDir, { recursive: true });
+    const sandboxInitialHashes = new Map();
+    for (const f of targetFiles) {
+      sandboxInitialHashes.set(f, getSha256(path.join(sandboxDir, f)));
+    }
 
     try {
       // 0. 基线校验通过
@@ -291,7 +297,7 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
       const compHeaders = Object.keys(compRows[0]);
       const tamperedCompCsv = [compHeaders.join(','), ...compRows.map(r => compHeaders.map(h => r[h]).join(','))].join('\n');
       fs.writeFileSync(path.join(sandboxDir, 'account_compare.csv'), tamperedCompCsv, 'utf8');
-      expect(() => validatePrerequisites(sandboxDir)).toThrow(/样本外收益率勾稽不一致/);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/样本外收益率勾稽不一致/);
 
       // 恢复 account_compare.csv
       fs.copyFileSync(path.join(OUTPUT_DIR, 'account_compare.csv'), path.join(sandboxDir, 'account_compare.csv'));
@@ -302,7 +308,7 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
       firstOrderCols[8] = String(Number(firstOrderCols[8]) + 1000); // 增加1000股但保持资本不变
       orderLines[1] = firstOrderCols.join(',');
       fs.writeFileSync(path.join(sandboxDir, 'orders.csv'), orderLines.join('\n'), 'utf8');
-      expect(() => validatePrerequisites(sandboxDir)).toThrow(/买入成本与成交股数勾稽不一致/);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/买入成本与成交股数勾稽不一致/);
 
       // 恢复 orders.csv
       fs.copyFileSync(path.join(OUTPUT_DIR, 'orders.csv'), path.join(sandboxDir, 'orders.csv'));
@@ -310,21 +316,24 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
       // 异常三（反例3：把 nav.csv 清成只剩表头）
       const navHeaderOnly = fs.readFileSync(path.join(sandboxDir, 'nav.csv'), 'utf8').split('\n')[0];
       fs.writeFileSync(path.join(sandboxDir, 'nav.csv'), navHeaderOnly + '\n', 'utf8');
-      expect(() => validatePrerequisites(sandboxDir)).toThrow(/nav\.csv 记录数不足或仅剩表头/);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/nav\.csv 记录数不足或仅剩表头/);
 
       // 恢复 nav.csv
       fs.copyFileSync(path.join(OUTPUT_DIR, 'nav.csv'), path.join(sandboxDir, 'nav.csv'));
 
       // 异常四（反例4：删除一份 ETF 原始行情）
       fs.unlinkSync(path.join(sandboxDir, 'prices', 'etfs', '512480.csv'));
-      expect(() => validatePrerequisites(sandboxDir)).toThrow(/必需原始行情输入缺失: prices[\\/]etfs[\\/]512480\.csv/);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/必需输入文件缺失|必需原始行情输入缺失/);
 
       // 恢复 ETF 行情
       fs.copyFileSync(path.join(OUTPUT_DIR, 'prices', 'etfs', '512480.csv'), path.join(sandboxDir, 'prices', 'etfs', '512480.csv'));
 
-      // 异常五（旧版反例5：给 orders.csv 追加坏行）
-      fs.appendFileSync(path.join(sandboxDir, 'orders.csv'), '\nBAD_ORD,PYRAMID_PULLBACK,TIER_300K,512800,2024-01-01,2024-01-05,1.0,1.1,INVALID_SHARES,10000,NaN,NaN,5,HARD_STOP_LOSS,0,0,0\n');
-      expect(() => validatePrerequisites(sandboxDir)).toThrow(/包含非法数值/);
+      // 异常五（旧版反例5：给 orders.csv 追加坏行，按表头列数对齐并触发非法数值阻断）
+      const ordHeaderCols = fs.readFileSync(path.join(sandboxDir, 'orders.csv'), 'utf8').split('\n')[0].split(',').length;
+      const badRowBase = 'BAD_ORD,PYRAMID_PULLBACK,TIER_300K,512800,2024-01-02,2024-01-05,1.0,1.1,INVALID_SHARES,10000,NaN,NaN,3,HARD_STOP_LOSS,0,0,0,1';
+      const badRow = ordHeaderCols >= 19 ? `${badRowBase},OPP_BAD` : badRowBase;
+      fs.appendFileSync(path.join(sandboxDir, 'orders.csv'), `\n${badRow}\n`);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/包含非法数值/);
 
       // 恢复 orders.csv
       fs.copyFileSync(path.join(OUTPUT_DIR, 'orders.csv'), path.join(sandboxDir, 'orders.csv'));
@@ -332,19 +341,51 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
       // 异常六（旧版反例6：account_compare.csv 仅保留表头）
       const compHeaderOnly = fs.readFileSync(path.join(OUTPUT_DIR, 'account_compare.csv'), 'utf8').split('\n')[0];
       fs.writeFileSync(path.join(sandboxDir, 'account_compare.csv'), compHeaderOnly + '\n', 'utf8');
-      expect(() => validatePrerequisites(sandboxDir)).toThrow(/记录数不足/);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/记录数不足/);
 
       // 恢复 account_compare.csv
       fs.copyFileSync(path.join(OUTPUT_DIR, 'account_compare.csv'), path.join(sandboxDir, 'account_compare.csv'));
 
       // 异常七（旧版反例7：删除 orders.csv）
       fs.unlinkSync(path.join(sandboxDir, 'orders.csv'));
-      expect(() => validatePrerequisites(sandboxDir)).toThrow(/必需产物文件缺失: orders\.csv/);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/必需产物文件缺失: orders\.csv/);
+
+      // 恢复 orders.csv
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'orders.csv'), path.join(sandboxDir, 'orders.csv'));
+
+      // 异常八（本轮反例1：样本外收益填 NaN）
+      const compRowsNan = readCsv(path.join(sandboxDir, 'account_compare.csv'));
+      const pbRowNan = compRowsNan.find(r => r.variant_id === 'PYRAMID_PULLBACK' && r.tier_id === 'TIER_300K');
+      pbRowNan.oos_return_pct = 'NaN';
+      const nanCompCsv = [compHeaders.join(','), ...compRowsNan.map(r => compHeaders.map(h => r[h]).join(','))].join('\n');
+      fs.writeFileSync(path.join(sandboxDir, 'account_compare.csv'), nanCompCsv, 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/包含非有限数值/);
+
+      // 恢复 account_compare.csv
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'account_compare.csv'), path.join(sandboxDir, 'account_compare.csv'));
+
+      // 异常九（本轮反例2：改动冻结的沪深300行情）
+      const b300Path = path.join(sandboxDir, 'prices', 'benchmarks', '000300_long.json');
+      fs.appendFileSync(b300Path, ' ');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/冻结清单文件哈希冲突/);
+
+      // 恢复 000300_long.json
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'prices', 'benchmarks', '000300_long.json'), b300Path);
+
+      // 异常十（本轮反例3：删除申万行业行情 SW801080.json）
+      const swPath = path.join(sandboxDir, 'prices', 'sectors', 'SW801080.json');
+      fs.unlinkSync(swPath);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/必需输入文件缺失|申万一级行业行情缺失/);
+
+      // 断言被调用目标目录（sandboxDir）自身 5 个发布/冻结文件哈希在十次拒发后保持 100% 一致
+      for (const f of targetFiles) {
+        expect(getSha256(path.join(sandboxDir, f))).toBe(sandboxInitialHashes.get(f));
+      }
     } finally {
       if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
     }
 
-    // 严密断言：七大异常被拒发后，原版本发布的报告、裁定、验收表、清单的哈希全部保持 100% 一致！
+    // 严密断言：十大异常被正式P5入口拒发后，原版本发布的报告、裁定、验收表、清单的哈希全部保持 100% 一致！
     for (const f of targetFiles) {
       const currentHash = getSha256(path.join(OUTPUT_DIR, f));
       expect(currentHash).toBe(initialHashes.get(f));
@@ -458,6 +499,29 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
     // 断言 opportunities 数组中对象的属性绝未被写入共享 rejectReason 污染
     expect(oppsRun1[1].rejectReason).toBeUndefined();
     expect(oppsRun2[1].rejectReason).toBeUndefined();
+
+    // 18 个账户（6方案 × 3资金档）正序 vs 反序运行结果严格一致且机会流只读
+    const variants18 = ['BASE_ONCE', 'PYRAMID_RIGHT', 'PYRAMID_PULLBACK', 'TWO_LEADERS', 'HALF_POSITION', 'TIMING_CONTROL'];
+    const tiers18 = ['TIER_30K', 'TIER_30K_EXEMPT5', 'TIER_300K'];
+    const pairs18 = variants18.flatMap(v => tiers18.map(t => [v, t]));
+    const oppsFwd18 = JSON.parse(JSON.stringify(testOpps));
+    const oppsRev18 = JSON.parse(JSON.stringify(testOpps));
+    const snapBefore = JSON.stringify(oppsFwd18);
+    const fwdMap = new Map();
+    for (const [v, t] of pairs18) {
+      const r = simulateAccount(v, t, oppsFwd18, stockMap, cal);
+      fwdMap.set(`${v}_${t}`, { orders: r.closedOrders, nav: r.navHistory, rejs: r.accountRejections });
+    }
+    const revMap = new Map();
+    for (const [v, t] of [...pairs18].reverse()) {
+      const r = simulateAccount(v, t, oppsRev18, stockMap, cal);
+      revMap.set(`${v}_${t}`, { orders: r.closedOrders, nav: r.navHistory, rejs: r.accountRejections });
+    }
+    for (const [v, t] of pairs18) {
+      expect(fwdMap.get(`${v}_${t}`)).toEqual(revMap.get(`${v}_${t}`));
+    }
+    expect(JSON.stringify(oppsFwd18)).toBe(snapBefore);
+    expect(JSON.stringify(oppsRev18)).toBe(snapBefore);
   });
 
   it('Regression 16: P4 等投入对照与第二笔退出规则（主实验到期退出沿用首笔 vs 敏感性组独立持满5日）', () => {
@@ -513,9 +577,22 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
     expect(sensSecond.exitDate).toBe('2024-01-09');
     expect(sensSecond.heldDays).toBe(5);
 
-    // 3. 置换检验等投入对照频率一致性
+    // 3. 置换检验等投入对照频率一致性与正式入口产物核验
     const permutedMap = buildPermutedTimingConfirmation(opps, stockMap, cal, 20261119);
     expect(permutedMap).toBeInstanceOf(Map);
+
+    // 4. 核验正式入口产出的敏感性对照表与等投入审计回执
+    const sensRows = readCsv(path.join(OUTPUT_DIR, 'account_compare_sensitivity_t5.csv'));
+    expect(sensRows.length).toBe(18);
+    const audit = JSON.parse(fs.readFileSync(path.join(CHECKS_DIR, 'timing_control_audit.json'), 'utf8'));
+    expect(typeof audit.matched).toBe('boolean');
+    expect(audit.pyramidRight.t2Count).toBeGreaterThan(0);
+    expect(audit.timingControl.t2Count).toBeGreaterThan(0);
+    expect(audit.pyramidRight.addRatePct).toBeGreaterThan(0);
+    expect(audit.timingControl.addRatePct).toBeGreaterThan(0);
+    if (!audit.matched) {
+      expect(audit.verdict).toBe('待验');
+    }
   });
 
   it('Regression 17: P3 ETF 收盘价列索引与动态因子评估无 Math.max 下限（正、零、负增量及样本不足）', () => {
@@ -580,34 +657,949 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
     });
     expect(resLack[8]).toBe('LACK_OF_EVIDENCE');
     expect(resLack[9]).toBe('缺证据/样本不足');
+
+    // 3. 验证 MA20 宽度项无合成样本，标为缺证据
+    const prodDelta = readCsv(path.join(OUTPUT_DIR, 'factor_delta.csv'));
+    const breadthRow = prodDelta.find(r => r.candidate_factor_id === 'DELTA_MA20_BREADTH_CHG5');
+    expect(breadthRow).toBeDefined();
+    expect(Number(breadthRow.paired_sample_N)).toBe(0);
+    expect(breadthRow.top1_excluded_robustness).toBe('LACK_OF_EVIDENCE');
+    expect(breadthRow.verdict).toContain('缺证据');
+
+    // 4. 验证纯行业指数观察画像独立落盘且明确禁止升级为可执行候选
+    const idxProfile = readCsv(path.join(OUTPUT_DIR, 'factor_index_profile.csv'));
+    expect(idxProfile.length).toBe(3);
+    for (const r of idxProfile) {
+      expect(r.observation_only_note).toContain('严禁作为可执行候选');
+    }
+
+    // 5. 验证无真实开盘价（即使有收盘价）或无可交易载体时标 LACK_OF_EVIDENCE，严禁用收盘价冒充开盘价
+    const dummyCalNoOpen = ['2024-01-02', '2024-01-03'];
+    const stockNoOpen = new Map([['512480', {
+      code: '512480',
+      bars: [
+        { date: '2024-01-02', open: 1.0, close: 1.01, high: 1.02, low: 0.99, volume: 1000, amount: 10000, preClose: 1.0 },
+        { date: '2024-01-03', open: 0, close: 1.05, high: 1.06, low: 1.00, volume: 1000, amount: 10000, preClose: 1.01 },
+      ]
+    }]]);
+    const dummyOppsNoOpen = [{ oppId: 'OPP_NO_OPEN', code: '512480', sigDate: '2024-01-02', entryDate: '2024-01-03', entryOpen: 0 }];
+    const enrichedNoOpen = attachObservationFactorsToOpps(
+      dummyOppsNoOpen,
+      [{ date: '2024-01-02', regime_state: 'EXPANSION' }],
+      [{ week_end_date: '2024-01-02', sector_code: '801080', rank_20d_in_31: '3', crowding_250d_pctile: '0.5' }],
+      stockNoOpen,
+      dummyCalNoOpen
+    );
+    expect(enrichedNoOpen[0].hasRealOpen).toBe(false);
+    expect(enrichedNoOpen[0].hasTradableCarrier).toBe(false);
+    const evalNoOpen = evaluateTradableSingleFactor({
+      factorId: 'TEST_NO_OPEN',
+      factorName: '缺开盘价测试',
+      baselineName: 'BASE',
+      enrichedOpps: enrichedNoOpen,
+      hasFactorValue: o => !!o.obsMarketRegime,
+      passFactorPredicate: o => o.obsMarketRegime === 'EXPANSION',
+      stockMap: stockNoOpen,
+      calendar: dummyCalNoOpen,
+      simulateAccountFn: simulateAccount,
+      evaluateFactorIncrementFn: evaluateFactorIncrement,
+      minSample: 1,
+    });
+    expect(evalNoOpen.row[8]).toBe('LACK_OF_EVIDENCE');
+
+    // 6. 验证只改某观察日（2026-06-01）之后的 ETF 行情，重新执行候选生成与收益计算：
+    //    该观察日及之前的候选键与因子值严格不变，收益重新计算且裁定符合新结果
+    const p3Sandbox = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p3_sandbox');
+    if (fs.existsSync(p3Sandbox)) fs.rmSync(p3Sandbox, { recursive: true, force: true });
+    fs.cpSync(OUTPUT_DIR, p3Sandbox, { recursive: true });
+    try {
+      const cutoffObsDate = '2026-06-01';
+      const mktRows = readCsv(path.join(p3Sandbox, 'prices', 'market_turnover.csv'));
+      const weeklyRows = readCsv(path.join(p3Sandbox, 'weekly_rotation.csv'));
+      const cal3yr = readCsv(path.join(p3Sandbox, 'calendar.csv')).filter(c => c.in_3yr_window === '1').map(c => c.date);
+
+      const origStockMap = loadEtfBars(path.join(p3Sandbox, 'prices', 'etfs'));
+      const origOppsAll = buildOpportunities(origStockMap, p3Sandbox);
+      const origEnrichedBefore = attachObservationFactorsToOpps(origOppsAll, mktRows, weeklyRows, origStockMap, cal3yr)
+        .filter(o => o.sigDate <= cutoffObsDate)
+        .map(o => ({ opp_id: o.oppId, code: o.code, strategy: o.strategy, sigDate: o.sigDate, entryDate: o.entryDate, regime: o.obsMarketRegime, rank: o.obsRank20d, crowd: o.obsCrowding250d }));
+
+      const originalDelta = readCsv(path.join(p3Sandbox, 'factor_delta.csv'));
+      const origRs = originalDelta.find(r => r.candidate_factor_id === 'DELTA_SECTOR_RS20_RANK');
+
+      // 仅修改 2026-06-01 之后的 ETF 行情（2026-06-02 起暴跌 40%），不改动任何 <= 2026-06-01 的 ETF/行业/宽基数据
+      const etfDir = path.join(p3Sandbox, 'prices', 'etfs');
+      for (const f of fs.readdirSync(etfDir).filter(x => x.endsWith('.csv'))) {
+        const p = path.join(etfDir, f);
+        const lines = fs.readFileSync(p, 'utf8').trim().split('\n');
+        const updated = [lines[0]];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',');
+          if (cols[0] > cutoffObsDate) {
+            // 保持开盘/收高低同步下移 40%（模拟观察日之后真实大幅回撤）
+            cols[1] = (Number(cols[1]) * 0.6).toFixed(3);
+            cols[2] = (Number(cols[2]) * 0.6).toFixed(3);
+            cols[3] = (Number(cols[3]) * 0.6).toFixed(3);
+            cols[4] = (Number(cols[4]) * 0.6).toFixed(3);
+          }
+          updated.push(cols.join(','));
+        }
+        fs.writeFileSync(p, updated.join('\n'), 'utf8');
+      }
+
+      // 重新执行候选生成与可交易因子收益计算（buildFactorDeltaCsv 内部重新调用 buildOpportunities + 正式撮合）
+      buildFactorDeltaCsv(p3Sandbox);
+
+      const newStockMap = loadEtfBars(path.join(p3Sandbox, 'prices', 'etfs'));
+      const newOppsAll = buildOpportunities(newStockMap, p3Sandbox);
+      const newEnrichedBefore = attachObservationFactorsToOpps(newOppsAll, mktRows, weeklyRows, newStockMap, cal3yr)
+        .filter(o => o.sigDate <= cutoffObsDate)
+        .map(o => ({ opp_id: o.oppId, code: o.code, strategy: o.strategy, sigDate: o.sigDate, entryDate: o.entryDate, regime: o.obsMarketRegime, rank: o.obsRank20d, crowd: o.obsCrowding250d }));
+
+      // 断言：观察日 <= 2026-06-01 的候选主键（opp_id）、策略及观察日因子值 100% 不变（0 漂移）
+      expect(newEnrichedBefore).toEqual(origEnrichedBefore);
+      expect(origEnrichedBefore.length).toBeGreaterThan(100);
+
+      // 断言：收益与裁定已依据修改后的 ETF 行情动态重算
+      const recomputedDelta = readCsv(path.join(p3Sandbox, 'factor_delta.csv'));
+      const recomputedRs = recomputedDelta.find(r => r.candidate_factor_id === 'DELTA_SECTOR_RS20_RANK');
+      expect(recomputedRs).toBeDefined();
+      expect(Number(recomputedRs.mean_return_delta_pct)).not.toBe(Number(origRs.mean_return_delta_pct));
+    } finally {
+      if (fs.existsSync(p3Sandbox)) fs.rmSync(p3Sandbox, { recursive: true, force: true });
+    }
   });
 
-  it('Regression 18: P1 新闻覆盖证据与事件逐月对账（2023-11为1条政策，四种情景验证）', () => {
-    // 1. 验证 coverage.csv 中 2023-11 包含 1 条 N1_POLICY 政策
+  it('Regression 18: P1 真实查询回执与全来源逐月对账（空目录0条COMPLETE、需真实响应文件、N3回执1条事件0条阻断）', () => {
+    const fakeHashOnly = 'a'.repeat(64);
+
+    // 1. 验证正式离线产物 coverage.csv 绝不凭空推导 COMPLETE，且 2023-11 政策继续保留并对账
     const covRows = readCsv(path.join(OUTPUT_DIR, 'coverage.csv'));
+    const completeInOffline = covRows.filter(c => c.status === 'COMPLETE');
+    expect(completeInOffline.length).toBe(0);
     const n1_202311 = covRows.find(c => c.year_month === '2023-11' && c.data_package === 'N1_POLICY');
     expect(n1_202311).toBeDefined();
-    expect(n1_202311.status).toBe('COMPLETE');
+    expect(n1_202311.status).toBe('MISSING_RECEIPT');
     expect(Number(n1_202311.events_found)).toBe(1);
 
-    // 2. 验证 reconcileCoverageWithEvents 四种情景
-    // 情景 1：成功对账（COMPLETE, events_found 匹配 events.csv 实际记录）
-    const validCov = [['2024-03', 'N1_POLICY', 'COMPLETE', 2, 1]];
-    const validEv = [['EV_1', '', '', 'POLICY', '', '2024-03-15']];
-    expect(reconcileCoverageWithEvents(validCov, validEv)).toBe(true);
+    // 2. 验证空目录执行 buildEventsAndMappings 得到 0 条 COMPLETE（彻底根除伪造 COMPLETE）
+    const emptyP1Dir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p1_empty');
+    if (fs.existsSync(emptyP1Dir)) fs.rmSync(emptyP1Dir, { recursive: true, force: true });
+    fs.mkdirSync(emptyP1Dir, { recursive: true });
+    try {
+      const { covRows: emptyCovRows } = buildEventsAndMappings(emptyP1Dir);
+      expect(emptyCovRows.filter(r => r[2] === 'COMPLETE').length).toBe(0);
+      expect(emptyCovRows.every(r => r[2] === 'MISSING_RECEIPT')).toBe(true);
+    } finally {
+      if (fs.existsSync(emptyP1Dir)) fs.rmSync(emptyP1Dir, { recursive: true, force: true });
+    }
 
-    // 情景 2：空结果（COMPLETE, events_found 为 0 且无事件）
-    const emptyCov = [['2024-05', 'N1_POLICY', 'COMPLETE', 2, 0]];
-    const emptyEv = [];
-    expect(reconcileCoverageWithEvents(emptyCov, emptyEv)).toBe(true);
+    // 3. 构建真实落盘响应快照目录，验证 generateCoverageFromReceipts 与 reconcileCoverageWithEvents
+    const snapDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p1_snap');
+    if (fs.existsSync(snapDir)) fs.rmSync(snapDir, { recursive: true, force: true });
+    fs.mkdirSync(path.join(snapDir, 'receipts', 'responses'), { recursive: true });
+    const writePage = (relPath, payload) => {
+      const full = path.join(snapDir, relPath);
+      const content = JSON.stringify(payload, null, 2);
+      fs.writeFileSync(full, content, 'utf8');
+      return crypto.createHash('sha256').update(content).digest('hex');
+    };
 
-    // 情景 3：事件条数账实不符（coverage 标 0 但实际有 1 条）阻断抛错
-    const mismatchCov = [['2023-11', 'N1_POLICY', 'COMPLETE', 2, 0]];
-    const mismatchEv = [['EV_1', '', '', 'POLICY', '', '2023-11-24']];
-    expect(() => reconcileCoverageWithEvents(mismatchCov, mismatchEv)).toThrow(/声明发现 0 条，但 events\.csv 实际包含 1 条/);
+    try {
+      const h_n1_03_p1 = writePage('receipts/responses/q_n1_202403_p1.json', {
+        query_id: 'Q_N1_202403', source_id: 'N1_POLICY', year_month: '2024-03', endpoint_or_params: 'gov policy api',
+        page: 1, cursor: 'c1', next_cursor: 'c2', is_last_page: false,
+        records: [{ event_id: 'EV_1', source_id: 'N1_POLICY', query_id: 'Q_N1_202403' }],
+      });
+      const h_n1_03_p2 = writePage('receipts/responses/q_n1_202403_p2.json', {
+        query_id: 'Q_N1_202403', source_id: 'N1_POLICY', year_month: '2024-03', endpoint_or_params: 'gov policy api',
+        page: 2, cursor: 'c2', next_cursor: null, is_last_page: true, pagination_end: 'page=2/2',
+        records: [],
+      });
+      const h_n1_05_p1 = writePage('receipts/responses/q_n1_202405_p1.json', {
+        query_id: 'Q_N1_202405', source_id: 'N1_POLICY', year_month: '2024-05', endpoint_or_params: 'gov policy api',
+        page: 1, cursor: 'z1', next_cursor: 'z2', is_last_page: false, records: [],
+      });
+      const h_n1_05_p2 = writePage('receipts/responses/q_n1_202405_p2.json', {
+        query_id: 'Q_N1_202405', source_id: 'N1_POLICY', year_month: '2024-05', endpoint_or_params: 'gov policy api',
+        page: 2, cursor: 'z2', next_cursor: null, is_last_page: true, pagination_end: 'page=2/2', records: [],
+      });
+      const h_n1_11_p1 = writePage('receipts/responses/q_n1_202311_p1.json', {
+        query_id: 'Q_N1_202311', source_id: 'N1_POLICY', year_month: '2023-11', endpoint_or_params: 'gov policy api',
+        page: 1, next_cursor: null, is_last_page: true, pagination_end: 'page=1/1',
+        records: [{ event_id: 'EV_202311_1', source_id: 'N1_POLICY', query_id: 'Q_N1_202311' }],
+      });
+      const h_n3_03_p1 = writePage('receipts/responses/q_n3_202403_p1.json', {
+        query_id: 'Q_N3_202403', source_id: 'N3_MACRO_STATS', year_month: '2024-03', endpoint_or_params: 'stats api',
+        page: 1, next_cursor: null, is_last_page: true, pagination_end: 'page=1/1',
+        records: [{ event_id: 'EV_N3_1', source_id: 'N3_MACRO_STATS', query_id: 'Q_N3_202403' }],
+      });
 
-    // 情景 4：来源不可达/历史缺失（MISSING_ARCHIVE 但虚报有事件）阻断抛错
-    const missingArchiveCov = [['2024-02', 'N4_ANNOUNCEMENTS', 'MISSING_ARCHIVE', 0, 5]];
-    expect(() => reconcileCoverageWithEvents(missingArchiveCov, [])).toThrow(/标记 MISSING_ARCHIVE 但 events_found 非 0/);
+      const baseValidReceipts = [
+        {
+          query_id: 'Q_N1_202403', source_id: 'N1_POLICY', year_month: '2024-03', query_date_range: '20240301-20240331',
+          endpoint_or_params: 'gov policy api', pages_planned: 2, pages_completed: 2, pagination_end: 'page=2/2',
+          records_returned: 1, status: 'SUCCESS', pagination_status: 'COMPLETE',
+          response_sha256: computeAggregateResponseSha256([h_n1_03_p1, h_n1_03_p2]),
+          pages: [
+            { page: 1, cursor: 'c1', next_cursor: 'c2', is_last_page: false, response_path: 'receipts/responses/q_n1_202403_p1.json', response_sha256: h_n1_03_p1 },
+            { page: 2, cursor: 'c2', next_cursor: null, is_last_page: true, pagination_end: 'page=2/2', response_path: 'receipts/responses/q_n1_202403_p2.json', response_sha256: h_n1_03_p2 },
+          ],
+        },
+        {
+          query_id: 'Q_N1_202405', source_id: 'N1_POLICY', year_month: '2024-05', query_date_range: '20240501-20240531',
+          endpoint_or_params: 'gov policy api', pages_planned: 2, pages_completed: 2, pagination_end: 'page=2/2',
+          records_returned: 0, status: 'SUCCESS_ZERO_RESULT', pagination_status: 'COMPLETE',
+          response_sha256: computeAggregateResponseSha256([h_n1_05_p1, h_n1_05_p2]),
+          pages: [
+            { page: 1, cursor: 'z1', next_cursor: 'z2', is_last_page: false, response_path: 'receipts/responses/q_n1_202405_p1.json', response_sha256: h_n1_05_p1 },
+            { page: 2, cursor: 'z2', next_cursor: null, is_last_page: true, pagination_end: 'page=2/2', response_path: 'receipts/responses/q_n1_202405_p2.json', response_sha256: h_n1_05_p2 },
+          ],
+        },
+        {
+          query_id: 'Q_N1_202311', source_id: 'N1_POLICY', year_month: '2023-11', query_date_range: '20231101-20231130',
+          endpoint_or_params: 'gov policy api', pages_planned: 1, pages_completed: 1, pagination_end: 'page=1/1',
+          records_returned: 1, status: 'SUCCESS', pagination_status: 'COMPLETE',
+          response_sha256: h_n1_11_p1,
+          pages: [{ page: 1, is_last_page: true, pagination_end: 'page=1/1', response_path: 'receipts/responses/q_n1_202311_p1.json', response_sha256: h_n1_11_p1 }],
+        },
+        {
+          query_id: 'Q_N3_202403', source_id: 'N3_MACRO_STATS', year_month: '2024-03', query_date_range: '20240301-20240331',
+          endpoint_or_params: 'stats api', pages_planned: 1, pages_completed: 1, pagination_end: 'page=1/1',
+          records_returned: 1, status: 'SUCCESS', pagination_status: 'COMPLETE',
+          response_sha256: h_n3_03_p1,
+          pages: [{ page: 1, is_last_page: true, pagination_end: 'page=1/1', response_path: 'receipts/responses/q_n3_202403_p1.json', response_sha256: h_n3_03_p1 }],
+        },
+        {
+          query_id: 'Q_N4_202403', source_id: 'N4_ANNOUNCEMENTS', year_month: '2024-03', query_date_range: '20240301-20240331',
+          endpoint_or_params: 'cninfo', pages_planned: 5, pages_completed: 1, pagination_end: 'page=1/5',
+          records_returned: 5, status: 'SAMPLE_SUCCESS', pagination_status: 'PARTIAL_PAGES', response_sha256: fakeHashOnly,
+        },
+        {
+          query_id: 'Q_N4_202405', source_id: 'N4_ANNOUNCEMENTS', year_month: '2024-05', query_date_range: '20240501-20240531',
+          endpoint_or_params: 'cninfo', pages_planned: 0, pages_completed: 0, pagination_end: '',
+          records_returned: 0, status: 'UNAVAILABLE_MISSING_ARCHIVE', pagination_status: 'UNAVAILABLE', response_sha256: '',
+        },
+      ];
+
+      const genCov = generateCoverageFromReceipts(
+        ['2024-03', '2024-05'],
+        [['EV_1', '', '', 'POLICY', '', '2024-03-15', '', '', '', '', '', 'N1_POLICY', 'Q_N1_202403']],
+        baseValidReceipts,
+        undefined,
+        snapDir
+      );
+      expect(genCov.find(r => r[0] === '2024-03' && r[1] === 'N1_POLICY')[2]).toBe('COMPLETE');
+      expect(genCov.find(r => r[0] === '2024-05' && r[1] === 'N1_POLICY')[2]).toBe('COMPLETE');
+      expect(genCov.find(r => r[0] === '2024-03' && r[1] === 'N3_MACRO_STATS')[2]).toBe('MISMATCH_UNRECONCILED');
+      expect(genCov.find(r => r[0] === '2024-03' && r[1] === 'N2_EPAPER')[2]).toBe('MISSING_RECEIPT');
+      expect(genCov.find(r => r[0] === '2024-03' && r[1] === 'N4_ANNOUNCEMENTS')[2]).toBe('SAMPLE_ONLY');
+      expect(genCov.find(r => r[0] === '2024-05' && r[1] === 'N4_ANNOUNCEMENTS')[2]).toBe('MISSING_ARCHIVE');
+
+      // 情景 1：真实响应成功有结果
+      const validCov = [['2024-03', 'N1_POLICY', 'COMPLETE', 2, 1]];
+      const validEv = [['EV_1', '', '', 'POLICY', '', '2024-03-15', '', '', '', '', '', 'N1_POLICY', 'Q_N1_202403']];
+      expect(reconcileCoverageWithEvents(validCov, validEv, baseValidReceipts, snapDir)).toBe(true);
+
+      // 情景 2：真实响应成功零结果
+      const emptyCov = [['2024-05', 'N1_POLICY', 'COMPLETE', 2, 0]];
+      expect(reconcileCoverageWithEvents(emptyCov, [], baseValidReceipts, snapDir)).toBe(true);
+
+      // 情景 3：缺回执
+      expect(() => reconcileCoverageWithEvents(validCov, validEv, [], snapDir)).toThrow(/缺失真实查询回执: 查询日志为空/);
+      const missingReceiptCov = [['2024-06', 'N2_EPAPER', 'COMPLETE', 2, 0]];
+      expect(() => reconcileCoverageWithEvents(missingReceiptCov, [], baseValidReceipts, snapDir)).toThrow(/缺失真实查询回执: 2024-06 N2_EPAPER 无任何匹配查询回执/);
+
+      // 情景 4：缺页
+      const incompletePageReceipt = [
+        ['Q_N1_INCOMPLETE', 'N1_POLICY', '2024-03', '20240301-20240331', 'gov policy api', 2, 1, 'page=1/2', 1, 'SUCCESS', 'PAGINATION_INCOMPLETE', fakeHashOnly]
+      ];
+      expect(() => reconcileCoverageWithEvents(validCov, validEv, incompletePageReceipt, snapDir)).toThrow(/查询回执存在缺页\/分页未完成，不可标记 COMPLETE/);
+
+      // 情景 5：来源不可达/历史缺失
+      const unavailableReceipt = [
+        ['Q_N4_UNAVAIL', 'N4_ANNOUNCEMENTS', '2024-02', '20240201-20240229', 'cninfo archive', 0, 0, '', 0, 'UNAVAILABLE_MISSING_ARCHIVE', 'UNAVAILABLE', '']
+      ];
+      const unavailCov = [['2024-02', 'N4_ANNOUNCEMENTS', 'COMPLETE', 0, 0]];
+      expect(() => reconcileCoverageWithEvents(unavailCov, [], unavailableReceipt, snapDir)).toThrow(/来源不可达\/历史缺失，不可标记 COMPLETE/);
+      const fakeEventsCov = [['2024-02', 'N4_ANNOUNCEMENTS', 'MISSING_ARCHIVE', 0, 5]];
+      expect(() => reconcileCoverageWithEvents(fakeEventsCov, [], unavailableReceipt, snapDir)).toThrow(/声明发现 5 条，但 events\.csv 实际包含 0 条|标记 MISSING_ARCHIVE 但 events_found 非 0/);
+
+      // 情景 6：N3 回执返回 1 条、但事件明细 0 条，绝不得标 COMPLETE
+      const n3MismatchCov = [['2024-03', 'N3_MACRO_STATS', 'COMPLETE', 1, 0]];
+      expect(() => reconcileCoverageWithEvents(n3MismatchCov, [], baseValidReceipts, snapDir)).toThrow(/响应解析返回 1 条，但事件明细为 0 条/);
+
+      // 情景 7：仅有 64 位哈希字符串而无真实响应文件，严禁标记 COMPLETE
+      const hashOnlyReceipt = [
+        ['Q_N1_HASHONLY', 'N1_POLICY', '2024-03', '20240301-20240331', 'gov policy api', 2, 2, 'page=2/2', 1, 'SUCCESS', 'COMPLETE', fakeHashOnly]
+      ];
+      expect(() => reconcileCoverageWithEvents(validCov, validEv, hashOnlyReceipt, snapDir)).toThrow(/响应内容校验未通过|MISSING_RESPONSE_FILES/);
+
+      // 补充：事件条数账实不符（声明 0 条但实际包含 1 条）阻断抛错
+      const mismatchCov = [['2023-11', 'N1_POLICY', 'COMPLETE', 1, 0]];
+      const mismatchEv = [['EV_202311_1', '', '', 'POLICY', '', '2023-11-24', '', '', '', '', '', 'N1_POLICY', 'Q_N1_202311']];
+      expect(() => reconcileCoverageWithEvents(mismatchCov, mismatchEv, baseValidReceipts, snapDir)).toThrow(/声明发现 0 条，但 events\.csv 实际包含 1 条/);
+    } finally {
+      if (fs.existsSync(snapDir)) fs.rmSync(snapDir, { recursive: true, force: true });
+    }
+  });
+
+  it('Regression 19: P5 敏感性实验完整可复算账目与有限错误数值阻断（并校验被调用目标目录哈希不变）', async () => {
+    const targetFiles = ['report.md', 'verdict.json', 'checks/acceptance.csv', 'manifest.json', 'frozen_inputs.json'];
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p5_sens_sandbox');
+    if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    fs.cpSync(OUTPUT_DIR, sandboxDir, { recursive: true });
+
+    const beforeHashes = new Map(targetFiles.map(f => [f, getSha256(path.join(sandboxDir, f))]));
+    try {
+      // 原始结果通过
+      expect(validatePrerequisites(sandboxDir)).toBe(true);
+
+      const sensCompPath = path.join(sandboxDir, 'account_compare_sensitivity_t5.csv');
+      const origCompRows = readCsv(sensCompPath);
+      const compHeaders = Object.keys(origCompRows[0]);
+      const writeComp = (rows) => fs.writeFileSync(
+        sensCompPath,
+        [compHeaders.join(','), ...rows.map(r => compHeaders.map(h => r[h]).join(','))].join('\n'),
+        'utf8'
+      );
+
+      // 反例 1：仅篡改有限累计盈亏为 999999999
+      const rowsPnl = origCompRows.map(r => ({ ...r }));
+      rowsPnl[0].total_pnl_yuan = '999999999';
+      writeComp(rowsPnl);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/敏感性T5.*累计盈亏勾稽不一致/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'account_compare_sensitivity_t5.csv'), sensCompPath);
+
+      // 反例 2：仅篡改有限样本外收益率
+      const rowsOos = origCompRows.map(r => ({ ...r }));
+      rowsOos[0].oos_return_pct = '88.88';
+      writeComp(rowsOos);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/敏感性T5.*样本外收益率勾稽不一致/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'account_compare_sensitivity_t5.csv'), sensCompPath);
+
+      // 反例 3：仅篡改订单数量
+      const rowsOrders = origCompRows.map(r => ({ ...r }));
+      rowsOrders[0].total_orders = String(Number(rowsOrders[0].total_orders) + 1);
+      writeComp(rowsOrders);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/敏感性T5.*订单数量勾稽不一致/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'account_compare_sensitivity_t5.csv'), sensCompPath);
+
+      // 反例 4：篡改账户键造成重复
+      const rowsDup = origCompRows.map(r => ({ ...r }));
+      rowsDup[1].variant_id = rowsDup[0].variant_id;
+      rowsDup[1].tier_id = rowsDup[0].tier_id;
+      writeComp(rowsDup);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/敏感性T5.*存在重复账户组合/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'account_compare_sensitivity_t5.csv'), sensCompPath);
+
+      // 反例 5：篡改敏感性净值末尾行
+      const sensNavPath = path.join(sandboxDir, 'nav_sensitivity_t5.csv');
+      const navLines = fs.readFileSync(sensNavPath, 'utf8').trim().split('\n');
+      const lastCols = navLines[navLines.length - 1].split(',');
+      lastCols[1] = String((Number(lastCols[1]) + 50000).toFixed(2));
+      navLines[navLines.length - 1] = lastCols.join(',');
+      fs.writeFileSync(sensNavPath, navLines.join('\n'), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/敏感性T5.*账户总收益率勾稽不一致/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'nav_sensitivity_t5.csv'), sensNavPath);
+
+      // 验证被调用目标目录（sandboxDir）自身 5 个文件哈希均未被改写
+      for (const f of targetFiles) {
+        expect(getSha256(path.join(sandboxDir, f))).toBe(beforeHashes.get(f));
+      }
+    } finally {
+      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    }
+  });
+
+  it('Regression 20: P5 净值逐日对齐交易日历与订单交易日校验（拒绝等行数错日/周末/错首尾/缺日替换/空日历）', async () => {
+    const targetFiles = ['report.md', 'verdict.json', 'checks/acceptance.csv', 'manifest.json', 'frozen_inputs.json'];
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p5_cal_sandbox');
+    if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    fs.cpSync(OUTPUT_DIR, sandboxDir, { recursive: true });
+
+    const beforeHashes = new Map(targetFiles.map(f => [f, getSha256(path.join(sandboxDir, f))]));
+    try {
+      const navPath = path.join(sandboxDir, 'nav.csv');
+      const calPath = path.join(sandboxDir, 'calendar.csv');
+      const ordersPath = path.join(sandboxDir, 'orders.csv');
+
+      // 反例 1：保持 727 行，仅将首日改为 2011-01-01（错首尾且周末）
+      const navLines1 = fs.readFileSync(navPath, 'utf8').trim().split('\n');
+      navLines1[1] = navLines1[1].replace(/^\d{4}-\d{2}-\d{2}/, '2011-01-01');
+      fs.writeFileSync(navPath, navLines1.join('\n'), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/周末非交易日|日期与主窗交易日历错位/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'nav.csv'), navPath);
+
+      // 反例 2：保持 727 行，将首日改为非周末的错日 2023-11-17（错首尾）
+      const navLines2 = fs.readFileSync(navPath, 'utf8').trim().split('\n');
+      navLines2[1] = navLines2[1].replace(/^\d{4}-\d{2}-\d{2}/, '2023-11-17');
+      fs.writeFileSync(navPath, navLines2.join('\n'), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/日期与主窗交易日历错位/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'nav.csv'), navPath);
+
+      // 反例 3：保持 727 行，将中间交易日替换为法定节假日非交易日（缺日替换）
+      const navLines3 = fs.readFileSync(navPath, 'utf8').trim().split('\n');
+      const idxJan2 = navLines3.findIndex(l => l.startsWith('2024-01-02,'));
+      navLines3[idxJan2] = navLines3[idxJan2].replace('2024-01-02', '2024-01-01');
+      fs.writeFileSync(navPath, navLines3.join('\n'), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/日期与主窗交易日历错位/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'nav.csv'), navPath);
+
+      // 反例 4：周末日期（2024-01-06 周六）
+      const navLines4 = fs.readFileSync(navPath, 'utf8').trim().split('\n');
+      navLines4[idxJan2] = navLines4[idxJan2].replace('2024-01-02', '2024-01-06');
+      fs.writeFileSync(navPath, navLines4.join('\n'), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/周末非交易日/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'nav.csv'), navPath);
+
+      // 反例 5：空日历
+      fs.writeFileSync(calPath, 'date,is_open,market,in_3yr_window,trade_index_seq\n', 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/calendar\.csv 为空|主窗交易日历为空/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'calendar.csv'), calPath);
+
+      // 反例 6：订单入场日期为非交易日（2024-01-01）
+      const ordLines1 = fs.readFileSync(ordersPath, 'utf8').trim().split('\n');
+      const cols1 = ordLines1[1].split(',');
+      cols1[4] = '2024-01-01';
+      ordLines1[1] = cols1.join(',');
+      fs.writeFileSync(ordersPath, ordLines1.join('\n'), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/入\/出场日期不在主窗交易日历内/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'orders.csv'), ordersPath);
+
+      // 反例 7：订单入场日期晚于或等于出场日期（违反 T+1 先后关系）
+      const ordLines2 = fs.readFileSync(ordersPath, 'utf8').trim().split('\n');
+      const cols2 = ordLines2[1].split(',');
+      cols2[4] = cols2[5];
+      ordLines2[1] = cols2.join(',');
+      fs.writeFileSync(ordersPath, ordLines2.join('\n'), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/不满足 T\+1 先后关系/);
+      fs.copyFileSync(path.join(OUTPUT_DIR, 'orders.csv'), ordersPath);
+
+      // 验证被调用目标目录（sandboxDir）自身 5 个文件哈希均未被改写
+      for (const f of targetFiles) {
+        expect(getSha256(path.join(sandboxDir, f))).toBe(beforeHashes.get(f));
+      }
+    } finally {
+      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    }
+  });
+
+  it('Regression 21: P4 等投入全条件匹配审计（覆盖首笔基数/加仓率/二批次笔数/持仓日/金额/逐日资金占用）', () => {
+    const cal = ['2024-01-02', '2024-01-03', '2024-01-04', '2024-01-05'];
+    const baseRight = {
+      primaryPositionsCount: 10,
+      actualAddRate: 20.0,
+      t2Count: 2,
+      t2HeldDays: 4,
+      t2InvestedCapital: 150000,
+      closedOrders: [
+        { trancheId: 2, entryDate: '2024-01-02', exitDate: '2024-01-03', investedCapital: 75000 },
+        { trancheId: 2, entryDate: '2024-01-04', exitDate: '2024-01-05', investedCapital: 75000 },
+      ],
+    };
+
+    // 1. 完全一致通过
+    const exactPass = auditEqualExposureMatching(baseRight, JSON.parse(JSON.stringify(baseRight)), cal);
+    expect(exactPass.matched).toBe(true);
+    expect(exactPass.verdict).toBe('通过');
+    expect(exactPass.failedCriteria).toEqual([]);
+
+    // 2. 同笔数同天数但金额不同 -> 不得判定匹配
+    const diffCap = JSON.parse(JSON.stringify(baseRight));
+    diffCap.t2InvestedCapital = 148000;
+    diffCap.closedOrders[0].investedCapital = 73000;
+    const resDiffCap = auditEqualExposureMatching(baseRight, diffCap, cal);
+    expect(resDiffCap.matched).toBe(false);
+    expect(resDiffCap.verdict).toBe('待验');
+    expect(resDiffCap.failedCriteria).toContain('t2InvestedCapitalMatch');
+
+    // 3. 同笔数同天数同金额但首笔分母/加仓率不同 -> 不得判定匹配
+    const diffDenom = JSON.parse(JSON.stringify(baseRight));
+    diffDenom.primaryPositionsCount = 8;
+    diffDenom.actualAddRate = 25.0;
+    const resDiffDenom = auditEqualExposureMatching(baseRight, diffDenom, cal);
+    expect(resDiffDenom.matched).toBe(false);
+    expect(resDiffDenom.verdict).toBe('待验');
+    expect(resDiffDenom.failedCriteria).toContain('primaryPositionsCountMatch');
+    expect(resDiffDenom.failedCriteria).toContain('actualAddRateMatch');
+
+    // 4. 同笔数同天数同金额同分母但每日资金占用路径不同 -> 不得判定匹配
+    const diffPath = JSON.parse(JSON.stringify(baseRight));
+    diffPath.closedOrders = [
+      { trancheId: 2, entryDate: '2024-01-02', exitDate: '2024-01-03', investedCapital: 75000 },
+      { trancheId: 2, entryDate: '2024-01-02', exitDate: '2024-01-03', investedCapital: 75000 },
+    ];
+    const resDiffPath = auditEqualExposureMatching(baseRight, diffPath, cal);
+    expect(resDiffPath.matched).toBe(false);
+    expect(resDiffPath.verdict).toBe('待验');
+    expect(resDiffPath.failedCriteria).toContain('dailyCapitalSeriesMatch');
+
+    // 5. 保留当前运行实际 33 笔/98 日 vs 26 笔/57 日不匹配回归
+    const realAudit = JSON.parse(fs.readFileSync(path.join(CHECKS_DIR, 'timing_control_audit.json'), 'utf8'));
+    expect(realAudit.matched).toBe(false);
+    expect(realAudit.verdict).toBe('待验');
+    expect(realAudit.pyramidRight.t2Count).toBe(33);
+    expect(realAudit.pyramidRight.t2HeldDays).toBe(98);
+    expect(realAudit.timingControl.t2Count).toBe(26);
+    expect(realAudit.timingControl.t2HeldDays).toBe(57);
+    expect(realAudit.failedCriteria.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('Regression 22: P1 响应内容真实校验全反例（仅64位哈希无响应/篡改响应/缺中间页/查询键不匹配/纳入冻结清单）', async () => {
+    const p1Sandbox = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p1_resp_sandbox');
+    if (fs.existsSync(p1Sandbox)) fs.rmSync(p1Sandbox, { recursive: true, force: true });
+    fs.mkdirSync(path.join(p1Sandbox, 'receipts', 'responses'), { recursive: true });
+
+    const writeResp = (relPath, payload) => {
+      const full = path.join(p1Sandbox, relPath);
+      const raw = JSON.stringify(payload, null, 2);
+      fs.writeFileSync(full, raw, 'utf8');
+      return crypto.createHash('sha256').update(raw).digest('hex');
+    };
+
+    try {
+      // 反例 1：仅有 64 位哈希而无响应文件（重放 review.md 反例1）-> 降级为 0 条 COMPLETE
+      fs.writeFileSync(path.join(p1Sandbox, 'receipts', 'query_receipts.json'), JSON.stringify([{
+        query_id: 'Q_FAKE',
+        source_id: 'N3_MACRO_STATS',
+        year_month: '2024-05',
+        query_date_range: '20240501-20240531',
+        endpoint_or_params: 'no actual request',
+        pages_planned: 1,
+        pages_completed: 1,
+        pagination_end: 'END',
+        records_returned: 0,
+        status: 'SUCCESS_ZERO_RESULT',
+        pagination_status: 'COMPLETE',
+        response_sha256: 'a'.repeat(64),
+      }], null, 2), 'utf8');
+      const fakeRes = buildEventsAndMappings(p1Sandbox);
+      expect(fakeRes.covRows.filter(r => r[2] === 'COMPLETE').length).toBe(0);
+      expect(fakeRes.covRows.find(r => r[0] === '2024-05' && r[1] === 'N3_MACRO_STATS')[2]).toBe('UNCONFIRMED_NO_SNAPSHOT');
+
+      // 正常场景：真实确认零结果（2页完整连续）-> 通过并标 COMPLETE
+      const hz1 = writeResp('receipts/responses/q_n3_202405_p1.json', {
+        query_id: 'Q_N3_202405', source_id: 'N3_MACRO_STATS', year_month: '2024-05',
+        endpoint_or_params: 'stats_api?ym=2024-05', page: 1, cursor: 'p1', next_cursor: 'p2', is_last_page: false, records: [],
+      });
+      const hz2 = writeResp('receipts/responses/q_n3_202405_p2.json', {
+        query_id: 'Q_N3_202405', source_id: 'N3_MACRO_STATS', year_month: '2024-05',
+        endpoint_or_params: 'stats_api?ym=2024-05', page: 2, cursor: 'p2', next_cursor: null, is_last_page: true, pagination_end: 'END', records: [],
+      });
+      const validZeroReceipt = {
+        query_id: 'Q_N3_202405', source_id: 'N3_MACRO_STATS', year_month: '2024-05',
+        query_date_range: '20240501-20240531', endpoint_or_params: 'stats_api?ym=2024-05',
+        pages_planned: 2, pages_completed: 2, pagination_end: 'END', records_returned: 0,
+        status: 'SUCCESS_ZERO_RESULT', pagination_status: 'COMPLETE',
+        response_sha256: computeAggregateResponseSha256([hz1, hz2]),
+        pages: [
+          { page: 1, cursor: 'p1', next_cursor: 'p2', is_last_page: false, response_path: 'receipts/responses/q_n3_202405_p1.json', response_sha256: hz1 },
+          { page: 2, cursor: 'p2', next_cursor: null, is_last_page: true, pagination_end: 'END', response_path: 'receipts/responses/q_n3_202405_p2.json', response_sha256: hz2 },
+        ],
+      };
+      fs.writeFileSync(path.join(p1Sandbox, 'receipts', 'query_receipts.json'), JSON.stringify([validZeroReceipt], null, 2), 'utf8');
+      const okZeroRes = buildEventsAndMappings(p1Sandbox);
+      expect(okZeroRes.covRows.find(r => r[0] === '2024-05' && r[1] === 'N3_MACRO_STATS')[2]).toBe('COMPLETE');
+
+      // 反例 2：响应文件被修改但回执哈希未更新 -> 降级为 MISMATCH_UNRECONCILED，且强制标 COMPLETE 抛错阻断
+      fs.appendFileSync(path.join(p1Sandbox, 'receipts/responses/q_n3_202405_p2.json'), ' ');
+      const tamperRes = buildEventsAndMappings(p1Sandbox);
+      expect(tamperRes.covRows.find(r => r[0] === '2024-05' && r[1] === 'N3_MACRO_STATS')[2]).toBe('MISMATCH_UNRECONCILED');
+      expect(() => reconcileCoverageWithEvents([['2024-05', 'N3_MACRO_STATS', 'COMPLETE', 2, 0]], [], [validZeroReceipt], p1Sandbox))
+        .toThrow(/RESPONSE_HASH_MISMATCH|SHA256 冲突/);
+
+      // 反例 3：缺中间页（planned=3，仅有 page 1 和 page 3，缺 page 2）-> 降级为 PAGINATION_INCOMPLETE
+      const hg1 = writeResp('receipts/responses/q_gap_p1.json', {
+        query_id: 'Q_GAP', source_id: 'N3_MACRO_STATS', year_month: '2024-06',
+        endpoint_or_params: 'stats_api?ym=2024-06', page: 1, cursor: 'g1', next_cursor: 'g2', is_last_page: false, records: [],
+      });
+      const hg3 = writeResp('receipts/responses/q_gap_p3.json', {
+        query_id: 'Q_GAP', source_id: 'N3_MACRO_STATS', year_month: '2024-06',
+        endpoint_or_params: 'stats_api?ym=2024-06', page: 3, cursor: 'g3', next_cursor: null, is_last_page: true, pagination_end: 'END', records: [],
+      });
+      const gapReceipt = {
+        query_id: 'Q_GAP', source_id: 'N3_MACRO_STATS', year_month: '2024-06',
+        query_date_range: '20240601-20240630', endpoint_or_params: 'stats_api?ym=2024-06',
+        pages_planned: 3, pages_completed: 3, pagination_end: 'END', records_returned: 0,
+        status: 'SUCCESS_ZERO_RESULT', pagination_status: 'COMPLETE',
+        response_sha256: computeAggregateResponseSha256([hg1, hg3]),
+        pages: [
+          { page: 1, cursor: 'g1', next_cursor: 'g2', is_last_page: false, response_path: 'receipts/responses/q_gap_p1.json', response_sha256: hg1 },
+          { page: 3, cursor: 'g3', next_cursor: null, is_last_page: true, pagination_end: 'END', response_path: 'receipts/responses/q_gap_p3.json', response_sha256: hg3 },
+        ],
+      };
+      const gapCov = generateCoverageFromReceipts(['2024-06'], [], [gapReceipt], ['N3_MACRO_STATS'], p1Sandbox);
+      expect(gapCov[0][2]).toBe('PAGINATION_INCOMPLETE');
+      expect(() => reconcileCoverageWithEvents([['2024-06', 'N3_MACRO_STATS', 'COMPLETE', 3, 0]], [], [gapReceipt], p1Sandbox))
+        .toThrow(/缺页|分页未完成/);
+
+      // 反例 4：查询键 source_id + query_id 不匹配（响应内记录有效，但事件 query_id 不匹配）-> 降级并阻断 COMPLETE
+      const hLink = writeResp('receipts/responses/q_link_p1.json', {
+        query_id: 'Q_N1_LINK', source_id: 'N1_POLICY', year_month: '2024-07',
+        endpoint_or_params: 'gov?ym=2024-07', page: 1, is_last_page: true, pagination_end: 'END',
+        records: [{ event_id: 'EV_LINK_1', source_id: 'N1_POLICY', query_id: 'Q_N1_LINK' }],
+      });
+      const linkReceipt = {
+        query_id: 'Q_N1_LINK', source_id: 'N1_POLICY', year_month: '2024-07',
+        query_date_range: '20240701-20240731', endpoint_or_params: 'gov?ym=2024-07',
+        pages_planned: 1, pages_completed: 1, pagination_end: 'END', records_returned: 1,
+        status: 'SUCCESS', pagination_status: 'COMPLETE', response_sha256: hLink,
+        pages: [{ page: 1, is_last_page: true, pagination_end: 'END', response_path: 'receipts/responses/q_link_p1.json', response_sha256: hLink }],
+      };
+      const wrongQueryIdEvents = [['EV_LINK_1', '', '', 'POLICY', '', '2024-07-10', '', '', '', '', '', 'N1_POLICY', 'Q_WRONG_ID']];
+      const linkCovBad = generateCoverageFromReceipts(['2024-07'], wrongQueryIdEvents, [linkReceipt], ['N1_POLICY'], p1Sandbox);
+      expect(linkCovBad[0][2]).toBe('MISMATCH_UNRECONCILED');
+      expect(() => reconcileCoverageWithEvents([['2024-07', 'N1_POLICY', 'COMPLETE', 1, 1]], wrongQueryIdEvents, [linkReceipt], p1Sandbox))
+        .toThrow(/查询键关联校验失败/);
+
+      // 反例 5：回执与响应文件纳入 frozen_inputs.json，响应文件被篡改时 P5 校验阻断
+      const p5ReceiptSandbox = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p5_receipt_freeze');
+      if (fs.existsSync(p5ReceiptSandbox)) fs.rmSync(p5ReceiptSandbox, { recursive: true, force: true });
+      fs.cpSync(OUTPUT_DIR, p5ReceiptSandbox, { recursive: true });
+      try {
+        fs.mkdirSync(path.join(p5ReceiptSandbox, 'receipts', 'responses'), { recursive: true });
+        const respRel = 'receipts/responses/q_n3_202405_p1.json';
+        const respRaw = JSON.stringify({
+          query_id: 'Q_N3_202405', source_id: 'N3_MACRO_STATS', year_month: '2024-05',
+          endpoint_or_params: 'stats_api?ym=2024-05', page: 1, is_last_page: true, pagination_end: 'END', records: [],
+        }, null, 2);
+        fs.writeFileSync(path.join(p5ReceiptSandbox, respRel), respRaw, 'utf8');
+        const respSha = crypto.createHash('sha256').update(respRaw).digest('hex');
+        fs.writeFileSync(path.join(p5ReceiptSandbox, 'receipts', 'query_receipts.json'), JSON.stringify([{
+          query_id: 'Q_N3_202405', source_id: 'N3_MACRO_STATS', year_month: '2024-05',
+          query_date_range: '20240501-20240531', endpoint_or_params: 'stats_api?ym=2024-05',
+          pages_planned: 1, pages_completed: 1, pagination_end: 'END', records_returned: 0,
+          status: 'SUCCESS_ZERO_RESULT', pagination_status: 'COMPLETE', response_sha256: respSha,
+          pages: [{ page: 1, is_last_page: true, pagination_end: 'END', response_path: respRel, response_sha256: respSha }],
+        }], null, 2), 'utf8');
+        buildEventsAndMappings(p5ReceiptSandbox);
+        const frozen = freezeInputManifest(p5ReceiptSandbox);
+        expect(frozen.files.some(f => f.relativePath === 'receipts/query_receipts.json')).toBe(true);
+        expect(frozen.files.some(f => f.relativePath === respRel)).toBe(true);
+        expect(validatePrerequisites(p5ReceiptSandbox)).toBe(true);
+
+        // 篡改响应文件 -> 触发冻结清单哈希冲突阻断
+        fs.appendFileSync(path.join(p5ReceiptSandbox, respRel), ' ');
+        await expect(runP5Pipeline(p5ReceiptSandbox)).rejects.toThrow(/冻结清单文件哈希冲突/);
+      } finally {
+        if (fs.existsSync(p5ReceiptSandbox)) fs.rmSync(p5ReceiptSandbox, { recursive: true, force: true });
+      }
+    } finally {
+      if (fs.existsSync(p1Sandbox)) fs.rmSync(p1Sandbox, { recursive: true, force: true });
+    }
+  });
+
+  it('Regression 23: P5 从订单复算等投入审计阻断全反例（改matched/复制统计/改金额/改单档结论/换入旧运行审计，且5项核心文件哈希不变）', async () => {
+    const targetFiles = ['report.md', 'verdict.json', 'checks/acceptance.csv', 'manifest.json', 'frozen_inputs.json'];
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p5_timing_audit_sandbox');
+    if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    fs.cpSync(OUTPUT_DIR, sandboxDir, { recursive: true });
+
+    const beforeHashes = new Map(targetFiles.map(f => [f, getSha256(path.join(sandboxDir, f))]));
+    const auditPath = path.join(sandboxDir, 'checks', 'timing_control_audit.json');
+    const origAuditRaw = fs.readFileSync(auditPath, 'utf8');
+
+    try {
+      // 0. 原始审计通过
+      expect(validatePrerequisites(sandboxDir)).toBe(true);
+
+      // 反例 1：只改 matched 与 verdict（不改订单）-> 阻断
+      const a1 = JSON.parse(origAuditRaw);
+      a1.matched = true;
+      a1.verdict = '通过';
+      fs.writeFileSync(auditPath, JSON.stringify(a1, null, 2), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/timing_control_audit\.json 整体 matched 与订单复算不一致/);
+
+      // 反例 2：复制两组统计（重放 review.md 反例2：把 pyramidRight 复制到 timingControl）-> 阻断
+      const a2 = JSON.parse(origAuditRaw);
+      a2.timingControl = { ...a2.pyramidRight };
+      fs.writeFileSync(auditPath, JSON.stringify(a2, null, 2), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/timing_control_audit\.json timingControl\./);
+
+      // 反例 3：只改资金金额 -> 阻断
+      const a3 = JSON.parse(origAuditRaw);
+      a3.pyramidRight.t2InvestedCapital = Number((a3.pyramidRight.t2InvestedCapital + 100).toFixed(2));
+      fs.writeFileSync(auditPath, JSON.stringify(a3, null, 2), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/timing_control_audit\.json pyramidRight\.t2InvestedCapital 与订单复算不一致/);
+
+      // 反例 4：只改单档结论（byTier.TIER_30K.matched）-> 阻断
+      const a4 = JSON.parse(origAuditRaw);
+      a4.byTier.TIER_30K.matched = true;
+      fs.writeFileSync(auditPath, JSON.stringify(a4, null, 2), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/timing_control_audit\.json byTier\.TIER_30K\.matched 与订单复算不一致/);
+
+      // 反例 5：换入旧运行审计文件（模拟其他运行批次的 t2HeldDays / dailyCapitalDayYuanSum）-> 阻断
+      const a5 = JSON.parse(origAuditRaw);
+      a5.byTier.TIER_300K.timingControl.t2HeldDays = 58;
+      a5.byTier.TIER_300K.timingControl.dailyCapitalDayYuanSum = 1234567.89;
+      fs.writeFileSync(auditPath, JSON.stringify(a5, null, 2), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/timing_control_audit\.json byTier\.TIER_300K\.timingControl\./);
+
+      // 拒发后，被调用目录的报告、裁定、验收表、manifest 及冻结清单哈希 100% 保持不变
+      for (const f of targetFiles) {
+        expect(getSha256(path.join(sandboxDir, f))).toBe(beforeHashes.get(f));
+      }
+    } finally {
+      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    }
+  });
+
+  it('Regression 24: P3/P4 稳定机会主键全边界（未来行情扰动/追加尾部/文件枚举反序均0漂移，同股同日不同策略可区分，订单opp_id完整关联）', () => {
+    const idSandbox = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p4_stable_id');
+    if (fs.existsSync(idSandbox)) fs.rmSync(idSandbox, { recursive: true, force: true });
+    fs.cpSync(OUTPUT_DIR, idSandbox, { recursive: true });
+
+    try {
+      const etfsDir = path.join(idSandbox, 'prices', 'etfs');
+      const baseStockMap = loadEtfBars(etfsDir);
+      const baseOpps = buildOpportunities(baseStockMap, idSandbox);
+      const cutoff = '2026-06-01';
+      const keyOf = o => `${o.code}|${o.strategy}|${o.sigDate}|${o.entryDate}`;
+
+      // 1. 验证主键格式包含 代码+策略+观察日+入场日+规则版本，且与 buildDeterministicOppId 一致
+      for (const o of baseOpps) {
+        expect(o.oppId).toBe(buildDeterministicOppId({
+          code: o.code, strategy: o.strategy, sigDate: o.sigDate, entryDate: o.entryDate, ruleVersion: OPP_RULE_VERSION,
+        }));
+      }
+
+      // 2. 验证同股同日不同策略主键不碰撞
+      const kPullback = buildDeterministicOppId({ code: '515050', strategy: 'AMBUSH_PULLBACK', sigDate: '2024-02-27', entryDate: '2024-02-28' });
+      const kBreakout = buildDeterministicOppId({ code: '515050', strategy: 'BASE_BREAKOUT', sigDate: '2024-02-27', entryDate: '2024-02-28' });
+      expect(kPullback).not.toBe(kBreakout);
+
+      // 3. 改变文件/Map 枚举顺序（完全反序）-> 机会主键与输出顺序 100% 一致
+      const reversedStockMap = new Map([...baseStockMap.entries()].reverse());
+      const revOpps = buildOpportunities(reversedStockMap, idSandbox);
+      expect(revOpps.map(o => o.oppId)).toEqual(baseOpps.map(o => o.oppId));
+
+      // 4. 追加尾部未来行情（2026-11-20 起追加 5 个交易日）-> 既有机会键 0 漂移
+      for (const f of fs.readdirSync(etfsDir).filter(x => x.endsWith('.csv'))) {
+        const p = path.join(etfsDir, f);
+        const lines = fs.readFileSync(p, 'utf8').trim().split('\n');
+        const last = lines[lines.length - 1].split(',');
+        const extraDates = ['2026-11-20', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'];
+        for (const d of extraDates) {
+          lines.push([d, last[1], last[2], last[3], last[4], last[5], last[6], last[2]].join(','));
+        }
+        fs.writeFileSync(p, lines.join('\n'), 'utf8');
+      }
+      const tailOpps = buildOpportunities(loadEtfBars(etfsDir), idSandbox);
+      const tailMap = new Map(tailOpps.map(o => [keyOf(o), o.oppId]));
+      const tailDrift = baseOpps.filter(o => tailMap.get(keyOf(o)) !== o.oppId);
+      expect(tailDrift.length).toBe(0);
+
+      // 5. 修改观察日 2026-06-01 之后 OHLC * 0.6（重放 review.md 反例3）-> 上轮 163 条漂移归零
+      for (const f of fs.readdirSync(etfsDir).filter(x => x.endsWith('.csv'))) {
+        const p = path.join(etfsDir, f);
+        const lines = fs.readFileSync(p, 'utf8').trim().split('\n');
+        const mod = lines.map((l, idx) => {
+          if (idx === 0) return l;
+          const c = l.split(',');
+          if (c[0] > cutoff) {
+            for (const j of [1, 2, 3, 4]) c[j] = (Number(c[j]) * 0.6).toFixed(3);
+          }
+          return c.join(',');
+        });
+        fs.writeFileSync(p, mod.join('\n'), 'utf8');
+      }
+      const perturbedOpps = buildOpportunities(loadEtfBars(etfsDir), idSandbox);
+      const perturbedMap = new Map(perturbedOpps.map(o => [keyOf(o), o.oppId]));
+      const futureDrift = baseOpps.filter(o => o.sigDate <= cutoff && perturbedMap.get(keyOf(o)) !== o.oppId);
+      expect(futureDrift.length).toBe(0);
+
+      // 6. 验证正式产出的 orders.csv 与 orders_sensitivity_t5.csv 全部携带有效 opp_id 并与 opportunities.csv 闭环关联
+      const prodOppSet = new Set(readCsv(path.join(OUTPUT_DIR, 'opportunities.csv')).map(r => r.opp_id));
+      for (const ordFile of ['orders.csv', 'orders_sensitivity_t5.csv']) {
+        const ords = readCsv(path.join(OUTPUT_DIR, ordFile));
+        expect(ords.length).toBeGreaterThan(100);
+        for (const ord of ords) {
+          expect(ord.opp_id).toBeTruthy();
+          expect(prodOppSet.has(ord.opp_id), `${ordFile} 存在未登记的 opp_id: ${ord.opp_id}`).toBe(true);
+        }
+      }
+    } finally {
+      if (fs.existsSync(idSandbox)) fs.rmSync(idSandbox, { recursive: true, force: true });
+    }
+  });
+
+  it('Regression 25: P1 严禁信任外部自带 verification 字段（对象/数组/磁盘JSON三路径及响应变更后失效重验）', async () => {
+    const targetFiles = ['report.md', 'verdict.json', 'checks/acceptance.csv', 'manifest.json', 'frozen_inputs.json'];
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p1_forged_verif');
+    if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    fs.cpSync(OUTPUT_DIR, sandboxDir, { recursive: true });
+    const beforeHashes = new Map(targetFiles.map(f => [f, getSha256(path.join(sandboxDir, f))]));
+
+    try {
+      const forgedReceiptObj = {
+        query_id: 'Q_FORGED_VERIF',
+        source_id: 'N3_MACRO_STATS',
+        year_month: '2024-05',
+        query_date_range: '20240501-20240531',
+        endpoint_or_params: 'no actual request',
+        pages_planned: 1,
+        pages_completed: 1,
+        pagination_end: 'END',
+        records_returned: 0,
+        status: 'SUCCESS_ZERO_RESULT',
+        pagination_status: 'COMPLETE',
+        response_sha256: 'a'.repeat(64),
+        verification: { verified: true, parsedRecordsCount: 0, recordEventIds: [] },
+      };
+
+      // 1. 对象入参自带 verification: { verified: true } 且无响应文件 -> 严禁 COMPLETE
+      const objCov = generateCoverageFromReceipts(['2024-05'], [], [forgedReceiptObj], ['N3_MACRO_STATS'], sandboxDir);
+      expect(objCov[0][2]).toBe('UNCONFIRMED_NO_SNAPSHOT');
+      expect(() => reconcileCoverageWithEvents([['2024-05', 'N3_MACRO_STATS', 'COMPLETE', 1, 0]], [], [forgedReceiptObj], sandboxDir))
+        .toThrow(/响应内容校验未通过|MISSING_RESPONSE_FILES/);
+
+      // 2. 数组入参无响应文件 -> 严禁 COMPLETE
+      const forgedArr = [['Q_FORGED_ARR', 'N3_MACRO_STATS', '2024-05', '20240501-20240531', 'no req', 1, 1, 'END', 0, 'SUCCESS_ZERO_RESULT', 'COMPLETE', 'a'.repeat(64)]];
+      const arrCov = generateCoverageFromReceipts(['2024-05'], [], forgedArr, ['N3_MACRO_STATS'], sandboxDir);
+      expect(arrCov[0][2]).toBe('UNCONFIRMED_NO_SNAPSHOT');
+      expect(() => reconcileCoverageWithEvents([['2024-05', 'N3_MACRO_STATS', 'COMPLETE', 1, 0]], [], forgedArr, sandboxDir))
+        .toThrow(/响应内容校验未通过|MISSING_RESPONSE_FILES/);
+
+      // 3. 磁盘 JSON 携带 verification: { verified: true } 且无响应文件 -> P1 降级，强行写 COMPLETE 后 P5 必须拒发且 5 文件哈希不变
+      fs.mkdirSync(path.join(sandboxDir, 'receipts'), { recursive: true });
+      fs.writeFileSync(path.join(sandboxDir, 'receipts', 'query_receipts.json'), JSON.stringify([forgedReceiptObj], null, 2), 'utf8');
+      const diskRes = buildEventsAndMappings(sandboxDir);
+      expect(diskRes.covRows.filter(r => r[2] === 'COMPLETE').length).toBe(0);
+      expect(diskRes.covRows.find(r => r[0] === '2024-05' && r[1] === 'N3_MACRO_STATS')[2]).toBe('UNCONFIRMED_NO_SNAPSHOT');
+
+      const covPath = path.join(sandboxDir, 'coverage.csv');
+      const covOrig = fs.readFileSync(covPath, 'utf8');
+      fs.writeFileSync(covPath, covOrig.replace('2024-05,N3_MACRO_STATS,UNCONFIRMED_NO_SNAPSHOT,1,0,NOT_APPLICABLE', '2024-05,N3_MACRO_STATS,COMPLETE,1,0,DETERMINISTIC_RULE'), 'utf8');
+      // 保留冻结清单不改写，测试即使把 receipts/query_receipts.json 加入冻结清单后 P5 仍因缺响应文件阻断
+      const frozenOrig = fs.readFileSync(path.join(sandboxDir, 'frozen_inputs.json'), 'utf8');
+      freezeInputManifest(sandboxDir);
+      const afterFreezeHashes = new Map(targetFiles.map(f => [f, getSha256(path.join(sandboxDir, f))]));
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/响应内容校验未通过|MISSING_RESPONSE_FILES/);
+      for (const f of targetFiles) {
+        expect(getSha256(path.join(sandboxDir, f))).toBe(afterFreezeHashes.get(f));
+      }
+
+      // 4. 先验证成功（真实响应文件存在且通过），再修改或删除响应文件 -> 重新执行必须失败，绝不复用旧结果
+      fs.mkdirSync(path.join(sandboxDir, 'receipts', 'responses'), { recursive: true });
+      const respRel = 'receipts/responses/q_n3_202405_real.json';
+      const respFull = path.join(sandboxDir, respRel);
+      const respBody = JSON.stringify({
+        query_id: 'Q_N3_REAL', source_id: 'N3_MACRO_STATS', year_month: '2024-05',
+        endpoint_or_params: 'stats_api?ym=2024-05', page: 1, is_last_page: true, pagination_end: 'END', records: [],
+      }, null, 2);
+      fs.writeFileSync(respFull, respBody, 'utf8');
+      const respSha = crypto.createHash('sha256').update(respBody).digest('hex');
+      const realReceipt = {
+        query_id: 'Q_N3_REAL', source_id: 'N3_MACRO_STATS', year_month: '2024-05',
+        query_date_range: '20240501-20240531', endpoint_or_params: 'stats_api?ym=2024-05',
+        pages_planned: 1, pages_completed: 1, pagination_end: 'END', records_returned: 0,
+        status: 'SUCCESS_ZERO_RESULT', pagination_status: 'COMPLETE', response_sha256: respSha,
+        pages: [{ page: 1, is_last_page: true, pagination_end: 'END', response_path: respRel, response_sha256: respSha }],
+      };
+      fs.writeFileSync(path.join(sandboxDir, 'receipts', 'query_receipts.json'), JSON.stringify([realReceipt], null, 2), 'utf8');
+      const okRes = buildEventsAndMappings(sandboxDir);
+      expect(okRes.covRows.find(r => r[0] === '2024-05' && r[1] === 'N3_MACRO_STATS')[2]).toBe('COMPLETE');
+      freezeInputManifest(sandboxDir);
+      expect(validatePrerequisites(sandboxDir)).toBe(true);
+
+      // 4a. 修改响应文件 -> 再次调用必须失败
+      fs.appendFileSync(respFull, ' ');
+      const modRes = buildEventsAndMappings(sandboxDir);
+      expect(modRes.covRows.find(r => r[0] === '2024-05' && r[1] === 'N3_MACRO_STATS')[2]).toBe('MISMATCH_UNRECONCILED');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/冻结清单文件哈希冲突|RESPONSE_HASH_MISMATCH/);
+
+      // 4b. 删除响应文件 -> 再次调用必须失败
+      fs.unlinkSync(respFull);
+      const delRes = buildEventsAndMappings(sandboxDir);
+      expect(delRes.covRows.filter(r => r[2] === 'COMPLETE').length).toBe(0);
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/必需输入文件缺失|RESPONSE_FILE_NOT_FOUND/);
+
+      // 确认原始目录未受污染
+      expect(frozenOrig.length).toBeGreaterThan(0);
+      for (const f of targetFiles) {
+        expect(getSha256(path.join(OUTPUT_DIR, f))).toBe(beforeHashes.get(f));
+      }
+    } finally {
+      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    }
+  });
+
+  it('Regression 26: P5 强制主实验与敏感性订单 opp_id 关联冻结机会（缺列/空键/不存在键/跨证券键/重复机会键全阻断且5文件哈希不变）', async () => {
+    const targetFiles = ['report.md', 'verdict.json', 'checks/acceptance.csv', 'manifest.json', 'frozen_inputs.json'];
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p5_opp_fk_sandbox');
+    if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    fs.cpSync(OUTPUT_DIR, sandboxDir, { recursive: true });
+    const beforeHashes = new Map(targetFiles.map(f => [f, getSha256(path.join(sandboxDir, f))]));
+
+    try {
+      // 0. 正常两套订单（含第二批次次一交易日加仓）通过
+      expect(validatePrerequisites(sandboxDir)).toBe(true);
+      const prodOpps = readCsv(path.join(sandboxDir, 'opportunities.csv'));
+
+      // 分别对主实验 orders.csv 与敏感性实验 orders_sensitivity_t5.csv 执行全部异常测试
+      for (const { file, labelRe } of [
+        { file: 'orders.csv', labelRe: /主实验/ },
+        { file: 'orders_sensitivity_t5.csv', labelRe: /敏感性T5/ },
+      ]) {
+        const filePath = path.join(sandboxDir, file);
+        const origRaw = fs.readFileSync(filePath, 'utf8');
+        const origLines = origRaw.trim().split('\n');
+        const headers = origLines[0].split(',');
+        const oppIdx = headers.indexOf('opp_id');
+        const codeIdx = headers.indexOf('code');
+        expect(oppIdx).toBeGreaterThan(-1);
+
+        // 反例 A：删除整列 opp_id -> 阻断
+        const droppedCol = origLines.map(l => l.split(',').filter((_, idx) => idx !== oppIdx).join(',')).join('\n');
+        fs.writeFileSync(filePath, droppedCol, 'utf8');
+        await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(new RegExp(`${labelRe.source}.*缺少必需字段: opp_id`));
+        fs.writeFileSync(filePath, origRaw, 'utf8');
+
+        // 反例 B：空键 opp_id -> 阻断
+        const emptyKeyLines = [...origLines];
+        const colsB = emptyKeyLines[1].split(',');
+        colsB[oppIdx] = '';
+        emptyKeyLines[1] = colsB.join(',');
+        fs.writeFileSync(filePath, emptyKeyLines.join('\n'), 'utf8');
+        await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(new RegExp(`${labelRe.source}.*必需字段为空: opp_id`));
+        fs.writeFileSync(filePath, origRaw, 'utf8');
+
+        // 反例 C：不存在的键 OPP_NONEXISTENT -> 阻断
+        const unknownLines = [...origLines];
+        const colsC = unknownLines[1].split(',');
+        colsC[oppIdx] = 'OPP_NONEXISTENT';
+        unknownLines[1] = colsC.join(',');
+        fs.writeFileSync(filePath, unknownLines.join('\n'), 'utf8');
+        await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(new RegExp(`${labelRe.source}.*引用不存在的冻结机会主键: OPP_NONEXISTENT`));
+        fs.writeFileSync(filePath, origRaw, 'utf8');
+
+        // 反例 D：引用另一证券的真实机会键 -> 阻断
+        const crossLines = [...origLines];
+        const colsD = crossLines[1].split(',');
+        const otherSecOpp = prodOpps.find(o => o.code !== colsD[codeIdx] && o.reject_reason === 'NONE');
+        expect(otherSecOpp).toBeDefined();
+        colsD[oppIdx] = otherSecOpp.opp_id;
+        crossLines[1] = colsD.join(',');
+        fs.writeFileSync(filePath, crossLines.join('\n'), 'utf8');
+        await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(new RegExp(`${labelRe.source}.*订单证券.*与机会.*证券.*不一致`));
+        fs.writeFileSync(filePath, origRaw, 'utf8');
+      }
+
+      // 反例 E：opportunities.csv 存在重复机会主键 -> 阻断
+      const oppPath = path.join(sandboxDir, 'opportunities.csv');
+      const oppOrig = fs.readFileSync(oppPath, 'utf8');
+      const oppLines = oppOrig.trim().split('\n');
+      fs.writeFileSync(oppPath, [...oppLines, oppLines[1]].join('\n'), 'utf8');
+      await expect(runP5Pipeline(sandboxDir)).rejects.toThrow(/opportunities\.csv 存在重复机会主键/);
+      fs.writeFileSync(oppPath, oppOrig, 'utf8');
+
+      // 每次拒发后，被调用目录自身的 5 项核心发布/冻结文件哈希 100% 保持不变
+      for (const f of targetFiles) {
+        expect(getSha256(path.join(sandboxDir, f))).toBe(beforeHashes.get(f));
+      }
+    } finally {
+      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    }
   });
 });

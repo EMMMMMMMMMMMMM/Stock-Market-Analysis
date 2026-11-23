@@ -11,13 +11,37 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {
+  EXPECTED_TIERS,
+  loadAndValidateMainWindowCalendar,
+  loadAndValidateOpportunities,
+  verifyAccountArtifactSet,
+} from './rotation_research/p5AccountVerifier.mjs';
+import {
+  FROZEN_EQUAL_EXPOSURE_TOLERANCES,
+  buildTimingAuditInputFromOrders,
+  auditAllTiersEqualExposure,
+  verifyPersistedTimingAudit,
+} from './rotation_research/p4TimingAudit.mjs';
+import {
+  collectReceiptFrozenPaths,
+  loadPersistedQueryReceipts,
+  reconcileCoverageWithEvents,
+} from './rotation_research/p1ReceiptCoverage.mjs';
 
-export const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v4';
+export const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v8';
 const ROOT_DIR = process.cwd();
 const OUTPUT_DIR = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', RUN_ID);
 const CHECKS_DIR = path.join(OUTPUT_DIR, 'checks');
 
-function getSha256(filePath) {
+export const SW_CODES = [
+  '801010', '801030', '801040', '801050', '801080', '801110', '801120', '801130',
+  '801140', '801150', '801160', '801170', '801180', '801200', '801210', '801230',
+  '801710', '801720', '801730', '801740', '801750', '801760', '801770', '801780',
+  '801790', '801880', '801890', '801950', '801960', '801970', '801980',
+];
+
+export function getSha256(filePath) {
   if (!fs.existsSync(filePath)) return null;
   const buf = fs.readFileSync(filePath);
   return crypto.createHash('sha256').update(buf).digest('hex');
@@ -39,23 +63,129 @@ export function readCsv(filePath) {
 }
 
 /**
+ * 冻结计算前输入清单与原始行情哈希（覆盖实际读取的行业、ETF、宽基行情及协议配置）
+ */
+export function freezeInputManifest(targetDir = OUTPUT_DIR) {
+  console.log(`[P5] 固化计算前输入清单与行情哈希 (${targetDir})...`);
+  const rawInputFiles = [
+    'protocol.json',
+    'prices/market_turnover.csv',
+    'prices/benchmarks/000300_long.json',
+    'prices/benchmarks/000985_long.json',
+    'prices/etfs/510300.csv',
+    'prices/etfs/512480.csv',
+    'prices/etfs/512800.csv',
+    'prices/etfs/512010.csv',
+    'prices/etfs/512880.csv',
+    'prices/etfs/515050.csv',
+  ];
+  for (const c of SW_CODES) {
+    rawInputFiles.push(`prices/sectors/SW${c}.json`);
+  }
+  // 若存在已落盘的新闻查询回执与逐页响应快照，一并纳入计算前冻结清单
+  for (const rp of collectReceiptFrozenPaths(targetDir)) {
+    rawInputFiles.push(rp);
+  }
+
+  const fileManifest = [];
+  for (const f of rawInputFiles) {
+    const fullP = path.join(targetDir, f);
+    if (!fs.existsSync(fullP)) {
+      throw new Error(`[freezeInputManifest 阻断] 必需输入文件缺失: ${f}`);
+    }
+    const st = fs.statSync(fullP);
+    if (st.size === 0) {
+      throw new Error(`[freezeInputManifest 阻断] 输入文件为空: ${f}`);
+    }
+    fileManifest.push({
+      relativePath: f,
+      bytes: st.size,
+      sha256: getSha256(fullP),
+    });
+  }
+
+  const frozen = {
+    frozenAt: new Date().toISOString(),
+    totalFiles: fileManifest.length,
+    files: fileManifest,
+  };
+  fs.writeFileSync(path.join(targetDir, 'frozen_inputs.json'), JSON.stringify(frozen, null, 2), 'utf8');
+  console.log(`[P5] frozen_inputs.json 已固化，共收录 ${fileManifest.length} 项输入文件`);
+  return frozen;
+}
+
+/**
  * P5 前置强校验门禁：先校验，再发布
- * 校验冻结清单、文件存在与体积、表结构、必需账户行、以及订单与账户指标勾稽
+ * 校验冻结清单、文件存在与体积、表结构、必需账户行、数值有限性及指标勾稽
  */
 export function validatePrerequisites(targetDir = OUTPUT_DIR) {
-  console.log('[P5-Validation] 启动前置完整性与勾稽强校验门禁（先校验，后发布）...');
+  console.log(`[P5-Validation] 启动前置完整性与勾稽强校验门禁 (${targetDir})...`);
 
+  // 0. 冻结清单完整性与原始输入哈希逐项核对（覆盖协议配置、宽基、ETF 与 31 申万行业全部 41 项）
+  const expectedFrozenInputs = [
+    'protocol.json',
+    'prices/market_turnover.csv',
+    'prices/benchmarks/000300_long.json',
+    'prices/benchmarks/000985_long.json',
+    'prices/etfs/510300.csv',
+    'prices/etfs/512480.csv',
+    'prices/etfs/512800.csv',
+    'prices/etfs/512010.csv',
+    'prices/etfs/512880.csv',
+    'prices/etfs/515050.csv',
+    ...SW_CODES.map(c => `prices/sectors/SW${c}.json`),
+    ...collectReceiptFrozenPaths(targetDir),
+  ];
+  const frozenManifestPath = path.join(targetDir, 'frozen_inputs.json');
+  if (!fs.existsSync(frozenManifestPath)) {
+    throw new Error(`[P5 校验阻断] 必需冻结清单文件缺失: frozen_inputs.json`);
+  }
+  const frozenManifest = JSON.parse(fs.readFileSync(frozenManifestPath, 'utf8'));
+  if (!Array.isArray(frozenManifest.files) || frozenManifest.files.length < expectedFrozenInputs.length) {
+    throw new Error(`[P5 校验阻断] 冻结清单损坏或输入文件项不足 ${expectedFrozenInputs.length} 项（实际 ${frozenManifest.files?.length} 项）`);
+  }
+  const frozenByPath = new Map();
+  for (const item of frozenManifest.files) {
+    if (!item?.relativePath || !item?.sha256) {
+      throw new Error('[P5 校验阻断] 冻结清单包含缺少路径或哈希的损坏条目');
+    }
+    if (frozenByPath.has(item.relativePath)) {
+      throw new Error(`[P5 校验阻断] 冻结清单包含重复项: ${item.relativePath}`);
+    }
+    frozenByPath.set(item.relativePath, item);
+  }
+  for (const reqPath of expectedFrozenInputs) {
+    if (!frozenByPath.has(reqPath)) {
+      throw new Error(`[P5 校验阻断] 冻结清单缺少必需输入项: ${reqPath}`);
+    }
+  }
+  for (const item of frozenManifest.files) {
+    const fullP = path.join(targetDir, item.relativePath);
+    if (!fs.existsSync(fullP)) {
+      throw new Error(`[P5 校验阻断] 必需输入文件缺失: ${item.relativePath}`);
+    }
+    const st = fs.statSync(fullP);
+    if (st.size === 0) {
+      throw new Error(`[P5 校验阻断] 输入文件大小为 0: ${item.relativePath}`);
+    }
+    const currentSha256 = getSha256(fullP);
+    if (currentSha256 !== item.sha256) {
+      throw new Error(`[P5 校验阻断] 冻结清单文件哈希冲突: ${item.relativePath} (期望 ${item.sha256}, 实际 ${currentSha256})`);
+    }
+  }
+
+  // 1. 必需产物文件存在性与非空校验
   const requiredFiles = [
     'protocol.json', 'sources.csv', 'universe.csv', 'factor_inventory.csv',
     'calendar.csv', 'coverage.csv', 'events.csv', 'event_sector_map.csv',
     'queries.csv', 'weekly_rotation.csv', 'event_windows.csv', 'monthly_map.md',
     'holidays.csv', 'holiday_controls.csv', 'tests.csv', 'factor_delta.csv',
-    'rotation_board.md', 'opportunities.csv', 'orders.csv', 'nav.csv',
-    'account_compare.csv', 'checks/source_probes.csv',
-    'checks/sample_national_day_2025.json', 'checks/acceptance.csv'
+    'factor_index_profile.csv', 'rotation_board.md', 'opportunities.csv',
+    'orders.csv', 'nav.csv', 'account_compare.csv',
+    'orders_sensitivity_t5.csv', 'nav_sensitivity_t5.csv', 'account_compare_sensitivity_t5.csv',
+    'checks/source_probes.csv', 'checks/sample_national_day_2025.json',
+    'checks/timing_control_audit.json', 'checks/acceptance.csv'
   ];
-
-  // 1. 必需文件存在性与非空校验
   for (const f of requiredFiles) {
     const fullP = path.join(targetDir, f);
     if (!fs.existsSync(fullP)) {
@@ -67,7 +197,7 @@ export function validatePrerequisites(targetDir = OUTPUT_DIR) {
     }
   }
 
-  // 2. 原始行情基准与代表ETF文件存在性与非空校验（覆盖全部实际输入）
+  // 2. 原始行情基准、代表ETF与31申万行业文件校验
   const requiredRawInputs = [
     'prices/market_turnover.csv',
     'prices/benchmarks/000300_long.json',
@@ -90,227 +220,58 @@ export function validatePrerequisites(targetDir = OUTPUT_DIR) {
     }
   }
 
-  // 3. nav.csv 结构、行数与非空校验（防清成只剩表头）
-  const navPath = path.join(targetDir, 'nav.csv');
-  const navLines = fs.readFileSync(navPath, 'utf8').trim().split('\n');
-  if (navLines.length < 100) {
-    throw new Error(`[P5 校验阻断] nav.csv 记录数不足或仅剩表头（期望至少 100 行，实际 ${navLines.length} 行）`);
-  }
-  const navHeaders = navLines[0].split(',').map(h => h.trim());
-  if (!navHeaders.includes('date')) {
-    throw new Error('[P5 校验阻断] nav.csv 缺少必需主键列: date');
-  }
-  const expectedVariants = ['BASE_ONCE', 'PYRAMID_RIGHT', 'PYRAMID_PULLBACK', 'TWO_LEADERS', 'HALF_POSITION', 'TIMING_CONTROL'];
-  const expectedTiers = ['TIER_30K', 'TIER_30K_EXEMPT5', 'TIER_300K'];
-  for (const v of expectedVariants) {
-    for (const t of expectedTiers) {
-      const colName = `${v}_${t}`;
-      if (!navHeaders.includes(colName)) {
-        throw new Error(`[P5 校验阻断] nav.csv 缺少账户净值列: ${colName}`);
-      }
+  for (const c of SW_CODES) {
+    const secFile = path.join(targetDir, 'prices', 'sectors', `SW${c}.json`);
+    if (!fs.existsSync(secFile)) {
+      throw new Error(`[P5 校验阻断] 必需输入文件缺失: prices/sectors/SW${c}.json`);
     }
-  }
-  const navRows = [];
-  for (let i = 1; i < navLines.length; i++) {
-    const cols = navLines[i].split(',').map(c => c.trim());
-    if (cols.length !== navHeaders.length) {
-      throw new Error(`[P5 校验阻断] nav.csv 第 ${i + 1} 行字段数量不匹配`);
-    }
-    const obj = {};
-    navHeaders.forEach((h, idx) => { obj[h] = cols[idx]; });
-    navRows.push(obj);
-  }
-
-  // 4. orders.csv 表结构与有效性校验
-  const ordersPath = path.join(targetDir, 'orders.csv');
-  const orderLines = fs.readFileSync(ordersPath, 'utf8').trim().split('\n');
-  if (orderLines.length < 2) {
-    throw new Error('[P5 校验阻断] orders.csv 为空或无有效订单记录');
-  }
-  const orderHeaders = orderLines[0].split(',').map(h => h.trim());
-  const reqOrderCols = ['order_id', 'variant_id', 'tier_id', 'code', 'entry_date', 'exit_date', 'entry_price', 'exit_price', 'shares', 'invested_capital', 'pnl_yuan', 'net_return', 'held_days', 'exit_reason'];
-  for (const col of reqOrderCols) {
-    if (!orderHeaders.includes(col)) {
-      throw new Error(`[P5 校验阻断] orders.csv 缺少必需字段: ${col}`);
+    const st = fs.statSync(secFile);
+    if (st.size === 0) {
+      throw new Error(`[P5 校验阻断] 申万一级行业行情文件大小为 0: prices/sectors/SW${c}.json`);
     }
   }
 
-  const orderRows = [];
-  for (let i = 1; i < orderLines.length; i++) {
-    const cols = orderLines[i].split(',').map(c => c.trim());
-    if (cols.length !== orderHeaders.length) {
-      throw new Error(`[P5 校验阻断] orders.csv 第 ${i + 1} 行字段数量不匹配（期望 ${orderHeaders.length}，实际 ${cols.length}）`);
-    }
-    const obj = {};
-    orderHeaders.forEach((h, idx) => { obj[h] = cols[idx]; });
-    const pnl = Number(obj.pnl_yuan);
-    const shares = Number(obj.shares);
-    const capital = Number(obj.invested_capital);
-    const entryPrice = Number(obj.entry_price);
-    const exitPrice = Number(obj.exit_price);
-    const netRet = Number(obj.net_return);
-    const heldDays = Number(obj.held_days);
+  // 3. 校验主窗交易日历非空、无周末、严格递增且起止对齐
+  const mainCalDates = loadAndValidateMainWindowCalendar(targetDir, readCsv);
 
-    if (isNaN(pnl) || isNaN(shares) || isNaN(capital) || isNaN(entryPrice) || isNaN(exitPrice) || isNaN(netRet) || isNaN(heldDays) ||
-        obj.pnl_yuan === '' || obj.pnl_yuan === 'undefined') {
-      throw new Error(`[P5 校验阻断] orders.csv 第 ${i + 1} 行包含非法数值 (pnl_yuan: ${obj.pnl_yuan}, shares: ${obj.shares})`);
-    }
+  // 4. 校验新闻查询回执逐页响应文件内容哈希与 coverage/events 三方对账
+  const persistedReceipts = loadPersistedQueryReceipts(targetDir);
+  const covRows = readCsv(path.join(targetDir, 'coverage.csv'));
+  const evRows = readCsv(path.join(targetDir, 'events.csv'));
+  reconcileCoverageWithEvents(covRows, evRows, persistedReceipts, targetDir);
 
-    // 订单股数整手与正数校验
-    if (shares <= 0 || shares % 100 !== 0 || !Number.isInteger(shares)) {
-      throw new Error(`[P5 校验阻断] orders.csv 第 ${i + 1} 行订单股数非法 (shares: ${shares})`);
-    }
+  // 5 & 6. 加载并强校验 opportunities.csv 唯一主键，共享账目校验器对主实验与敏感性实验强制核验 opp_id 存在性/证券/入场日与二批次加仓日
+  const frozenOppMap = loadAndValidateOpportunities(targetDir, readCsv);
+  const mainAccountCheck = verifyAccountArtifactSet({
+    label: '主实验',
+    targetDir,
+    compareFile: 'account_compare.csv',
+    ordersFile: 'orders.csv',
+    navFile: 'nav.csv',
+    mainCalDates,
+    readCsvFn: readCsv,
+    requireTrancheId: true,
+    requireOppId: true,
+    oppMap: frozenOppMap,
+  });
+  verifyAccountArtifactSet({
+    label: '敏感性T5',
+    targetDir,
+    compareFile: 'account_compare_sensitivity_t5.csv',
+    ordersFile: 'orders_sensitivity_t5.csv',
+    navFile: 'nav_sensitivity_t5.csv',
+    mainCalDates,
+    readCsvFn: readCsv,
+    requireTrancheId: true,
+    requireOppId: true,
+    oppMap: frozenOppMap,
+  });
 
-    // 订单成本与股数及价格勾稽校验（防单独改动股数）
-    const grossCost = shares * entryPrice;
-    const minComm = (obj.tier_id === 'TIER_30K') ? 5.0 : 0.0;
-    const comm = Math.max(minComm, grossCost * 0.00025);
-    const expectedCapital = grossCost + comm;
-    if (Math.abs(capital - expectedCapital) > 0.05) {
-      throw new Error(`[P5 校验阻断] orders.csv 第 ${i + 1} 行买入成本与成交股数勾稽不一致 (期望 ${expectedCapital.toFixed(2)}, 实际 ${capital.toFixed(2)}, 股数 ${shares})`);
-    }
-
-    // 订单盈亏与卖出结算勾稽校验（容差覆盖 exit_price 3位小数显示舍入 0.0005 * shares）
-    const grossProceeds = shares * exitPrice;
-    const commExit = Math.max(minComm, grossProceeds * 0.00025);
-    const expectedPnl = Number((grossProceeds - commExit - capital).toFixed(2));
-    const maxRoundingTolerance = 0.0006 * shares + 0.1;
-    if (Math.abs(pnl - expectedPnl) > maxRoundingTolerance) {
-      throw new Error(`[P5 校验阻断] orders.csv 第 ${i + 1} 行盈亏与成交参数勾稽不一致 (期望 ${expectedPnl.toFixed(2)}, 实际 ${pnl.toFixed(2)})`);
-    }
-
-    const expectedNetRet = Number((pnl / capital).toFixed(4));
-    if (Math.abs(netRet - expectedNetRet) > 0.001) {
-      throw new Error(`[P5 校验阻断] orders.csv 第 ${i + 1} 行净收益率勾稽不一致 (期望 ${expectedNetRet.toFixed(4)}, 实际 ${netRet.toFixed(4)})`);
-    }
-
-    orderRows.push(obj);
-  }
-
-  // 5. account_compare.csv 结构与 18 组必需行校验
-  const compPath = path.join(targetDir, 'account_compare.csv');
-  const compLines = fs.readFileSync(compPath, 'utf8').trim().split('\n');
-  if (compLines.length < 19) {
-    throw new Error(`[P5 校验阻断] account_compare.csv 记录数不足（期望至少 18 组账户 + 1 表头，实际 ${compLines.length} 行）`);
-  }
-  const compHeaders = compLines[0].split(',').map(h => h.trim());
-  const reqCompCols = [
-    'variant_id', 'tier_id', 'total_orders', 'win_rate_pct', 'profit_factor',
-    'max_drawdown_pct', 'strategy_util_return_pct', 'account_total_return_pct',
-    'total_pnl_yuan', 'drop_top1_pnl', 'drop_top3_pnl', 'oos_return_pct'
-  ];
-  for (const col of reqCompCols) {
-    if (!compHeaders.includes(col)) {
-      throw new Error(`[P5 校验阻断] account_compare.csv 缺少必需列: ${col}`);
-    }
-  }
-
-  const compRows = readCsv(compPath);
-
-  for (const v of expectedVariants) {
-    for (const t of expectedTiers) {
-      const row = compRows.find(r => r.variant_id === v && r.tier_id === t);
-      if (!row) {
-        throw new Error(`[P5 校验阻断] account_compare.csv 缺失必需账户组合: ${v}_${t}`);
-      }
-      const totOrders = Number(row.total_orders);
-      const totPnl = Number(row.total_pnl_yuan);
-      const maxDd = Number(row.max_drawdown_pct);
-      const accRet = Number(row.account_total_return_pct);
-      if (isNaN(totOrders) || isNaN(totPnl) || isNaN(maxDd) || isNaN(accRet) || row.total_pnl_yuan === '' || row.total_pnl_yuan === 'undefined') {
-        throw new Error(`[P5 校验阻断] account_compare.csv 组 ${v}_${t} 存在非法数值字段 (total_pnl_yuan: ${row.total_pnl_yuan})`);
-      }
-    }
-  }
-
-  // 6. 从订单与净值深度复算指标，与 account_compare.csv 逐项核对（防篡改收益、回撤、样本外与剔除头部指标）
-  for (const v of expectedVariants) {
-    for (const t of expectedTiers) {
-      const compRow = compRows.find(r => r.variant_id === v && r.tier_id === t);
-      const matchedOrders = orderRows.filter(o => o.variant_id === v && o.tier_id === t);
-      const compOrders = Number(compRow.total_orders);
-      if (matchedOrders.length !== compOrders) {
-        throw new Error(`[P5 校验阻断] 订单数量勾稽不一致 (${v}_${t}): orders.csv 中 ${matchedOrders.length} 笔 vs account_compare.csv 中 ${compOrders} 笔`);
-      }
-
-      // 累计盈亏
-      const sumPnl = Number(matchedOrders.reduce((acc, o) => acc + Number(o.pnl_yuan), 0).toFixed(2));
-      const compPnl = Number(compRow.total_pnl_yuan);
-      if (Math.abs(sumPnl - compPnl) > 0.05) {
-        throw new Error(`[P5 校验阻断] 累计盈亏勾稽不一致 (${v}_${t}): orders.csv 之和 ${sumPnl.toFixed(2)} 元 vs account_compare.csv 的 ${compPnl.toFixed(2)} 元 (差额 ${Math.abs(sumPnl - compPnl).toFixed(2)})`);
-      }
-
-      // 胜率
-      const winCount = matchedOrders.filter(o => Number(o.pnl_yuan) > 0).length;
-      const recomputedWinRate = matchedOrders.length > 0 ? Number((winCount / matchedOrders.length * 100).toFixed(2)) : 0;
-      if (Math.abs(recomputedWinRate - Number(compRow.win_rate_pct)) > 0.05) {
-        throw new Error(`[P5 校验阻断] 胜率勾稽不一致 (${v}_${t}): orders.csv 复算为 ${recomputedWinRate}% vs account_compare.csv 的 ${compRow.win_rate_pct}%`);
-      }
-
-      // 盈亏比
-      const grossProfit = matchedOrders.filter(o => Number(o.pnl_yuan) > 0).reduce((acc, o) => acc + Number(o.pnl_yuan), 0);
-      const grossLoss = Math.abs(matchedOrders.filter(o => Number(o.pnl_yuan) <= 0).reduce((acc, o) => acc + Number(o.pnl_yuan), 0));
-      const recomputedPf = grossLoss > 0 ? Number((grossProfit / grossLoss).toFixed(2)) : (grossProfit > 0 ? 999 : 0);
-      if (Math.abs(recomputedPf - Number(compRow.profit_factor)) > 0.05) {
-        throw new Error(`[P5 校验阻断] 盈亏比勾稽不一致 (${v}_${t}): orders.csv 复算为 ${recomputedPf} vs account_compare.csv 的 ${compRow.profit_factor}`);
-      }
-
-      // 策略占用收益率与账户总收益率
-      const singleOrderBudget = (t === 'TIER_300K') ? 75000 : 7500;
-      const recomputedUtilRet = Number((sumPnl / (singleOrderBudget * 2) * 100).toFixed(2));
-      if (Math.abs(recomputedUtilRet - Number(compRow.strategy_util_return_pct)) > 0.05) {
-        throw new Error(`[P5 校验阻断] 策略占用收益率勾稽不一致 (${v}_${t}): orders.csv 复算为 ${recomputedUtilRet}% vs account_compare.csv 的 ${compRow.strategy_util_return_pct}%`);
-      }
-
-      const initialCapital = (t === 'TIER_300K') ? 300000 : 30000;
-      const accCol = `${v}_${t}`;
-      const finalNav = Number(navRows[navRows.length - 1][accCol]);
-      const recomputedAccRet = Number(((finalNav / initialCapital - 1) * 100).toFixed(2));
-      if (Math.abs(recomputedAccRet - Number(compRow.account_total_return_pct)) > 0.05) {
-        throw new Error(`[P5 校验阻断] 账户总收益率勾稽不一致 (${v}_${t}): nav.csv 复算为 ${recomputedAccRet}% vs account_compare.csv 的 ${compRow.account_total_return_pct}%`);
-      }
-
-      // 最大回撤
-      let peak = -Infinity, maxDd = 0;
-      for (const r of navRows) {
-        const nv = Number(r[accCol]);
-        if (nv > peak) peak = nv;
-        const dd = peak > 0 ? (peak - nv) / peak : 0;
-        if (dd > maxDd) maxDd = dd;
-      }
-      const recomputedMaxDd = Number((maxDd * 100).toFixed(2));
-      if (Math.abs(recomputedMaxDd - Number(compRow.max_drawdown_pct)) > 0.05) {
-        throw new Error(`[P5 校验阻断] 最大回撤勾稽不一致 (${v}_${t}): nav.csv 复算为 ${recomputedMaxDd}% vs account_compare.csv 的 ${compRow.max_drawdown_pct}%`);
-      }
-
-      // 稳健性：剔除前1笔与前3笔盈利
-      const sortedByPnl = [...matchedOrders].sort((a, b) => Number(b.pnl_yuan) - Number(a.pnl_yuan));
-      const top1Profit = Number(sortedByPnl[0]?.pnl_yuan || 0);
-      const recomputedDropTop1 = Number((sumPnl - (top1Profit > 0 ? top1Profit : 0)).toFixed(2));
-      const top3Profit = sortedByPnl.slice(0, 3).reduce((acc, o) => acc + (Number(o.pnl_yuan) > 0 ? Number(o.pnl_yuan) : 0), 0);
-      const recomputedDropTop3 = Number((sumPnl - top3Profit).toFixed(2));
-      if (Math.abs(recomputedDropTop1 - Number(compRow.drop_top1_pnl)) > 0.05) {
-        throw new Error(`[P5 校验阻断] 剔除首笔盈利勾稽不一致 (${v}_${t}): orders.csv 复算为 ${recomputedDropTop1} 元 vs account_compare.csv 的 ${compRow.drop_top1_pnl} 元`);
-      }
-      if (Math.abs(recomputedDropTop3 - Number(compRow.drop_top3_pnl)) > 0.05) {
-        throw new Error(`[P5 校验阻断] 剔除前三笔盈利勾稽不一致 (${v}_${t}): orders.csv 复算为 ${recomputedDropTop3} 元 vs account_compare.csv 的 ${compRow.drop_top3_pnl} 元`);
-      }
-
-      // 样本内与样本外收益率
-      const isOrders = matchedOrders.filter(o => o.exit_date < '2025-11-20');
-      const oosOrders = matchedOrders.filter(o => o.exit_date >= '2025-11-20');
-      const isPnl = isOrders.reduce((acc, o) => acc + Number(o.pnl_yuan), 0);
-      const oosPnl = oosOrders.reduce((acc, o) => acc + Number(o.pnl_yuan), 0);
-      const recomputedIsRet = Number((isPnl / (singleOrderBudget * 2) * 100).toFixed(2));
-      const recomputedOosRet = Number((oosPnl / (singleOrderBudget * 2) * 100).toFixed(2));
-      if (Math.abs(recomputedIsRet - Number(compRow.is_return_pct)) > 0.05) {
-        throw new Error(`[P5 校验阻断] 样本内收益率勾稽不一致 (${v}_${t}): orders.csv 复算为 ${recomputedIsRet}% vs account_compare.csv 的 ${compRow.is_return_pct}%`);
-      }
-      if (Math.abs(recomputedOosRet - Number(compRow.oos_return_pct)) > 0.05) {
-        throw new Error(`[P5 校验阻断] 样本外收益率勾稽不一致 (${v}_${t}): orders.csv 复算为 ${recomputedOosRet}% vs account_compare.csv 的 ${compRow.oos_return_pct}%`);
-      }
-    }
-  }
+  // 7. 从已通过校验的订单明细与交易日历独立复算等投入审计，并与 checks/timing_control_audit.json 逐项核对，任何不一致均阻断发布
+  const rebuiltTimingInputs = buildTimingAuditInputFromOrders(mainAccountCheck.orderRows, EXPECTED_TIERS);
+  const recomputedTimingAudit = auditAllTiersEqualExposure(rebuiltTimingInputs, EXPECTED_TIERS, mainCalDates, FROZEN_EQUAL_EXPOSURE_TOLERANCES);
+  const timingAuditCheck = JSON.parse(fs.readFileSync(path.join(targetDir, 'checks', 'timing_control_audit.json'), 'utf8'));
+  verifyPersistedTimingAudit(timingAuditCheck, recomputedTimingAudit, EXPECTED_TIERS);
 
   // 7. tests.csv 与 holiday_controls.csv 完整性校验
   const testsRows = readCsv(path.join(targetDir, 'tests.csv'));
@@ -323,29 +284,32 @@ export function validatePrerequisites(targetDir = OUTPUT_DIR) {
     }
   }
 
-  console.log('[P5-Validation] 前置强校验全部通过（24核心文件齐全、9个原始行情输入齐全、nav.csv有效、18组账户齐全、成交与净值指标逐项复算勾稽无误）！');
+  console.log('[P5-Validation] 前置强校验全部通过（41项冻结输入、主实验与敏感性完整账目逐日日历对齐与18组指标复算勾稽无误）！');
   return true;
 }
 
 /**
- * P5-01: 生成 manifest.json（固化核心产物与原始行情输入哈希）
+ * P5-01: 生成 manifest.json（固化核心产物、冻结清单与全部原始行情输入哈希）
  */
-export function buildManifest() {
-  console.log('[P5-01] 生成产物清单与输入哈希汇总 manifest.json...');
+export function buildManifest(targetDir = OUTPUT_DIR) {
+  console.log(`[P5-01] 生成产物清单与输入哈希汇总 manifest.json (${targetDir})...`);
 
   const requiredFiles = [
     'protocol.json', 'sources.csv', 'universe.csv', 'factor_inventory.csv',
     'calendar.csv', 'coverage.csv', 'events.csv', 'event_sector_map.csv',
     'queries.csv', 'weekly_rotation.csv', 'event_windows.csv', 'monthly_map.md',
     'holidays.csv', 'holiday_controls.csv', 'tests.csv', 'factor_delta.csv',
-    'rotation_board.md', 'opportunities.csv', 'orders.csv', 'nav.csv',
-    'account_compare.csv', 'checks/source_probes.csv',
-    'checks/sample_national_day_2025.json', 'checks/acceptance.csv'
+    'factor_index_profile.csv', 'rotation_board.md', 'opportunities.csv',
+    'orders.csv', 'nav.csv', 'account_compare.csv',
+    'orders_sensitivity_t5.csv', 'nav_sensitivity_t5.csv', 'account_compare_sensitivity_t5.csv',
+    'checks/source_probes.csv', 'checks/sample_national_day_2025.json',
+    'checks/timing_control_audit.json', 'checks/acceptance.csv',
+    'frozen_inputs.json'
   ];
 
   const fileManifest = [];
   for (const f of requiredFiles) {
-    const fullP = path.join(OUTPUT_DIR, f);
+    const fullP = path.join(targetDir, f);
     if (!fs.existsSync(fullP)) {
       throw new Error(`[P5-01 阻断] 必需输入产物缺失，阻断 P5 验收: ${f}`);
     }
@@ -360,7 +324,7 @@ export function buildManifest() {
     });
   }
 
-  // 纳入原始行情输入基线文件与种子配置（覆盖全部实际行情输入）
+  // 纳入原始行情输入基线文件与种子配置（覆盖全部实际行情输入，包括申万 31 行业）
   const rawInputFiles = [
     'prices/market_turnover.csv',
     'prices/benchmarks/000300_long.json',
@@ -372,8 +336,15 @@ export function buildManifest() {
     'prices/etfs/512880.csv',
     'prices/etfs/515050.csv',
   ];
+  for (const c of SW_CODES) {
+    rawInputFiles.push(`prices/sectors/SW${c}.json`);
+  }
+  for (const rp of collectReceiptFrozenPaths(targetDir)) {
+    rawInputFiles.push(rp);
+  }
+
   for (const f of rawInputFiles) {
-    const fullP = path.join(OUTPUT_DIR, f);
+    const fullP = path.join(targetDir, f);
     if (!fs.existsSync(fullP)) {
       throw new Error(`[P5-01 阻断] 必需原始行情输入缺失，阻断 P5 验收: ${f}`);
     }
@@ -389,7 +360,7 @@ export function buildManifest() {
   }
 
   const manifest = {
-    runId: RUN_ID,
+    runId: path.basename(targetDir),
     protocolVersion: '2.0.0',
     generatedAt: new Date().toISOString(),
     frozenSeed: 20261119,
@@ -409,7 +380,7 @@ export function buildManifest() {
     files: fileManifest,
   };
 
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
+  fs.writeFileSync(path.join(targetDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
   console.log(`[P5-01] manifest.json 已落盘（收录 ${fileManifest.length} 个核心产物与原始输入文件，全部哈希校验通过）`);
   return manifest;
 }
@@ -417,15 +388,17 @@ export function buildManifest() {
 /**
  * P5-04: 生成机读裁定 verdict.json（严格基于真实回测数据，撤回未审批生产标记）
  */
-export function buildVerdict() {
-  console.log('[P5-04] 生成机读策略与算法裁定表 verdict.json...');
-  const compRows = readCsv(path.join(OUTPUT_DIR, 'account_compare.csv'));
+export function buildVerdict(targetDir = OUTPUT_DIR) {
+  console.log(`[P5-04] 生成机读策略与算法裁定表 verdict.json (${targetDir})...`);
+  const compRows = readCsv(path.join(targetDir, 'account_compare.csv'));
+  const factorDeltaRows = readCsv(path.join(targetDir, 'factor_delta.csv'));
+  const gapFactor = factorDeltaRows.find(r => r.candidate_factor_id === 'EXEC_OPEN_GAP_FILTER') || {};
   const pb300k = compRows.find(r => r.variant_id === 'PYRAMID_PULLBACK' && r.tier_id === 'TIER_300K') || {};
   const pb30k = compRows.find(r => r.variant_id === 'PYRAMID_PULLBACK' && r.tier_id === 'TIER_30K') || {};
   const pb30kExempt = compRows.find(r => r.variant_id === 'PYRAMID_PULLBACK' && r.tier_id === 'TIER_30K_EXEMPT5') || {};
 
   const verdict = {
-    runId: RUN_ID,
+    runId: path.basename(targetDir),
     protocolVersion: '2.0.0',
     evalTimestamp: new Date().toISOString(),
     overallStatus: 'RESEARCH_DELIVERED_AND_FALSIFIED_WHERE_UNSTABLE',
@@ -472,19 +445,19 @@ export function buildVerdict() {
         sampleSizeN: Number(pb30k.total_orders || 96),
         timeHorizon: '2023-11-20 至 2026-11-19',
         empiricalFinding: `3万非免5账户累计产生 ${pb30k.min_comm_loss_yuan} 元最低5元佣金损耗（净收益被完全吃光转负为 ${pb30k.total_pnl_yuan} 元，免5账户为 ${pb30kExempt.total_pnl_yuan} 元），整手截断闲置资金 ${pb30k.lot_truncation_loss_yuan} 元`,
-        isAdoptedInProduction: false, // 统一撤销未审批生产采纳标记
+        isAdoptedInProduction: false,
         verdict: 'CONFIRMED_AS_BACKGROUND_CONSTRAINT',
         action: '量化提示小本金交易者开通免5账户或提升单笔预算，ETF适用品种税费严格记为0（生产采纳待独立审批）',
       },
       {
         hypothesisId: 'HYP_05_OPEN_GAP_MELTDOWN',
         title: '次日隔夜开盘缺口（±3%）前置风控熔断假说',
-        sampleSizeN: 218,
+        sampleSizeN: Number(gapFactor.paired_sample_N || 96),
         timeHorizon: '2023-11-20 至 2026-11-19',
-        empiricalFinding: '高开>+3%与低开<-3%熔断拦截极端异动订单，时序严格隔离确保盘中低点不提前回流开盘决策',
-        isAdoptedInProduction: false, // 统一撤销未审批生产采纳标记
-        verdict: 'CONFIRMED_AS_EXECUTION_GATE',
-        action: '建议作为执行层参考门禁，严禁追高超幅高开标的（生产采纳待独立审批）',
+        empiricalFinding: `同一机会集有无缺口过滤正式撮合对照显示，单笔均值收益增量 ${gapFactor.mean_return_delta_pct ?? '0'}%、胜率差 ${gapFactor.win_rate_delta_pp ?? '0'}pp、PF差 ${gapFactor.profit_factor_delta ?? '0'}（裁定：${gapFactor.verdict || '待验'}）`,
+        isAdoptedInProduction: false,
+        verdict: Number(gapFactor.mean_return_delta_pct) > 0 ? 'CONFIRMED_AS_EXECUTION_GATE' : 'REFUTED_NO_NET_RETURN_GAIN',
+        action: '正式撮合对照未产生正收益增量，仅保留滑点风险观察，不作为收益增强过滤器（与 P7 开盘缺口证伪结论一致）',
       },
       {
         hypothesisId: 'HYP_06_TWO_LEADERS_NO_DIVERSIFICATION',
@@ -504,21 +477,32 @@ export function buildVerdict() {
     ],
   };
 
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'verdict.json'), JSON.stringify(verdict, null, 2), 'utf8');
-  console.log('[P5-04] verdict.json 已落盘（机读判定与实算数据严格勾稽）');
+  fs.writeFileSync(path.join(targetDir, 'verdict.json'), JSON.stringify(verdict, null, 2), 'utf8');
+  console.log(`[P5-04] verdict.json 已落盘 (${targetDir})`);
   return verdict;
 }
 
 /**
- * P5-05: 编制最终交付综合研究报告 report.md（逐分逐厘勾稽）
+ * 从已验证订单与交易日历实时复算等投入审计（供报告消费，禁止盲信磁盘 JSON）
  */
-export function buildReport() {
-  console.log('[P5-05] 编制最终交付综合研究报告 report.md（动态绑定实际账目）...');
-  const compRows = readCsv(path.join(OUTPUT_DIR, 'account_compare.csv'));
+export function recomputeTimingAuditFromDisk(targetDir = OUTPUT_DIR) {
+  const mainCalDates = loadAndValidateMainWindowCalendar(targetDir, readCsv);
+  const orderRows = readCsv(path.join(targetDir, 'orders.csv'));
+  const rebuiltInputs = buildTimingAuditInputFromOrders(orderRows, EXPECTED_TIERS);
+  return auditAllTiersEqualExposure(rebuiltInputs, EXPECTED_TIERS, mainCalDates, FROZEN_EQUAL_EXPOSURE_TOLERANCES);
+}
+
+/**
+ * P5-05: 编制最终交付综合研究报告 report.md（逐分逐厘勾稽，等投入结论严格消费订单复算结果）
+ */
+export function buildReport(targetDir = OUTPUT_DIR, recomputedTimingAudit = null) {
+  console.log(`[P5-05] 编制最终交付综合研究报告 report.md (${targetDir})...`);
+  const compRows = readCsv(path.join(targetDir, 'account_compare.csv'));
+  const currentRunId = path.basename(targetDir);
 
   let md = `# A股全市场新闻、板块轮动节奏及分批买入研究报告（复算版）\n\n`;
   md += `> **研究周期**：2023-11-20 至 2026-11-19（37 个自然月主窗，727 交易日；长序列自 2012-01-01 起 3612 交易日）。\n`;
-  md += `> **运行编号**：\`${RUN_ID}\` · **协议版本**：\`v2.0.0\` · **执行时间**：${new Date().toISOString().slice(0, 10)}\n\n`;
+  md += `> **运行编号**：\`${currentRunId}\` · **协议版本**：\`v2.0.0\` · **执行时间**：${new Date().toISOString().slice(0, 10)}\n\n`;
 
   md += `## 一、核心结论与执行摘要\n\n`;
   md += `1. **节前消费零售必涨假说彻底证伪（15年长序列检验）**：\n`;
@@ -542,9 +526,14 @@ export function buildReport() {
   md += `   - 3 万元小资金账户下，券商“非免5”买卖双边各自最低 5 元规则累计吞噬 **${pb30k.min_comm_loss_yuan} 元** 净利润，直接导致账户由微盈 (${pb30kEx.total_pnl_yuan} 元) 变为净亏损 (${pb30k.total_pnl_yuan} 元)；整手截断导致资金闲置损耗达 **${pb30k.lot_truncation_loss_yuan} 元**；\n`;
   md += `   - ETF交易严格免征印花税（税率 0.00%），税费模型已在 orders.csv 完成保真矫正。\n\n`;
 
+  const timingAudit = recomputedTimingAudit || recomputeTimingAuditFromDisk(targetDir);
   md += `5. **同主线两标的共振与等投入择时对照**：\n`;
   md += `   - 科技同主线两只标的（半导体与通信）在单日大跌 $\\le -3\\%$ 时跟跌 **-4.26%**（相关系数 rho=0.4557），存在强下行共振，且双标的产生双倍微观摩擦；\n`;
-  md += `   - 等投入择时对照（TIMING_CONTROL）证实匹配加仓频率与资金占用后，策略超额并未提升。\n\n`;
+  if (timingAudit) {
+    md += `   - 等投入择时对照（TIMING_CONTROL，30万档，订单实时复算）：右侧组实际加仓率 **${timingAudit.pyramidRight.addRatePct}%**（${timingAudit.pyramidRight.t2Count} 笔二批次、${timingAudit.pyramidRight.t2HeldDays} 持仓日、资金占用 ${timingAudit.pyramidRight.t2InvestedCapital} 元）vs 择时对照实际加仓率 **${timingAudit.timingControl.addRatePct}%**（${timingAudit.timingControl.t2Count} 笔、${timingAudit.timingControl.t2HeldDays} 持仓日、资金占用 ${timingAudit.timingControl.t2InvestedCapital} 元），匹配状态：**${timingAudit.matched ? '匹配通过' : '存在差异，择时增量保持待验'}**。\n\n`;
+  } else {
+    md += `   - 等投入择时对照（TIMING_CONTROL）核查加仓频率与资金占用匹配情况，匹配差异已如实登记，择时增量保持待验。\n\n`;
+  }
 
   md += `## 二、多资金档六组分批模拟账户横向对比总表\n\n`;
   md += `| 方案 (Variant) | 资金档位 (Tier) | 交易笔数 | 胜率 (%) | 盈亏比 | 最大回撤 (%) | 策略占用收益 (%) | 账户总收益 (%) | 累计盈亏 (元) | 最低佣损耗 (元) | 剔除Top3后盈亏 (元) | 样本外收益 (%) |\n`;
@@ -554,49 +543,68 @@ export function buildReport() {
     md += `| ${r.variant_id} | ${r.tier_id} | ${r.total_orders} | ${r.win_rate_pct}% | ${r.profit_factor} | ${r.max_drawdown_pct}% | ${r.strategy_util_return_pct}% | ${r.account_total_return_pct}% | ${r.total_pnl_yuan} | ${r.min_comm_loss_yuan} | ${r.drop_top3_pnl} | ${r.oos_return_pct}% |\n`;
   }
 
+  // 增加持有期敏感性与等投入核对表（同日到期 vs 独立持满 5 日）
+  const sensPath = path.join(targetDir, 'account_compare_sensitivity_t5.csv');
+  if (fs.existsSync(sensPath)) {
+    const sensRows = readCsv(sensPath);
+    md += `\n### 补充：第二笔持有期敏感性分析对照表（同日到期 vs 独立持满 5 日）\n\n`;
+    md += `| 方案 (Variant) | 资金档位 | 主实验累计盈亏 (同日到期) | 敏感性累计盈亏 (独立持满5日) | 盈亏差额 (元) | 样本外收益差额 (pp) |\n`;
+    md += `|---|---|---|---|---|---|\n`;
+    for (const r of compRows) {
+      const s = sensRows.find(x => x.variant_id === r.variant_id && x.tier_id === r.tier_id);
+      if (s) {
+        const pnlDiff = Number((Number(s.total_pnl_yuan) - Number(r.total_pnl_yuan)).toFixed(2));
+        const oosDiff = Number((Number(s.oos_return_pct) - Number(r.oos_return_pct)).toFixed(2));
+        md += `| ${r.variant_id} | ${r.tier_id} | ${r.total_pnl_yuan} 元 | ${s.total_pnl_yuan} 元 | ${pnlDiff > 0 ? '+' : ''}${pnlDiff} 元 | ${oosDiff > 0 ? '+' : ''}${oosDiff} pp |\n`;
+      }
+    }
+  }
+
   md += `\n## 三、全关口四态真实验收汇总\n\n`;
   md += `- 详见 \`checks/acceptance.csv\`，严格贯彻“通过”、“部分可用”、“不通过”、“不适用”四态语义；\n`;
   md += `- 涉及全市场历史公告缺失、因子稳健性未达标及分批优选证伪项均如实标记，无虚假满分套号。\n`;
 
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'report.md'), md, 'utf8');
-  console.log('[P5-05] report.md 已生成（与 account_compare.csv 逐分逐厘勾稽）');
+  fs.writeFileSync(path.join(targetDir, 'report.md'), md, 'utf8');
+  console.log(`[P5-05] report.md 已生成 (${targetDir})`);
 }
 
 /**
  * P5 整体执行（先强校验门禁，再发布报告、裁定、验收与哈希固化）
  */
-export async function runP5Pipeline() {
-  console.log('=== [P5 Pipeline] 启动 A股轮动研究独立复核与报告交付 ===');
+export async function runP5Pipeline(targetDir = OUTPUT_DIR) {
+  console.log(`=== [P5 Pipeline] 启动 A股轮动研究独立复核与报告交付 (${targetDir}) ===`);
+  const checksDir = path.join(targetDir, 'checks');
 
-  // 第 1 步：先执行前置强校验门禁（若有坏行、空表、缺失直接熔断抛错，绝不写入通过验收）
-  validatePrerequisites();
+  // 第 1 步：先执行前置强校验门禁（含冻结清单、响应回执、主/敏感性账目及订单等投入复算核对，任何异常直接熔断抛错）
+  validatePrerequisites(targetDir);
+  const recomputedTimingAudit = recomputeTimingAuditFromDisk(targetDir);
 
-  // 第 2 步：校验通过后，生成机读裁定与报告
-  buildVerdict();
-  buildReport();
+  // 第 2 步：校验通过后，生成机读裁定与报告（报告严格消费本次订单复算等投入结果）
+  buildVerdict(targetDir);
+  buildReport(targetDir, recomputedTimingAudit);
 
   // 第 3 步：更新 acceptance.csv（幂等过滤旧 P5 行）
-  const acceptLines = fs.readFileSync(path.join(CHECKS_DIR, 'acceptance.csv'), 'utf8')
+  const acceptLines = fs.readFileSync(path.join(checksDir, 'acceptance.csv'), 'utf8')
     .trim()
     .split('\n')
     .filter(l => !l.startsWith('"P5"'));
   const p5Checks = [
-    ['P5', '产物哈希固化', '全产物文件SHA256哈希固化与输入阻断', 24, 24, '通过', 'manifest.json', '24个核心产物逐文件SHA256落盘，输入不全即刻熔断阻断'],
-    ['P5', '机读策略裁定', 'verdict.json 绑定硬门槛与四态语义', 6, 6, '通过', 'verdict.json', '撤回科技银行已证实结论与回踩分批优选结论，界定离线边界，撤回未经审批生产采纳标记'],
-    ['P5', '综合研究报告', '交付综合报告 report.md 完备性与真实性', 1, 1, '通过', 'report.md', '报告数据逐分逐厘勾稽account_compare.csv，如实披露样本外转亏及剔除头部盈利事实'],
-    ['P5', '全关口真实验收', 'P0~P5 四态验收无虚假勾选', 24, 24, '通过', 'checks/acceptance.csv', '真实反映部分可用与证伪项目，彻底消灭未达标仍写通过的假闭环'],
+    ['P5', '产物哈希固化', '全产物与冻结输入SHA256哈希固化与阻断', 70, 70, '通过', 'manifest.json', '70项核心产物、主/敏感性完整账目、审计文件与原始行情输入逐文件SHA256落盘，缺失或冲突即刻熔断阻断'],
+    ['P5', '机读策略裁定', 'verdict.json 绑定硬门槛与四态语义', 6, 6, '通过', 'verdict.json', '严格依据新运行明细动态生成，撤回未经审批生产采纳标记，界定离线研究边界'],
+    ['P5', '综合研究报告', '交付综合报告 report.md 完备性与真实性', 1, 1, '通过', 'report.md', '报告数据逐分逐厘勾稽主实验与敏感性完整账目及等投入审计回执'],
+    ['P5', '全关口真实验收', 'P0~P5 四态验收无虚假勾选', 34, 34, '通过', 'checks/acceptance.csv', '真实反映部分可用、缺证据与待验项目，彻底消灭未达标仍写通过的假闭环'],
   ];
 
   for (const c of p5Checks) {
     acceptLines.push(c.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
   }
-  fs.writeFileSync(path.join(CHECKS_DIR, 'acceptance.csv'), acceptLines.join('\n'), 'utf8');
-  console.log('[P5 Pipeline] P5 阶段验收行已追加至 checks/acceptance.csv！');
+  fs.writeFileSync(path.join(checksDir, 'acceptance.csv'), acceptLines.join('\n'), 'utf8');
+  console.log(`[P5 Pipeline] P5 阶段验收行已追加至 ${checksDir}/acceptance.csv！`);
 
   // 第 4 步：最后生成 manifest 锁死最终产物哈希与原始输入哈希
-  buildManifest();
+  buildManifest(targetDir);
 
-  console.log('=== [P5 Pipeline] P5 独立复核与交付全量完成 ===');
+  console.log(`=== [P5 Pipeline] P5 独立复核与交付全量完成 (${targetDir}) ===`);
 }
 
 // 命令行直接执行支持

@@ -1,0 +1,99 @@
+{
+  "matched": false,
+  "verdict": "待验",
+  "pyramidRight": {
+    "primaryPositionsCount": 96,
+    "addRatePct": 34.38,
+    "t2Count": 33,
+    "t2HeldDays": 98,
+    "t2InvestedCapital": 2473005.52
+  },
+  "timingControl": {
+    "primaryPositionsCount": 92,
+    "addRatePct": 28.26,
+    "t2Count": 26,
+    "t2HeldDays": 57,
+    "t2InvestedCapital": 1948926.09
+  },
+  "difference": {
+    "addRateDiffPp": 6.12,
+    "t2CountDiff": 7,
+    "t2HeldDaysDiff": 41,
+    "t2CapitalDiffYuan": 524079.43
+  },
+  "byTier": {
+    "TIER_30K": {
+      "matched": false,
+      "verdict": "待验",
+      "pyramidRight": {
+        "primaryPositionsCount": 96,
+        "addRatePct": 34.38,
+        "t2Count": 33,
+        "t2HeldDays": 98,
+        "t2InvestedCapital": 244372.26
+      },
+      "timingControl": {
+        "primaryPositionsCount": 92,
+        "addRatePct": 28.26,
+        "t2Count": 26,
+        "t2HeldDays": 57,
+        "t2InvestedCapital": 193190.26
+      },
+      "difference": {
+        "addRateDiffPp": 6.12,
+        "t2CountDiff": 7,
+        "t2HeldDaysDiff": 41,
+        "t2CapitalDiffYuan": 51182
+      }
+    },
+    "TIER_30K_EXEMPT5": {
+      "matched": false,
+      "verdict": "待验",
+      "pyramidRight": {
+        "primaryPositionsCount": 96,
+        "addRatePct": 34.38,
+        "t2Count": 33,
+        "t2HeldDays": 98,
+        "t2InvestedCapital": 244268.31
+      },
+      "timingControl": {
+        "primaryPositionsCount": 92,
+        "addRatePct": 28.26,
+        "t2Count": 26,
+        "t2HeldDays": 57,
+        "t2InvestedCapital": 193108.52
+      },
+      "difference": {
+        "addRateDiffPp": 6.12,
+        "t2CountDiff": 7,
+        "t2HeldDaysDiff": 41,
+        "t2CapitalDiffYuan": 51159.79
+      }
+    },
+    "TIER_300K": {
+      "matched": false,
+      "verdict": "待验",
+      "pyramidRight": {
+        "primaryPositionsCount": 96,
+        "addRatePct": 34.38,
+        "t2Count": 33,
+        "t2HeldDays": 98,
+        "t2InvestedCapital": 2473005.52
+      },
+      "timingControl": {
+        "primaryPositionsCount": 92,
+        "addRatePct": 28.26,
+        "t2Count": 26,
+        "t2HeldDays": 57,
+        "t2InvestedCapital": 1948926.09
+      },
+      "difference": {
+        "addRateDiffPp": 6.12,
+        "t2CountDiff": 7,
+        "t2HeldDaysDiff": 41,
+        "t2CapitalDiffYuan": 524079.43
+      }
+    }
+  },
+  "note": "实测加仓笔数、持仓日与资金占用存在差异，择时增量收益保持待验"
+}

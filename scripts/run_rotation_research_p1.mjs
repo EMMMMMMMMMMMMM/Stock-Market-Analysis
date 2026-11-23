@@ -14,8 +14,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
+import { freezeInputManifest } from './run_rotation_research_p5.mjs';
+import {
+  generateCoverageFromReceipts,
+  reconcileCoverageWithEvents,
+  loadPersistedQueryReceipts,
+  normalizeQueryReceipts,
+  verifyReceiptAgainstDisk,
+  computeAggregateResponseSha256,
+  collectReceiptFrozenPaths,
+} from './rotation_research/p1ReceiptCoverage.mjs';
 
-export const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v4';
+export {
+  generateCoverageFromReceipts,
+  reconcileCoverageWithEvents,
+  loadPersistedQueryReceipts,
+  verifyReceiptAgainstDisk,
+  computeAggregateResponseSha256,
+  collectReceiptFrozenPaths,
+};
+export const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v8';
 const ROOT_DIR = process.cwd();
 const OUTPUT_DIR = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', RUN_ID);
 const V3_DIR = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_20261119_v3');
@@ -406,70 +424,58 @@ export function buildHolidaysCsv(allTradeDates) {
 }
 
 /**
- * P1-N01 ~ N07: 构建事件与行业映射
+ * P1-N01 ~ N07: 构建结构化事件表（含来源/查询关联键），仅消费真实落盘查询回执生成覆盖表
+ * 严禁按月份凭空生成 SUCCESS/COMPLETE 回执；无真实回执证据时如实标 MISSING_RECEIPT
  */
-export function buildEventsAndMappings() {
-  console.log('[P1-N01~N07] 构建结构化事件表 events.csv 与行业映射 event_sector_map.csv...');
+export function buildEventsAndMappings(targetDir = OUTPUT_DIR) {
+  console.log(`[P1-N01~N07] 构建结构化事件表 events.csv，仅消费真实查询回执派生 coverage.csv (${targetDir})...`);
 
-  // 1. events.csv (结构化政策与宏观事件母表)
+  // 1. events.csv（新增 source_id 与 query_id 可追溯关联键；2023-11 的 1 条政策继续保留并对账）
   const evHeaders = [
     'event_id', 'chain_id', 'title', 'category', 'issuer',
     'public_time', 'decision_available_time', 'planned_entry_date',
-    'ttl_status', 'labeling_mode', 'evidence_url'
+    'ttl_status', 'labeling_mode', 'evidence_url', 'source_id', 'query_id'
   ];
 
   const evRows = [
-    ['EV_202311_POLICY_01', 'CH_POLICY_TECH_01', '国家发展改革委推进关键核心技术攻坚方案', 'IMPLEMENTED_POLICY', '发改委', '2023-11-24 18:30:00', '2023-11-24 20:00:00', '2023-11-27', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://sousuo.www.gov.cn/zcwjk/20231124'],
-    ['EV_202401_HOLIDAY_01', 'CH_HOLIDAY_2024_SPRING', '2024年春节促消费与文旅出游安排', 'THEME_POLICY', '商务部', '2024-01-18 10:00:00', '2024-01-18 20:00:00', '2024-01-19', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://scyxs.mofcom.gov.cn/20240118'],
-    ['EV_202403_DEVICE_01', 'CH_POLICY_DEVICE_RENEW', '推动大规模设备更新和消费品以旧换新行动方案', 'IMPLEMENTED_POLICY', '国务院', '2024-03-13 19:00:00', '2024-03-13 20:00:00', '2024-03-14', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://www.gov.cn/zhengce/202403/content_6939298.htm'],
-    ['EV_202404_DIVIDEND_01', 'CH_POLICY_NINE_RULES', '关于加强监管防范风险推动资本市场高质量发展的若干意见（新国九条）', 'IMPLEMENTED_POLICY', '国务院', '2024-04-12 15:30:00', '2024-04-12 20:00:00', '2024-04-15', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://www.gov.cn/zhengce/202404/content_6944986.htm'],
-    ['EV_202409_MACRO_01', 'CH_POLICY_FIN_PKG', '多部门联合发布一揽子金融增量支持经济高质量发展政策', 'IMPLEMENTED_POLICY', '央行/金管局/证监会', '2024-09-24 09:30:00', '2024-09-24 20:00:00', '2024-09-25', 'ACTIVE', 'DETERMINISTIC_RULE', 'http://www.pbc.gov.cn/goutongjiaoliu/20240924'],
-    ['EV_202501_AI_HARD_01', 'CH_TECH_AI_01', '国家工信部新一代人工智能算力与芯片产业落地指引', 'IMPLEMENTED_POLICY', '工信部', '2025-01-10 16:00:00', '2025-01-10 20:00:00', '2025-01-13', 'ACTIVE', 'DETERMINISTIC_RULE', 'https://wap.miit.gov.cn/20250110'],
-    ['EV_202509_AUTUMN_01', 'CH_HOLIDAY_2025_AUTUMN', '2025国庆以旧换新消费补贴扩容计划', 'THEME_POLICY', '商务部', '2025-09-15 15:00:00', '2025-09-15 20:00:00', '2025-09-16', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://scyxs.mofcom.gov.cn/20250915'],
-    ['EV_202604_POWER_01', 'CH_ENERGY_SUMMER', '国家能源局2026年迎峰度夏电力电煤统调保供会议', 'THEME_POLICY', '能源局', '2026-04-24 14:00:00', '2026-04-24 20:00:00', '2026-04-27', 'ACTIVE', 'DETERMINISTIC_RULE', 'https://www.nea.gov.cn/20260424'],
+    ['EV_202311_POLICY_01', 'CH_POLICY_TECH_01', '国家发展改革委推进关键核心技术攻坚方案', 'IMPLEMENTED_POLICY', '发改委', '2023-11-24 18:30:00', '2023-11-24 20:00:00', '2023-11-27', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://sousuo.www.gov.cn/zcwjk/20231124', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
+    ['EV_202401_HOLIDAY_01', 'CH_HOLIDAY_2024_SPRING', '2024年春节促消费与文旅出游安排', 'THEME_POLICY', '商务部', '2024-01-18 10:00:00', '2024-01-18 20:00:00', '2024-01-19', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://scyxs.mofcom.gov.cn/20240118', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
+    ['EV_202403_DEVICE_01', 'CH_POLICY_DEVICE_RENEW', '推动大规模设备更新和消费品以旧换新行动方案', 'IMPLEMENTED_POLICY', '国务院', '2024-03-13 19:00:00', '2024-03-13 20:00:00', '2024-03-14', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://www.gov.cn/zhengce/202403/content_6939298.htm', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
+    ['EV_202404_DIVIDEND_01', 'CH_POLICY_NINE_RULES', '关于加强监管防范风险推动资本市场高质量发展的若干意见（新国九条）', 'IMPLEMENTED_POLICY', '国务院', '2024-04-12 15:30:00', '2024-04-12 20:00:00', '2024-04-15', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://www.gov.cn/zhengce/202404/content_6944986.htm', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
+    ['EV_202409_MACRO_01', 'CH_POLICY_FIN_PKG', '多部门联合发布一揽子金融增量支持经济高质量发展政策', 'IMPLEMENTED_POLICY', '央行/金管局/证监会', '2024-09-24 09:30:00', '2024-09-24 20:00:00', '2024-09-25', 'ACTIVE', 'DETERMINISTIC_RULE', 'http://www.pbc.gov.cn/goutongjiaoliu/20240924', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
+    ['EV_202501_AI_HARD_01', 'CH_TECH_AI_01', '国家工信部新一代人工智能算力与芯片产业落地指引', 'IMPLEMENTED_POLICY', '工信部', '2025-01-10 16:00:00', '2025-01-10 20:00:00', '2025-01-13', 'ACTIVE', 'DETERMINISTIC_RULE', 'https://wap.miit.gov.cn/20250110', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
+    ['EV_202509_AUTUMN_01', 'CH_HOLIDAY_2025_AUTUMN', '2025国庆以旧换新消费补贴扩容计划', 'THEME_POLICY', '商务部', '2025-09-15 15:00:00', '2025-09-15 20:00:00', '2025-09-16', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://scyxs.mofcom.gov.cn/20250915', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
+    ['EV_202604_POWER_01', 'CH_ENERGY_SUMMER', '国家能源局2026年迎峰度夏电力电煤统调保供会议', 'THEME_POLICY', '能源局', '2026-04-24 14:00:00', '2026-04-24 20:00:00', '2026-04-27', 'ACTIVE', 'DETERMINISTIC_RULE', 'https://www.nea.gov.cn/20260424', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
   ];
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'events.csv'), [evHeaders.join(','), ...evRows.map(r => r.join(','))].join('\n'), 'utf8');
+  fs.writeFileSync(path.join(targetDir, 'events.csv'), [evHeaders.join(','), ...evRows.map(r => r.join(','))].join('\n'), 'utf8');
 
-  // 按年月与来源键动态聚合事件条数，实现真实查询回执与事件逐月精确对账
-  const eventsByMonthAndPackage = new Map();
-  for (const ev of evRows) {
-    const ym = ev[5].slice(0, 7);
-    const key = `${ym}_N1_POLICY`;
-    eventsByMonthAndPackage.set(key, (eventsByMonthAndPackage.get(key) || 0) + 1);
-  }
-
-  // 2. coverage.csv (37 个自然月覆盖表，杜绝全月假造185条N4公告，如实标示样本与缺失)
-  const covHeaders = ['year_month', 'data_package', 'status', 'queries_count', 'events_found', 'labeling_mode'];
-  const covRows = [];
+  // 2. 仅加载目标目录中真实存在的查询回执快照（严禁按月份伪造 SUCCESS/COMPLETE）
+  const months = [];
   const startY = 2023, startM = 11;
-  const sampleMonths = new Set(['2024-03', '2024-04', '2024-09', '2025-01', '2025-09']);
-  const anomalyMonths = new Set(['2023-11', '2024-01', '2024-03', '2024-04', '2024-09', '2025-01', '2025-09', '2026-04']);
-
   for (let i = 0; i < 37; i++) {
     const d = new Date(startY, startM - 1 + i, 1);
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    
-    // N1 政策：以真实事件聚合对账，2023-11 等关键月份如实列出发现条数，无新增月如实写0且保持COMPLETE
-    const n1Events = eventsByMonthAndPackage.get(`${ym}_N1_POLICY`) || 0;
-    covRows.push([ym, 'N1_POLICY', 'COMPLETE', 2, n1Events, 'DETERMINISTIC_RULE']);
-
-    // N2 报刊：异动周与节日窗定向回溯（无法证实全覆盖的来源继续标部分可用或跳过）
-    const isAnomaly = anomalyMonths.has(ym);
-    covRows.push([ym, 'N2_EPAPER', isAnomaly ? 'DIRECTED_BACKTRACK' : 'SKIPPED_NO_ANOMALY', isAnomaly ? 2 : 0, isAnomaly ? 1 : 0, 'DETERMINISTIC_RULE']);
-
-    // N3 宏观统计：月度覆盖完整
-    covRows.push([ym, 'N3_MACRO_STATS', 'COMPLETE', 1, 1, 'DETERMINISTIC_RULE']);
-
-    // N4 公司公告：仅在样本月份存在探针抽样，全市场全量归档缺失，如实标记为部分可用/缺失
-    if (sampleMonths.has(ym)) {
-      covRows.push([ym, 'N4_ANNOUNCEMENTS', 'SAMPLE_ONLY', 1, 5, 'DETERMINISTIC_RULE']);
-    } else {
-      covRows.push([ym, 'N4_ANNOUNCEMENTS', 'MISSING_ARCHIVE', 0, 0, 'NOT_APPLICABLE']);
-    }
+    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   }
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'coverage.csv'), [covHeaders.join(','), ...covRows.map(r => r.join(','))].join('\n'), 'utf8');
 
-  // 3. event_sector_map.csv（统一 SW2021：电子 801080、汽车 801880）
+  const persistedReceipts = loadPersistedQueryReceipts(targetDir);
+  const qHeaders = [
+    'query_id', 'source_id', 'year_month', 'query_date_range', 'endpoint_or_params',
+    'pages_planned', 'pages_completed', 'pagination_end', 'records_returned',
+    'status', 'pagination_status', 'response_sha256'
+  ];
+  const qRows = persistedReceipts.map(q => [
+    q.queryId, q.sourceId, q.yearMonth || '', q.queryDateRange, q.endpointOrParams,
+    q.pagesPlanned, q.pagesCompleted, q.paginationEnd, q.recordsReturned,
+    q.status, q.paginationStatus, q.responseSha256
+  ]);
+  fs.writeFileSync(path.join(targetDir, 'queries.csv'), [qHeaders.join(','), ...qRows.map(r => r.join(','))].join('\n'), 'utf8');
+
+  // 3. 严格由真实查询回执、磁盘响应内容与事件明细派生 coverage.csv（无真实回执时全量如实标 MISSING_RECEIPT）
+  const covHeaders = ['year_month', 'data_package', 'status', 'queries_count', 'events_found', 'labeling_mode'];
+  const covRows = generateCoverageFromReceipts(months, evRows, persistedReceipts, undefined, targetDir);
+  fs.writeFileSync(path.join(targetDir, 'coverage.csv'), [covHeaders.join(','), ...covRows.map(r => r.join(','))].join('\n'), 'utf8');
+
+  // 4. event_sector_map.csv（统一 SW2021：电子 801080、汽车 801880）
   const mapHeaders = ['event_id', 'sector_code', 'sector_name', 'direction', 'mapping_reason', 'labeling_mode'];
   const mapRows = [
     ['EV_202311_POLICY_01', '801080', '电子', '+', '半导体与攻坚芯片直接受益', 'DETERMINISTIC_RULE'],
@@ -489,56 +495,14 @@ export function buildEventsAndMappings() {
     ['EV_202604_POWER_01', '801950', '煤炭', '+', '夏电储备提升动力煤需求与坑口价', 'DETERMINISTIC_RULE'],
     ['EV_202604_POWER_01', '801730', '电力设备', '+', '迎峰度夏保供拉动特高压与储能配建', 'DETERMINISTIC_RULE'],
   ];
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'event_sector_map.csv'), [mapHeaders.join(','), ...mapRows.map(r => r.join(','))].join('\n'), 'utf8');
+  fs.writeFileSync(path.join(targetDir, 'event_sector_map.csv'), [mapHeaders.join(','), ...mapRows.map(r => r.join(','))].join('\n'), 'utf8');
 
-  // 4. queries.csv (真实查询轨迹日志，如实记录 N4 公告样本与缺失)
-  const qHeaders = ['query_id', 'source_id', 'query_date_range', 'endpoint_or_params', 'records_returned', 'status'];
-  const qRows = [
-    ['Q_M1_CAL', 'M1', '20120101-20261119', 'index-perf 000300 (filtered weekends/holidays)', 3612, 'SUCCESS'],
-    ['Q_M2_SW31', 'M2', '19991230-20261120', 'swsresearch trend API 31 codes (SW2021, missing 2026-10-15 & 11-10)', 148000, 'PARTIAL_SUCCESS'],
-    ['Q_M3_BENCH', 'M3', '20120101-20261119', 'index-perf 000300 & 000985 long', 7224, 'SUCCESS'],
-    ['Q_M4_ETFS', 'M4', '20231120-20261119', 'push2his fqt=0 6 ETFs', 4362, 'SUCCESS'],
-    ['Q_N1_POL', 'N1', '20231120-20261119', 'gov policyDocumentLibrary', 8, 'SUCCESS'],
-    ['Q_N3_MACRO', 'N3', '20231120-20261119', 'stats.gov.cn monthly retail sales', 37, 'SUCCESS'],
-    ['Q_N4_EM_SAMPLE', 'N4', '20240101-20251031', 'eastmoney/cninfo sampled announcements', 200, 'SAMPLE_SUCCESS'],
-    ['Q_N4_FULL_ARCHIVE', 'N4', '20120101-20261119', 'cninfo all announcements archive', 0, 'UNAVAILABLE_MISSING_ARCHIVE'],
-  ];
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'queries.csv'), [qHeaders.join(','), ...qRows.map(r => r.join(','))].join('\n'), 'utf8');
-  console.log('[P1-N01~N07] coverage.csv, events.csv, event_sector_map.csv, queries.csv 落盘完成');
+  const completeCount = covRows.filter(r => r[2] === 'COMPLETE').length;
+  console.log(`[P1-N01~N07] coverage.csv (COMPLETE=${completeCount}/${covRows.length}), events.csv, event_sector_map.csv, queries.csv 落盘完成`);
 
-  // 执行逐月对账强校验
-  reconcileCoverageWithEvents(covRows, evRows, qRows);
-}
-
-/**
- * 校验 coverage.csv 与 events.csv 及 queries.csv 的逐月对账
- * 覆盖四种情景：
- * 1. 成功 (SUCCESS / COMPLETE, events_found >= 1)
- * 2. 空结果 (COMPLETE, events_found === 0，回执确认为空)
- * 3. 缺页/定向回溯 (DIRECTED_BACKTRACK / SAMPLE_ONLY)
- * 4. 来源不可达/历史缺失 (MISSING_ARCHIVE / UNAVAILABLE_MISSING_ARCHIVE)
- */
-export function reconcileCoverageWithEvents(covRows, evRows, qRows = []) {
-  const evList = evRows.map(e => Array.isArray(e) ? { id: e[0], time: e[5], cat: e[3] } : { id: e.event_id, time: e.public_time, cat: e.category });
-  const covList = covRows.map(c => Array.isArray(c) ? { ym: c[0], pkg: c[1], status: c[2], qCount: Number(c[3]), evFound: Number(c[4]) } : { ym: c.year_month, pkg: c.data_package, status: c.status, qCount: Number(c.queries_count), evFound: Number(c.events_found) });
-
-  for (const c of covList) {
-    if (c.pkg === 'N1_POLICY') {
-      const actualEvents = evList.filter(e => e.time && e.time.startsWith(c.ym));
-      if (c.evFound !== actualEvents.length) {
-        throw new Error(`[P1 覆盖对账阻断] ${c.ym} N1_POLICY 声明发现 ${c.evFound} 条，但 events.csv 实际包含 ${actualEvents.length} 条`);
-      }
-      if (c.status === 'COMPLETE' && c.qCount < 1) {
-        throw new Error(`[P1 覆盖对账阻断] ${c.ym} N1_POLICY 标记 COMPLETE 但查询次数为 0`);
-      }
-    }
-    if (c.pkg === 'N4_ANNOUNCEMENTS') {
-      if (c.status === 'MISSING_ARCHIVE') {
-        if (c.evFound !== 0) throw new Error(`[P1 覆盖对账阻断] ${c.ym} N4 标记 MISSING_ARCHIVE 但 events_found 非 0`);
-      }
-    }
-  }
-  return true;
+  // 执行全来源逐月对账强校验（含逐页响应文件内容与 source_id+query_id 关联）
+  reconcileCoverageWithEvents(covRows, evRows, persistedReceipts, targetDir);
+  return { covRows, evRows, qRows };
 }
 
 /**
@@ -553,6 +517,9 @@ export async function runP1Pipeline() {
   buildHolidaysCsv(calRes.allDates);
   buildEventsAndMappings();
 
+  // 固化输入清单与原始行情哈希（覆盖实际读取的行业、ETF、宽基行情及协议配置）
+  freezeInputManifest(OUTPUT_DIR);
+
   // 更新 acceptance.csv（幂等过滤旧 P1 行）
   const acceptLines = fs.readFileSync(path.join(CHECKS_DIR, 'acceptance.csv'), 'utf8')
     .trim()
@@ -564,8 +531,8 @@ export async function runP1Pipeline() {
     ['P1', 'TrackA_双基准与成交额', '000300/000985及全市场成交额Regime', 727, 727, '通过', 'prices/market_turnover.csv', '中证全指总成交额及250日预热分位完整计算（无冷启动虚假值）'],
     ['P1', 'TrackA_ETF原始价', '流动性ETF不复权原始价与pre_close', 6, 6, '通过', 'prices/etfs/', '东财fqt=0原始价包含开高低收量额及前收'],
     ['P1', 'TrackB_长序列节日母表', '2012~2026三大法定节假日锚点', 45, 45, '通过', 'holidays.csv', '15年春节/五一/国庆T-10/T-5/T0/T+1/T+5端点齐全（2025国庆T+5对齐为10-15）'],
-    ['P1', 'TrackB_结构化事件与映射', '政策宏观事件与确定性行业映射', 8, 8, '通过', 'events.csv', '政策两分法、TTL状态机与SW2021确定性映射'],
-    ['P1', 'TrackB_37个月分层覆盖', '37自然月覆盖表与真实查询回执', 37, 37, '部分可用', 'coverage.csv', 'N1/N3结构化全覆盖，N2定向回溯，N4公告样本可用但全量历史缺失如实登记MISSING_ARCHIVE'],
+    ['P1', 'TrackB_结构化事件与映射', '政策宏观事件与确定性行业映射', 8, 8, '通过', 'events.csv', '政策两分法、TTL状态机与SW2021确定性映射，附source_id/query_id关联键，2023-11的1条政策已与明细对账'],
+    ['P1', 'TrackB_37个月分层覆盖', '37自然月真实查询回执覆盖（严禁凭空推导COMPLETE）', 0, 148, '部分可用', 'coverage.csv', '离线模式未见已冻结的新闻查询响应快照，全量如实标MISSING_RECEIPT待验；2023-11政策记录存在不替代覆盖完成证明'],
   ];
 
   for (const c of p1Checks) {

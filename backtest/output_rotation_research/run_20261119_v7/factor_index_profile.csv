@@ -1,0 +1,4 @@
+profile_id,factor_name,sample_N,win_rate_delta_pp,mean_index_return_delta_pct,profit_factor_delta,max_drawdown_delta_pp,observation_only_note
+INDEX_PROFILE_REGIME,全市场成交额状态（纯行业指数观察）,1705,2.68,-0.1,-0.08,14.88,纯行业指数观察画像（非可交易标的撮合，严禁作为可执行候选）
+INDEX_PROFILE_CROWDING,行业成交占比拥挤度（纯行业指数观察）,3859,0.4,0.25,0.18,-5.79,纯行业指数观察画像（非可交易标的撮合，严禁作为可执行候选）
+INDEX_PROFILE_RS20,行业20日相对强弱排名（纯行业指数观察）,1232,-1.31,-0.06,-0.05,29.45,纯行业指数观察画像（非可交易标的撮合，严禁作为可执行候选）

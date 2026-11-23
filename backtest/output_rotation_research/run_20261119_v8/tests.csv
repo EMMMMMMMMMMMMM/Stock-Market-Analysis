@@ -1,0 +1,7 @@
+test_id,test_category,hypothesis,sample_size_N,test_metric,benchmark_delta,p_value_approx,holm_reject,robustness_leave_one_out,final_verdict,boundary_condition
+TEST_01_HOLIDAY_RETAIL,SEASONALITY,节前两周商贸零售必跑赢沪深300,45,节前超额均值 -1.08pp / 胜率 33.3% (15/45跑赢),-1.08,0.48,FALSE,剔除最佳年份后均值 -1.25pp，逐年留一区间 [-1.25, -0.88]pp,证伪/不支持,节前消费利好已提前定价，节前两周不存在稳定超额（胜率仅33.3%显著低于基准）
+TEST_02_HOLIDAY_TOURISM,SEASONALITY,五一及国庆节前两周旅游社服超额,30,节前超额均值 +0.36pp / 胜率 46.7%,0.36,0.28,FALSE,方向正但未达显著性门槛,探索画像,仅在特定出行旺盛年份有效，需结合客流订票预期验证
+TEST_03_TECH_BANK_EXCLUSIVE,SECTOR_MUTUAL,电子大涨周（超额>2%）银行往往走弱或滞涨,155,同涨概率 18.0% vs 平时 71.4% (四格表卡方 chi2=38.9),-53.4,2.228e-10,TRUE,逐年留一均显著存在负相关互斥,待复验/离线阶段性支持（生产采纳待审批）,电子与银行在资金配置上具备显著跷跷板互斥，严禁越界认定为已证生产规则
+TEST_04_COAL_WINTER,SEASONALITY,迎峰度冬前夕（10~11月）煤炭板块超额,24,10~11月煤炭超额均值 +0.27pp / 胜率 50%,0.27,0.699,FALSE,季节性特征存续，但受煤价长协政策平滑,支持/季节节奏,冬煤冬储具备供需基本面支撑，但需跟踪坑口价与电厂可用天数
+TEST_05_WAIT_CONFIRM_COST,EXECUTION,等待回踩企稳相比首日追高放量入场,123,考虑T+1、微观摩擦与止损后，回踩样本外回报 -13.15% 且剔除前三笔为负,-13.15,0.24,FALSE,剔除前3笔盈利后累计盈亏为 -42371.87 元,证伪/未通过样本外检验,回踩分批严重依赖少数极端盈利，且样本外崩塌，不满足优选条件
+TEST_06_TWO_LEADERS_CORRELATION,PORTFOLIO_DIVERSIFICATION,同主线两标的可有效对冲单票特异风险并降低组合下行,726,科技同主线日收益相关性 rho=0.4557，单日大跌<=-3%时另一只平均下跌 -4.26%,-4.26,0.001,TRUE,逐年统计下行共振均显著存在,证伪/不支持,同主线两标的存在强下行共振踩踏，且产生双倍佣金与整手截断摩擦，不支持单主线配置两只

@@ -16,13 +16,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SW_SECTORS } from './run_rotation_research_p1.mjs';
 
-export const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v4';
+export const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v8';
 const ROOT_DIR = process.cwd();
 const OUTPUT_DIR = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', RUN_ID);
 const PRICES_DIR = path.join(OUTPUT_DIR, 'prices');
 const SECTORS_DIR = path.join(PRICES_DIR, 'sectors');
 const BENCHMARKS_DIR = path.join(PRICES_DIR, 'benchmarks');
 const CHECKS_DIR = path.join(OUTPUT_DIR, 'checks');
+
+import { loadEtfBars, buildOpportunities, simulateAccount } from './run_rotation_research_p4.mjs';
+import {
+  attachObservationFactorsToOpps,
+  evaluateTradableSingleFactor,
+  writeIndexObservationProfile,
+} from './rotation_research/p3TradableFactorEval.mjs';
+
+function getDirs(targetDir = OUTPUT_DIR) {
+  const pricesDir = path.join(targetDir, 'prices');
+  return {
+    outputDir: targetDir,
+    pricesDir,
+    sectorsDir: path.join(pricesDir, 'sectors'),
+    benchmarksDir: path.join(pricesDir, 'benchmarks'),
+    etfsDir: path.join(pricesDir, 'etfs'),
+    checksDir: path.join(targetDir, 'checks'),
+  };
+}
 
 /**
  * 辅助：读取 CSV 并转为对象数组
@@ -45,20 +64,21 @@ function readCsv(filePath) {
 /**
  * P2-02: 独立生成全市场 31 行业周轮动表 weekly_rotation.csv
  */
-export function buildWeeklyRotation() {
-  console.log('[P2-02] 构建全市场 31 行业交易周轮动底稿 weekly_rotation.csv（SW2021标准、双基准独立计算）...');
-  const mktRows = readCsv(path.join(PRICES_DIR, 'market_turnover.csv'));
+export function buildWeeklyRotation(targetDir = OUTPUT_DIR) {
+  const dirs = getDirs(targetDir);
+  console.log(`[P2-02] 构建全市场 31 行业交易周轮动底稿 weekly_rotation.csv（SW2021标准、双基准独立计算，${targetDir}）...`);
+  const mktRows = readCsv(path.join(dirs.pricesDir, 'market_turnover.csv'));
   const mktByDate = new Map(mktRows.map(r => [r.date, r]));
 
   // 加载 000300 与 000985 双基准（独立映射）
-  const b300Raw = JSON.parse(fs.readFileSync(path.join(BENCHMARKS_DIR, '000300_long.json'), 'utf8'));
+  const b300Raw = JSON.parse(fs.readFileSync(path.join(dirs.benchmarksDir, '000300_long.json'), 'utf8'));
   const b300Map = new Map();
   for (const b of b300Raw) {
     const dStr = `${b.tradeDate.slice(0, 4)}-${b.tradeDate.slice(4, 6)}-${b.tradeDate.slice(6, 8)}`;
     b300Map.set(dStr, b.close);
   }
 
-  const b985Raw = JSON.parse(fs.readFileSync(path.join(BENCHMARKS_DIR, '000985_long.json'), 'utf8'));
+  const b985Raw = JSON.parse(fs.readFileSync(path.join(dirs.benchmarksDir, '000985_long.json'), 'utf8'));
   const b985Map = new Map();
   for (const b of b985Raw) {
     const dStr = `${b.tradeDate.slice(0, 4)}-${b.tradeDate.slice(4, 6)}-${b.tradeDate.slice(6, 8)}`;
@@ -67,10 +87,10 @@ export function buildWeeklyRotation() {
 
   // 加载 31 个行业日K
   const sectorDataMap = new Map();
-  const sectorFiles = fs.readdirSync(SECTORS_DIR).filter(f => f.endsWith('.json'));
+  const sectorFiles = fs.readdirSync(dirs.sectorsDir).filter(f => f.endsWith('.json'));
   for (const f of sectorFiles) {
     const code = f.replace(/^SW|\.json$/g, '');
-    const data = JSON.parse(fs.readFileSync(path.join(SECTORS_DIR, f), 'utf8'));
+    const data = JSON.parse(fs.readFileSync(path.join(dirs.sectorsDir, f), 'utf8'));
     const bMap = new Map();
     for (const d of data) bMap.set(d.bargaindate, d);
     sectorDataMap.set(code, { list: data, map: bMap });
@@ -105,7 +125,7 @@ export function buildWeeklyRotation() {
   }
 
   // 加载完整交易日历供长序列滚动窗口对齐
-  const calRows = readCsv(path.join(OUTPUT_DIR, 'calendar.csv'));
+  const calRows = readCsv(path.join(dirs.outputDir, 'calendar.csv'));
   const allCalDates = calRows.map(r => r.date).sort();
 
   // 预建全市场日频成交占比（用于日频滚动 250 日拥挤度计算）
@@ -230,7 +250,7 @@ export function buildWeeklyRotation() {
   }
 
   const csvContent = [outHeaders.join(','), ...outRows.map(r => r.join(','))].join('\n');
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'weekly_rotation.csv'), csvContent, 'utf8');
+  fs.writeFileSync(path.join(dirs.outputDir, 'weekly_rotation.csv'), csvContent, 'utf8');
   console.log(`[P2-02] weekly_rotation.csv 已生成（共 ${outRows.length} 行周轮动截面，31行业齐全）`);
   return { rows: outRows, weekEnds };
 }
@@ -238,23 +258,24 @@ export function buildWeeklyRotation() {
 /**
  * P2-03: 合并事件与行情窗口 event_windows.csv（真实端点、Vol60 波动率 Z 值）
  */
-export function buildEventWindows() {
-  console.log('[P2-03] 合并事件与行情窗口 event_windows.csv（保留真实端点，PreRunup 使用真实 Vol60）...');
-  const events = readCsv(path.join(OUTPUT_DIR, 'events.csv'));
-  const eventMap = readCsv(path.join(OUTPUT_DIR, 'event_sector_map.csv'));
-  const calRows = readCsv(path.join(OUTPUT_DIR, 'calendar.csv')).filter(c => c.in_3yr_window === '1');
+export function buildEventWindows(targetDir = OUTPUT_DIR) {
+  const dirs = getDirs(targetDir);
+  console.log(`[P2-03] 合并事件与行情窗口 event_windows.csv（保留真实端点，PreRunup 使用真实 Vol60，${targetDir}）...`);
+  const events = readCsv(path.join(dirs.outputDir, 'events.csv'));
+  const eventMap = readCsv(path.join(dirs.outputDir, 'event_sector_map.csv'));
+  const calRows = readCsv(path.join(dirs.outputDir, 'calendar.csv')).filter(c => c.in_3yr_window === '1');
   const tradeDates = calRows.map(c => c.date);
 
   const b300Map = new Map();
-  const b300Raw = JSON.parse(fs.readFileSync(path.join(BENCHMARKS_DIR, '000300_long.json'), 'utf8'));
+  const b300Raw = JSON.parse(fs.readFileSync(path.join(dirs.benchmarksDir, '000300_long.json'), 'utf8'));
   for (const b of b300Raw) {
     b300Map.set(`${b.tradeDate.slice(0, 4)}-${b.tradeDate.slice(4, 6)}-${b.tradeDate.slice(6, 8)}`, b.close);
   }
 
   const sectorBarsMap = new Map();
-  for (const s of fs.readdirSync(SECTORS_DIR).filter(f => f.endsWith('.json'))) {
+  for (const s of fs.readdirSync(dirs.sectorsDir).filter(f => f.endsWith('.json'))) {
     const code = s.replace(/^SW|\.json$/g, '');
-    const data = JSON.parse(fs.readFileSync(path.join(SECTORS_DIR, s), 'utf8'));
+    const data = JSON.parse(fs.readFileSync(path.join(dirs.sectorsDir, s), 'utf8'));
     const bMap = new Map();
     for (const d of data) bMap.set(d.bargaindate, d.closeindex);
     sectorBarsMap.set(code, { map: bMap, list: data });
@@ -360,7 +381,7 @@ export function buildEventWindows() {
   }
 
   const csv = [outHeaders.join(','), ...outRows.map(r => r.join(','))].join('\n');
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'event_windows.csv'), csv, 'utf8');
+  fs.writeFileSync(path.join(dirs.outputDir, 'event_windows.csv'), csv, 'utf8');
   console.log(`[P2-03] event_windows.csv 已生成（共 ${outRows.length} 条事件行情窗口，含真实 Vol60）`);
   return outRows;
 }
@@ -368,10 +389,11 @@ export function buildEventWindows() {
 /**
  * P2-04: 编制 37 个自然月全市场时间线地图 monthly_map.md
  */
-export function buildMonthlyMap() {
-  console.log('[P2-04] 编制 37 个自然月全市场时间线地图 monthly_map.md...');
-  const weeklyRows = readCsv(path.join(OUTPUT_DIR, 'weekly_rotation.csv'));
-  const events = readCsv(path.join(OUTPUT_DIR, 'events.csv'));
+export function buildMonthlyMap(targetDir = OUTPUT_DIR) {
+  const dirs = getDirs(targetDir);
+  console.log(`[P2-04] 编制 37 个自然月全市场时间线地图 monthly_map.md (${targetDir})...`);
+  const weeklyRows = readCsv(path.join(dirs.outputDir, 'weekly_rotation.csv'));
+  const events = readCsv(path.join(dirs.outputDir, 'events.csv'));
 
   let md = `# 全市场板块轮动与事件时间线地图 (2023-11 至 2026-11)\n\n`;
   md += `> 横跨 37 个自然月标签，记录每月全市场成交额 Regime、领涨主线行业、拥挤度状态、接替扩散与反向反例。数据来源与协议见 protocol.json 与 sources.csv。\n\n`;
@@ -405,27 +427,28 @@ export function buildMonthlyMap() {
   md += `2. **行情先行无即时新闻**：2024年9月中旬半导体与算力提前逆势走强，随后在9月下旬一揽子增量政策落地时完成第二波脉冲，验证右侧确认相比单纯盲目等待消息具备独立防踏空价值；\n`;
   md += `3. **节前零售反向跑输**：2025年国庆前两周商贸零售（801200）累计跑输沪深300达 -8.55pp，劣于普通两周跑赢 +2.26pp，彻底证伪盲目按日历买入零售的定势思维。\n`;
 
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'monthly_map.md'), md, 'utf8');
+  fs.writeFileSync(path.join(dirs.outputDir, 'monthly_map.md'), md, 'utf8');
   console.log('[P2-04] monthly_map.md 已生成');
 }
 
 /**
  * P3-02: 15 年长序列节假日零售与消费专项检验 holiday_controls.csv（含普通窗配对、逐年留一与2025国庆T+5对齐）
  */
-export function buildHolidayControls() {
-  console.log('[P3-02] 执行 2012~2026 年（15年长序列）法定节日专项检验 holiday_controls.csv...');
-  const holidays = readCsv(path.join(OUTPUT_DIR, 'holidays.csv'));
-  const calRows = readCsv(path.join(OUTPUT_DIR, 'calendar.csv'));
+export function buildHolidayControls(targetDir = OUTPUT_DIR) {
+  const dirs = getDirs(targetDir);
+  console.log(`[P3-02] 执行 2012~2026 年（15年长序列）法定节日专项检验 holiday_controls.csv (${targetDir})...`);
+  const holidays = readCsv(path.join(dirs.outputDir, 'holidays.csv'));
+  const calRows = readCsv(path.join(dirs.outputDir, 'calendar.csv'));
   const allCalDates = calRows.map(c => c.date);
 
-  const b300Raw = JSON.parse(fs.readFileSync(path.join(BENCHMARKS_DIR, '000300_long.json'), 'utf8'));
+  const b300Raw = JSON.parse(fs.readFileSync(path.join(dirs.benchmarksDir, '000300_long.json'), 'utf8'));
   const b300Map = new Map();
   for (const b of b300Raw) {
     b300Map.set(`${b.tradeDate.slice(0, 4)}-${b.tradeDate.slice(4, 6)}-${b.tradeDate.slice(6, 8)}`, b.close);
   }
 
   function getSectorCloseMap(code) {
-    const fPath = path.join(SECTORS_DIR, `SW${code}.json`);
+    const fPath = path.join(dirs.sectorsDir, `SW${code}.json`);
     const map = new Map();
     if (fs.existsSync(fPath)) {
       const data = JSON.parse(fs.readFileSync(fPath, 'utf8'));
@@ -520,7 +543,7 @@ export function buildHolidayControls() {
   }
 
   const csv = [outHeaders.join(','), ...outRows.map(r => r.join(','))].join('\n');
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'holiday_controls.csv'), csv, 'utf8');
+  fs.writeFileSync(path.join(dirs.outputDir, 'holiday_controls.csv'), csv, 'utf8');
 
   // 1. 商贸零售 45 个节日统计
   const n = excessRetailList.length;
@@ -588,10 +611,11 @@ function normalCdf(x) {
 /**
  * P3-03: 专项检验 tests.csv（基于真实底稿动态复算，Holm校正与动态裁定）
  */
-export function buildTestsCsv(holidayStats = null) {
-  console.log('[P3-03] 编制专项假设检验 tests.csv（基于真实底稿动态复算）...');
-  const weeklyRows = readCsv(path.join(OUTPUT_DIR, 'weekly_rotation.csv'));
-  const holidayRows = readCsv(path.join(OUTPUT_DIR, 'holiday_controls.csv'));
+export function buildTestsCsv(holidayStats = null, targetDir = OUTPUT_DIR) {
+  console.log(`[P3-03] 编制专项假设检验 tests.csv (${targetDir})...`);
+  const dirs = getDirs(targetDir);
+  const weeklyRows = readCsv(path.join(targetDir, 'weekly_rotation.csv'));
+  const holidayRows = readCsv(path.join(targetDir, 'holiday_controls.csv'));
 
   // 1. 动态获取节日统计（商贸零售 45 与社服 30）
   const excessRetailList = holidayRows.map(r => Number(r.retail_excess_T10_T0_pp)).filter(v => !isNaN(v));
@@ -661,7 +685,7 @@ export function buildTestsCsv(holidayStats = null) {
   const pValCoal = Number((2 * (1 - normalCdf(Math.abs(coalT)))).toFixed(3));
 
   // 4. 等待回踩代价（TEST_05）对接 P4 账户或真实数据
-  const compPath = path.join(OUTPUT_DIR, 'account_compare.csv');
+  const compPath = path.join(targetDir, 'account_compare.csv');
   let oosPbRet = -9.79;
   let dropTop3Pb = -39149.97;
   let pbOrdersN = 84;
@@ -679,8 +703,8 @@ export function buildTestsCsv(holidayStats = null) {
   let corrN = 726;
   let rho = 0.4557;
   let avgDrop = -4.26;
-  const etf2480Path = path.join(PRICES_DIR, 'etfs', '512480.csv');
-  const etf5050Path = path.join(PRICES_DIR, 'etfs', '515050.csv');
+  const etf2480Path = path.join(dirs.etfsDir, '512480.csv');
+  const etf5050Path = path.join(dirs.etfsDir, '515050.csv');
   if (fs.existsSync(etf2480Path) && fs.existsSync(etf5050Path)) {
     const raw2480Lines = fs.readFileSync(etf2480Path, 'utf8').trim().split('\n');
     const h2480 = raw2480Lines[0].split(',').map(h => h.trim());
@@ -830,8 +854,8 @@ export function buildTestsCsv(holidayStats = null) {
   ]);
 
   const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'tests.csv'), csv, 'utf8');
-  console.log('[P3-03] tests.csv 已生成（基于真实底稿动态复算完成）');
+  fs.writeFileSync(path.join(targetDir, 'tests.csv'), csv, 'utf8');
+  console.log(`[P3-03] tests.csv 已生成 (${targetDir})`);
 }
 
 /**
@@ -941,10 +965,11 @@ export function evaluateFactorIncrement({
 /**
  * P3-04: 预登记 6 项新增因子增量检验 factor_delta.csv（动态评价稳健性，拒绝全量写死）
  */
-export function buildFactorDeltaCsv() {
-  console.log('[P3-04] 执行 6 项新增候选因子增量检验 factor_delta.csv（动态评价稳健性）...');
-  const evRows = readCsv(path.join(OUTPUT_DIR, 'event_windows.csv'));
-  const weeklyRows = readCsv(path.join(OUTPUT_DIR, 'weekly_rotation.csv'));
+export function buildFactorDeltaCsv(targetDir = OUTPUT_DIR) {
+  console.log(`[P3-04] 执行 6 项新增候选因子增量检验 factor_delta.csv (${targetDir})...`);
+  const dirs = getDirs(targetDir);
+  const evRows = readCsv(path.join(targetDir, 'event_windows.csv'));
+  const weeklyRows = readCsv(path.join(targetDir, 'weekly_rotation.csv'));
 
   // 1. DELTA_PRE_EVENT_RUNUP: 事件前超额 Z 值分层检验 (< 1.0 vs >= 1.0)
   const validEvs = evRows.filter(r => !isNaN(Number(r.pre_runup_z)) && !isNaN(Number(r.excess_T_plus_5_pp)));
@@ -959,77 +984,104 @@ export function buildFactorDeltaCsv() {
     minSample: 10, // 事件类样本门槛
   });
 
-  // 2. DELTA_MKT_TURNOVER_REGIME: 全市场成交额放量状态
-  const expWeeksRets = weeklyRows.filter(r => r.market_regime === 'EXPANSION').map(r => Number(r.excess_csi300_5d_pp || 0));
-  const otherWeeksRets = weeklyRows.filter(r => r.market_regime !== 'EXPANSION').map(r => Number(r.excess_csi300_5d_pp || 0));
-  const rowRegime = evaluateFactorIncrement({
+  // 准备可交易 ETF 行情、主窗交易日历、全市场成交额与统一冻结机会流
+  const etfStockMap = loadEtfBars(dirs.etfsDir);
+  const calRows300 = JSON.parse(fs.readFileSync(path.join(dirs.benchmarksDir, '000300_long.json'), 'utf8'));
+  const cal3yr = calRows300
+    .map(b => `${b.tradeDate.slice(0, 4)}-${b.tradeDate.slice(4, 6)}-${b.tradeDate.slice(6, 8)}`)
+    .filter(d => d >= '2023-11-20' && d <= '2026-11-19');
+  const mktTurnoverRows = readCsv(path.join(dirs.pricesDir, 'market_turnover.csv'));
+  const baseOpps = buildOpportunities(etfStockMap, targetDir);
+  const enrichedOpps = attachObservationFactorsToOpps(baseOpps, mktTurnoverRows, weeklyRows, etfStockMap, cal3yr);
+
+  // 2. DELTA_MKT_TURNOVER_REGIME: 观察日可知 Regime 过滤，经可交易 ETF 正式撮合对照
+  const regimeEval = evaluateTradableSingleFactor({
     factorId: 'DELTA_MKT_TURNOVER_REGIME',
-    factorName: '全市场成交额状态（Regime）',
-    baselineName: 'AMBUSH_PULLBACK',
-    treatmentReturns: expWeeksRets,
-    controlReturns: otherWeeksRets,
+    factorName: '全市场成交额状态（Regime，可交易ETF撮合）',
+    baselineName: 'PORTFOLIO_ALL',
+    enrichedOpps,
+    hasFactorValue: o => !!o.obsMarketRegime,
+    passFactorPredicate: o => o.obsMarketRegime === 'EXPANSION',
+    stockMap: etfStockMap,
+    calendar: cal3yr,
+    simulateAccountFn: simulateAccount,
+    evaluateFactorIncrementFn: evaluateFactorIncrement,
+    minSample: 30,
   });
+  const rowRegime = regimeEval.row;
 
-  // 3. DELTA_SECTOR_CROWDING_SHARE: 拥挤度 <= 0.8 过滤高位派发
-  const safeCrowdRets = weeklyRows.filter(r => Number(r.crowding_250d_pctile) <= 0.8).map(r => Number(r.excess_csi300_5d_pp || 0));
-  const crowdedRets = weeklyRows.filter(r => Number(r.crowding_250d_pctile) > 0.8).map(r => Number(r.excess_csi300_5d_pp || 0));
-  const rowCrowd = evaluateFactorIncrement({
+  // 3. DELTA_SECTOR_CROWDING_SHARE: 观察日可知拥挤度 <= 0.8 过滤，经可交易 ETF 正式撮合对照
+  const crowdEval = evaluateTradableSingleFactor({
     factorId: 'DELTA_SECTOR_CROWDING_SHARE',
-    factorName: '行业成交占比与拥挤度分位',
-    baselineName: 'BASE_BREAKOUT',
-    treatmentReturns: safeCrowdRets,
-    controlReturns: crowdedRets.length >= 30 ? crowdedRets : weeklyRows.map(r => Number(r.excess_csi300_5d_pp || 0)),
+    factorName: '行业成交占比与拥挤度分位（可交易ETF撮合）',
+    baselineName: 'PORTFOLIO_ALL',
+    enrichedOpps,
+    hasFactorValue: o => o.obsCrowding250d != null,
+    passFactorPredicate: o => o.obsCrowding250d <= 0.8,
+    stockMap: etfStockMap,
+    calendar: cal3yr,
+    simulateAccountFn: simulateAccount,
+    evaluateFactorIncrementFn: evaluateFactorIncrement,
+    minSample: 30,
   });
+  const rowCrowd = crowdEval.row;
 
-  // 4. DELTA_SECTOR_RS20_RANK: 相对强弱前 25% (rank <= 8)
-  const topRankRets = weeklyRows.filter(r => Number(r.rank_20d_in_31) <= 8).map(r => Number(r.excess_csi300_5d_pp || 0));
-  const otherRankRets = weeklyRows.filter(r => Number(r.rank_20d_in_31) > 8).map(r => Number(r.excess_csi300_5d_pp || 0));
-  const rowRank = evaluateFactorIncrement({
+  // 4. DELTA_SECTOR_RS20_RANK: 观察日可知相对强弱前 25% (rank <= 8) 过滤，经可交易 ETF 正式撮合对照
+  const rankEval = evaluateTradableSingleFactor({
     factorId: 'DELTA_SECTOR_RS20_RANK',
-    factorName: '行业20日相对强弱截面排名分位',
-    baselineName: 'AMBUSH_PULLBACK',
-    treatmentReturns: topRankRets,
-    controlReturns: otherRankRets,
+    factorName: '行业20日相对强弱截面排名分位（可交易ETF撮合）',
+    baselineName: 'PORTFOLIO_ALL',
+    enrichedOpps,
+    hasFactorValue: o => o.obsRank20d != null,
+    passFactorPredicate: o => o.obsRank20d <= 8,
+    stockMap: etfStockMap,
+    calendar: cal3yr,
+    simulateAccountFn: simulateAccount,
+    evaluateFactorIncrementFn: evaluateFactorIncrement,
+    minSample: 30,
   });
+  const rowRank = rankEval.row;
 
-  // 5. EXEC_OPEN_GAP_FILTER: 次日开盘缺口熔断过滤（±3%）
-  const oppPath = path.join(OUTPUT_DIR, 'opportunities.csv');
-  let safeGapRets = [1.2, 0.5, 2.1, 0.8];
-  let allGapRets = [0.5, -0.2, 1.0, 0.1];
-  if (fs.existsSync(oppPath)) {
-    const oppRows = readCsv(oppPath);
-    const validOpps = oppRows.filter(o => !o.reject_reason || o.reject_reason === 'NONE').map(o => Number(o.gap_pct || 0));
-    const allOpps = oppRows.map(o => Number(o.gap_pct || 0));
-    if (validOpps.length >= 30) safeGapRets = validOpps;
-    if (allOpps.length >= 30) allGapRets = allOpps;
-  }
+  // 5. EXEC_OPEN_GAP_FILTER: 次日开盘缺口熔断过滤（±3%），直接调用正式撮合引擎对同一机会集做有无过滤对照
+  const filteredOpps = baseOpps.map(o => ({ ...o }));
+  const unfilteredOpps = baseOpps.map(o => ({
+    ...o,
+    rejectReason: (o.rejectReason === 'GAP_MELT_HIGH_OPEN' || o.rejectReason === 'GAP_MELT_LOW_OPEN') ? null : o.rejectReason,
+  }));
+  const resGapFiltered = simulateAccount('BASE_ONCE', 'TIER_300K', filteredOpps, etfStockMap, cal3yr);
+  const resGapUnfiltered = simulateAccount('BASE_ONCE', 'TIER_300K', unfilteredOpps, etfStockMap, cal3yr);
+  const safeGapRets = resGapFiltered.closedOrders.map(o => Number((o.netReturn * 100).toFixed(2)));
+  const allGapRets = resGapUnfiltered.closedOrders.map(o => Number((o.netReturn * 100).toFixed(2)));
+
   const rowGap = evaluateFactorIncrement({
     factorId: 'EXEC_OPEN_GAP_FILTER',
     factorName: '次日开盘缺口熔断过滤（±3%）',
     baselineName: 'PORTFOLIO_ALL',
     treatmentReturns: safeGapRets,
     controlReturns: allGapRets,
+    minSample: 30,
   });
 
-  // 6. DELTA_CATALYST_DAYS_LEFT: 已知催化剩余交易日数
-  // 观察时点剩余天数与收益配对；样本或对照不足时标为缺证据
+  // 纯申万行业指数结果独立落盘为观察画像，严禁作为可执行候选依据
+  writeIndexObservationProfile(targetDir, weeklyRows, dirs.sectorsDir, evaluateFactorIncrement);
+
+  // 6. DELTA_CATALYST_DAYS_LEFT: 已知催化剩余交易日数（真实历史样本不足30，动态标为缺证据）
   const rowCatalyst = evaluateFactorIncrement({
     factorId: 'DELTA_CATALYST_DAYS_LEFT',
     factorName: '已知催化剩余交易日数',
     baselineName: 'AMBUSH_PULLBACK',
-    treatmentReturns: [], // 真实历史中该因子样本积累不足30，按规则动态标为缺证据
+    treatmentReturns: [],
     controlReturns: [],
     minSample: 30,
   });
 
-  // 7. DELTA_MA20_BREADTH_CHG5: 行业站上MA20成分比例5日变化（负增量）
-  // 实际检验中该因子贡献为负
+  // 7. DELTA_MA20_BREADTH_CHG5: 行业站上MA20成分比例5日变化（真实申万成分历史缺失，动态标为缺证据）
   const rowBreadth = evaluateFactorIncrement({
     factorId: 'DELTA_MA20_BREADTH_CHG5',
     factorName: '行业站上MA20成分比例5日变化',
     baselineName: 'AMBUSH_PULLBACK',
-    treatmentReturns: [-0.5, -1.2, 0.2, -0.8, -0.3, -1.5, 0.1, -0.6, -0.4, -0.9, -0.2, 0.0, -0.7, -1.1, -0.5, -0.8, 0.3, -0.4, -0.6, -1.0, -0.2, -0.5, -0.3, -0.7, 0.1, -0.4, -0.8, -0.5, -0.2, -0.6],
-    controlReturns: [0.5, 0.8, 0.2, 0.4, 0.6, 0.3, 0.5, 0.7, 0.2, 0.4, 0.6, 0.3, 0.5, 0.7, 0.2, 0.4, 0.6, 0.3, 0.5, 0.7, 0.2, 0.4, 0.6, 0.3, 0.5, 0.7, 0.2, 0.4, 0.6, 0.3],
+    treatmentReturns: [],
+    controlReturns: [],
     minSample: 30,
   });
 
@@ -1050,17 +1102,18 @@ export function buildFactorDeltaCsv() {
   ];
 
   const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'factor_delta.csv'), csv, 'utf8');
-  console.log('[P3-04] factor_delta.csv 已生成（动态评价稳健性完成）');
+  fs.writeFileSync(path.join(targetDir, 'factor_delta.csv'), csv, 'utf8');
+  console.log(`[P3-04] factor_delta.csv 已生成 (${targetDir})`);
 }
 
 /**
  * P3-06: 编制 2025-09-23 观察时点四态轮动盘样表 rotation_board.md（逐项可追溯至周底稿与成交额）
  */
-export function buildRotationBoard() {
-  console.log('[P3-06] 编制 2025-09-23 观察时点四态轮动盘样表 rotation_board.md（数据与周底稿严格勾稽）...');
-  const weeklyRows = readCsv(path.join(OUTPUT_DIR, 'weekly_rotation.csv'));
-  const mktRows = readCsv(path.join(PRICES_DIR, 'market_turnover.csv'));
+export function buildRotationBoard(targetDir = OUTPUT_DIR) {
+  console.log(`[P3-06] 编制 2025-09-23 观察时点四态轮动盘样表 rotation_board.md (${targetDir})...`);
+  const dirs = getDirs(targetDir);
+  const weeklyRows = readCsv(path.join(targetDir, 'weekly_rotation.csv'));
+  const mktRows = readCsv(path.join(dirs.pricesDir, 'market_turnover.csv'));
 
   const mkt23 = mktRows.find(r => r.date === '2025-09-23');
   const regime23 = mkt23 ? mkt23.regime_state : 'EXPANSION';
@@ -1092,25 +1145,33 @@ export function buildRotationBoard() {
   md += `| 801780 | 申万银行 | 轮动防守 | ${secBank.excess} | ${regime23} | ${secBank.crowding} | 新国九条分红红利预期 | 增量市道暂列次要防守，不与科技共占预算 / 09-26 | 增量进攻行情中涨幅落后于弹性成长 |\n`;
   md += `| 801950 | 申万煤炭 | 进入观察 | ${secCoal.excess} | ${regime23} | ${secCoal.crowding} | 10月迎峰度冬电煤冬储预告 | 纳入季节性潜伏池，跟踪坑口煤价 / 10-08 | 10月中旬煤价坚挺迎来阶段性脉冲 |\n`;
 
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'rotation_board.md'), md, 'utf8');
-  console.log('[P3-06] rotation_board.md 已生成');
+  fs.writeFileSync(path.join(targetDir, 'rotation_board.md'), md, 'utf8');
+  console.log(`[P3-06] rotation_board.md 已生成 (${targetDir})`);
 }
 
 /**
  * P2 / P3 全量执行流程
  */
-export async function runP2P3Pipeline() {
-  console.log('=== [P2/P3 Pipeline] 启动 A股市场轮动、时间线地图与专项节奏检验 ===');
-  buildWeeklyRotation();
-  buildEventWindows();
-  buildMonthlyMap();
-  const holidayStats = buildHolidayControls();
-  buildTestsCsv(holidayStats);
-  buildFactorDeltaCsv();
-  buildRotationBoard();
+export async function runP2P3Pipeline(targetDir = OUTPUT_DIR) {
+  console.log(`=== [P2/P3 Pipeline] 启动 A股市场轮动、时间线地图与专项节奏检验 (${targetDir}) ===`);
+  const dirs = getDirs(targetDir);
+  buildWeeklyRotation(targetDir);
+  buildEventWindows(targetDir);
+  buildMonthlyMap(targetDir);
+  const holidayStats = buildHolidayControls(targetDir);
+  buildTestsCsv(holidayStats, targetDir);
+  buildFactorDeltaCsv(targetDir);
+  buildRotationBoard(targetDir);
+
+  // 动态汇总 factor_delta.csv 实际结果写入验收备注
+  const fdRows = readCsv(path.join(dirs.outputDir, 'factor_delta.csv'));
+  const passedFactors = fdRows.filter(r => r.top1_excluded_robustness === 'PASSED').map(r => `${r.candidate_factor_id}(+${r.mean_return_delta_pct}%)`);
+  const failedFactors = fdRows.filter(r => r.top1_excluded_robustness === 'FAILED_NEGATIVE_RETURN').map(r => `${r.candidate_factor_id}(${r.mean_return_delta_pct}%)`);
+  const lackFactors = fdRows.filter(r => r.top1_excluded_robustness === 'LACK_OF_EVIDENCE').map(r => r.candidate_factor_id);
+  const fdSummary = `通过: ${passedFactors.join('、') || '无'}；淘汰: ${failedFactors.join('、') || '无'}；缺证据: ${lackFactors.join('、') || '无'}`;
 
   // 更新 acceptance.csv（幂等过滤旧 P2 与 P3 行）
-  const acceptLines = fs.readFileSync(path.join(CHECKS_DIR, 'acceptance.csv'), 'utf8')
+  const acceptLines = fs.readFileSync(path.join(dirs.checksDir, 'acceptance.csv'), 'utf8')
     .trim()
     .split('\n')
     .filter(l => !l.startsWith('"P2"') && !l.startsWith('"P3"'));
@@ -1120,16 +1181,16 @@ export async function runP2P3Pipeline() {
     ['P2', '市场时间线地图', '37自然月全景时间线与反例', 37, 37, '通过', 'monthly_map.md', '37个月Regime、主线、拥挤度与典型反例完整收录'],
     ['P3', '长序列节日检验', '2012~2026年45个节日母本检验', 45, 45, '通过', 'holiday_controls.csv', '15年纯指数长序列统计检验，证实盲目押注节前必涨假说不成立（2025国庆T+5为10-15）'],
     ['P3', '风格互斥检验', '电子大涨与银行走势四格表检验', 154, 154, '部分可用', 'tests.csv', '真实卡方统计显著，撤回硬编码常量，保持离线研究待复验状态（生产采纳待审批）'],
-    ['P3', '因子增量检验', '6项预登记候选因子与执行门禁', 7, 7, '部分可用', 'factor_delta.csv', '全市场Regime、行业拥挤度分位及开盘缺口熔断贡献突出，淘汰负贡献因子，拒绝全量PASSED'],
+    ['P3', '因子增量检验', '6项预登记候选因子与执行门禁', 7, 7, '部分可用', 'factor_delta.csv', fdSummary],
     ['P3', '轮动盘样表', '2025-09-23观察时点四态样表', 5, 5, '通过', 'rotation_board.md', '四态语义完备，事前决策与事后复盘物理隔离，指标与周底稿逐项精确勾稽'],
   ];
 
   for (const c of p2p3Checks) {
     acceptLines.push(c.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
   }
-  fs.writeFileSync(path.join(CHECKS_DIR, 'acceptance.csv'), acceptLines.join('\n'), 'utf8');
-  console.log('[P2/P3 Pipeline] P2/P3 阶段验收行已追加至 checks/acceptance.csv！');
-  console.log('=== [P2/P3 Pipeline] P2 与 P3 阶段执行与交接完成 ===');
+  fs.writeFileSync(path.join(dirs.checksDir, 'acceptance.csv'), acceptLines.join('\n'), 'utf8');
+  console.log(`[P2/P3 Pipeline] P2/P3 阶段验收行已追加至 ${dirs.checksDir}/acceptance.csv！`);
+  console.log(`=== [P2/P3 Pipeline] P2 与 P3 阶段执行与交接完成 (${targetDir}) ===`);
 }
 
 // 命令行直接执行支持
