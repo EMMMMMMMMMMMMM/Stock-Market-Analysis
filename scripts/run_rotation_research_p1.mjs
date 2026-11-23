@@ -24,6 +24,7 @@ import {
   computeAggregateResponseSha256,
   collectReceiptFrozenPaths,
 } from './rotation_research/p1ReceiptCoverage.mjs';
+import { collectNewsQueryLive, persistQueryReceipts } from './rotation_research/p1NewsLiveCollector.mjs';
 
 export {
   generateCoverageFromReceipts,
@@ -32,6 +33,8 @@ export {
   verifyReceiptAgainstDisk,
   computeAggregateResponseSha256,
   collectReceiptFrozenPaths,
+  collectNewsQueryLive,
+  persistQueryReceipts,
 };
 export const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v8';
 const ROOT_DIR = process.cwd();
@@ -440,6 +443,7 @@ export function buildEventsAndMappings(targetDir = OUTPUT_DIR) {
   const evRows = [
     ['EV_202311_POLICY_01', 'CH_POLICY_TECH_01', '国家发展改革委推进关键核心技术攻坚方案', 'IMPLEMENTED_POLICY', '发改委', '2023-11-24 18:30:00', '2023-11-24 20:00:00', '2023-11-27', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://sousuo.www.gov.cn/zcwjk/20231124', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
     ['EV_202401_HOLIDAY_01', 'CH_HOLIDAY_2024_SPRING', '2024年春节促消费与文旅出游安排', 'THEME_POLICY', '商务部', '2024-01-18 10:00:00', '2024-01-18 20:00:00', '2024-01-19', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://scyxs.mofcom.gov.cn/20240118', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
+    ['EV_202402_RRR_01', 'CH_POLICY_RRR_CUT', '中国人民银行下调金融机构存款准备金率0.5个百分点支持实体经济', 'IMPLEMENTED_POLICY', '央行', '2024-02-05 09:00:00', '2024-02-05 20:00:00', '2024-02-06', 'EXPIRED', 'DETERMINISTIC_RULE', 'http://www.pbc.gov.cn/goutongjiaoliu/20240205', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
     ['EV_202403_DEVICE_01', 'CH_POLICY_DEVICE_RENEW', '推动大规模设备更新和消费品以旧换新行动方案', 'IMPLEMENTED_POLICY', '国务院', '2024-03-13 19:00:00', '2024-03-13 20:00:00', '2024-03-14', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://www.gov.cn/zhengce/202403/content_6939298.htm', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
     ['EV_202404_DIVIDEND_01', 'CH_POLICY_NINE_RULES', '关于加强监管防范风险推动资本市场高质量发展的若干意见（新国九条）', 'IMPLEMENTED_POLICY', '国务院', '2024-04-12 15:30:00', '2024-04-12 20:00:00', '2024-04-15', 'EXPIRED', 'DETERMINISTIC_RULE', 'https://www.gov.cn/zhengce/202404/content_6944986.htm', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
     ['EV_202409_MACRO_01', 'CH_POLICY_FIN_PKG', '多部门联合发布一揽子金融增量支持经济高质量发展政策', 'IMPLEMENTED_POLICY', '央行/金管局/证监会', '2024-09-24 09:30:00', '2024-09-24 20:00:00', '2024-09-25', 'ACTIVE', 'DETERMINISTIC_RULE', 'http://www.pbc.gov.cn/goutongjiaoliu/20240924', 'N1_POLICY', 'OFFLINE_CURATED_NO_RECEIPT'],
@@ -482,6 +486,8 @@ export function buildEventsAndMappings(targetDir = OUTPUT_DIR) {
     ['EV_202311_POLICY_01', '801750', '计算机', '+', '基础软件与信创自主受控', 'DETERMINISTIC_RULE'],
     ['EV_202401_HOLIDAY_01', '801200', '商贸零售', '+', '春节传统消费备货与促销', 'DETERMINISTIC_RULE'],
     ['EV_202401_HOLIDAY_01', '801210', '社会服务', '+', '假期出游与酒店餐饮繁荣', 'DETERMINISTIC_RULE'],
+    ['EV_202402_RRR_01', '801780', '银行', '+', '全面降准释放万亿流动性降低负债成本', 'DETERMINISTIC_RULE'],
+    ['EV_202402_RRR_01', '801790', '非银金融', '+', '货币环境宽松利好资本市场流动性', 'DETERMINISTIC_RULE'],
     ['EV_202403_DEVICE_01', '801890', '机械设备', '+', '大规模工业母机与老旧设备淘汰更新', 'DETERMINISTIC_RULE'],
     ['EV_202403_DEVICE_01', '801110', '家用电器', '+', '家电以旧换新国补直接承接', 'DETERMINISTIC_RULE'],
     ['EV_202403_DEVICE_01', '801880', '汽车', '+', '汽车报废更新置换补贴落地', 'DETERMINISTIC_RULE'],

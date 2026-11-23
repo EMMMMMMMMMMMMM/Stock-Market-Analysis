@@ -146,6 +146,11 @@ export function normalizeQueryReceipts(qRows = []) {
       recordsReturned: Number(q.records_returned ?? q.recordsReturned ?? 0),
       status: String(q.status ?? ''),
       paginationStatus: String(q.pagination_status ?? q.paginationStatus ?? ''),
+      coverageScope: String(q.coverage_scope ?? q.coverageScope ?? ''),
+      isFullMonth: q.is_full_month != null ? Boolean(q.is_full_month) : (q.isFullMonth != null ? Boolean(q.isFullMonth) : true),
+      coveredWeeks: Array.isArray(q.covered_weeks ?? q.coveredWeeks) ? (q.covered_weeks ?? q.coveredWeeks) : [],
+      fixtureMode: String(q.fixture_mode ?? q.fixtureMode ?? ''),
+      isTestFixture: Boolean(q.is_test_fixture ?? q.isTestFixture ?? (q.fixture_mode || q.fixtureMode)),
       responseSha256: String(q.response_sha256 ?? q.responseSha256 ?? ''),
       pages: normalizeReceiptPages(q),
       // 显式丢弃外部输入携带的任何 verification 状态，禁止从 JSON/对象/数组继承验证结果
@@ -184,7 +189,7 @@ export function normalizeEvents(evRows = []) {
  * 2. 校验来源、月份、请求参数、页码连续性（1..pagesPlanned 不可缺中间页或重复）、游标链与分页终点；
  * 3. 从响应体解析真实返回记录数与记录级 source_id/query_id/event_id，禁止盲信回执 records_returned。
  */
-export function verifyReceiptAgainstDisk(q, targetDir) {
+export function verifyReceiptAgainstDisk(q, targetDir, { allowFixtures = false } = {}) {
   const fail = (reason, detail) => ({
     verified: false,
     reason,
@@ -194,6 +199,10 @@ export function verifyReceiptAgainstDisk(q, targetDir) {
     recordEventIds: [],
     actualPageHashes: [],
   });
+
+  if (!allowFixtures && (q.isTestFixture || q.fixtureMode)) {
+    return fail('SYNTHETIC_FIXTURE_REJECTED', '正式入口默认拒绝合成测试夹具回执，必须由真实网络采集生成');
+  }
 
   if (!targetDir || !fs.existsSync(targetDir)) {
     return fail('MISSING_TARGET_DIR', '未提供有效的快照根目录，无法读取响应文件');
@@ -269,6 +278,10 @@ export function verifyReceiptAgainstDisk(q, targetDir) {
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return fail('RESPONSE_SCHEMA_ERROR', `第 ${p.page} 页响应体必须为 JSON 对象`);
+    }
+
+    if (!allowFixtures && (parsed.fixture_mode || parsed.fixtureMode || parsed.is_test_fixture || parsed.isTestFixture)) {
+      return fail('SYNTHETIC_FIXTURE_REJECTED', '正式入口默认拒绝合成测试夹具响应体，必须由真实网络采集生成');
     }
 
     // 校验响应内容中的来源、查询键、月份、请求参数、页码与游标链
@@ -413,8 +426,17 @@ export function findMatchedReceipts(qList, pkg, ym) {
 
 /**
  * 判断一条回执是否具备可核验的真实完成证据（成功状态 + 分页完整 + 逐页响应文件实算哈希与内容校验通过）
+ * 严格门禁：
+ * 1. 默认拒绝合成测试夹具（allowFixtures=false），必须由真实网络接口采集产出；
+ * 2. 局部周覆盖 (PARTIAL_WEEK) 或非全月覆盖 (isFullMonth === false) 严禁认定为全月完成。
  */
-export function isReceiptConfirmedComplete(q) {
+export function isReceiptConfirmedComplete(q, { allowFixtures = false } = {}) {
+  if (!allowFixtures && (q.isTestFixture || q.fixtureMode)) {
+    return false;
+  }
+  if (q.coverageScope === 'PARTIAL_WEEK' || q.isFullMonth === false || q.paginationStatus === 'PARTIAL_WEEK') {
+    return false;
+  }
   const validStatus = q.status === 'SUCCESS' || q.status === 'SUCCESS_ZERO_RESULT';
   const validPagination = q.paginationStatus === 'COMPLETE' && q.pagesPlanned >= 1 && q.pagesCompleted >= q.pagesPlanned;
   const hasSnapshotProof = SHA256_RE.test(q.responseSha256) && q.paginationEnd.trim().length > 0;
@@ -426,7 +448,7 @@ export function isReceiptConfirmedComplete(q) {
  * 为回执列表附加磁盘响应文件实测校验结果
  * 每次调用均强制重新读取响应文件并核验哈希与内容，绝不信任外部自带或历史缓存的 verification 字段
  */
-function attachDiskVerifications(qList, targetDir = null) {
+export function attachDiskVerifications(qList, targetDir = null, { allowFixtures = false } = {}) {
   return qList.map(q => {
     if (!targetDir) {
       return {
@@ -444,7 +466,7 @@ function attachDiskVerifications(qList, targetDir = null) {
     }
     return {
       ...q,
-      verification: verifyReceiptAgainstDisk(q, targetDir),
+      verification: verifyReceiptAgainstDisk(q, targetDir, { allowFixtures }),
     };
   });
 }
@@ -452,12 +474,12 @@ function attachDiskVerifications(qList, targetDir = null) {
 /**
  * 离线读取目标目录中真实存在的查询回执快照，并逐页校验磁盘响应文件（不凭空补造）
  */
-export function loadPersistedQueryReceipts(targetDir) {
+export function loadPersistedQueryReceipts(targetDir, { allowFixtures = false } = {}) {
   const receiptJsonPath = path.join(targetDir, 'receipts', 'query_receipts.json');
   if (fs.existsSync(receiptJsonPath)) {
     const parsed = JSON.parse(fs.readFileSync(receiptJsonPath, 'utf8'));
     const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.receipts) ? parsed.receipts : []);
-    return attachDiskVerifications(normalizeQueryReceipts(rawList), targetDir);
+    return attachDiskVerifications(normalizeQueryReceipts(rawList), targetDir, { allowFixtures });
   }
   return [];
 }
@@ -512,9 +534,9 @@ function reconcileConfirmedReceiptsWithMonthEvents(confirmedReceipts, actualEven
  * 严格由真实查询回执、磁盘响应内容与事件明细派生 coverage.csv 行
  * 空目录、缺响应文件、哈希冲突、缺中间页或查询键不匹配均严禁标 COMPLETE
  */
-export function generateCoverageFromReceipts(months, evRows, qRows = [], packages = NEWS_PACKAGES, targetDir = null) {
+export function generateCoverageFromReceipts(months, evRows, qRows = [], packages = NEWS_PACKAGES, targetDir = null, { allowFixtures = false } = {}) {
   const evList = normalizeEvents(evRows);
-  const qList = attachDiskVerifications(normalizeQueryReceipts(qRows), targetDir);
+  const qList = attachDiskVerifications(normalizeQueryReceipts(qRows), targetDir, { allowFixtures });
   const covRows = [];
 
   for (const ym of months) {
@@ -527,6 +549,15 @@ export function generateCoverageFromReceipts(months, evRows, qRows = [], package
         continue;
       }
 
+      // 检查合成测试夹具：正式入口默认拒绝夹具冒充正式覆盖
+      if (!allowFixtures) {
+        const hasFixture = matched.some(q => q.isTestFixture || q.fixtureMode || q.verification?.reason === 'SYNTHETIC_FIXTURE_REJECTED');
+        if (hasFixture) {
+          covRows.push([ym, pkg, 'SYNTHETIC_FIXTURE_BLOCKED', 0, actualEvents.length, 'DETERMINISTIC_RULE']);
+          continue;
+        }
+      }
+
       const qCount = matched.reduce((sum, q) => sum + (q.pagesCompleted > 0 ? q.pagesCompleted : 0), 0);
       const hasUnavailable = matched.some(q =>
         q.status === 'UNAVAILABLE' ||
@@ -535,6 +566,20 @@ export function generateCoverageFromReceipts(months, evRows, qRows = [], package
       );
       if (hasUnavailable) {
         covRows.push([ym, pkg, 'MISSING_ARCHIVE', 0, 0, 'NOT_APPLICABLE']);
+        continue;
+      }
+
+      // 检查接口失败或网络异常，严禁升级 COMPLETE
+      const hasFailed = matched.some(q => q.status === 'FAILED' || q.paginationStatus === 'FAILED');
+      if (hasFailed) {
+        covRows.push([ym, pkg, 'FAILED_INTERRUPTED', qCount, actualEvents.length, 'DETERMINISTIC_RULE']);
+        continue;
+      }
+
+      // 检查局部周覆盖：若仅局部周覆盖，严禁冒称整月完成
+      const hasPartialWeek = matched.some(q => q.coverageScope === 'PARTIAL_WEEK' || q.paginationStatus === 'PARTIAL_WEEK' || q.isFullMonth === false);
+      if (hasPartialWeek) {
+        covRows.push([ym, pkg, 'PARTIAL_WEEK', qCount, actualEvents.length, 'DETERMINISTIC_RULE']);
         continue;
       }
 
@@ -576,7 +621,7 @@ export function generateCoverageFromReceipts(months, evRows, qRows = [], package
         continue;
       }
 
-      const confirmedReceipts = matched.filter(isReceiptConfirmedComplete);
+      const confirmedReceipts = matched.filter(q => isReceiptConfirmedComplete(q, { allowFixtures }));
       if (confirmedReceipts.length > 0 && confirmedReceipts.length === matched.length) {
         const receiptParsedTotal = confirmedReceipts.reduce((sum, q) => sum + Number(q.verification.parsedRecordsCount), 0);
         const linkCheck = reconcileConfirmedReceiptsWithMonthEvents(confirmedReceipts, actualEvents);
@@ -600,13 +645,13 @@ export function generateCoverageFromReceipts(months, evRows, qRows = [], package
  * - 只要任一行声称 COMPLETE，必须具备真实回执、逐页磁盘响应文件、实算 SHA256 一致、分页连续且达终点、响应解析条数及 source_id+query_id 与 events.csv 严格一致；
  * - 零结果只有在真实响应文件解析 records 为空且分页完整、哈希一致时才能标 COMPLETE。
  */
-export function reconcileCoverageWithEvents(covRows, evRows, qRows = [], targetDir = null) {
+export function reconcileCoverageWithEvents(covRows, evRows, qRows = [], targetDir = null, { allowFixtures = false } = {}) {
   const evList = normalizeEvents(evRows);
   const covList = covRows.map(c => Array.isArray(c)
     ? { ym: String(c[0]), pkg: String(c[1]), status: String(c[2]), qCount: Number(c[3]), evFound: Number(c[4]) }
     : { ym: String(c.year_month), pkg: String(c.data_package), status: String(c.status), qCount: Number(c.queries_count), evFound: Number(c.events_found) }
   );
-  const qList = attachDiskVerifications(normalizeQueryReceipts(qRows), targetDir);
+  const qList = attachDiskVerifications(normalizeQueryReceipts(qRows), targetDir, { allowFixtures });
 
   const hasAnyComplete = covList.some(c => c.status === 'COMPLETE');
   if (hasAnyComplete && qList.length === 0) {
@@ -616,6 +661,13 @@ export function reconcileCoverageWithEvents(covRows, evRows, qRows = [], targetD
   for (const c of covList) {
     const matchedReceipts = findMatchedReceipts(qList, c.pkg, c.ym);
     const actualEvents = evList.filter(e => e.sourceId === c.pkg && e.time && e.time.startsWith(c.ym));
+
+    if (!allowFixtures && c.status === 'COMPLETE') {
+      const hasFixture = matchedReceipts.some(q => q.isTestFixture || q.fixtureMode || q.verification?.reason === 'SYNTHETIC_FIXTURE_REJECTED');
+      if (hasFixture) {
+        throw new Error(`[P1 覆盖对账阻断] 正式入口拒绝合成测试夹具冒充正式覆盖: ${c.ym} ${c.pkg}`);
+      }
+    }
 
     if (c.status !== 'SAMPLE_ONLY' && c.evFound !== actualEvents.length) {
       throw new Error(`[P1 覆盖对账阻断] ${c.ym} ${c.pkg} 声明发现 ${c.evFound} 条，但 events.csv 实际包含 ${actualEvents.length} 条`);
@@ -643,6 +695,16 @@ export function reconcileCoverageWithEvents(covRows, evRows, qRows = [], targetD
       continue;
     }
 
+    const hasFailed = matchedReceipts.some(q => q.status === 'FAILED' || q.paginationStatus === 'FAILED');
+    if (hasFailed && c.status === 'COMPLETE') {
+      throw new Error(`[P1 覆盖对账阻断] 接口采集失败，严禁标记 COMPLETE: ${c.ym} ${c.pkg}`);
+    }
+
+    const hasPartialWeek = matchedReceipts.some(q => q.coverageScope === 'PARTIAL_WEEK' || q.paginationStatus === 'PARTIAL_WEEK' || q.isFullMonth === false);
+    if (hasPartialWeek && c.status === 'COMPLETE') {
+      throw new Error(`[P1 覆盖对账阻断] 仅局部周覆盖，严禁冒称整月 COMPLETE: ${c.ym} ${c.pkg}`);
+    }
+
     const hasIncompletePages = matchedReceipts.some(q =>
       q.paginationStatus === 'PAGINATION_INCOMPLETE' ||
       q.paginationStatus === 'PARTIAL_PAGES' ||
@@ -666,7 +728,7 @@ export function reconcileCoverageWithEvents(covRows, evRows, qRows = [], targetD
           throw new Error(`[P1 覆盖对账阻断] ${c.ym} ${c.pkg} 回执 ${q.queryId} 响应内容校验未通过 (${q.verification?.reason || 'UNVERIFIED'}: ${q.verification?.detail || '缺少真实响应快照'})，不可标记 COMPLETE`);
         }
       }
-      const confirmedReceipts = matchedReceipts.filter(isReceiptConfirmedComplete);
+      const confirmedReceipts = matchedReceipts.filter(q => isReceiptConfirmedComplete(q, { allowFixtures }));
       if (confirmedReceipts.length !== matchedReceipts.length) {
         throw new Error(`[P1 覆盖对账阻断] ${c.ym} ${c.pkg} 缺少完整真实响应快照哈希或分页终点，不可标记 COMPLETE`);
       }

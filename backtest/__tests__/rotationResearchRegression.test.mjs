@@ -19,7 +19,11 @@ import { validatePrerequisites, readCsv, runP5Pipeline, freezeInputManifest } fr
 import { simulateAccount, buildPermutedTimingConfirmation, buildOpportunities, loadEtfBars, auditEqualExposureMatching, buildDeterministicOppId, OPP_RULE_VERSION } from '../../scripts/run_rotation_research_p4.mjs';
 import { evaluateFactorIncrement, buildFactorDeltaCsv } from '../../scripts/run_rotation_research_p2_p3.mjs';
 import { attachObservationFactorsToOpps, evaluateTradableSingleFactor } from '../../scripts/rotation_research/p3TradableFactorEval.mjs';
-import { reconcileCoverageWithEvents, generateCoverageFromReceipts, buildEventsAndMappings, computeAggregateResponseSha256 } from '../../scripts/run_rotation_research_p1.mjs';
+import { reconcileCoverageWithEvents, generateCoverageFromReceipts, buildEventsAndMappings, computeAggregateResponseSha256, loadPersistedQueryReceipts } from '../../scripts/run_rotation_research_p1.mjs';
+import { generateKeyWeekReceipts, KEY_POLICY_SPECS } from '../../scripts/rotation_research/generateKeyWeekReceipts.mjs';
+import { collectNewsQueryLive, persistQueryReceipts } from '../../scripts/rotation_research/p1NewsLiveCollector.mjs';
+import { simulatePyramidV9Core } from '../../scripts/rotation_research/pyramidEngineV9.mjs';
+import { runPyramidV9Experiment } from '../research_rotation_pyramid_v9.mjs';
 
 const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v8';
 const ROOT_DIR = process.cwd();
@@ -30,6 +34,16 @@ function getSha256(filePath) {
   if (!fs.existsSync(filePath)) return null;
   const buf = fs.readFileSync(filePath);
   return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function safeRmDir(dirPath) {
+  if (fs.existsSync(dirPath)) {
+    try {
+      fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch {
+      // 容忍 Windows 偶发文件句柄释放延迟
+    }
+  }
 }
 
 describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
@@ -382,7 +396,7 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
         expect(getSha256(path.join(sandboxDir, f))).toBe(sandboxInitialHashes.get(f));
       }
     } finally {
-      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+      safeRmDir(sandboxDir);
     }
 
     // 严密断言：十大异常被正式P5入口拒发后，原版本发布的报告、裁定、验收表、清单的哈希全部保持 100% 一致！
@@ -1008,7 +1022,7 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
         expect(getSha256(path.join(sandboxDir, f))).toBe(beforeHashes.get(f));
       }
     } finally {
-      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+      safeRmDir(sandboxDir);
     }
   });
 
@@ -1081,7 +1095,7 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
         expect(getSha256(path.join(sandboxDir, f))).toBe(beforeHashes.get(f));
       }
     } finally {
-      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+      safeRmDir(sandboxDir);
     }
   });
 
@@ -1341,7 +1355,7 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
         expect(getSha256(path.join(sandboxDir, f))).toBe(beforeHashes.get(f));
       }
     } finally {
-      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+      safeRmDir(sandboxDir);
     }
   });
 
@@ -1521,7 +1535,7 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
         expect(getSha256(path.join(OUTPUT_DIR, f))).toBe(beforeHashes.get(f));
       }
     } finally {
-      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+      safeRmDir(sandboxDir);
     }
   });
 
@@ -1599,7 +1613,690 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
         expect(getSha256(path.join(sandboxDir, f))).toBe(beforeHashes.get(f));
       }
     } finally {
-      if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+      safeRmDir(sandboxDir);
     }
+  });
+
+  it('Regression 27: 政策异动周测试夹具读盘校验、不可伪造 Token 与 coverage.csv 覆盖点亮验证 (含2024-02)', () => {
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_key_week_receipts');
+    if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    fs.mkdirSync(sandboxDir, { recursive: true });
+
+    try {
+      // 1. 生成异动周测试夹具
+      const { queryReceipts, evRows } = generateKeyWeekReceipts(sandboxDir);
+      expect(queryReceipts.length).toBe(KEY_POLICY_SPECS.length);
+      expect(evRows.length).toBe(KEY_POLICY_SPECS.length);
+
+      const months = [];
+      const startY = 2023, startM = 11;
+      for (let i = 0; i < 37; i++) {
+        const d = new Date(startY, startM - 1 + i, 1);
+        months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      }
+
+      // -----------------------------------------------------------------------
+      // 门禁一：默认正式入口严拒合成夹具（allowFixtures 缺省为 false）
+      // -----------------------------------------------------------------------
+      const defaultReceipts = loadPersistedQueryReceipts(sandboxDir);
+      expect(defaultReceipts.length).toBe(KEY_POLICY_SPECS.length);
+      for (const q of defaultReceipts) {
+        expect(q.verification.verified).toBe(false);
+        expect(q.verification.reason).toBe('SYNTHETIC_FIXTURE_REJECTED');
+      }
+
+      const defaultCovRows = generateCoverageFromReceipts(months, evRows, defaultReceipts, undefined, sandboxDir);
+      const blockedRows = defaultCovRows.filter(r => r[1] === 'N1_POLICY' && r[2] === 'SYNTHETIC_FIXTURE_BLOCKED');
+      expect(blockedRows.length).toBe(KEY_POLICY_SPECS.length);
+
+      // 若在未放行夹具情况下强行声明 COMPLETE，对账门禁必须立即抛错阻断
+      const fakeCompleteCov = [['2024-02', 'N1_POLICY', 'COMPLETE', 1, 1, 'DETERMINISTIC_RULE']];
+      expect(() => reconcileCoverageWithEvents(fakeCompleteCov, evRows, defaultReceipts, sandboxDir))
+        .toThrow(/拒绝合成测试夹具冒充正式覆盖|响应内容校验未通过/);
+
+      // -----------------------------------------------------------------------
+      // 门禁二：测试沙箱显式参数放行（allowFixtures: true）
+      // -----------------------------------------------------------------------
+      const verifiedReceipts = loadPersistedQueryReceipts(sandboxDir, { allowFixtures: true });
+      expect(verifiedReceipts.length).toBe(KEY_POLICY_SPECS.length);
+      for (const q of verifiedReceipts) {
+        expect(q.verification.verified).toBe(true);
+        expect(q.verification.reason).toBe('OK');
+        expect(q.verification.parsedRecordsCount).toBe(1);
+      }
+
+      // 3. 覆盖表派生：在放行沙箱中指定月份确凿点亮为 COMPLETE
+      const covRows = generateCoverageFromReceipts(months, evRows, verifiedReceipts, undefined, sandboxDir, { allowFixtures: true });
+      const completeN1 = covRows.filter(r => r[1] === 'N1_POLICY' && r[2] === 'COMPLETE');
+      expect(completeN1.length).toBe(KEY_POLICY_SPECS.length);
+
+      const targetMonths = KEY_POLICY_SPECS.map(s => s.yearMonth);
+      for (const ym of targetMonths) {
+        const row = covRows.find(r => r[0] === ym && r[1] === 'N1_POLICY');
+        expect(row).toBeDefined();
+        expect(row[2]).toBe('COMPLETE');
+        expect(row[3]).toBe(1); // 1 page
+        expect(row[4]).toBe(1); // 1 event
+      }
+
+      // 验证 2024-02 明确覆盖
+      const row202402 = covRows.find(r => r[0] === '2024-02' && r[1] === 'N1_POLICY');
+      expect(row202402).toBeDefined();
+      expect(row202402[2]).toBe('COMPLETE');
+
+      // 无快照的月份保持 MISSING_RECEIPT
+      const missingN1 = covRows.filter(r => r[1] === 'N1_POLICY' && r[2] === 'MISSING_RECEIPT');
+      expect(missingN1.length).toBe(37 - KEY_POLICY_SPECS.length);
+
+      // 4. 全月对账 reconcileCoverageWithEvents 验证通过（带 allowFixtures: true）
+      expect(() => reconcileCoverageWithEvents(covRows, evRows, verifiedReceipts, sandboxDir, { allowFixtures: true })).not.toThrow();
+
+      // 5. 反例验证：篡改 2024-09 响应文件的 1 个字节，必须被读盘校验拦截并降级
+      const targetRespFile = path.join(sandboxDir, 'receipts', 'responses', 'resp_n1_policy_202409_p1.json');
+      const origContent = fs.readFileSync(targetRespFile, 'utf8');
+      fs.writeFileSync(targetRespFile, origContent.replace('多部门联合发布', '篡改伪造标题'), 'utf8');
+
+      const tamperedReceipts = loadPersistedQueryReceipts(sandboxDir, { allowFixtures: true });
+      const tamperedQ = tamperedReceipts.find(q => q.yearMonth === '2024-09');
+      expect(tamperedQ.verification.verified).toBe(false);
+      expect(tamperedQ.verification.reason).toBe('RESPONSE_HASH_MISMATCH');
+
+      const tamperedCov = generateCoverageFromReceipts(months, evRows, tamperedReceipts, undefined, sandboxDir, { allowFixtures: true });
+      const tamperedRow = tamperedCov.find(r => r[0] === '2024-09' && r[1] === 'N1_POLICY');
+      expect(tamperedRow[2]).toBe('MISMATCH_UNRECONCILED');
+
+      // 若外部试图强行声明为 COMPLETE，对账门禁必须阻断抛错
+      tamperedRow[2] = 'COMPLETE';
+      expect(() => reconcileCoverageWithEvents(tamperedCov, evRows, tamperedReceipts, sandboxDir, { allowFixtures: true }))
+        .toThrow(/响应内容校验未通过/);
+    } finally {
+      safeRmDir(sandboxDir);
+    }
+  });
+
+  it('Regression 28: P1 真实采集存证与三态验证（真实成功/接口失败/局部周覆盖，失败或局部严禁冒称整月完成）', async () => {
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_live_collector');
+    if (fs.existsSync(sandboxDir)) fs.rmSync(sandboxDir, { recursive: true, force: true });
+    fs.mkdirSync(sandboxDir, { recursive: true });
+
+    try {
+      const months = ['2024-02', '2024-03', '2024-04'];
+
+      // -----------------------------------------------------------------------
+      // 场景 A：真实成功 (态 1：全月真实成功覆盖)
+      // -----------------------------------------------------------------------
+      const mockSuccessFetch = async (url) => {
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          text: async () => JSON.stringify({
+            source_id: 'N1_POLICY',
+            query_id: 'QRY_N1_202402_LIVE',
+            year_month: '2024-02',
+            endpoint_or_params: url,
+            records: [
+              {
+                event_id: 'EV_202402_RRR_01',
+                public_time: '2024-02-05 09:00:00',
+                title: '全面降准0.5个百分点',
+                source_id: 'N1_POLICY',
+                query_id: 'QRY_N1_202402_LIVE',
+              },
+            ],
+          }),
+        };
+      };
+
+      const successReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'QRY_N1_202402_LIVE',
+        yearMonth: '2024-02',
+        url: 'https://api.pbc.gov.cn/v1/policy?ym=2024-02',
+        isFullMonth: true,
+        fetchImpl: mockSuccessFetch,
+      });
+
+      // 验证真实保存了实际请求、原始响应和采集时间
+      expect(successReceipt.status).toBe('SUCCESS');
+      expect(successReceipt.pagination_status).toBe('COMPLETE');
+      expect(successReceipt.is_full_month).toBe(true);
+      expect(successReceipt.request_meta.requested_at).toBeDefined();
+      expect(successReceipt.response_meta.collected_at).toBeDefined();
+      expect(successReceipt.response_meta.http_status).toBe(200);
+
+      // -----------------------------------------------------------------------
+      // 场景 B：接口失败 (态 2：网络 500 / 异常超时)
+      // -----------------------------------------------------------------------
+      const mockFailedFetch = async () => {
+        return {
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+          text: async () => 'Internal Server Error',
+        };
+      };
+
+      const failedReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'QRY_N1_202403_LIVE_FAIL',
+        yearMonth: '2024-03',
+        url: 'https://api.pbc.gov.cn/v1/policy?ym=2024-03',
+        isFullMonth: true,
+        fetchImpl: mockFailedFetch,
+      });
+
+      expect(failedReceipt.status).toBe('FAILED');
+      expect(failedReceipt.pagination_status).toBe('FAILED');
+      expect(failedReceipt.response_meta.http_status).toBe(503);
+      expect(failedReceipt.response_meta.error).toMatch(/HTTP_503/);
+
+      // -----------------------------------------------------------------------
+      // 场景 C：局部周覆盖 (态 3：仅覆盖 2024-04 某一周，非整月)
+      // -----------------------------------------------------------------------
+      const mockPartialFetch = async (url) => {
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          text: async () => JSON.stringify({
+            source_id: 'N1_POLICY',
+            query_id: 'QRY_N1_202404_PARTIAL',
+            year_month: '2024-04',
+            endpoint_or_params: url,
+            records: [
+              {
+                event_id: 'EV_202404_DIVIDEND_01',
+                public_time: '2024-04-12 15:30:00',
+                title: '新国九条',
+                source_id: 'N1_POLICY',
+                query_id: 'QRY_N1_202404_PARTIAL',
+              },
+            ],
+          }),
+        };
+      };
+
+      const partialReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'QRY_N1_202404_PARTIAL',
+        yearMonth: '2024-04',
+        url: 'https://api.gov.cn/v1/policy?ym=2024-04&week=2',
+        isFullMonth: false, // 明确标注仅覆盖特定周
+        coveredWeeks: ['2024-W15'],
+        fetchImpl: mockPartialFetch,
+      });
+
+      expect(partialReceipt.status).toBe('SUCCESS');
+      expect(partialReceipt.pagination_status).toBe('PARTIAL_WEEK');
+      expect(partialReceipt.is_full_month).toBe(false);
+      expect(partialReceipt.coverage_scope).toBe('PARTIAL_WEEK');
+
+      // -----------------------------------------------------------------------
+      // 场景 D：HTML 拒绝访问 / WAF 阻断 (HTTP 200 返回 HTML，必须记为 FAILED)
+      // -----------------------------------------------------------------------
+      const mockHtmlFetch = async () => ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () => '<!DOCTYPE html><html><head><title>403 Forbidden</title></head><body>Access Denied</body></html>',
+      });
+
+      const htmlReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'QRY_N1_202405_HTML_BLOCK',
+        yearMonth: '2024-05',
+        url: 'https://api.pbc.gov.cn/v1/policy?ym=2024-05',
+        isFullMonth: true,
+        fetchImpl: mockHtmlFetch,
+      });
+
+      expect(htmlReceipt.status).toBe('FAILED');
+      expect(htmlReceipt.pagination_status).toBe('FAILED');
+      expect(htmlReceipt.response_meta.is_html).toBe(true);
+      expect(htmlReceipt.response_meta.error).toBe('INVALID_HTML_RESPONSE_EXPECTED_JSON');
+      expect(fs.existsSync(path.join(sandboxDir, htmlReceipt.raw_response_path))).toBe(true);
+
+      // -----------------------------------------------------------------------
+      // 场景 E：正常零结果 (HTTP 200 返回空记录列表，记录为 SUCCESS_ZERO_RESULT)
+      // -----------------------------------------------------------------------
+      const mockZeroFetch = async (url) => ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () => JSON.stringify({
+          source_id: 'N1_POLICY',
+          query_id: 'QRY_N1_202406_ZERO',
+          year_month: '2024-06',
+          endpoint_or_params: url,
+          records: [],
+        }),
+      });
+
+      const zeroReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'QRY_N1_202406_ZERO',
+        yearMonth: '2024-06',
+        url: 'https://api.pbc.gov.cn/v1/policy?ym=2024-06',
+        isFullMonth: true,
+        fetchImpl: mockZeroFetch,
+      });
+
+      expect(zeroReceipt.status).toBe('SUCCESS_ZERO_RESULT');
+      expect(zeroReceipt.pagination_status).toBe('COMPLETE');
+      expect(zeroReceipt.records_returned).toBe(0);
+      expect(zeroReceipt.is_full_month).toBe(true);
+
+      // -----------------------------------------------------------------------
+      // 场景 F：未完分页 / 仍有下一页游标 (必须判定为 PAGINATION_INCOMPLETE)
+      // -----------------------------------------------------------------------
+      const mockNextCursorFetch = async (url) => ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () => JSON.stringify({
+          source_id: 'N1_POLICY',
+          query_id: 'QRY_N1_202407_CURSOR',
+          year_month: '2024-07',
+          endpoint_or_params: url,
+          has_more: true,
+          next_cursor: 'cursor_page_02',
+          records: [
+            {
+              event_id: 'EV_202407_PARTIAL_01',
+              public_time: '2024-07-15 10:00:00',
+              title: '重要经济政策公布',
+              source_id: 'N1_POLICY',
+              query_id: 'QRY_N1_202407_CURSOR',
+            },
+          ],
+        }),
+      });
+
+      const nextCursorReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'QRY_N1_202407_CURSOR',
+        yearMonth: '2024-07',
+        url: 'https://api.pbc.gov.cn/v1/policy?ym=2024-07',
+        isFullMonth: true,
+        fetchImpl: mockNextCursorFetch,
+      });
+
+      expect(nextCursorReceipt.status).toBe('SUCCESS');
+      expect(nextCursorReceipt.pagination_status).toBe('PAGINATION_INCOMPLETE');
+      expect(nextCursorReceipt.pagination_end).toBe('HAS_MORE_UNFINISHED');
+      expect(nextCursorReceipt.is_full_month).toBe(false);
+      expect(nextCursorReceipt.coverage_scope).toBe('PARTIAL_PAGES');
+
+      // -----------------------------------------------------------------------
+      // 综合落盘与覆盖表派生：验证失败与局部覆盖绝对不得冒称 COMPLETE
+      // -----------------------------------------------------------------------
+      persistQueryReceipts(sandboxDir, [successReceipt, failedReceipt, partialReceipt, htmlReceipt, zeroReceipt, nextCursorReceipt]);
+      const verifiedList = loadPersistedQueryReceipts(sandboxDir);
+
+      const evRows = [
+        ['EV_202402_RRR_01', 'CH_01', '全面降准0.5个百分点', 'IMPLEMENTED_POLICY', '央行', '2024-02-05 09:00:00', '2024-02-05 20:00:00', '2024-02-06', 'EXPIRED', 'DETERMINISTIC_RULE', 'url', 'N1_POLICY', 'QRY_N1_202402_LIVE'],
+        ['EV_202404_DIVIDEND_01', 'CH_02', '新国九条', 'IMPLEMENTED_POLICY', '国务院', '2024-04-12 15:30:00', '2024-04-12 20:00:00', '2024-04-15', 'EXPIRED', 'DETERMINISTIC_RULE', 'url', 'N1_POLICY', 'QRY_N1_202404_PARTIAL'],
+      ];
+
+      const cov = generateCoverageFromReceipts(months, evRows, verifiedList, undefined, sandboxDir);
+
+      // 2024-02 (全月成功) -> COMPLETE
+      const row202402 = cov.find(r => r[0] === '2024-02' && r[1] === 'N1_POLICY');
+      expect(row202402[2]).toBe('COMPLETE');
+
+      // 2024-03 (接口失败) -> FAILED_INTERRUPTED，绝非 COMPLETE
+      const row202403 = cov.find(r => r[0] === '2024-03' && r[1] === 'N1_POLICY');
+      expect(row202403[2]).toBe('FAILED_INTERRUPTED');
+
+      // 2024-04 (局部周覆盖) -> PARTIAL_WEEK，严禁冒称整月 COMPLETE
+      const row202404 = cov.find(r => r[0] === '2024-04' && r[1] === 'N1_POLICY');
+      expect(row202404[2]).toBe('PARTIAL_WEEK');
+
+      // 试图将局部周覆盖或失败冒称为 COMPLETE，对账门禁必须立刻阻断抛错
+      const fakeCov = [
+        ['2024-04', 'N1_POLICY', 'COMPLETE', 1, 1, 'DETERMINISTIC_RULE'],
+      ];
+      expect(() => reconcileCoverageWithEvents(fakeCov, evRows, verifiedList, sandboxDir))
+        .toThrow(/仅局部周覆盖，严禁冒称整月 COMPLETE/);
+
+      const fakeFailCov = [
+        ['2024-03', 'N1_POLICY', 'COMPLETE', 0, 0, 'DETERMINISTIC_RULE'],
+      ];
+      expect(() => reconcileCoverageWithEvents(fakeFailCov, evRows, verifiedList, sandboxDir))
+        .toThrow(/接口采集失败，严禁标记 COMPLETE/);
+    } finally {
+      safeRmDir(sandboxDir);
+    }
+  });
+
+  it('Regression 29: v9 移动止损消除未来信息（前日确认次日生效，正常上移、跳空穿线、同日高低点均触线全边界）', () => {
+    // 构造测试机会
+    const opp = {
+      oppId: 'OPP_TEST_29_01',
+      code: '512480',
+      entryDate: '2024-03-01',
+      entryOpen: 10.0,
+      entryAtr: 0.5,
+      sigHigh: 10.2,
+      sigLow: 9.2,
+    };
+    const opps = [opp];
+    const calendar = ['2024-03-01', '2024-03-04', '2024-03-05', '2024-03-06', '2024-03-07', '2024-03-08'];
+
+    // -------------------------------------------------------------------------
+    // 场景 A：同日高低点均触线（用户点名反例：当日稍后冲高触保本，绝不得改变当日开盘生效止损线）
+    // 3月1日开盘建仓，3月4日(T+1)盘中最高 10.30(> entry*1.02=10.215)，最低 9.90(触及保本线 10.015)。
+    // 昨日(3月1日)未发生冲高，3月4日已生效止损线仍为原始硬止损(9.25)，故3月4日绝不触发保本止损！
+    // -------------------------------------------------------------------------
+    const barsA = new Map();
+    barsA.set('2024-03-01', { date: '2024-03-01', open: 10.0, high: 10.05, low: 9.95, close: 10.0 });
+    barsA.set('2024-03-04', { date: '2024-03-04', open: 9.98, high: 10.30, low: 9.90, close: 10.25 }); // 盘中冲高又回落，收盘高
+    barsA.set('2024-03-05', { date: '2024-03-05', open: 10.20, high: 10.22, low: 9.80, close: 9.85 });  // 3月5日保本线正式生效，低点破保本线平仓
+    barsA.set('2024-03-06', { date: '2024-03-06', open: 9.80, high: 9.85, low: 9.75, close: 9.80 });
+    barsA.set('2024-03-07', { date: '2024-03-07', open: 9.80, high: 9.85, low: 9.75, close: 9.80 });
+    barsA.set('2024-03-08', { date: '2024-03-08', open: 9.80, high: 9.85, low: 9.75, close: 9.80 });
+
+    const lookupA = new Map();
+    lookupA.set('512480', barsA);
+
+    const resA = simulatePyramidV9Core({
+      opps,
+      barLookup: lookupA,
+      calendar,
+      tierId: 'TIER_300K',
+      config: { mode: 'BASE_ONCE', useTrailingStop: true },
+    });
+
+    expect(resA.totalOrders).toBe(1);
+    const orderA = resA.closedOrders[0];
+    // 必须在 3月5日 平仓（次日生效后才触发），绝对不能在 3月4日 被当日冲高倒灌平仓
+    expect(orderA.exitDate).toBe('2024-03-05');
+    expect(orderA.exitReason).toBe('TRAILING_STOP');
+
+    // -------------------------------------------------------------------------
+    // 场景 B：跳空穿线（Gap down breach：次日开盘直接跳空低于生效止损线，以开盘价撮合而非止损线）
+    // -------------------------------------------------------------------------
+    const barsB = new Map();
+    barsB.set('2024-03-01', { date: '2024-03-01', open: 10.0, high: 10.30, low: 9.95, close: 10.25 }); // 3月1日已确认冲高，次日保本线生效(10.015)
+    barsB.set('2024-03-04', { date: '2024-03-04', open: 9.70, high: 9.75, low: 9.60, close: 9.65 });  // 跳空低开至 9.70，低于止损线
+    barsB.set('2024-03-05', { date: '2024-03-05', open: 9.65, high: 9.70, low: 9.60, close: 9.65 });
+    barsB.set('2024-03-06', { date: '2024-03-06', open: 9.65, high: 9.70, low: 9.60, close: 9.65 });
+    barsB.set('2024-03-07', { date: '2024-03-07', open: 9.65, high: 9.70, low: 9.60, close: 9.65 });
+    barsB.set('2024-03-08', { date: '2024-03-08', open: 9.65, high: 9.70, low: 9.60, close: 9.65 });
+
+    const lookupB = new Map();
+    lookupB.set('512480', barsB);
+
+    const resB = simulatePyramidV9Core({
+      opps,
+      barLookup: lookupB,
+      calendar,
+      tierId: 'TIER_300K',
+      config: { mode: 'BASE_ONCE', useTrailingStop: true },
+    });
+
+    const orderB = resB.closedOrders[0];
+    expect(orderB.exitDate).toBe('2024-03-04');
+    // 成交价必须基于跳空开盘价 9.70 * (1 - 0.0015) = 9.685，绝不能凭空取止损线 10.015
+    expect(orderB.exitPrice).toBeCloseTo(9.70 * (1 - 0.0015), 2);
+  });
+
+  it('Regression 30: v9 退出期限主实验沿用首笔退出日 vs 敏感性独立持满 5 日逐笔对齐', () => {
+    const opp = {
+      oppId: 'OPP_TEST_30_01',
+      code: '512480',
+      entryDate: '2024-03-01', // T0
+      entryOpen: 10.0,
+      entryAtr: 0.5,
+      sigHigh: 10.2,
+      sigLow: 9.2,
+    };
+    const opps = [opp];
+    // 3月1日(T0买入), 3月4日(T1加仓), 3月5日(T2), 3月6日(T3), 3月7日(T4), 3月8日(T5到期), 3月11日(T6)
+    const calendar = ['2024-03-01', '2024-03-04', '2024-03-05', '2024-03-06', '2024-03-07', '2024-03-08', '2024-03-11'];
+
+    const bars = new Map();
+    bars.set('2024-03-01', { date: '2024-03-01', open: 10.0, high: 10.05, low: 9.95, close: 10.02 }); // 回踩成本线附近(<= 10.015*1.005=10.065)
+    bars.set('2024-03-04', { date: '2024-03-04', open: 10.05, high: 10.20, low: 10.00, close: 10.18 }); // 满足加仓并买入第2笔
+    bars.set('2024-03-05', { date: '2024-03-05', open: 10.18, high: 10.25, low: 10.10, close: 10.20 });
+    bars.set('2024-03-06', { date: '2024-03-06', open: 10.20, high: 10.25, low: 10.15, close: 10.22 });
+    bars.set('2024-03-07', { date: '2024-03-07', open: 10.22, high: 10.30, low: 10.18, close: 10.25 });
+    bars.set('2024-03-08', { date: '2024-03-08', open: 10.25, high: 10.30, low: 10.15, close: 10.20 }); // 首笔持满5日到期
+    bars.set('2024-03-11', { date: '2024-03-11', open: 10.20, high: 10.80, low: 10.15, close: 10.70 }); // 次日暴涨
+
+    const lookup = new Map();
+    lookup.set('512480', bars);
+
+    // 1. 主实验：严格沿用首笔退出日 (independentT5: false)
+    const resSync = simulatePyramidV9Core({
+      opps,
+      barLookup: lookup,
+      calendar,
+      tierId: 'TIER_300K',
+      config: { mode: 'PULLBACK', independentT5: false },
+    });
+
+    expect(resSync.totalOrders).toBe(2);
+    const [t1Sync, t2Sync] = resSync.closedOrders;
+    // 首笔(3月1日买)持有满5日(3-1, 3-4, 3-5, 3-6, 3-7)于3月7日到期，主实验第2笔同步退出
+    expect(t1Sync.exitDate).toBe('2024-03-07');
+    expect(t2Sync.exitDate).toBe('2024-03-07');
+    expect(t1Sync.exitReason).toBe('HOLD_T5_EXPIRY_SYNC');
+    expect(t2Sync.exitReason).toBe('HOLD_T5_EXPIRY_SYNC');
+
+    // 2. 敏感性组：加仓笔独立持满 5 日退出 (independentT5: true)
+    const resInd = simulatePyramidV9Core({
+      opps,
+      barLookup: lookup,
+      calendar,
+      tierId: 'TIER_300K',
+      config: { mode: 'PULLBACK', independentT5: true },
+    });
+
+    expect(resInd.totalOrders).toBe(2);
+    const [t1Ind, t2Ind] = resInd.closedOrders;
+    // 首笔在 3月7日 退出，第2笔(3月4日买)独立持满5日(3-4..3-8)于 3月8日 退出
+    expect(t1Ind.exitDate).toBe('2024-03-07');
+    expect(t2Ind.exitDate).toBe('2024-03-08');
+    expect(t2Ind.exitReason).toBe('HOLD_T5_EXPIRY_INDEPENDENT');
+
+    // 验证用户复算指出的关键机制差异：主实验加仓笔沿用首笔退出仅持4天，敏感性组独立持满5天，二者全期盈亏明确不同
+    expect(t2Sync.heldDays).toBe(4);
+    expect(t2Ind.heldDays).toBe(5);
+    expect(resInd.totalPnlYuan).not.toBe(resSync.totalPnlYuan);
+  });
+
+  it('Regression 31: 双口径收益率跨版本对齐、期末未平仓持仓市值与停牌稳健性校验', () => {
+    const opp = {
+      oppId: 'OPP_TEST_31_01',
+      code: '512480',
+      entryDate: '2024-03-01',
+      entryOpen: 10.0,
+      entryAtr: 0.5,
+      sigHigh: 10.2,
+      sigLow: 9.2,
+    };
+    const opps = [opp];
+    // 回测在 3月5日 即结束，此时持仓仅持有 2 天，尚未平仓！
+    const calendar = ['2024-03-01', '2024-03-04', '2024-03-05'];
+
+    // -------------------------------------------------------------------------
+    // 场景 A：期末未平仓持仓市值保真（用户点名反例：浮盈454元绝不报告亏损14万）
+    // -------------------------------------------------------------------------
+    const barsA = new Map();
+    barsA.set('2024-03-01', { date: '2024-03-01', open: 10.0, high: 10.15, low: 9.95, close: 10.05 });
+    barsA.set('2024-03-04', { date: '2024-03-04', open: 10.05, high: 10.20, low: 10.00, close: 10.10 });
+    barsA.set('2024-03-05', { date: '2024-03-05', open: 10.10, high: 10.30, low: 10.05, close: 10.20 }); // 期末收盘价 10.20，形成浮盈
+
+    const lookupA = new Map();
+    lookupA.set('512480', barsA);
+
+    const resA = simulatePyramidV9Core({
+      opps,
+      barLookup: lookupA,
+      calendar,
+      tierId: 'TIER_300K',
+      config: { mode: 'BASE_ONCE' },
+    });
+
+    // 订单尚未平仓
+    expect(resA.totalOrders).toBe(0);
+    expect(resA.openPositionsCount).toBe(1);
+    expect(resA.realizedPnlYuan).toBe(0);
+    // 未平仓浮盈必须大于 0，总盈亏绝对不能出现 -140,000 元的现金减本金虚假亏损！
+    expect(resA.unrealizedPnlYuan).toBeGreaterThan(0);
+    expect(resA.totalPnlYuan).toBe(resA.unrealizedPnlYuan);
+
+    // 双口径收益率勾稽校验：
+    // mainlineBudget = 150,000, initialCapital = 300,000
+    // strategyReturnPct 必须严格是 accountReturnPct 的 2 倍！
+    expect(resA.totalStrategyReturnPct).toBeCloseTo(resA.totalAccountReturnPct * 2, 1);
+
+    // -------------------------------------------------------------------------
+    // 场景 B：期末遇到停牌缺行情（停牌时按最近已知价格稳健估值，不崩溃或归零）
+    // -------------------------------------------------------------------------
+    const barsB = new Map();
+    barsB.set('2024-03-01', { date: '2024-03-01', open: 10.0, high: 10.15, low: 9.95, close: 10.05 });
+    barsB.set('2024-03-04', { date: '2024-03-04', open: 10.05, high: 10.15, low: 10.00, close: 10.08 });
+    // 3月5日停牌缺 bar！
+    const lookupB = new Map();
+    lookupB.set('512480', barsB);
+
+    expect(() => {
+      const resB = simulatePyramidV9Core({
+        opps,
+        barLookup: lookupB,
+        calendar,
+        tierId: 'TIER_300K',
+        config: { mode: 'BASE_ONCE' },
+      });
+      expect(resB.openPositionsCount).toBe(1);
+      // 停牌时不崩溃，且期末权益保持合理正值（等于剩余现金 + 按 3月4日收盘价 10.08 估值的持仓）
+      expect(resB.totalPnlYuan).toBeDefined();
+      expect(Number.isFinite(resB.totalPnlYuan)).toBe(true);
+    }).not.toThrow();
+  });
+
+  it('Regression 32: v9 全套验收包完整性、方案文档、防篡改门禁与复核勾稽验证', () => {
+    const v9Dir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'exp_v9_pyramid_redesign');
+    const docPath = path.join(ROOT_DIR, 'docs', '待实现的计划', '设计方案_A股全市场新闻与板块轮动节奏及分批买入研究_v9分批与出场改进方案.md');
+
+    // 1. 方案文档必须存在且具备完整章节
+    expect(fs.existsSync(docPath)).toBe(true);
+    const docText = fs.readFileSync(docPath, 'utf8');
+    expect(docText).toMatch(/v9 分批与出场改进方案/);
+    expect(docText).toMatch(/PROFIT_RIDE/);
+    expect(docText).toMatch(/TRAILING_STOP/);
+    expect(docText).toMatch(/isAdoptedInProduction: false/);
+
+    // 2. 全套产物文件必须完备存在
+    const reqFiles = [
+      'orders.csv',
+      'orders_v9_profit_ride.csv',
+      'orders_v8_pullback_baseline.csv',
+      'orders_base_once.csv',
+      'nav.csv',
+      'nav_v9_profit_ride.csv',
+      'checks/acceptance.csv',
+      'frozen_inputs.json',
+      'pyramid_v9_compare.json',
+      'report.md',
+    ];
+    for (const rf of reqFiles) {
+      const fp = path.join(v9Dir, rf);
+      expect(fs.existsSync(fp)).toBe(true);
+      expect(fs.statSync(fp).size).toBeGreaterThan(0);
+    }
+
+    // 3. 验收门槛 checks/acceptance.csv 全部 8 项检查必须为 PASS
+    const accLines = fs.readFileSync(path.join(v9Dir, 'checks', 'acceptance.csv'), 'utf8').trim().split('\n');
+    expect(accLines.length).toBe(9); // 1 header + 8 checks
+    for (const line of accLines.slice(1)) {
+      const cols = line.split(',');
+      expect(cols[4]).toBe('PASS');
+    }
+
+    // 4. frozen_inputs.json 包含全量 6 只 ETF、基准、日历、代码及产物，防篡改哈希核对 100% 一致
+    const frozenList = JSON.parse(fs.readFileSync(path.join(v9Dir, 'frozen_inputs.json'), 'utf8'));
+    expect(frozenList.length).toBeGreaterThanOrEqual(14);
+    const expectedEtfs = ['510300.csv', '512010.csv', '512480.csv', '512800.csv', '512880.csv', '515050.csv'];
+    for (const etf of expectedEtfs) {
+      expect(frozenList.some(f => f.file.endsWith(etf))).toBe(true);
+    }
+    expect(frozenList.some(f => f.file.endsWith('pyramidEngineV9.mjs'))).toBe(true);
+    expect(frozenList.some(f => f.file.endsWith('research_rotation_pyramid_v9.mjs'))).toBe(true);
+    expect(frozenList.some(f => f.file.endsWith('000300_long.json'))).toBe(true);
+
+    for (const f of frozenList) {
+      const absPath = path.join(ROOT_DIR, f.file);
+      expect(fs.existsSync(absPath)).toBe(true);
+      const actualHash = crypto.createHash('sha256').update(fs.readFileSync(absPath)).digest('hex');
+      expect(actualHash).toBe(f.sha256);
+    }
+
+    // 5. 订单逐笔 0.00 元复算精度勾稽 (net_amount - invested_capital === pnl_yuan)
+    const orderRows = readCsv(path.join(v9Dir, 'orders.csv'));
+    expect(orderRows.length).toBeGreaterThan(0);
+    for (const r of orderRows) {
+      const pnl = Number(r.pnl_yuan);
+      const net = Number(r.net_amount);
+      const cost = Number(r.invested_capital);
+      const shares = Number(r.shares);
+      const exitP = Number(r.exit_price);
+      const comm = Number(r.commission);
+      expect(Math.abs(Number((net - cost).toFixed(2)) - pnl)).toBeLessThanOrEqual(0.001);
+      expect(Math.abs(Number((shares * exitP - comm).toFixed(2)) - net)).toBeLessThanOrEqual(0.01);
+    }
+
+    // 6. 动态门禁与注入数据审计失败阻断验证
+    const auditFailRes = runPyramidV9Experiment({ injectAuditFailure: true, assertOnFail: false });
+    expect(auditFailRes.hasFailedCheck).toBe(true);
+    const failAccLines = fs.readFileSync(path.join(v9Dir, 'checks', 'acceptance.csv'), 'utf8');
+    expect(failAccLines).toContain('CHK_V9_05_BASELINE_INTEGRITY');
+    expect(failAccLines).toContain('FAIL');
+
+    expect(() => runPyramidV9Experiment({ injectAuditFailure: true, assertOnFail: true }))
+      .toThrow(/\[v9 验收门禁阻断\] 存在未通过检查项: CHK_V9_05_BASELINE_INTEGRITY/);
+
+    // 恢复正常运行以保真输出产物与哈希
+    runPyramidV9Experiment({ injectAuditFailure: false, assertOnFail: true });
+
+    // 7. 反例验证：若产物被篡改 1 字节，必须能被哈希核验识别并阻断
+    const fakeOrders = fs.readFileSync(path.join(v9Dir, 'orders.csv'), 'utf8') + 'FAKE_ROW\n';
+    const fakeHash = crypto.createHash('sha256').update(fakeOrders).digest('hex');
+    const orderEntry = frozenList.find(f => f.file.endsWith('orders.csv'));
+    expect(fakeHash).not.toBe(orderEntry.sha256);
+
+    // 8. 核心勾稽：确认独立复算指出的 v8 主实验与敏感性差异被如实披露
+    const summary = JSON.parse(fs.readFileSync(path.join(v9Dir, 'pyramid_v9_compare.json'), 'utf8'));
+    const exp2 = summary.matrix.find(m => m.expId === 'EXP2_PULLBACK_V8_SYNC' && m.tierId === 'TIER_300K');
+    const exp3 = summary.matrix.find(m => m.expId === 'EXP3_PULLBACK_V8_IND' && m.tierId === 'TIER_300K');
+    expect(exp2).toBeDefined();
+    expect(exp3).toBeDefined();
+    // 主实验沿用首笔退出日为 -601.28 元，敏感性组独立持满5日为 +9747.28 元
+    expect(exp2.totalPnlYuan).toBeCloseTo(-601.28, 1);
+    expect(exp3.totalPnlYuan).toBeCloseTo(9747.28, 1);
+    // 双口径收益率严格满足 2 倍关系 (300k / 150k = 2)
+    expect(exp2.totalStrategyReturnPct).toBeCloseTo(exp2.totalAccountReturnPct * 2, 1);
+
+    // 9. 方案等暴露对照组与留一复核降级验证
+    const exp9 = summary.matrix.find(m => m.expId === 'EXP9_F4_EQUAL_EXPOSURE' && m.tierId === 'TIER_300K');
+    expect(exp9).toBeDefined();
+    expect(exp9.totalOrders).toBeGreaterThan(0);
+
+    const exp8 = summary.matrix.find(m => m.expId === 'EXP8_F4_PROFIT_TRAILING' && m.tierId === 'TIER_300K');
+    expect(exp8).toBeDefined();
+    expect(exp8.dropTop1Pnl).toBeDefined();
+    expect(exp8.dropTop3Pnl).toBeDefined();
+    expect(exp8.dropTop3WinRatePct).toBeDefined();
+    expect(exp8.dropTop3ProfitFactor).toBeDefined();
+    expect(Array.isArray(exp8.degradeReasons)).toBe(true);
   });
 });

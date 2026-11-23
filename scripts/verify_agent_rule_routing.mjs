@@ -96,7 +96,7 @@ check('关键业务未放行状态保留', () => {
   for (const term of ['BLOCKED_AT_G0', 'PENDING_FORMAL', 'liveTradingAuthorized=false', '视觉整改', '月初自然生成待验', '永不归档']) assert.ok(content['PROJECT_MEMORY.md'].includes(term), term);
 });
 check('合并Git授权保留日期、范围与例外', () => {
-  for (const term of ['2026-10-15、10-20、11-05合并', '仅讨论或否定不触发', 'origin/main', '当前／跟踪分支', '有缺失或冲突才澄清', '不纳入无关', '至用户撤回或调整']) assert.ok(content['docs/记忆/记忆_用户偏好.md'].includes(term), term);
+  for (const term of ['2026-10-15、10-20、11-05、11-20合并', '仅讨论或否定不触发', 'origin/main', '当前／跟踪分支', '有缺失或冲突才澄清', '不纳入无关', '至用户撤回或调整']) assert.ok(content['docs/记忆/记忆_用户偏好.md'].includes(term), term);
 });
 check('接入说明指向唯一控制规范与历史分卷', () => {
   const instructions = read('agentflow/INTEGRATE.md');
