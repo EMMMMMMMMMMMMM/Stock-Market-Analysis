@@ -284,11 +284,17 @@ export function reconcileMarketPilotClose(options = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const res = reconcileMarketPilotClose();
+    const dateArg = process.argv.slice(2).find((a) => a.startsWith('--date='));
+    const tradeDate = dateArg ? dateArg.slice('--date='.length) : undefined;
+    const res = reconcileMarketPilotClose({ tradeDate });
     console.log('[收盘全量对拍完成]', {
+      tradeDate: res.meta.tradeDate,
       reconciliationPassed: res.meta.reconciliationPassed,
       rawFilesScanned: res.meta.rawFilesScanned,
+      minuteRawRows: res.rawAndDbReconciliation.minuteBars.rawRows,
+      minuteDbRows: res.rawAndDbReconciliation.minuteBars.dbRows,
       minuteMatched: res.rawAndDbReconciliation.minuteBars.matched,
+      activeStocks: `${res.coverageAndGaps.activeRecordedStocks}/${res.coverageAndGaps.expectedDenominator}`,
       lunchViolations: res.boundaryAndIntegrity.lunchBoundaryViolationsCount,
       postCloseViolations: res.boundaryAndIntegrity.postCloseBoundaryViolationsCount,
       alertsCount: res.alerts.length,

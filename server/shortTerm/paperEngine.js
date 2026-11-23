@@ -45,6 +45,7 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
   const phase = options.phase || 'development';
   const enableMa20Filter = Boolean(options.enableMa20Filter);
   const stopLossPct = options.stopLossPct !== undefined && options.stopLossPct !== null ? Number(options.stopLossPct) : null;
+  const useRawExecutionPrice = Boolean(options.useRawExecutionPrice);
   const maxPerSector = Number(options.maxPerSector) || 0;
   const slippageBps = options.slippageBps !== undefined ? Number(options.slippageBps) : 15;
   const excludeSecurityIds = new Set(Array.isArray(options.excludeSecurityIds) ? options.excludeSecurityIds : []);
@@ -143,6 +144,17 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
       volRaw,
     });
   }
+  // 双轨价分离：开启后仅加载不复权(raw)轨撮合与估值，缺失严格拒单不回退 hfq
+  const rawBarsMap = new Map();
+  if (useRawExecutionPrice) {
+    const rawSql = `WITH r AS (SELECT instrument_id,trade_date,open_u,high_u,low_u,close_u,ROW_NUMBER() OVER (PARTITION BY instrument_id,trade_date ORDER BY CASE source_id WHEN 'eastmoney_daily_incremental' THEN 1 WHEN 'local_data15_daily_pilot' THEN 2 WHEN 'baostock_daily_pilot' THEN 3 ELSE 9 END,revision DESC) rn FROM md_daily_bar WHERE adjust_flag='raw' AND trade_date>=${sqlVal(startDate)} AND trade_date<=${sqlVal(endDate)}) SELECT instrument_id,trade_date,open_u,high_u,low_u,close_u FROM r WHERE rn=1;`;
+    for (const r of queryJson(marketDbPath, rawSql)) {
+      const [openU, highU, lowU, closeU] = [r.open_u, r.high_u, r.low_u, r.close_u].map((v) => Math.round(Number(v)));
+      if (!(openU > 0 && closeU > 0 && highU >= lowU && highU >= Math.max(openU, closeU) && lowU <= Math.min(openU, closeU))) continue;
+      if (!rawBarsMap.has(r.instrument_id)) rawBarsMap.set(r.instrument_id, new Map());
+      rawBarsMap.get(r.instrument_id).set(r.trade_date, { openU, highU, lowU, closeU });
+    }
+  }
 
   const existingRun = queryJson(stDbPath, `SELECT run_id FROM st_runs WHERE run_id = ${sqlVal(runId)};`);
   if (existingRun.length > 0) {
@@ -169,6 +181,7 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
     horizon,
     enableMa20Filter,
     stopLossPct,
+    useRawExecutionPrice,
     maxPerSector,
     slippageBps,
     excludeSecurityIds: Array.from(excludeSecurityIds),
@@ -198,8 +211,7 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
     for (let i = openLots.length - 1; i >= 0; i--) {
       const lot = openLots[i];
       lot.holdDays += 1;
-      const sBars = allBarsMap.get(lot.securityId) || [];
-      const todayBar = sBars.find((b) => b.tradeDate === today);
+      const todayBar = useRawExecutionPrice ? rawBarsMap.get(lot.securityId)?.get(today) : (allBarsMap.get(lot.securityId) || []).find((b) => b.tradeDate === today);
       if (!todayBar) continue;
       lot.lastPriceU = todayBar.closeU;
 
@@ -272,7 +284,9 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
           score = cur.volRaw;
         }
         if (matched) {
-          signals.push({ secId, name: stockNames.get(secId) || secId, boardName: boardMap.get(secId) || null, buyOpenU: nextBar.openU, score });
+          const execOpenU = useRawExecutionPrice ? rawBarsMap.get(secId)?.get(today)?.openU : nextBar.openU;
+          if (!(execOpenU > 0)) continue;
+          signals.push({ secId, name: stockNames.get(secId) || secId, boardName: boardMap.get(secId) || null, buyOpenU: execOpenU, score });
         }
       }
 
@@ -367,6 +381,7 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
     statisticsHash,
     enableMa20Filter: Boolean(enableMa20Filter),
     stopLossPct: stopLossPct !== undefined && stopLossPct !== null ? Number(stopLossPct) : null,
+    useRawExecutionPrice,
     totalTrades,
     winTrades,
     winRatePct,

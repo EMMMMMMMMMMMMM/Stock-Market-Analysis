@@ -173,6 +173,7 @@ export function ingestMarketPayload(dbPath, rawRootDir, payload) {
       receivedAt: payload.receivedAt,
       shape: payload.shape,
       granularitySeconds: payload.granularitySeconds,
+      ...(payload.availabilityBasis ? { availabilityBasis: payload.availabilityBasis } : {}),
     },
     fields: payload.fields,
     rows: payload.rows,

@@ -42,13 +42,17 @@ async function collectEodMarketSnapshot(stDbPath, marketDbPath, options = {}) {
 
   const targetDate = options.tradeDate || getShanghaiDateStr();
 
-  // 1. 检查当天后复权日线记录，若缺失或不足则自动触发增量拉取与断层回补
+  // 1. 检查当天后复权(hfq)与不复权(raw)双轨日线记录，任一不足则自动触发增量拉取与断层回补
   const countBefore = queryJson(
     marketDbPath,
     `SELECT COUNT(DISTINCT instrument_id) AS c FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)} AND adjust_flag = 'hfq';`,
   )[0]?.c || 0;
+  const countRawBefore = queryJson(
+    marketDbPath,
+    `SELECT COUNT(DISTINCT instrument_id) AS c FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)} AND adjust_flag = 'raw';`,
+  )[0]?.c || 0;
 
-  if ((countBefore < 120 || Boolean(options.forceFetch)) && options.autoFetch !== false) {
+  if ((countBefore < 120 || countRawBefore < 120 || Boolean(options.forceFetch)) && options.autoFetch !== false) {
     try {
       await ingestEodMarketData(marketDbPath, {
         tradeDate: targetDate,
@@ -60,14 +64,14 @@ async function collectEodMarketSnapshot(stDbPath, marketDbPath, options = {}) {
     }
   }
 
-  // 2. 盘后日线与公告健康核验
+  // 2. 盘后日线与公告健康核验（以 hfq 轨为准避免双轨重复累加）
   const barStats = queryJson(
     marketDbPath,
     `SELECT COUNT(DISTINCT instrument_id) AS total_stocks,
             SUM(CASE WHEN close_u > open_u THEN 1 ELSE 0 END) AS up_stocks,
             SUM(CASE WHEN close_u < open_u THEN 1 ELSE 0 END) AS down_stocks,
             SUM(CASE WHEN trade_status = '1' THEN 1 ELSE 0 END) AS active_stocks
-     FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)};`,
+     FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)} AND adjust_flag = 'hfq';`,
   )[0];
 
   const eventStats = queryJson(

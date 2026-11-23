@@ -1,9 +1,9 @@
 /**
  * 短线盘后真实数据增量拉取与入库服务（CommonJS）
  * 严格职责：
- * 1. 每日 20:00 截断前或按需增量拉取当天沪深主板股票最新未复权日线与公告；
+ * 1. 每日 20:00 截断前或按需增量拉取沪深主板股票最新后复权(hfq)与不复权(raw)日线及公告；
  * 2. 对接东财官方公开 K 线与披露接口，并发受控（限速防频繁、超时与重试保护）；
- * 3. 严格遵循数据源契约入库至 market_local_pilot.db 的 md_daily_bar 与 md_event；
+ * 3. 严格遵循数据源契约入库至 market_local_pilot.db 的 md_daily_bar（双轨 hfq+raw）与 md_event；
  * 4. 写入 md_capture 不可变凭据，保持基线数据 100% 零篡改；
  * 5. 纯中文注释，单文件代码行数严格控制在 400 行以内。
  */
@@ -17,20 +17,13 @@ function sha256(str) {
   return crypto.createHash('sha256').update(String(str)).digest('hex');
 }
 
-/**
- * 格式化获取当前上海时区日期字符串 (YYYY-MM-DD)
- */
+/** 格式化获取当前上海时区日期字符串 (YYYY-MM-DD) */
 function getShanghaiDateStr() {
   const sDate = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
   return `${sDate.getFullYear()}-${String(sDate.getMonth() + 1).padStart(2, '0')}-${String(sDate.getDate()).padStart(2, '0')}`;
 }
 
-/**
- * 从本地已证缓存目录读取后复权日线（涵盖银行、消费零售、科技芯片三大行业）
- * @param {string} code 股票代码（如 601398）
- * @param {string} rootDir 根目录路径
- * @returns {string[]} 格式化的 kline 行数组 ("YYYY-MM-DD,open,close,high,low,volumeLots,amountYuan")
- */
+/** 从本地已证缓存目录读取后复权日线（涵盖银行、消费零售、科技芯片三大行业） */
 function loadLocalCachedKlines(code, rootDir = process.cwd()) {
   const cacheBase = path.join(rootDir, 'backtest', 'output_tech_research', 'online_daily_cache');
   for (const sector of ['bank', 'retail', 'tech']) {
@@ -48,23 +41,23 @@ function loadLocalCachedKlines(code, rootDir = process.cwd()) {
 }
 
 /**
- * 单标的拉取东财后复权日线 K 线（fqt=2，带随机微抖动、动态指数退避与防封限流保护）
+ * 单标的拉取东财日线 K 线（fqt=2 后复权 / fqt=0 不复权，带随机微抖动、动态指数退避与防封限流保护）
  */
-async function fetchEastmoneyKline(secid, lmt = 60, begDate = '20260901', maxRetries = 3) {
-  const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57&klt=101&fqt=2&beg=${begDate}&end=20500101&lmt=${lmt}`;
+async function fetchEastmoneyKline(secid, lmt = 60, begDate = '20260901', maxRetries = 2, fqt = 2) {
+  const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57&klt=101&fqt=${fqt}&beg=${begDate}&end=20500101&lmt=${lmt}`;
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const jitter = Math.floor(Math.random() * 80) + 40;
+      const jitter = Math.floor(Math.random() * 60) + 30;
       await new Promise((r) => setTimeout(r, jitter));
       const resp = await fetch(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           Referer: 'https://quote.eastmoney.com/',
         },
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(4500),
       });
       if (resp.status === 429) {
-        await new Promise((r) => setTimeout(r, 1000 * attempt));
+        await new Promise((r) => setTimeout(r, 800 * attempt));
         throw new Error('HTTP 429 访问受限');
       }
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -72,15 +65,24 @@ async function fetchEastmoneyKline(secid, lmt = 60, begDate = '20260901', maxRet
       return json?.data?.klines || [];
     } catch (err) {
       if (attempt === maxRetries) throw err;
-      await new Promise((r) => setTimeout(r, 400 * attempt));
+      await new Promise((r) => setTimeout(r, 300 * attempt));
     }
   }
   return [];
 }
 
-/**
- * 单标的拉取东财最新公司公告
- */
+/** 腾讯公开不复权日线备源（东财限流或超时时仅用于补充真实 raw 日线） */
+async function fetchTencentRawDailyKline(exchange, code, lmt = 60, minDate = '2026-09-01', targetDate = '2026-12-31') {
+  const sym = `${exchange === 'SH' ? 'sh' : 'sz'}${code}`;
+  const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},day,${minDate},${targetDate},${lmt},`;
+  const resp = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(5000) });
+  if (!resp.ok) return [];
+  const json = await resp.json();
+  const arr = json?.data?.[sym]?.day || [];
+  return arr.filter((r) => Array.isArray(r) && r.length >= 6).map((r) => `${r[0]},${r[1]},${r[2]},${r[3]},${r[4]},${Math.round(Number(r[5] || 0))},0`);
+}
+
+/** 单标的拉取东财最新公司公告 */
 async function fetchEastmoneyAnnouncements(code, limit = 5) {
   const url = `https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=${limit}&page_index=1&ann_type=A&client_source=web&stock_list=${code}`;
   const resp = await fetch(url, {
@@ -97,9 +99,7 @@ async function fetchEastmoneyAnnouncements(code, limit = 5) {
   })).filter((item) => item.artCode && item.title && item.noticeDate);
 }
 
-/**
- * 并发分片执行异步任务（默认降速为低并发 2，防止触发 WAF 封控）
- */
+/** 并发分片执行异步任务（默认降速为低并发 2，防止触发 WAF 封控） */
 async function runInConcurrency(tasks, limit = 2) {
   const results = [];
   const executing = new Set();
@@ -116,8 +116,36 @@ async function runInConcurrency(tasks, limit = 2) {
   return Promise.allSettled(results);
 }
 
+/** 解析单批 K 线行并生成 md_daily_bar SQL 语句 */
+function appendDailyBarStmts(barStmts, klines, { instrumentId, sourceId, adjustFlag, minDate, targetDate, nowMs, capId }) {
+  let count = 0;
+  for (const line of klines) {
+    const parts = line.split(',');
+    if (parts.length < 7) continue;
+    const [d, open, close, high, low, volLots, amtYuan] = parts;
+    if (d < minDate || d > targetDate) continue;
+
+    const openU = Math.round(Number(open) * 10000);
+    const closeU = Math.round(Number(close) * 10000);
+    const highU = Math.round(Number(high) * 10000);
+    const lowU = Math.round(Number(low) * 10000);
+    const vol = Math.round(Number(volLots));
+    const amtU = Math.round(Number(amtYuan) * 100);
+
+    if (!(openU > 0 && closeU > 0 && highU >= lowU && highU >= Math.max(openU, closeU) && lowU <= Math.min(openU, closeU))) continue;
+    if (Math.abs(closeU - openU) / openU > 0.22) continue;
+
+    barStmts.push(`
+      INSERT OR REPLACE INTO md_daily_bar (instrument_id, trade_date, source_id, adjust_flag, revision, open_u, high_u, low_u, close_u, preclose_u, volume_raw, volume_unit, amount_u, amount_unit, trade_status, is_st, first_seen_at, available_at, finalized_at, capture_id)
+      VALUES (${sqlVal(instrumentId)}, ${sqlVal(d)}, ${sqlVal(sourceId)}, ${sqlVal(adjustFlag)}, 1, ${openU}, ${highU}, ${lowU}, ${closeU}, NULL, ${vol}, 'lot_100shares', ${amtU}, 'CNY', '1', 0, ${nowMs}, ${nowMs}, ${nowMs}, ${sqlVal(capId)});
+    `);
+    count++;
+  }
+  return count;
+}
+
 /**
- * 执行盘后行情与公告增量拉取任务
+ * 执行盘后行情（双轨 hfq + raw）与公告增量拉取任务
  * @param {string} marketDbPath 隔离市场库路径
  * @param {object} options 控制选项
  */
@@ -129,29 +157,34 @@ async function ingestEodMarketData(marketDbPath, options = {}) {
   const targetDate = options.tradeDate || getShanghaiDateStr();
   const nowMs = Date.now();
   const sourceId = 'eastmoney_daily_incremental';
-
   const backfillLimit = Math.max(3, Number(options.backfillLimit) || 60);
   const minDate = options.minDate || '2026-09-01';
+  const includeRaw = options.includeRaw !== false;
 
-  // 1. 确保数据源在 md_source 中登记（后复权口径）
+  // 1. 确保数据源在 md_source 中登记
   execSql(marketDbPath, `
     INSERT OR IGNORE INTO md_source (source_id, provider, feed, granularity, shape, clock_semantics, volume_unit)
-    VALUES (${sqlVal(sourceId)}, 'eastmoney', 'push2his_klt101_hfq', '1d', 'daily_bar', 'shanghai_trade_date', 'lot_100shares');
+    VALUES (${sqlVal(sourceId)}, 'eastmoney', 'push2his_klt101_hfq_raw', '1d', 'daily_bar', 'shanghai_trade_date', 'lot_100shares');
   `);
 
-  // 2. 检查当天是否已有充足后复权记录（>= 120 只则视为当日已就绪）
-  const existingCount = queryJson(
+  // 2. 检查当天是否已有充足后复权与不复权记录（>= 120 只视为当日已就绪）
+  const existingHfqCount = queryJson(
     marketDbPath,
     `SELECT COUNT(DISTINCT instrument_id) AS c FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)} AND adjust_flag = 'hfq';`,
   )[0]?.c || 0;
+  const existingRawCount = queryJson(
+    marketDbPath,
+    `SELECT COUNT(DISTINCT instrument_id) AS c FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)} AND adjust_flag = 'raw';`,
+  )[0]?.c || 0;
 
-  if (existingCount >= 120 && !options.force) {
+  if (existingHfqCount >= 120 && (!includeRaw || existingRawCount >= 120) && !options.force) {
     return {
       ok: true,
       alreadyUpToDate: true,
       tradeDate: targetDate,
-      existingStocks: existingCount,
-      message: `交易日 ${targetDate} 已存在 ${existingCount} 只标的后复权日线，无需重复拉取`,
+      existingStocks: existingHfqCount,
+      existingRawStocks: existingRawCount,
+      message: `交易日 ${targetDate} 已存在 hfq(${existingHfqCount}只) 与 raw(${existingRawCount}只) 日线，无需重复拉取`,
     };
   }
 
@@ -160,64 +193,64 @@ async function ingestEodMarketData(marketDbPath, options = {}) {
     marketDbPath,
     `SELECT instrument_id, exchange, code, name FROM md_instrument WHERE asset_type = 'stock' ORDER BY instrument_id ASC;`,
   );
-
   if (stocks.length === 0) {
     throw new Error('试点库 md_instrument 表无有效股票标的');
   }
 
-  console.log(`[增量拉取] 准备为 ${stocks.length} 只标的拉取至 ${targetDate} 的后复权盘后数据（窗口 ${backfillLimit} 日）...`);
+  console.log(`[增量拉取] 准备为 ${stocks.length} 只标的拉取至 ${targetDate} 的双轨(hfq+raw)盘后日线（窗口 ${backfillLimit} 日）...`);
 
   const barStmts = [];
   const eventStmts = [];
-  let successfulBars = 0;
+  let successfulHfqBars = 0;
+  let successfulRawBars = 0;
   let successfulEvents = 0;
   let failedStocks = 0;
-
   const capId = `cap_eod_ingest_${targetDate.replace(/-/g, '')}`;
-
   const rootDir = process.cwd();
+
+  let doneCount = 0;
   const tasks = stocks.map((s) => async () => {
     const secid = `${s.exchange === 'SH' ? '1' : '0'}.${s.code}`;
-    let klines = [];
-    try {
-      klines = await fetchEastmoneyKline(secid, backfillLimit);
-    } catch {
-      klines = loadLocalCachedKlines(s.code, rootDir);
+    if (existingHfqCount < 120 || options.force) {
+      let hfqKlines = [];
+      try {
+        hfqKlines = await fetchEastmoneyKline(secid, backfillLimit, minDate.replace(/-/g, ''), 2, 2);
+      } catch {
+        hfqKlines = loadLocalCachedKlines(s.code, rootDir);
+      }
+      if (!hfqKlines || hfqKlines.length === 0) hfqKlines = loadLocalCachedKlines(s.code, rootDir);
+      if (hfqKlines && hfqKlines.length > 0) {
+        successfulHfqBars += appendDailyBarStmts(barStmts, hfqKlines, {
+          instrumentId: s.instrument_id, sourceId, adjustFlag: 'hfq', minDate, targetDate, nowMs, capId,
+        });
+      } else {
+        failedStocks++;
+      }
     }
-    if (!klines || klines.length === 0) {
-      klines = loadLocalCachedKlines(s.code, rootDir);
+
+    if (includeRaw && (existingRawCount < 120 || options.force)) {
+      let rawKlines = [];
+      try {
+        rawKlines = await fetchEastmoneyKline(secid, backfillLimit, minDate.replace(/-/g, ''), 2, 0);
+      } catch {
+        // 东财限流或超时时切换腾讯真实不复权备源
+      }
+      if (!rawKlines || rawKlines.length === 0) {
+        try { rawKlines = await fetchTencentRawDailyKline(s.exchange, s.code, backfillLimit, minDate, targetDate); } catch {}
+      }
+      if (rawKlines && rawKlines.length > 0) {
+        successfulRawBars += appendDailyBarStmts(barStmts, rawKlines, {
+          instrumentId: s.instrument_id, sourceId, adjustFlag: 'raw', minDate, targetDate, nowMs, capId,
+        });
+      }
     }
-    if (!klines || klines.length === 0) {
-      failedStocks++;
-      return;
-    }
-    for (const line of klines) {
-      // line: "YYYY-MM-DD,open,close,high,low,volumeLots,amountYuan"
-      const parts = line.split(',');
-      if (parts.length < 7) continue;
-      const [d, open, close, high, low, volLots, amtYuan] = parts;
-      if (d < minDate || d > targetDate) continue; // 自动回补断层并严格截断至目标交易日
-
-      const openU = Math.round(Number(open) * 10000);
-      const closeU = Math.round(Number(close) * 10000);
-      const highU = Math.round(Number(high) * 10000);
-      const lowU = Math.round(Number(low) * 10000);
-      const vol = Math.round(Number(volLots));
-      const amtU = Math.round(Number(amtYuan) * 100);
-
-      // 单日异常波动保护
-      if (!(openU > 0 && closeU > 0 && highU >= lowU && highU >= Math.max(openU, closeU) && lowU <= Math.min(openU, closeU))) continue;
-      if (Math.abs(closeU - openU) / openU > 0.22) continue;
-
-      barStmts.push(`
-        INSERT OR REPLACE INTO md_daily_bar (instrument_id, trade_date, source_id, adjust_flag, revision, open_u, high_u, low_u, close_u, preclose_u, volume_raw, volume_unit, amount_u, amount_unit, trade_status, is_st, first_seen_at, available_at, finalized_at, capture_id)
-        VALUES (${sqlVal(s.instrument_id)}, ${sqlVal(d)}, ${sqlVal(sourceId)}, 'hfq', 1, ${openU}, ${highU}, ${lowU}, ${closeU}, NULL, ${vol}, 'lot_100shares', ${amtU}, 'CNY', '1', 0, ${nowMs}, ${nowMs}, ${nowMs}, ${sqlVal(capId)});
-      `);
-      successfulBars++;
+    doneCount++;
+    if (doneCount % 50 === 0 || doneCount === stocks.length) {
+      console.log(`[增量拉取进度] ${doneCount}/${stocks.length} (hfq=${successfulHfqBars}, raw=${successfulRawBars})`);
     }
   });
 
-  await runInConcurrency(tasks, 2);
+  await runInConcurrency(tasks, 4);
 
   // 4. 为前 25 只代表性标的增量抓取最新公告
   const sampleStocks = stocks.slice(0, 25);
@@ -249,23 +282,29 @@ async function ingestEodMarketData(marketDbPath, options = {}) {
       ...eventStmts,
       'COMMIT;',
     ].join('\n');
-
     execSql(marketDbPath, allSql);
   }
 
-  const finalDayCount = queryJson(
+  const finalHfqCount = queryJson(
     marketDbPath,
-    `SELECT COUNT(DISTINCT instrument_id) AS c FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)};`,
+    `SELECT COUNT(DISTINCT instrument_id) AS c FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)} AND adjust_flag = 'hfq';`,
+  )[0]?.c || 0;
+  const finalRawCount = queryJson(
+    marketDbPath,
+    `SELECT COUNT(DISTINCT instrument_id) AS c FROM md_daily_bar WHERE trade_date = ${sqlVal(targetDate)} AND adjust_flag = 'raw';`,
   )[0]?.c || 0;
 
-  console.log(`[增量拉取完成] 目标交易日: ${targetDate}, 成功入库: ${successfulBars} 条K线 (${finalDayCount}只标的), ${successfulEvents} 条公告, 失败: ${failedStocks}`);
+  console.log(`[增量拉取完成] 目标交易日: ${targetDate}, 入库 hfq=${successfulHfqBars}条(${finalHfqCount}只) / raw=${successfulRawBars}条(${finalRawCount}只), 公告=${successfulEvents}条, 失败=${failedStocks}`);
 
   return {
     ok: true,
     tradeDate: targetDate,
-    insertedBars: successfulBars,
+    insertedBars: successfulHfqBars + successfulRawBars,
+    insertedHfqBars: successfulHfqBars,
+    insertedRawBars: successfulRawBars,
     insertedEvents: successfulEvents,
-    activeStocks: finalDayCount,
+    activeStocks: finalHfqCount,
+    activeRawStocks: finalRawCount,
     failedStocks,
   };
 }

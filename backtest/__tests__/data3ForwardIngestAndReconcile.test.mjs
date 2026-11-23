@@ -252,4 +252,87 @@ describe('DATA-3-02 / DATA-3-03 前向采集与收盘对拍闭环测试', () => 
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it('5. 真实多源解析器、东财失败自动降级腾讯及盘后不伪造 live_capture', async () => {
+    const {
+      parseEastmoney1mKlines,
+      parseTencent1mKlines,
+      resolveAvailabilityBasis,
+      fetchLive1mBarsForInstrument,
+    } = await import('../../server/market/liveMinuteFetcher.mjs');
+
+    const tradeDate = '2026-11-23';
+    const intradayRecv = Date.parse('2026-11-23T10:15:00+08:00');
+    const postCloseRecv = Date.parse('2026-11-23T17:30:00+08:00');
+    expect(resolveAvailabilityBasis(tradeDate, intradayRecv)).toBe('live_capture');
+    expect(resolveAvailabilityBasis(tradeDate, postCloseRecv)).toBe('historical_recovery');
+
+    const emRows = parseEastmoney1mKlines(
+      ['2026-11-20 15:00,6.10,6.12,6.13,6.09,1200,733200,0.32', '2026-11-23 09:35,6.15,6.18,6.19,6.14,2500,1542500,0.49'],
+      tradeDate, postCloseRecv,
+    );
+    expect(emRows.length).toBe(1);
+    expect(emRows[0].open).toBe(6.15);
+    expect(emRows[0].firstSeenAt).toBe(postCloseRecv);
+    expect(emRows[0].availabilityBasis).toBe('historical_recovery');
+
+    const txRows = parseTencent1mKlines(
+      [['202611201500', '6.10', '6.12', '6.13', '6.09', '1200.00'], ['202611230935', '6.15', '6.18', '6.19', '6.14', '2500.00']],
+      tradeDate, intradayRecv,
+    );
+    expect(txRows.length).toBe(1);
+    expect(txRows[0].volumeRaw).toBe(2500);
+    expect(txRows[0].availabilityBasis).toBe('live_capture');
+
+    const mockFetch = async (url) => (String(url).includes('eastmoney.com')
+      ? { ok: false, status: 502, json: async () => ({}) }
+      : { ok: true, status: 200, json: async () => ({ data: { sh601398: { m1: [['202611230935', '6.15', '6.18', '6.19', '6.14', '2500.00']] } } }) });
+
+    const res = await fetchLive1mBarsForInstrument({ code: '601398', exchange: 'SH' }, tradeDate, { fetchImpl: mockFetch, retries: 0 });
+    expect(res.ok).toBe(true);
+    expect(res.fallbackUsed).toBe(true);
+    expect(res.sourceContract.sourceId).toBe('tencent_1m_ohlcv');
+  });
+
+  it('6. live 模式通过真实 fetcher 落库并在收盘对拍中校验 historical_recovery 与行数一致', async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-data3-live-mode-'));
+    const dbPath = path.join(tempDir, 'market.db');
+    const rawDir = path.join(tempDir, 'raw');
+    const manifestPath = path.join(tempDir, 'manifest.json');
+    runMarketMigrations({ dbPath });
+
+    const tradeDate = '2026-11-23';
+    const postCloseRecv = Date.parse(`${tradeDate}T17:30:00+08:00`);
+    execSqlFile(dbPath, `INSERT INTO md_instrument (instrument_id, exchange, code, name, asset_type) VALUES ('SH.601398', 'SH', '601398', '工商银行', 'stock');`);
+
+    try {
+      freezeMarketPilotPool({ rootDir: tempDir, dbPath, outPath: manifestPath, targetTradeDate: tradeDate });
+      const { EASTMONEY_1M_CONTRACT } = await import('../../server/market/liveMinuteFetcher.mjs');
+      const fakeLiveFetcher = async (inst) => ({
+        ok: true, sourceContract: EASTMONEY_1M_CONTRACT, endpoint: 'eastmoney_klt1_live',
+        paramsHash: `eastmoney_${inst.code}_${tradeDate}_1m_live`, requestAt: postCloseRecv - 80,
+        receivedAt: postCloseRecv, latencyMs: 80, availabilityBasis: 'historical_recovery',
+        rows: [{
+          tradeDate, intervalStart: Date.parse(`${tradeDate}T09:34:00+08:00`), intervalEnd: Date.parse(`${tradeDate}T09:35:00+08:00`),
+          open: 6.15, high: 6.19, low: 6.14, close: 6.18, volumeRaw: 2500, volumeUnit: 'lots', amount: 1542500,
+          firstSeenAt: postCloseRecv, availableAt: postCloseRecv, availabilityBasis: 'historical_recovery',
+        }],
+      });
+
+      const colRes = await runForwardIntradayCollection({
+        rootDir: tempDir, dbPath, rawRootDir: rawDir, manifestPath, tradeDate,
+        mode: 'live', liveFetcher: fakeLiveFetcher, skipWriteReport: true,
+      });
+      expect(colRes.meta.mode).toBe('live');
+      expect(colRes.meta.availabilityBasisCounts.historical_recovery).toBe(1);
+
+      const recon = reconcileMarketPilotClose({ rootDir: tempDir, dbPath, rawRootDir: rawDir, manifestPath, tradeDate, skipWriteReport: true });
+      expect(recon.meta.reconciliationPassed).toBe(true);
+      expect(recon.rawAndDbReconciliation.minuteBars.rawRows).toBe(1);
+      expect(recon.rawAndDbReconciliation.minuteBars.dbRows).toBe(1);
+      expect(recon.alerts.some((a) => a.code === 'SYNTHETIC_FIRST_SEEN_TAMPERING')).toBe(false);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

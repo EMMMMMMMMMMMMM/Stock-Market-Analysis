@@ -1,20 +1,20 @@
 {
   "meta": {
-    "generatedAt": "2026-11-20T09:25:15.800Z",
-    "tradeDate": "2026-11-20",
+    "generatedAt": "2026-11-23T09:53:22.741Z",
+    "tradeDate": "2026-11-23",
     "reconciliationPassed": true,
     "dbPath": "/Users/guowei/Documents/trae work/Stock-Market-Analysis/server/data/market_pilot/market_local_pilot.db",
-    "rawFilesScanned": 3,
+    "rawFilesScanned": 213,
     "intraday1mExecutionReleased": false,
     "liveTradingAuthorized": false
   },
   "rawAndDbReconciliation": {
-    "rawFilesCount": 3,
-    "hashMatchedCaptures": 3,
+    "rawFilesCount": 213,
+    "hashMatchedCaptures": 213,
     "rawHashMismatchesCount": 0,
     "minuteBars": {
-      "rawRows": 720,
-      "dbRows": 720,
+      "rawRows": 51120,
+      "dbRows": 51120,
       "matched": true
     },
     "pricePoints": {
@@ -39,41 +39,13 @@
   },
   "coverageAndGaps": {
     "expectedDenominator": 214,
-    "activeRecordedStocks": 3,
-    "gapInstrumentsCount": 211,
+    "activeRecordedStocks": 213,
+    "gapInstrumentsCount": 1,
     "gapSample": [
       {
-        "instrumentId": "SH.600009",
-        "code": "600009",
-        "name": "上海机场",
-        "actualBars": 0,
-        "missingMinutes": 240
-      },
-      {
-        "instrumentId": "SH.600015",
-        "code": "600015",
-        "name": "华夏银行",
-        "actualBars": 0,
-        "missingMinutes": 240
-      },
-      {
-        "instrumentId": "SH.600016",
-        "code": "600016",
-        "name": "民生银行",
-        "actualBars": 0,
-        "missingMinutes": 240
-      },
-      {
-        "instrumentId": "SH.600028",
-        "code": "600028",
-        "name": "中国石化",
-        "actualBars": 0,
-        "missingMinutes": 240
-      },
-      {
-        "instrumentId": "SH.600030",
-        "code": "600030",
-        "name": "中信证券",
+        "instrumentId": "SH.600185",
+        "code": "600185",
+        "name": "珠免集团",
         "actualBars": 0,
         "missingMinutes": 240
       }
@@ -83,9 +55,9 @@
     {
       "level": "warn",
       "code": "INCOMPLETE_MINUTE_GRID_GAP",
-      "gapCount": 211,
+      "gapCount": 1,
       "denominator": 214,
-      "detail": "211/214 只标的存在分钟网格缺口"
+      "detail": "1/214 只标的存在分钟网格缺口"
     }
   ]
 }
