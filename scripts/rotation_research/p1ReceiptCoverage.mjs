@@ -43,6 +43,9 @@ function normalizeReceiptPages(raw) {
     ? raw.pages
     : (Array.isArray(raw?.response_pages) ? raw.response_pages : null);
 
+  const topRawPath = String(raw?.raw_response_path ?? raw?.rawResponsePath ?? raw?.response_meta?.raw_response_path ?? '').trim();
+  const topRawSha = String(raw?.raw_response_sha256 ?? raw?.rawResponseSha256 ?? raw?.response_meta?.raw_response_sha256 ?? '').trim();
+
   if (rawPages) {
     return rawPages.map((p, idx) => ({
       page: p.page != null ? Number(p.page) : (p.page_no != null ? Number(p.page_no) : (p.pageNo != null ? Number(p.pageNo) : idx + 1)),
@@ -51,6 +54,8 @@ function normalizeReceiptPages(raw) {
       isLastPage: p.is_last_page != null ? Boolean(p.is_last_page) : (p.isLastPage != null ? Boolean(p.isLastPage) : null),
       responsePath: String(p.response_path ?? p.responsePath ?? '').trim(),
       responseSha256: String(p.response_sha256 ?? p.responseSha256 ?? '').trim(),
+      rawResponsePath: String(p.raw_response_path ?? p.rawResponsePath ?? (rawPages.length === 1 ? topRawPath : '')).trim(),
+      rawResponseSha256: String(p.raw_response_sha256 ?? p.rawResponseSha256 ?? (rawPages.length === 1 ? topRawSha : '')).trim(),
       paginationEnd: String(p.pagination_end ?? p.paginationEnd ?? '').trim(),
       status: String(p.status ?? '').trim(),
     }));
@@ -65,6 +70,8 @@ function normalizeReceiptPages(raw) {
       isLastPage: raw?.is_last_page != null ? Boolean(raw.is_last_page) : true,
       responsePath: singlePath,
       responseSha256: String(raw?.response_sha256 ?? raw?.responseSha256 ?? '').trim(),
+      rawResponsePath: topRawPath,
+      rawResponseSha256: topRawSha,
       paginationEnd: String(raw?.pagination_end ?? raw?.paginationEnd ?? '').trim(),
       status: String(raw?.status ?? '').trim(),
     }];
@@ -151,6 +158,9 @@ export function normalizeQueryReceipts(qRows = []) {
       coveredWeeks: Array.isArray(q.covered_weeks ?? q.coveredWeeks) ? (q.covered_weeks ?? q.coveredWeeks) : [],
       fixtureMode: String(q.fixture_mode ?? q.fixtureMode ?? ''),
       isTestFixture: Boolean(q.is_test_fixture ?? q.isTestFixture ?? (q.fixture_mode || q.fixtureMode)),
+      isLiveCapture: Boolean(q.is_live_capture ?? q.isLiveCapture ?? (q.capture_mode === 'LIVE_COLLECTOR')),
+      rawResponsePath: String(q.raw_response_path ?? q.rawResponsePath ?? q.response_meta?.raw_response_path ?? '').trim(),
+      rawResponseSha256: String(q.raw_response_sha256 ?? q.rawResponseSha256 ?? q.response_meta?.raw_response_sha256 ?? '').trim(),
       responseSha256: String(q.response_sha256 ?? q.responseSha256 ?? ''),
       pages: normalizeReceiptPages(q),
       // 显式丢弃外部输入携带的任何 verification 状态，禁止从 JSON/对象/数组继承验证结果
@@ -284,6 +294,47 @@ export function verifyReceiptAgainstDisk(q, targetDir, { allowFixtures = false }
       return fail('SYNTHETIC_FIXTURE_REJECTED', '正式入口默认拒绝合成测试夹具响应体，必须由真实网络采集生成');
     }
 
+    // 校验原始服务端响应文件 (.raw) 的路径、存在性与 SHA256 哈希
+    const parsedRawPath = String(parsed.response_meta?.raw_response_path ?? parsed.raw_response_path ?? parsed.rawResponsePath ?? '').trim();
+    const parsedRawSha = String(parsed.response_meta?.raw_response_sha256 ?? parsed.raw_response_sha256 ?? parsed.rawResponseSha256 ?? '').trim();
+    const pageRawPath = String(p.rawResponsePath ?? '').trim();
+    const pageRawSha = String(p.rawResponseSha256 ?? '').trim();
+    const isLivePage = Boolean(q.isLiveCapture || parsed.is_live_capture || parsed.capture_mode === 'LIVE_COLLECTOR');
+
+    if (pageRawPath && parsedRawPath && pageRawPath.replace(/\\/g, '/') !== parsedRawPath.replace(/\\/g, '/')) {
+      return fail('RAW_RESPONSE_METADATA_MISMATCH', `第 ${p.page} 页原始响应路径(${pageRawPath})与包装体(${parsedRawPath})不一致`);
+    }
+    if (pageRawSha && parsedRawSha && pageRawSha.toLowerCase() !== parsedRawSha.toLowerCase()) {
+      return fail('RAW_RESPONSE_METADATA_MISMATCH', `第 ${p.page} 页原始响应哈希(${pageRawSha})与包装体(${parsedRawSha})不一致`);
+    }
+
+    const effectiveRawPath = (pageRawPath || parsedRawPath || (sortedPages.length === 1 ? String(q.rawResponsePath || '').trim() : '')).replace(/\\/g, '/');
+    const effectiveRawSha = (pageRawSha || parsedRawSha || (sortedPages.length === 1 ? String(q.rawResponseSha256 || '').trim() : '')).trim();
+
+    if (isLivePage || effectiveRawPath || effectiveRawSha) {
+      if (!effectiveRawPath) {
+        return fail('MISSING_RAW_RESPONSE_PATH', `第 ${p.page} 页真实采集缺少原始响应文件路径 raw_response_path`);
+      }
+      if (path.isAbsolute(effectiveRawPath)) {
+        return fail('INVALID_RAW_RESPONSE_PATH', `第 ${p.page} 页原始响应路径必须为相对路径: ${effectiveRawPath}`);
+      }
+      const fullRawPath = path.resolve(resolvedRoot, effectiveRawPath);
+      if (!fullRawPath.startsWith(resolvedRoot + path.sep)) {
+        return fail('INVALID_RAW_RESPONSE_PATH', `第 ${p.page} 页原始响应路径越界: ${effectiveRawPath}`);
+      }
+      if (!fs.existsSync(fullRawPath) || !fs.statSync(fullRawPath).isFile()) {
+        return fail('RAW_RESPONSE_FILE_NOT_FOUND', `第 ${p.page} 页原始响应文件不存在: ${effectiveRawPath}`);
+      }
+      if (!SHA256_RE.test(effectiveRawSha)) {
+        return fail('INVALID_RAW_HASH_FORMAT', `第 ${p.page} 页原始响应缺少合法 64 位 raw_response_sha256`);
+      }
+      const actualRawSha = sha256Hex(fs.readFileSync(fullRawPath));
+      if (actualRawSha.toLowerCase() !== effectiveRawSha.toLowerCase()) {
+        return fail('RAW_RESPONSE_HASH_MISMATCH', `第 ${p.page} 页原始响应文件 SHA256 冲突 (声明 ${effectiveRawSha}, 实际 ${actualRawSha})`);
+      }
+      verifiedResponsePaths.push(effectiveRawPath);
+    }
+
     // 校验响应内容中的来源、查询键、月份、请求参数、页码与游标链
     const respSource = String(parsed.source_id ?? parsed.sourceId ?? '');
     const respQueryId = String(parsed.query_id ?? parsed.queryId ?? '');
@@ -390,13 +441,31 @@ export function collectReceiptFrozenPaths(targetDir) {
   if (!fs.existsSync(receiptJsonPath)) return [];
 
   const relSet = new Set([receiptJsonRel]);
+  const addRel = (relPath) => {
+    const clean = String(relPath || '').trim().replace(/\\/g, '/');
+    if (clean && !path.isAbsolute(clean)) {
+      relSet.add(clean);
+    }
+  };
+
   const parsed = JSON.parse(fs.readFileSync(receiptJsonPath, 'utf8'));
   const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.receipts) ? parsed.receipts : []);
   const normalized = normalizeQueryReceipts(rawList);
   for (const q of normalized) {
+    addRel(q.rawResponsePath);
     for (const p of q.pages) {
+      addRel(p.responsePath);
+      addRel(p.rawResponsePath);
       if (p.responsePath && !path.isAbsolute(p.responsePath)) {
-        relSet.add(p.responsePath.replace(/\\/g, '/'));
+        const fullPagePath = path.join(targetDir, p.responsePath);
+        if (fs.existsSync(fullPagePath) && fs.statSync(fullPagePath).isFile()) {
+          try {
+            const pageObj = JSON.parse(fs.readFileSync(fullPagePath, 'utf8'));
+            addRel(pageObj?.response_meta?.raw_response_path ?? pageObj?.raw_response_path ?? pageObj?.rawResponsePath);
+          } catch {
+            // 忽略解析异常，由读盘校验阶段拦截
+          }
+        }
       }
     }
   }
@@ -576,16 +645,10 @@ export function generateCoverageFromReceipts(months, evRows, qRows = [], package
         continue;
       }
 
-      // 检查局部周覆盖：若仅局部周覆盖，严禁冒称整月完成
-      const hasPartialWeek = matched.some(q => q.coverageScope === 'PARTIAL_WEEK' || q.paginationStatus === 'PARTIAL_WEEK' || q.isFullMonth === false);
-      if (hasPartialWeek) {
-        covRows.push([ym, pkg, 'PARTIAL_WEEK', qCount, actualEvents.length, 'DETERMINISTIC_RULE']);
-        continue;
-      }
-
       const hasIncompletePages = matched.some(q =>
         q.paginationStatus === 'PAGINATION_INCOMPLETE' ||
         q.paginationStatus === 'PARTIAL_PAGES' ||
+        q.coverageScope === 'PARTIAL_PAGES' ||
         q.status === 'PAGINATION_INCOMPLETE' ||
         (q.pagesPlanned > 0 && q.pagesCompleted < q.pagesPlanned) ||
         q.verification?.reason === 'PAGINATION_INCOMPLETE' ||
@@ -596,6 +659,13 @@ export function generateCoverageFromReceipts(months, evRows, qRows = [], package
       if (hasIncompletePages) {
         const isSample = matched.some(q => q.status === 'SAMPLE_SUCCESS');
         covRows.push([ym, pkg, isSample ? 'SAMPLE_ONLY' : 'PAGINATION_INCOMPLETE', qCount, actualEvents.length, 'DETERMINISTIC_RULE']);
+        continue;
+      }
+
+      // 检查局部周覆盖：若仅局部周覆盖，严禁冒称整月完成
+      const hasPartialWeek = matched.some(q => q.coverageScope === 'PARTIAL_WEEK' || q.paginationStatus === 'PARTIAL_WEEK' || q.isFullMonth === false);
+      if (hasPartialWeek) {
+        covRows.push([ym, pkg, 'PARTIAL_WEEK', qCount, actualEvents.length, 'DETERMINISTIC_RULE']);
         continue;
       }
 
@@ -611,10 +681,24 @@ export function generateCoverageFromReceipts(months, evRows, qRows = [], package
         continue;
       }
 
-      // 任意回执存在响应哈希冲突或响应内容校验失败，禁止升级 COMPLETE
+      // 任意回执存在响应哈希冲突、原始响应缺失/篡改或响应内容校验失败，禁止升级 COMPLETE
       const hasInvalidResponse = matched.some(q =>
         q.verification && !q.verification.verified &&
-        ['RESPONSE_HASH_MISMATCH', 'RECEIPT_HASH_MISMATCH', 'RESPONSE_METADATA_MISMATCH', 'RECORD_KEY_MISMATCH', 'RECORD_COUNT_MISMATCH', 'RESPONSE_PARSE_ERROR', 'RESPONSE_RECORDS_INVALID'].includes(q.verification.reason)
+        [
+          'RESPONSE_HASH_MISMATCH',
+          'RECEIPT_HASH_MISMATCH',
+          'RAW_RESPONSE_HASH_MISMATCH',
+          'RAW_RESPONSE_FILE_NOT_FOUND',
+          'INVALID_RAW_HASH_FORMAT',
+          'INVALID_RAW_RESPONSE_PATH',
+          'RAW_RESPONSE_METADATA_MISMATCH',
+          'MISSING_RAW_RESPONSE_PATH',
+          'RESPONSE_METADATA_MISMATCH',
+          'RECORD_KEY_MISMATCH',
+          'RECORD_COUNT_MISMATCH',
+          'RESPONSE_PARSE_ERROR',
+          'RESPONSE_RECORDS_INVALID',
+        ].includes(q.verification.reason)
       );
       if (hasInvalidResponse) {
         covRows.push([ym, pkg, 'MISMATCH_UNRECONCILED', qCount, actualEvents.length, 'DETERMINISTIC_RULE']);
@@ -700,14 +784,10 @@ export function reconcileCoverageWithEvents(covRows, evRows, qRows = [], targetD
       throw new Error(`[P1 覆盖对账阻断] 接口采集失败，严禁标记 COMPLETE: ${c.ym} ${c.pkg}`);
     }
 
-    const hasPartialWeek = matchedReceipts.some(q => q.coverageScope === 'PARTIAL_WEEK' || q.paginationStatus === 'PARTIAL_WEEK' || q.isFullMonth === false);
-    if (hasPartialWeek && c.status === 'COMPLETE') {
-      throw new Error(`[P1 覆盖对账阻断] 仅局部周覆盖，严禁冒称整月 COMPLETE: ${c.ym} ${c.pkg}`);
-    }
-
     const hasIncompletePages = matchedReceipts.some(q =>
       q.paginationStatus === 'PAGINATION_INCOMPLETE' ||
       q.paginationStatus === 'PARTIAL_PAGES' ||
+      q.coverageScope === 'PARTIAL_PAGES' ||
       q.status === 'PAGINATION_INCOMPLETE' ||
       (q.pagesPlanned > 0 && q.pagesCompleted < q.pagesPlanned) ||
       q.verification?.reason === 'PAGINATION_INCOMPLETE' ||
@@ -717,6 +797,11 @@ export function reconcileCoverageWithEvents(covRows, evRows, qRows = [], targetD
     );
     if (hasIncompletePages && c.status === 'COMPLETE') {
       throw new Error(`[P1 覆盖对账阻断] 查询回执存在缺页/分页未完成，不可标记 COMPLETE: ${c.ym} ${c.pkg}`);
+    }
+
+    const hasPartialWeek = matchedReceipts.some(q => q.coverageScope === 'PARTIAL_WEEK' || q.paginationStatus === 'PARTIAL_WEEK' || q.isFullMonth === false);
+    if (hasPartialWeek && c.status === 'COMPLETE') {
+      throw new Error(`[P1 覆盖对账阻断] 仅局部周覆盖，严禁冒称整月 COMPLETE: ${c.ym} ${c.pkg}`);
     }
 
     if (c.status === 'COMPLETE') {

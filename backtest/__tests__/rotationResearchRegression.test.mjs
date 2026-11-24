@@ -19,10 +19,10 @@ import { validatePrerequisites, readCsv, runP5Pipeline, freezeInputManifest } fr
 import { simulateAccount, buildPermutedTimingConfirmation, buildOpportunities, loadEtfBars, auditEqualExposureMatching, buildDeterministicOppId, OPP_RULE_VERSION } from '../../scripts/run_rotation_research_p4.mjs';
 import { evaluateFactorIncrement, buildFactorDeltaCsv } from '../../scripts/run_rotation_research_p2_p3.mjs';
 import { attachObservationFactorsToOpps, evaluateTradableSingleFactor } from '../../scripts/rotation_research/p3TradableFactorEval.mjs';
-import { reconcileCoverageWithEvents, generateCoverageFromReceipts, buildEventsAndMappings, computeAggregateResponseSha256, loadPersistedQueryReceipts } from '../../scripts/run_rotation_research_p1.mjs';
+import { reconcileCoverageWithEvents, generateCoverageFromReceipts, buildEventsAndMappings, computeAggregateResponseSha256, loadPersistedQueryReceipts, collectReceiptFrozenPaths } from '../../scripts/run_rotation_research_p1.mjs';
 import { generateKeyWeekReceipts, KEY_POLICY_SPECS } from '../../scripts/rotation_research/generateKeyWeekReceipts.mjs';
 import { collectNewsQueryLive, persistQueryReceipts } from '../../scripts/rotation_research/p1NewsLiveCollector.mjs';
-import { simulatePyramidV9Core } from '../../scripts/rotation_research/pyramidEngineV9.mjs';
+import { simulatePyramidV9Core, auditV9EqualExposure } from '../../scripts/rotation_research/pyramidEngineV9.mjs';
 import { runPyramidV9Experiment } from '../research_rotation_pyramid_v9.mjs';
 
 const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v8';
@@ -2255,18 +2255,20 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
       expect(Math.abs(Number((shares * exitP - comm).toFixed(2)) - net)).toBeLessThanOrEqual(0.01);
     }
 
-    // 6. 动态门禁与注入数据审计失败阻断验证
+    // 6. 动态门禁与注入数据审计失败阻断验证（失败不得污染已发布验收包，诊断包隔离留存）
+    const pubAccBefore = fs.readFileSync(path.join(v9Dir, 'checks', 'acceptance.csv'), 'utf8');
     const auditFailRes = runPyramidV9Experiment({ injectAuditFailure: true, assertOnFail: false });
     expect(auditFailRes.hasFailedCheck).toBe(true);
-    const failAccLines = fs.readFileSync(path.join(v9Dir, 'checks', 'acceptance.csv'), 'utf8');
-    expect(failAccLines).toContain('CHK_V9_05_BASELINE_INTEGRITY');
-    expect(failAccLines).toContain('FAIL');
+    expect(auditFailRes.failedDiagnosticDir).toBeDefined();
+    const diagAccLines = fs.readFileSync(path.join(auditFailRes.failedDiagnosticDir, 'checks', 'acceptance.csv'), 'utf8');
+    expect(diagAccLines).toContain('CHK_V9_05_BASELINE_INTEGRITY');
+    expect(diagAccLines).toContain('FAIL');
+    expect(fs.readFileSync(path.join(v9Dir, 'checks', 'acceptance.csv'), 'utf8')).toBe(pubAccBefore);
 
     expect(() => runPyramidV9Experiment({ injectAuditFailure: true, assertOnFail: true }))
       .toThrow(/\[v9 验收门禁阻断\] 存在未通过检查项: CHK_V9_05_BASELINE_INTEGRITY/);
-
-    // 恢复正常运行以保真输出产物与哈希
-    runPyramidV9Experiment({ injectAuditFailure: false, assertOnFail: true });
+    expect(fs.readFileSync(path.join(v9Dir, 'checks', 'acceptance.csv'), 'utf8')).toBe(pubAccBefore);
+    safeRmDir(path.join(v9Dir, 'failed_runs'));
 
     // 7. 反例验证：若产物被篡改 1 字节，必须能被哈希核验识别并阻断
     const fakeOrders = fs.readFileSync(path.join(v9Dir, 'orders.csv'), 'utf8') + 'FAKE_ROW\n';
@@ -2298,5 +2300,390 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
     expect(exp8.dropTop3WinRatePct).toBeDefined();
     expect(exp8.dropTop3ProfitFactor).toBeDefined();
     expect(Array.isArray(exp8.degradeReasons)).toBe(true);
+  });
+
+  it('Regression 33: P1 记录解析严格失败、嵌套分页拦截与 .raw 原始响应读盘核验及冻结链', async () => {
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p1_strict_raw');
+    safeRmDir(sandboxDir);
+    fs.mkdirSync(sandboxDir, { recursive: true });
+
+    try {
+      // 1. 业务错误 JSON ({code:403, message:'denied'}) -> FAILED，严禁冒充零结果 COMPLETE
+      const errReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'Q_ERR_OBJ',
+        yearMonth: '2024-03',
+        url: 'https://example.invalid/err',
+        fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ code: 403, message: 'denied' }) }),
+      });
+      expect(errReceipt.status).toBe('FAILED');
+      expect(errReceipt.pagination_status).toBe('FAILED');
+      expect(generateCoverageFromReceipts(['2024-03'], [], [errReceipt], ['N1_POLICY'], sandboxDir)[0][2]).toBe('FAILED_INTERRUPTED');
+
+      // 2. 未知结构 JSON（缺少 records/items/data 数组）-> FAILED
+      const unknownReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'Q_UNKNOWN',
+        yearMonth: '2024-03',
+        url: 'https://example.invalid/unknown',
+        fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ ok: true, payload: 'unexpected' }) }),
+      });
+      expect(unknownReceipt.status).toBe('FAILED');
+      expect(unknownReceipt.pagination_status).toBe('FAILED');
+
+      // 3. recordParser 抛错 -> FAILED，严禁输出 SUCCESS_ZERO_RESULT
+      const throwReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'Q_PARSER_THROW',
+        yearMonth: '2024-03',
+        url: 'https://example.invalid/throw',
+        recordParser: () => { throw new Error('bad schema'); },
+        fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ records: [{ event_id: 'lost' }] }) }),
+      });
+      expect(throwReceipt.status).toBe('FAILED');
+      expect(throwReceipt.pagination_status).toBe('FAILED');
+      expect(generateCoverageFromReceipts(['2024-03'], [], [throwReceipt], ['N1_POLICY'], sandboxDir)[0][2]).toBe('FAILED_INTERRUPTED');
+
+      // 4. 嵌套分页 ({data:{items:[], has_more:true, next_cursor:'p2'}}) -> PAGINATION_INCOMPLETE
+      const nestedReceipt = await collectNewsQueryLive({
+        targetDir: sandboxDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'Q_NESTED_NEXT',
+        yearMonth: '2024-03',
+        url: 'https://example.invalid/nested',
+        recordParser: (b) => b.data.items,
+        fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: { items: [], has_more: true, next_cursor: 'p2' } }) }),
+      });
+      expect(nestedReceipt.pagination_status).toBe('PAGINATION_INCOMPLETE');
+      expect(nestedReceipt.is_full_month).toBe(false);
+      expect(generateCoverageFromReceipts(['2024-03'], [], [nestedReceipt], ['N1_POLICY'], sandboxDir)[0][2]).toBe('PAGINATION_INCOMPLETE');
+
+      // 4b. 分页布尔/数字/字符串及非法类型严格契约校验：未完分页与非法值均不得 COMPLETE
+      for (const [qid, body, expStatus, expPag, expCov] of [
+        ['Q_NUM_MORE', { records: [], has_more: 1 }, 'SUCCESS_ZERO_RESULT', 'PAGINATION_INCOMPLETE', 'PAGINATION_INCOMPLETE'],
+        ['Q_STR_MORE', { records: [], has_more: 'true' }, 'SUCCESS_ZERO_RESULT', 'PAGINATION_INCOMPLETE', 'PAGINATION_INCOMPLETE'],
+        ['Q_STR_LAST_FALSE', { records: [], is_last_page: 'false' }, 'SUCCESS_ZERO_RESULT', 'PAGINATION_INCOMPLETE', 'PAGINATION_INCOMPLETE'],
+        ['Q_NUM_LAST_ZERO', { records: [], is_last_page: 0 }, 'SUCCESS_ZERO_RESULT', 'PAGINATION_INCOMPLETE', 'PAGINATION_INCOMPLETE'],
+        ['Q_BAD_BOOL_STR', { records: [], has_more: 'maybe' }, 'FAILED', 'FAILED', 'FAILED_INTERRUPTED'],
+        ['Q_BAD_LAST_OBJ', { records: [], is_last_page: {} }, 'FAILED', 'FAILED', 'FAILED_INTERRUPTED'],
+        ['Q_BAD_TOTAL_PAGES', { records: [], total_pages: 'abc' }, 'FAILED', 'FAILED', 'FAILED_INTERRUPTED'],
+        ['Q_VALID_CONTRACT', { records: [], has_more: 0, is_last_page: 'true' }, 'SUCCESS_ZERO_RESULT', 'COMPLETE', 'COMPLETE'],
+      ]) {
+        const subDir = path.join(sandboxDir, qid.toLowerCase());
+        const rec = await collectNewsQueryLive({
+          targetDir: subDir,
+          sourceId: 'N1_POLICY',
+          queryId: qid,
+          yearMonth: '2024-03',
+          url: `https://example.invalid/${qid}`,
+          fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(body) }),
+        });
+        expect(rec.status).toBe(expStatus);
+        expect(rec.pagination_status).toBe(expPag);
+        expect(generateCoverageFromReceipts(['2024-03'], [], [rec], ['N1_POLICY'], subDir)[0][2]).toBe(expCov);
+      }
+
+      // 5. 正常空数组 -> COMPLETE，且 .raw 进入冻结清单；篡改或删除 .raw 1 字节立即阻断
+      const zeroDir = path.join(sandboxDir, 'zero_case');
+      const zeroReceipt = await collectNewsQueryLive({
+        targetDir: zeroDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'Q_ZERO_OK',
+        yearMonth: '2024-03',
+        url: 'https://example.invalid/zero',
+        fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ records: [], has_more: false }) }),
+      });
+      expect(zeroReceipt.status).toBe('SUCCESS_ZERO_RESULT');
+      expect(zeroReceipt.pagination_status).toBe('COMPLETE');
+      expect(generateCoverageFromReceipts(['2024-03'], [], [zeroReceipt], ['N1_POLICY'], zeroDir)[0][2]).toBe('COMPLETE');
+
+      persistQueryReceipts(zeroDir, [zeroReceipt]);
+      const frozenPaths = collectReceiptFrozenPaths(zeroDir);
+      expect(frozenPaths).toContain(zeroReceipt.raw_response_path);
+
+      // 篡改 .raw -> 必须降级为 MISMATCH_UNRECONCILED 且强标 COMPLETE 抛错
+      fs.writeFileSync(path.join(zeroDir, zeroReceipt.raw_response_path), 'TAMPERED', 'utf8');
+      expect(generateCoverageFromReceipts(['2024-03'], [], [zeroReceipt], ['N1_POLICY'], zeroDir)[0][2]).toBe('MISMATCH_UNRECONCILED');
+      expect(() => reconcileCoverageWithEvents([['2024-03', 'N1_POLICY', 'COMPLETE', 1, 0]], [], [zeroReceipt], zeroDir))
+        .toThrow(/RAW_RESPONSE_HASH_MISMATCH/);
+
+      // 删除 .raw -> 必须降级并阻断
+      fs.unlinkSync(path.join(zeroDir, zeroReceipt.raw_response_path));
+      expect(generateCoverageFromReceipts(['2024-03'], [], [zeroReceipt], ['N1_POLICY'], zeroDir)[0][2]).toBe('MISMATCH_UNRECONCILED');
+      expect(() => reconcileCoverageWithEvents([['2024-03', 'N1_POLICY', 'COMPLETE', 1, 0]], [], [zeroReceipt], zeroDir))
+        .toThrow(/RAW_RESPONSE_FILE_NOT_FOUND/);
+    } finally {
+      safeRmDir(sandboxDir);
+    }
+  });
+
+  it('Regression 34: v9 动态验收阻断、冻结清单前后防篡改、分档等暴露误差降级与动态报告同步', () => {
+    const sandboxRoot = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_v9_strict_sandbox');
+    const outSandbox = path.join(sandboxRoot, 'exp_v9');
+    const v8Sandbox = path.join(sandboxRoot, 'v8_inputs');
+    safeRmDir(sandboxRoot);
+    fs.mkdirSync(sandboxRoot, { recursive: true });
+    fs.cpSync(OUTPUT_DIR, v8Sandbox, { recursive: true });
+
+    try {
+      // 1. 初始化沙箱基线并验证全部传递依赖代码（含信号引擎与拆分模块）与审计基线均已冻结
+      const baseRes = runPyramidV9Experiment({ outDir: outSandbox, v8Dir: v8Sandbox, allowRebaseline: true });
+      expect(baseRes.hasFailedCheck).toBe(false);
+      const frozenBefore = fs.readFileSync(path.join(outSandbox, 'frozen_inputs.json'), 'utf8');
+      const frozenList = JSON.parse(frozenBefore);
+      for (const dep of [
+        'short_term_h2_engine.mjs',
+        'protected_hashes_baseline.json',
+        'v9FrozenAndRelease.mjs',
+        'v9AcceptanceAndReport.mjs',
+        'pyramidEngineV9.mjs',
+        'research_rotation_pyramid_v9.mjs',
+        'run_rotation_research_p4.mjs',
+        'p3TradableFactorEval.mjs',
+        'verify_data_foundation_p0.mjs',
+      ]) {
+        expect(frozenList.some(f => f.file.endsWith(dep))).toBe(true);
+      }
+
+      // 记录上一份有效验收包全部核心文件哈希与当前批次 runId
+      const publishedFiles = ['orders.csv', 'nav.csv', 'checks/acceptance.csv', 'pyramid_v9_compare.json', 'report.md', 'frozen_inputs.json', 'current_release.json'];
+      const publishedHashesBefore = new Map(publishedFiles.map(f => [f, getSha256(path.join(outSandbox, f))]));
+
+      // 2. 动态验收阻断：分别注入时序错误、6日期限错误、生产边界错误，均必须 FAIL 并阻断，且绝不污染已发布产物
+      expect(() => runPyramidV9Experiment({ outDir: outSandbox, v8Dir: v8Sandbox, injectLookaheadFailure: true, assertOnFail: true }))
+        .toThrow(/CHK_V9_01_NO_LOOKAHEAD/);
+      expect(() => runPyramidV9Experiment({ outDir: outSandbox, v8Dir: v8Sandbox, injectExpiryFailure: true, assertOnFail: true }))
+        .toThrow(/CHK_V9_02_EXIT_ALIGNMENT/);
+      expect(() => runPyramidV9Experiment({ outDir: outSandbox, v8Dir: v8Sandbox, isAdoptedInProduction: true, assertOnFail: true }))
+        .toThrow(/CHK_V9_08_PRODUCTION_BOUNDARY/);
+
+      // 验证 3 次失败抛错后，上一份有效验收包全部核心文件哈希 100% 不变，且失败诊断包已留存
+      for (const f of publishedFiles) {
+        expect(getSha256(path.join(outSandbox, f))).toBe(publishedHashesBefore.get(f));
+      }
+      const failedRunsDir = path.join(outSandbox, 'failed_runs');
+      expect(fs.existsSync(failedRunsDir)).toBe(true);
+      expect(fs.readdirSync(failedRunsDir).length).toBe(3);
+
+      // 2b. 发布各步骤注入 I/O 故障（移入不可变批次、创建临时链接、原子切换指针），始终保持完整旧批次且无暂存残留
+      const origRename = fs.renameSync;
+      const origSymlink = fs.symlinkSync;
+      const assertOldBatchIntact = () => {
+        for (const f of publishedFiles) {
+          expect(getSha256(path.join(outSandbox, f))).toBe(publishedHashesBefore.get(f));
+        }
+        const curSummary = JSON.parse(fs.readFileSync(path.join(outSandbox, 'pyramid_v9_compare.json'), 'utf8'));
+        const curReport = fs.readFileSync(path.join(outSandbox, 'report.md'), 'utf8');
+        const curMeta = JSON.parse(fs.readFileSync(path.join(outSandbox, 'current_release.json'), 'utf8'));
+        expect(curSummary.meta.runId).toBe(baseRes.meta.runId);
+        expect(curMeta.runId).toBe(baseRes.meta.runId);
+        expect(curReport).toContain(baseRes.meta.runId);
+        const leftovers = fs.readdirSync(outSandbox).filter(n => n.startsWith('.staging_') || n.startsWith('.current_'));
+        expect(leftovers.length).toBe(0);
+      };
+
+      try {
+        // 故障点 A：staging -> releases/<runId> 抛 EIO
+        fs.renameSync = (src, dst) => {
+          if (String(dst).includes(`${path.sep}releases${path.sep}`)) throw new Error('EIO injected staging-to-release failure');
+          return origRename(src, dst);
+        };
+        expect(() => runPyramidV9Experiment({ outDir: outSandbox, v8Dir: v8Sandbox, assertOnFail: true }))
+          .toThrow(/EIO injected staging-to-release failure/);
+        fs.renameSync = origRename;
+        assertOldBatchIntact();
+
+        // 故障点 B：创建 .current_*.tmp 符号链接抛 EIO
+        fs.symlinkSync = (target, linkPath) => {
+          if (String(linkPath).includes('.current_')) throw new Error('EIO injected symlink failure');
+          return origSymlink(target, linkPath);
+        };
+        expect(() => runPyramidV9Experiment({ outDir: outSandbox, v8Dir: v8Sandbox, assertOnFail: true }))
+          .toThrow(/EIO injected symlink failure/);
+        fs.symlinkSync = origSymlink;
+        assertOldBatchIntact();
+
+        // 故障点 C：单次原子切换 current 指针 renameSync 抛 EIO
+        fs.renameSync = (src, dst) => {
+          if (String(dst).endsWith(`${path.sep}current`)) throw new Error('EIO injected pointer-switch failure');
+          return origRename(src, dst);
+        };
+        expect(() => runPyramidV9Experiment({ outDir: outSandbox, v8Dir: v8Sandbox, assertOnFail: true }))
+          .toThrow(/EIO injected pointer-switch failure/);
+        fs.renameSync = origRename;
+        assertOldBatchIntact();
+      } finally {
+        fs.renameSync = origRename;
+        fs.symlinkSync = origSymlink;
+      }
+
+      // 重试正常执行：原子切换至完整新批次，summary、report、current_release 与 frozen_inputs 全部归属同一新 runId
+      const retryRes = runPyramidV9Experiment({ outDir: outSandbox, v8Dir: v8Sandbox, assertOnFail: true });
+      expect(retryRes.hasFailedCheck).toBe(false);
+      expect(retryRes.meta.runId).not.toBe(baseRes.meta.runId);
+      const retrySummary = JSON.parse(fs.readFileSync(path.join(outSandbox, 'pyramid_v9_compare.json'), 'utf8'));
+      const retryReport = fs.readFileSync(path.join(outSandbox, 'report.md'), 'utf8');
+      const retryMeta = JSON.parse(fs.readFileSync(path.join(outSandbox, 'current_release.json'), 'utf8'));
+      const retryFrozen = JSON.parse(fs.readFileSync(path.join(outSandbox, 'frozen_inputs.json'), 'utf8'));
+      expect(retrySummary.meta.runId).toBe(retryRes.meta.runId);
+      expect(retryMeta.runId).toBe(retryRes.meta.runId);
+      expect(retryReport).toContain(retryRes.meta.runId);
+      expect(retryFrozen.some(f => f.file.includes(`releases/${retryRes.meta.runId}/orders.csv`))).toBe(true);
+
+      // 3. 分档等暴露核验：三档均匹配 36 笔机会、禁止缺失回退、输出误差并自动降级、明确标注事后参照
+      for (const tier of ['TIER_300K', 'TIER_30K', 'TIER_30K_EXEMPT5']) {
+        const eqRow = baseRes.matrix.find(m => m.expId === 'EXP9_F4_EQUAL_EXPOSURE' && m.tierId === tier);
+        expect(eqRow.totalOrders).toBe(36);
+        expect(eqRow.isExPostReferenceOnly).toBe(true);
+        expect(eqRow.executableStrategy).toBe(false);
+        expect(eqRow.isDegraded).toBe(true);
+        expect(eqRow.degradeReasons).toContain('EQUAL_EXPOSURE_MISMATCH');
+        expect(eqRow.equalExposureAudit.matched).toBe(false);
+      }
+      expect(() => simulatePyramidV9Core({ opps: [], barLookup: new Map(), calendar: [], tierId: 'TIER_300K', config: { mode: 'EQUAL_EXPOSURE' } }))
+        .toThrow(/必须提供分档生成的 equalExposureMap/);
+
+      // 验证 auditV9EqualExposure 覆盖金额、持仓时间与机会集合不匹配
+      const refMock = { tierId: 'TIER_300K', closedOrders: [{ oppId: 'O1', investedCapital: 100000, heldDays: 5 }] };
+      const diffMock = { tierId: 'TIER_300K', closedOrders: [{ oppId: 'O2', investedCapital: 50000, heldDays: 3 }], equalExposureDiagnostics: { insufficientCashOpps: [] } };
+      const mockAudit = auditV9EqualExposure(refMock, diffMock);
+      expect(mockAudit.matched).toBe(false);
+      expect(mockAudit.failedCriteria).toContain('OPP_SET_MISMATCH');
+      expect(mockAudit.failedCriteria).toContain('CAPITAL_MISMATCH');
+      expect(mockAudit.failedCriteria).toContain('HELD_DAYS_MISMATCH');
+      expect(mockAudit.failedCriteria).toContain('CAPITAL_DAYS_MISMATCH');
+
+      // 4. 报告结论动态一致性：数字、比较方向与降级结论与矩阵一致，无写死旧值
+      const reportText = fs.readFileSync(path.join(outSandbox, 'report.md'), 'utf8');
+      expect(reportText).toContain('由 3.5% 升至 3.84%');
+      expect(reportText).toContain('+1.62%');
+      expect(reportText).toContain('事后信息参照，非可执行策略');
+      expect(reportText).not.toContain('4.07% 降至 3.84%');
+      expect(reportText).not.toContain('+9.01%');
+
+      // 5. 冻结清单防篡改：给 ETF 输入追加换行，必须拒绝沿用原实验身份且不覆写 frozen_inputs.json
+      const frozenBeforeTamper = fs.readFileSync(path.join(outSandbox, 'frozen_inputs.json'), 'utf8');
+      fs.appendFileSync(path.join(v8Sandbox, 'prices', 'etfs', '510300.csv'), '\n');
+      expect(() => runPyramidV9Experiment({ outDir: outSandbox, v8Dir: v8Sandbox, assertOnFail: true }))
+        .toThrow(/冻结输入阻断/);
+      const frozenAfter = fs.readFileSync(path.join(outSandbox, 'frozen_inputs.json'), 'utf8');
+      expect(frozenAfter).toBe(frozenBeforeTamper);
+    } finally {
+      safeRmDir(sandboxRoot);
+    }
+  });
+
+  it('Regression 35: v9 旧版普通文件目录首次迁移各链接创建/替换步骤故障注入（零丢失、零混批、重试一致）', () => {
+    const sandboxRoot = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_v9_legacy_migration');
+    const seedOut = path.join(sandboxRoot, 'seed_out');
+    const legacyOut = path.join(sandboxRoot, 'legacy_out');
+    const v8Sandbox = path.join(sandboxRoot, 'v8_inputs');
+    safeRmDir(sandboxRoot);
+    fs.mkdirSync(sandboxRoot, { recursive: true });
+    fs.cpSync(OUTPUT_DIR, v8Sandbox, { recursive: true });
+
+    try {
+      // 1. 生成一份真实完整的普通文件旧版验收包目录（无 current 链接、无 releases 目录）
+      const seedRes = runPyramidV9Experiment({ outDir: seedOut, v8Dir: v8Sandbox, allowRebaseline: true });
+      const seedReleaseDir = path.join(seedOut, 'releases', seedRes.meta.runId);
+      fs.mkdirSync(legacyOut, { recursive: true });
+      for (const name of ['orders.csv', 'orders_v9_profit_ride.csv', 'orders_v8_pullback_baseline.csv', 'orders_base_once.csv', 'nav.csv', 'nav_v9_profit_ride.csv', 'pyramid_v9_compare.json', 'report.md', 'frozen_inputs.json', 'checks']) {
+        fs.cpSync(path.join(seedReleaseDir, name), path.join(legacyOut, name), { recursive: true });
+      }
+
+      const legacyFiles = ['orders.csv', 'nav.csv', 'report.md', 'pyramid_v9_compare.json', 'frozen_inputs.json', 'checks/acceptance.csv'];
+      const legacyHashes = new Map(legacyFiles.map(f => [f, getSha256(path.join(legacyOut, f))]));
+
+      const assertLegacyIntact = () => {
+        for (const f of legacyFiles) {
+          const p = path.join(legacyOut, f);
+          expect(fs.existsSync(p)).toBe(true);
+          expect(getSha256(p)).toBe(legacyHashes.get(f));
+        }
+        const curSummary = JSON.parse(fs.readFileSync(path.join(legacyOut, 'pyramid_v9_compare.json'), 'utf8'));
+        const curReport = fs.readFileSync(path.join(legacyOut, 'report.md'), 'utf8');
+        expect(curSummary.meta.runId).toBe(seedRes.meta.runId);
+        expect(curReport).toContain(seedRes.meta.runId);
+        const leftovers = fs.readdirSync(legacyOut).filter(n => n.startsWith('.staging_') || n.startsWith('.link_') || n.startsWith('.backup_') || n.startsWith('.current_') || n.startsWith('.legacy_'));
+        expect(leftovers.length).toBe(0);
+      };
+
+      const origRename = fs.renameSync;
+      const origSymlink = fs.symlinkSync;
+      try {
+        // 故障点 1：创建 report.md 临时链接时注入 EIO
+        fs.symlinkSync = (target, linkPath) => {
+          if (String(linkPath).includes('.link_report.md_')) throw new Error('EIO injected link create report.md');
+          return origSymlink(target, linkPath);
+        };
+        expect(() => runPyramidV9Experiment({ outDir: legacyOut, v8Dir: v8Sandbox, assertOnFail: true }))
+          .toThrow(/EIO injected link create report\.md/);
+        fs.symlinkSync = origSymlink;
+        assertLegacyIntact();
+
+        // 故障点 2：原子替换 report.md 时注入 EIO
+        fs.renameSync = (src, dst) => {
+          if (String(dst).endsWith(`${path.sep}report.md`)) throw new Error('EIO injected link replace report.md');
+          return origRename(src, dst);
+        };
+        expect(() => runPyramidV9Experiment({ outDir: legacyOut, v8Dir: v8Sandbox, assertOnFail: true }))
+          .toThrow(/EIO injected link replace report\.md/);
+        fs.renameSync = origRename;
+        assertLegacyIntact();
+
+        // 故障点 3：创建 checks 目录临时链接时注入 EIO
+        fs.symlinkSync = (target, linkPath) => {
+          if (String(linkPath).includes('.link_checks_')) throw new Error('EIO injected link create checks');
+          return origSymlink(target, linkPath);
+        };
+        expect(() => runPyramidV9Experiment({ outDir: legacyOut, v8Dir: v8Sandbox, assertOnFail: true }))
+          .toThrow(/EIO injected link create checks/);
+        fs.symlinkSync = origSymlink;
+        assertLegacyIntact();
+
+        // 故障点 4：替换 checks 目录为符号链接时注入 EIO（验证自动回滚还原原 checks 目录）
+        fs.renameSync = (src, dst) => {
+          if (String(src).includes('.link_checks_') && String(dst).endsWith(`${path.sep}checks`)) {
+            throw new Error('EIO injected link replace checks');
+          }
+          return origRename(src, dst);
+        };
+        expect(() => runPyramidV9Experiment({ outDir: legacyOut, v8Dir: v8Sandbox, assertOnFail: true }))
+          .toThrow(/EIO injected link replace checks/);
+        fs.renameSync = origRename;
+        assertLegacyIntact();
+
+        // 故障点 5：全部兼容链接就绪后，切换新版 current 指针时注入 EIO
+        fs.renameSync = (src, dst) => {
+          if (String(dst).endsWith(`${path.sep}current`) && !path.basename(String(src)).includes('legacy_')) {
+            throw new Error('EIO injected switch to new release');
+          }
+          return origRename(src, dst);
+        };
+        expect(() => runPyramidV9Experiment({ outDir: legacyOut, v8Dir: v8Sandbox, assertOnFail: true }))
+          .toThrow(/EIO injected switch to new release/);
+        fs.renameSync = origRename;
+        assertLegacyIntact();
+      } finally {
+        fs.renameSync = origRename;
+        fs.symlinkSync = origSymlink;
+      }
+
+      // 最终重试：全部文件原子切换为同一新批次 runId
+      const finalRes = runPyramidV9Experiment({ outDir: legacyOut, v8Dir: v8Sandbox, assertOnFail: true });
+      expect(finalRes.hasFailedCheck).toBe(false);
+      expect(finalRes.meta.runId).not.toBe(seedRes.meta.runId);
+      const finalSummary = JSON.parse(fs.readFileSync(path.join(legacyOut, 'pyramid_v9_compare.json'), 'utf8'));
+      const finalReport = fs.readFileSync(path.join(legacyOut, 'report.md'), 'utf8');
+      const finalMeta = JSON.parse(fs.readFileSync(path.join(legacyOut, 'current_release.json'), 'utf8'));
+      expect(finalSummary.meta.runId).toBe(finalRes.meta.runId);
+      expect(finalMeta.runId).toBe(finalRes.meta.runId);
+      expect(finalReport).toContain(finalRes.meta.runId);
+    } finally {
+      safeRmDir(sandboxRoot);
+    }
   });
 });

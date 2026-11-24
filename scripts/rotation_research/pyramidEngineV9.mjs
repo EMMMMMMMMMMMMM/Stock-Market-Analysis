@@ -5,16 +5,105 @@
  * 1. 移动止损消除未来信息：前日收盘确认，次日开盘生效；当日高点绝不回流改变当日止损线；
  * 2. 退出期限严格对齐：主实验严格沿用首笔 T+5 到期退出，敏感性组独立持满 5 日；
  * 3. 收益双口径输出：明确区分策略占用收益 (以150k/15k单主线预算为分母) 与 账户总收益 (以300k/30k总本金为分母)；
- * 4. 期末权益保真：权益 = 现金 + 未平仓持仓市值；分开输出已实现盈亏与未实现浮盈，解决持仓误记为亏损问题；
- * 5. 代码严格控制在 400 行以内。
+ * 4. 期末权益保真：权益 = 现金 + 未平仓持仓市值；分开输出已实现盈亏与未实现浮盈；
+ * 5. 等暴露严格门禁：EQUAL_EXPOSURE 必须提供分档映射，禁止缺失静默回退，并提供匹配误差审计；
+ * 6. 代码严格控制在 400 行以内。
  */
 
 export const OOS_SPLIT_DATE = '2025-11-20';
 
 /**
+ * 审计主实验与等暴露参照组的暴露匹配误差（覆盖机会集合、投入金额、持仓时间与金额×天数）
+ * 注意：等暴露参照组依赖主实验事后成交结果构建，属于事后信息参照，不得作为可执行策略。
+ */
+export function auditV9EqualExposure(refRes, eqRes, { capitalTolPct = 0.01, capitalDaysTolPct = 0.02, heldDaysTol = 0 } = {}) {
+  const summarize = (orders) => {
+    const oppSet = new Set();
+    let investedCapital = 0;
+    let totalHeldDays = 0;
+    let capitalDays = 0;
+    for (const o of orders) {
+      oppSet.add(o.oppId);
+      investedCapital += o.investedCapital;
+      totalHeldDays += o.heldDays;
+      capitalDays += o.investedCapital * o.heldDays;
+    }
+    return {
+      oppSet,
+      oppCount: oppSet.size,
+      orderCount: orders.length,
+      investedCapital: Number(investedCapital.toFixed(2)),
+      totalHeldDays,
+      capitalDays: Number(capitalDays.toFixed(2)),
+    };
+  };
+
+  const ref = summarize(refRes.closedOrders || []);
+  const eq = summarize(eqRes.closedOrders || []);
+
+  const missingOppIds = [...ref.oppSet].filter((id) => !eq.oppSet.has(id));
+  const extraOppIds = [...eq.oppSet].filter((id) => !ref.oppSet.has(id));
+  const capitalDiffYuan = Number((eq.investedCapital - ref.investedCapital).toFixed(2));
+  const capitalDiffPct = ref.investedCapital > 0
+    ? Number((Math.abs(capitalDiffYuan) / ref.investedCapital).toFixed(4))
+    : (eq.investedCapital === 0 ? 0 : 1);
+  const heldDaysDiff = eq.totalHeldDays - ref.totalHeldDays;
+  const capitalDaysDiffYuanDays = Number((eq.capitalDays - ref.capitalDays).toFixed(2));
+  const capitalDaysDiffPct = ref.capitalDays > 0
+    ? Number((Math.abs(capitalDaysDiffYuanDays) / ref.capitalDays).toFixed(4))
+    : (eq.capitalDays === 0 ? 0 : 1);
+  const insufficientCashSkipCount = eqRes.equalExposureDiagnostics?.insufficientCashOpps?.length || 0;
+
+  const failedCriteria = [];
+  if (missingOppIds.length > 0 || extraOppIds.length > 0) failedCriteria.push('OPP_SET_MISMATCH');
+  if (capitalDiffPct > capitalTolPct) failedCriteria.push('CAPITAL_MISMATCH');
+  if (Math.abs(heldDaysDiff) > heldDaysTol) failedCriteria.push('HELD_DAYS_MISMATCH');
+  if (capitalDaysDiffPct > capitalDaysTolPct) failedCriteria.push('CAPITAL_DAYS_MISMATCH');
+  if (insufficientCashSkipCount > 0) failedCriteria.push('INSUFFICIENT_CASH_SKIP');
+
+  return {
+    tierId: eqRes.tierId,
+    isExPostReferenceOnly: true,
+    executableStrategy: false,
+    matched: failedCriteria.length === 0,
+    failedCriteria,
+    refMetrics: {
+      oppCount: ref.oppCount,
+      orderCount: ref.orderCount,
+      investedCapital: ref.investedCapital,
+      totalHeldDays: ref.totalHeldDays,
+      capitalDays: ref.capitalDays,
+    },
+    eqMetrics: {
+      oppCount: eq.oppCount,
+      orderCount: eq.orderCount,
+      investedCapital: eq.investedCapital,
+      totalHeldDays: eq.totalHeldDays,
+      capitalDays: eq.capitalDays,
+    },
+    diffs: {
+      missingOppCount: missingOppIds.length,
+      extraOppCount: extraOppIds.length,
+      missingOppIds,
+      extraOppIds,
+      capitalDiffYuan,
+      capitalDiffPct,
+      heldDaysDiff,
+      capitalDaysDiffYuanDays,
+      capitalDaysDiffPct,
+      insufficientCashSkipCount,
+    },
+  };
+}
+
+/**
  * v9 多方案分批模拟核心函数
  */
 export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, config }) {
+  if (config.mode === 'EQUAL_EXPOSURE' && !(config.equalExposureMap instanceof Map)) {
+    throw new Error('[v9 等暴露阻断] EQUAL_EXPOSURE 模式必须提供分档生成的 equalExposureMap，禁止静默回退默认预算');
+  }
+
   const is30k = tierId === 'TIER_30K' || tierId === 'TIER_30K_EXEMPT5';
   const initialCapital = is30k ? 30000 : 300000;
   const singleBudget = is30k ? 7500 : 75000;
@@ -24,12 +113,15 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
   const commissionRate = 0.00025;
   const slippage = 0.0015;
   const independentT5 = !!config.independentT5;
+  const holdExpiryDays = Number.isInteger(config.holdExpiryDays) && config.holdExpiryDays > 0 ? config.holdExpiryDays : 5;
 
   let cash = initialCapital;
   let pos = null;
   const closedOrders = [];
   const navHistory = [];
   let totalMinCommLoss = 0;
+  const missingMapOpps = [];
+  const insufficientCashOpps = [];
 
   const oppsByDate = new Map();
   for (const o of opps) {
@@ -41,31 +133,20 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
     const curDate = calendar[cIdx];
     const prevDate = cIdx > 0 ? calendar[cIdx - 1] : null;
 
-    // =========================================================================
     // 阶段 1：09:30 开盘撮合（Open）
-    // =========================================================================
-
-    // A) 检查已有持仓加仓
-    if (pos && !pos.addedSecond && config.mode !== 'BASE_ONCE') {
+    if (pos && !pos.addedSecond && config.mode !== 'BASE_ONCE' && config.mode !== 'EQUAL_EXPOSURE') {
       const t1 = pos.tranches[0];
       if (t1.heldDays === 1) {
         const stockBars = barLookup.get(pos.code);
         const prevBar = stockBars?.get(prevDate);
         const todayBar = stockBars?.get(curDate);
-        // 开盘防御硬门禁：不可跳空熔断或穿止损
         if (prevBar && todayBar && todayBar.open > pos.effectiveStopPrice && Math.abs(todayBar.open / prevBar.close - 1) <= 0.03) {
           let triggerAdd = false;
           if (config.mode === 'PULLBACK') {
-            // v8 回踩逻辑：昨日收盘在止损位与开盘成本*1.005之间
-            if (prevBar.close >= pos.effectiveStopPrice && prevBar.close <= pos.entryPrice * 1.005) {
-              triggerAdd = true;
-            }
+            if (prevBar.close >= pos.effectiveStopPrice && prevBar.close <= pos.entryPrice * 1.005) triggerAdd = true;
           } else if (config.mode === 'PROFIT_RIDE') {
-            // v9 顺势浮盈逻辑：昨日收盘已产生 >= profitThreshold 浮盈，且大于信号日最高价
             const threshold = config.profitThreshold || 0.015;
-            if (prevBar.close >= pos.entryPrice * (1 + threshold) && prevBar.close > pos.sigHigh) {
-              triggerAdd = true;
-            }
+            if (prevBar.close >= pos.entryPrice * (1 + threshold) && prevBar.close > pos.sigHigh) triggerAdd = true;
           }
 
           if (triggerAdd) {
@@ -79,12 +160,7 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
               pos.addedSecond = true;
               if (comm === 5.0 && gross * commissionRate < 5.0) totalMinCommLoss += (5.0 - gross * commissionRate);
               pos.tranches.push({
-                trancheId: 2,
-                entryDate: curDate,
-                entryPrice: addPrice,
-                shares: addShares,
-                totalCost: cost,
-                heldDays: 0,
+                trancheId: 2, entryDate: curDate, entryPrice: addPrice, shares: addShares, totalCost: cost, heldDays: 0,
               });
             }
           }
@@ -92,71 +168,61 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
       }
     }
 
-    // B) 开盘新标的买入
     if (!pos) {
       const dayOpps = oppsByDate.get(curDate) || [];
       for (const opp of dayOpps) {
         if (opp.rejectReason) continue;
         const entryPrice = opp.entryOpen * (1 + slippage);
         let oppBudget = baseBudget;
-        if (config.mode === 'EQUAL_EXPOSURE' && config.equalExposureMap) {
-          oppBudget = config.equalExposureMap.get(opp.oppId) || baseBudget;
+        if (config.mode === 'EQUAL_EXPOSURE') {
+          if (!config.equalExposureMap.has(opp.oppId)) {
+            missingMapOpps.push(opp.oppId);
+            continue;
+          }
+          oppBudget = Number(config.equalExposureMap.get(opp.oppId));
+          if (!Number.isFinite(oppBudget) || oppBudget <= 0) {
+            missingMapOpps.push(opp.oppId);
+            continue;
+          }
         }
         const shares = Math.floor(oppBudget / entryPrice / 100) * 100;
-        if (shares < 100) continue;
+        if (shares < 100) {
+          if (config.mode === 'EQUAL_EXPOSURE') insufficientCashOpps.push(opp.oppId);
+          continue;
+        }
         const gross = shares * entryPrice;
         const comm = Number(Math.max(minCommission, gross * commissionRate).toFixed(2));
         const totalCost = Number((gross + comm).toFixed(2));
-        if (cash < totalCost) continue;
+        if (cash < totalCost) {
+          if (config.mode === 'EQUAL_EXPOSURE') insufficientCashOpps.push(opp.oppId);
+          continue;
+        }
         cash -= totalCost;
         if (comm === 5.0 && gross * commissionRate < 5.0) totalMinCommLoss += (5.0 - gross * commissionRate);
-        
-        // 初始止损位（硬止损线）
+
         const stopPrice = Math.max(entryPrice - (config.hardStopAtr || 1.5) * opp.entryAtr, opp.sigLow);
         pos = {
-          oppId: opp.oppId,
-          code: opp.code,
-          entryDate: curDate,
-          entryPrice,
-          origStopPrice: stopPrice,
-          effectiveStopPrice: stopPrice, // 今日生效止损线（严格昨日确认）
-          nextDayStopPrice: stopPrice,   // 次日待生效止损线
-          sigHigh: opp.sigHigh,
-          sigLow: opp.sigLow,
-          primaryHeldDays: 0,
-          addedSecond: false,
-          maxHigh: entryPrice,
-          minLow: entryPrice,
-          lastValidClose: entryPrice,
-          tranches: [{
-            trancheId: 1,
-            entryDate: curDate,
-            entryPrice,
-            shares,
-            totalCost,
-            heldDays: 0,
-          }],
+          oppId: opp.oppId, code: opp.code, entryDate: curDate, entryPrice,
+          origStopPrice: stopPrice, effectiveStopPrice: stopPrice, nextDayStopPrice: stopPrice,
+          sigHigh: opp.sigHigh, sigLow: opp.sigLow, primaryHeldDays: 0, addedSecond: false,
+          maxHigh: entryPrice, minLow: entryPrice, lastValidClose: entryPrice,
+          tranches: [{ trancheId: 1, entryDate: curDate, entryPrice, shares, totalCost, heldDays: 0 }],
         };
         break;
       }
     }
 
-    // =========================================================================
-    // 阶段 2：盘中撮合与止损（Intraday）
-    // 严格使用开盘前已确定的 effectiveStopPrice，绝不用今日未发生的高点改当日止损！
-    // =========================================================================
+    // 阶段 2：盘中撮合与止损（严格使用开盘前已确定的 effectiveStopPrice）
     if (pos) {
       const todayBar = barLookup.get(pos.code)?.get(curDate);
       if (todayBar) {
         pos.maxHigh = Math.max(pos.maxHigh, todayBar.high);
         pos.minLow = Math.min(pos.minLow, todayBar.low);
 
-        // 检查今日盘中是否触及开盘已生效的止损线
         if (todayBar.low <= pos.effectiveStopPrice) {
           const sellable = pos.tranches.filter((t) => t.heldDays >= 1);
           const locked = pos.tranches.filter((t) => t.heldDays === 0);
           if (sellable.length > 0) {
-            // 跳空低开则按开盘价成交，否则按止损线成交
             const rawExit = todayBar.open < pos.effectiveStopPrice ? todayBar.open : pos.effectiveStopPrice;
             const exitPrice = rawExit * (1 - slippage);
             for (const t of sellable) {
@@ -166,29 +232,17 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
               const actualExitPrice = grossAmount / t.shares;
               cash += netAmount;
               if (commission === 5.0 && grossAmount * commissionRate < 5.0) totalMinCommLoss += (5.0 - grossAmount * commissionRate);
-              const mfePct = Number(((pos.maxHigh / t.entryPrice - 1) * 100).toFixed(2));
-              const maePct = Number(((pos.minLow / t.entryPrice - 1) * 100).toFixed(2));
-              const netRet = Number((netAmount / t.totalCost - 1).toFixed(4));
               closedOrders.push({
-                orderId: `ORD_${closedOrders.length + 1}`,
-                oppId: pos.oppId,
-                code: pos.code,
-                trancheId: t.trancheId,
-                entryDate: t.entryDate,
-                exitDate: curDate,
-                entryPrice: t.entryPrice,
-                exitPrice: actualExitPrice,
-                shares: t.shares,
-                grossAmount,
-                commission,
-                netAmount,
-                investedCapital: t.totalCost,
+                orderId: `ORD_${closedOrders.length + 1}`, oppId: pos.oppId, code: pos.code,
+                trancheId: t.trancheId, entryDate: t.entryDate, exitDate: curDate,
+                entryPrice: t.entryPrice, exitPrice: actualExitPrice, shares: t.shares,
+                grossAmount, commission, netAmount, investedCapital: t.totalCost,
                 pnlYuan: Number((netAmount - t.totalCost).toFixed(2)),
-                netReturn: netRet,
+                netReturn: Number((netAmount / t.totalCost - 1).toFixed(4)),
                 heldDays: t.heldDays,
                 exitReason: pos.effectiveStopPrice > pos.origStopPrice ? 'TRAILING_STOP' : 'HARD_STOP',
-                mfePct,
-                maePct,
+                mfePct: Number(((pos.maxHigh / t.entryPrice - 1) * 100).toFixed(2)),
+                maePct: Number(((pos.minLow / t.entryPrice - 1) * 100).toFixed(2)),
               });
             }
             pos.tranches = locked;
@@ -198,10 +252,7 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
       }
     }
 
-    // =========================================================================
-    // 阶段 3：15:00 收盘撮合（Close）
-    // 递增天数、时间止损与到期退出、更新收盘后为次日生效的移动止损
-    // =========================================================================
+    // 阶段 3：15:00 收盘撮合（递增天数、时间止损与到期退出、收盘后核定次日生效移动止损）
     if (pos) {
       pos.primaryHeldDays++;
       for (const t of pos.tranches) t.heldDays++;
@@ -212,19 +263,13 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
         for (const t of pos.tranches) {
           let exited = false;
           let exitReason = null;
-
-          // A) T+3 时间止损：第 3 天收盘仍浮亏
           if (t.heldDays === 3 && todayBar.close < t.entryPrice) {
             exited = true;
             exitReason = 'TIME_STOP_T3';
-          }
-          // B) 到期退出：
-          // 主实验口径：严格沿用首笔 T+5 到期日（pos.primaryHeldDays >= 5，第二笔同步退出）
-          // 敏感性组口径：第二笔独立持满 5 日退出 (independentT5 && t.heldDays >= 5)
-          else if (!independentT5 && pos.primaryHeldDays >= 5) {
+          } else if (!independentT5 && pos.primaryHeldDays >= holdExpiryDays) {
             exited = true;
             exitReason = 'HOLD_T5_EXPIRY_SYNC';
-          } else if (independentT5 && t.heldDays >= 5) {
+          } else if (independentT5 && t.heldDays >= holdExpiryDays) {
             exited = true;
             exitReason = 'HOLD_T5_EXPIRY_INDEPENDENT';
           }
@@ -237,29 +282,16 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
             const actualExitPrice = grossAmount / t.shares;
             cash += netAmount;
             if (commission === 5.0 && grossAmount * commissionRate < 5.0) totalMinCommLoss += (5.0 - grossAmount * commissionRate);
-            const mfePct = Number(((pos.maxHigh / t.entryPrice - 1) * 100).toFixed(2));
-            const maePct = Number(((pos.minLow / t.entryPrice - 1) * 100).toFixed(2));
-            const netRet = Number((netAmount / t.totalCost - 1).toFixed(4));
             closedOrders.push({
-              orderId: `ORD_${closedOrders.length + 1}`,
-              oppId: pos.oppId,
-              code: pos.code,
-              trancheId: t.trancheId,
-              entryDate: t.entryDate,
-              exitDate: curDate,
-              entryPrice: t.entryPrice,
-              exitPrice: actualExitPrice,
-              shares: t.shares,
-              grossAmount,
-              commission,
-              netAmount,
-              investedCapital: t.totalCost,
+              orderId: `ORD_${closedOrders.length + 1}`, oppId: pos.oppId, code: pos.code,
+              trancheId: t.trancheId, entryDate: t.entryDate, exitDate: curDate,
+              entryPrice: t.entryPrice, exitPrice: actualExitPrice, shares: t.shares,
+              grossAmount, commission, netAmount, investedCapital: t.totalCost,
               pnlYuan: Number((netAmount - t.totalCost).toFixed(2)),
-              netReturn: netRet,
-              heldDays: t.heldDays,
-              exitReason,
-              mfePct,
-              maePct,
+              netReturn: Number((netAmount / t.totalCost - 1).toFixed(4)),
+              heldDays: t.heldDays, exitReason,
+              mfePct: Number(((pos.maxHigh / t.entryPrice - 1) * 100).toFixed(2)),
+              maePct: Number(((pos.minLow / t.entryPrice - 1) * 100).toFixed(2)),
             });
           } else {
             remaining.push(t);
@@ -269,35 +301,29 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
         if (remaining.length === 0) {
           pos = null;
         } else {
-          // 若持仓仍保留，今日收盘后核定次日生效的移动止损
           if (config.useTrailingStop && pos.maxHigh >= pos.entryPrice * 1.02) {
             pos.nextDayStopPrice = Math.max(pos.nextDayStopPrice, pos.entryPrice);
           }
-          // 次日生效止损线正式生效
           pos.effectiveStopPrice = pos.nextDayStopPrice;
         }
       }
     }
 
-    // 记录逐日收盘净值（现金 + 未平仓持仓市值）
     let openPositionsMarketValue = 0;
     if (pos) {
       const todayBar = barLookup.get(pos.code)?.get(curDate);
       const closePx = todayBar ? todayBar.close : (pos.lastValidClose || pos.entryPrice);
       for (const t of pos.tranches) openPositionsMarketValue += t.shares * closePx;
     }
-    const currentEquity = Number((cash + openPositionsMarketValue).toFixed(2));
     navHistory.push({
       date: curDate,
       cash: Number(cash.toFixed(2)),
       marketValue: Number(openPositionsMarketValue.toFixed(2)),
-      equity: currentEquity,
+      equity: Number((cash + openPositionsMarketValue).toFixed(2)),
     });
   }
 
-  // =========================================================================
   // 阶段 4：统计汇总与双口径收益计算
-  // =========================================================================
   const totalOrders = closedOrders.length;
   const wins = closedOrders.filter((o) => o.pnlYuan > 0);
   const winRatePct = totalOrders > 0 ? Number(((wins.length / totalOrders) * 100).toFixed(2)) : 0;
@@ -305,13 +331,11 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
   const grossLoss = Math.abs(closedOrders.filter((o) => o.pnlYuan < 0).reduce((sum, o) => sum + o.pnlYuan, 0));
   const profitFactor = grossLoss > 0 ? Number((grossProfit / grossLoss).toFixed(2)) : (grossProfit > 0 ? 99.99 : 0);
 
-  // 期末权益与总盈亏（期末持仓市值保真）
   const finalEquity = navHistory.length > 0 ? navHistory[navHistory.length - 1].equity : initialCapital;
   const totalPnlYuan = Number((finalEquity - initialCapital).toFixed(2));
   const realizedPnlYuan = Number(closedOrders.reduce((sum, o) => sum + o.pnlYuan, 0).toFixed(2));
   const unrealizedPnlYuan = Number((totalPnlYuan - realizedPnlYuan).toFixed(2));
 
-  // 回撤计算
   let peak = initialCapital;
   let maxDd = 0;
   for (const n of navHistory) {
@@ -321,51 +345,31 @@ export function simulatePyramidV9Core({ opps, barLookup, calendar, tierId, confi
   }
   const maxDrawdownPct = Number((maxDd * 100).toFixed(2));
 
-  // IS 与 OOS 统计
   const isOrders = closedOrders.filter((o) => o.entryDate < OOS_SPLIT_DATE);
   const oosOrders = closedOrders.filter((o) => o.entryDate >= OOS_SPLIT_DATE);
   const isPnl = isOrders.reduce((sum, o) => sum + o.pnlYuan, 0);
   const oosPnl = oosOrders.reduce((sum, o) => sum + o.pnlYuan, 0);
 
-  // 双口径收益率计算：
-  // 1. 策略占用收益 (以 mainlineBudget=150k/15k 为分母)
-  // 2. 账户总收益 (以 initialCapital=300k/30k 为分母)
-  const isStrategyReturnPct = Number(((isPnl / mainlineBudget) * 100).toFixed(2));
-  const oosStrategyReturnPct = Number(((oosPnl / mainlineBudget) * 100).toFixed(2));
-  const isAccountReturnPct = Number(((isPnl / initialCapital) * 100).toFixed(2));
-  const oosAccountReturnPct = Number(((oosPnl / initialCapital) * 100).toFixed(2));
-  const totalStrategyReturnPct = Number(((totalPnlYuan / mainlineBudget) * 100).toFixed(2));
-  const totalAccountReturnPct = Number(((totalPnlYuan / initialCapital) * 100).toFixed(2));
-
-  // 稳健性检验：剔除前 1 笔与前 3 笔最大盈利订单
   const sortedPnls = [...closedOrders.map((o) => o.pnlYuan)].sort((a, b) => b - a);
   const dropTop1Pnl = Number((totalPnlYuan - (sortedPnls[0] || 0)).toFixed(2));
   const dropTop3Pnl = Number((totalPnlYuan - (sortedPnls.slice(0, 3).reduce((s, v) => s + v, 0) || 0)).toFixed(2));
+  const capitalDays = Number(closedOrders.reduce((s, o) => s + o.investedCapital * o.heldDays, 0).toFixed(2));
 
   return {
-    tierId,
-    initialCapital,
-    mainlineBudget,
-    totalOrders,
-    isOrdersCount: isOrders.length,
-    oosOrdersCount: oosOrders.length,
-    winRatePct,
-    profitFactor,
-    maxDrawdownPct,
-    totalPnlYuan,
-    realizedPnlYuan,
-    unrealizedPnlYuan,
-    totalStrategyReturnPct,
-    totalAccountReturnPct,
-    isStrategyReturnPct,
-    oosStrategyReturnPct,
-    isAccountReturnPct,
-    oosAccountReturnPct,
-    dropTop1Pnl,
-    dropTop3Pnl,
+    tierId, initialCapital, mainlineBudget, totalOrders,
+    isOrdersCount: isOrders.length, oosOrdersCount: oosOrders.length,
+    winRatePct, profitFactor, maxDrawdownPct,
+    totalPnlYuan, realizedPnlYuan, unrealizedPnlYuan,
+    totalStrategyReturnPct: Number(((totalPnlYuan / mainlineBudget) * 100).toFixed(2)),
+    totalAccountReturnPct: Number(((totalPnlYuan / initialCapital) * 100).toFixed(2)),
+    isStrategyReturnPct: Number(((isPnl / mainlineBudget) * 100).toFixed(2)),
+    oosStrategyReturnPct: Number(((oosPnl / mainlineBudget) * 100).toFixed(2)),
+    isAccountReturnPct: Number(((isPnl / initialCapital) * 100).toFixed(2)),
+    oosAccountReturnPct: Number(((oosPnl / initialCapital) * 100).toFixed(2)),
+    dropTop1Pnl, dropTop3Pnl, capitalDays,
     minCommLossYuan: Number(totalMinCommLoss.toFixed(2)),
     openPositionsCount: pos ? pos.tranches.length : 0,
-    closedOrders,
-    navHistory,
+    equalExposureDiagnostics: { missingMapOpps, insufficientCashOpps },
+    closedOrders, navHistory,
   };
 }

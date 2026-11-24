@@ -1,0 +1,9 @@
+check_id,check_name,metric_expected,metric_actual,status,detail
+CHK_V9_01_NO_LOOKAHEAD,移动止损未来信息消除,LOOKAHEAD_BIAS == 0,0,PASS,实测订单与同日高低点时序探针均通过，前日确认次日生效
+CHK_V9_02_EXIT_ALIGNMENT,主实验退出期限严格对齐,SYNC_MISMATCH == 0,0,PASS,主实验实测订单严格沿用首笔T+5到期退出，敏感性组独立持满5日
+CHK_V9_03_DUAL_RETURNS,双口径收益率勾稽无误,RATIO_STRATEGY_ACCOUNT == 2.0,2,PASS,策略收益分母150k/15k与账户总资分母300k/30k比例严格为2.0
+CHK_V9_04_EQUITY_VALUATION,期末未平仓持仓市值保真,UNREALIZED_PNL_RECONCILED == TRUE,TRUE,PASS,权益等于现金加市值，分离已实现与浮盈，杜绝现金减本金虚亏
+CHK_V9_05_BASELINE_INTEGRITY,946基线与冻结输入审计通过,MUTATION_ZERO == TRUE,TRUE,PASS,计算前后冻结清单核对一致，原始基线哈希100%未变
+CHK_V9_06_ORDER_PRECISION_RECONCILE,订单导出字段逐笔复算精确勾稽,MAX_DIFF == 0.00,0.00,PASS,三组导出订单复算最大单笔误差 0.00 元
+CHK_V9_07_LEAVE_ONE_OUT,留一复核稳健性与自动降级,LOO_AUDIT_ERRORS == 0,0,PASS,全部方案留一复核重算一致，小样本/集中度/等暴露失配自动降级核验通过
+CHK_V9_08_PRODUCTION_BOUNDARY,生产采纳与实盘门禁未解冻,IS_ADOPTED == FALSE && LIVE_AUTH == FALSE,FALSE/FALSE,PASS,isAdoptedInProduction 与 liveTradingAuthorized 均为 false
