@@ -21,8 +21,9 @@ import { evaluateFactorIncrement, buildFactorDeltaCsv } from '../../scripts/run_
 import { attachObservationFactorsToOpps, evaluateTradableSingleFactor } from '../../scripts/rotation_research/p3TradableFactorEval.mjs';
 import { reconcileCoverageWithEvents, generateCoverageFromReceipts, buildEventsAndMappings, computeAggregateResponseSha256, loadPersistedQueryReceipts, collectReceiptFrozenPaths } from '../../scripts/run_rotation_research_p1.mjs';
 import { generateKeyWeekReceipts, KEY_POLICY_SPECS } from '../../scripts/rotation_research/generateKeyWeekReceipts.mjs';
-import { collectNewsQueryLive, persistQueryReceipts } from '../../scripts/rotation_research/p1NewsLiveCollector.mjs';
+import { collectNewsQueryLive, collectNewsQueryMultiPageLive, buildGovPolicyMonthUrl, buildNbsEasyQueryUrl, parseNbsZxfbHtmlPage, buildEventsRowsFromReceipts, persistQueryReceipts } from '../../scripts/rotation_research/p1NewsLiveCollector.mjs';
 import { simulatePyramidV9Core, auditV9EqualExposure } from '../../scripts/rotation_research/pyramidEngineV9.mjs';
+import { evaluateLeaveOneOutReplay } from '../../scripts/rotation_research/v9AcceptanceAndReport.mjs';
 import { runPyramidV9Experiment } from '../research_rotation_pyramid_v9.mjs';
 
 const RUN_ID = process.env.ROTATION_RUN_ID || 'run_20261119_v8';
@@ -2533,15 +2534,21 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
       expect(retryReport).toContain(retryRes.meta.runId);
       expect(retryFrozen.some(f => f.file.includes(`releases/${retryRes.meta.runId}/orders.csv`))).toBe(true);
 
-      // 3. 分档等暴露核验：三档均匹配 36 笔机会、禁止缺失回退、输出误差并自动降级、明确标注事后参照
+      // 3. 分档等暴露核验：三档均精确匹配 36 笔机会、100 机会持仓日与资金占用（偏差 <1%），明确标注事后参照；主方案 OOS 转亏自动降级
       for (const tier of ['TIER_300K', 'TIER_30K', 'TIER_30K_EXEMPT5']) {
         const eqRow = baseRes.matrix.find(m => m.expId === 'EXP9_F4_EQUAL_EXPOSURE' && m.tierId === tier);
         expect(eqRow.totalOrders).toBe(36);
         expect(eqRow.isExPostReferenceOnly).toBe(true);
         expect(eqRow.executableStrategy).toBe(false);
-        expect(eqRow.isDegraded).toBe(true);
-        expect(eqRow.degradeReasons).toContain('EQUAL_EXPOSURE_MISMATCH');
-        expect(eqRow.equalExposureAudit.matched).toBe(false);
+        expect(eqRow.equalExposureAudit.matched).toBe(true);
+        expect(eqRow.equalExposureAudit.diffs.heldDaysDiff).toBe(0);
+        expect(eqRow.equalExposureAudit.diffs.capitalDaysDiffPct).toBeLessThan(0.01);
+        expect(eqRow.degradeReasons).toContain('OOS_NEGATIVE_RETURN');
+        expect(eqRow.degradeReasons).not.toContain('EQUAL_EXPOSURE_MISMATCH');
+
+        const exp8Row = baseRes.matrix.find(m => m.expId === 'EXP8_F4_PROFIT_TRAILING' && m.tierId === tier);
+        expect(exp8Row.isDegraded).toBe(true);
+        expect(exp8Row.degradeReasons).toContain('OOS_NEGATIVE_RETURN');
       }
       expect(() => simulatePyramidV9Core({ opps: [], barLookup: new Map(), calendar: [], tierId: 'TIER_300K', config: { mode: 'EQUAL_EXPOSURE' } }))
         .toThrow(/必须提供分档生成的 equalExposureMap/);
@@ -2558,9 +2565,10 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
 
       // 4. 报告结论动态一致性：数字、比较方向与降级结论与矩阵一致，无写死旧值
       const reportText = fs.readFileSync(path.join(outSandbox, 'report.md'), 'utf8');
-      expect(reportText).toContain('由 3.5% 升至 3.84%');
+      expect(reportText).toContain('由 3.19% 升至 3.84%');
       expect(reportText).toContain('+1.62%');
       expect(reportText).toContain('事后信息参照，非可执行策略');
+      expect(reportText).toContain('OOS_NEGATIVE_RETURN');
       expect(reportText).not.toContain('4.07% 降至 3.84%');
       expect(reportText).not.toContain('+9.01%');
 
@@ -2685,5 +2693,658 @@ describe('A股轮动研究 7 项定向缺陷回归与边界断言', () => {
     } finally {
       safeRmDir(sandboxRoot);
     }
+  });
+
+  it('Regression 36: P1 国务院接口 searchVO 分页与月份范围校验（正常同月全页通过，跨月/缺页/未知结构降级阻断）', async () => {
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p1_gov_searchvo');
+    safeRmDir(sandboxDir);
+    fs.mkdirSync(sandboxDir, { recursive: true });
+
+    try {
+      // 1. 正常场景：同月单页 searchVO (totalpage: 1, currentPage: 0, pubtime: '2024.02.18') -> COMPLETE
+      const okDir = path.join(sandboxDir, 'ok_gov');
+      const okRec = await collectNewsQueryLive({
+        targetDir: okDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'Q_GOV_OK_202402',
+        yearMonth: '2024-02',
+        url: 'https://example.invalid/gov/search?ym=2024-02',
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            searchVO: {
+              totalpage: 1,
+              currentPage: 0,
+              totalCount: 1,
+              pageSize: 10,
+              listVO: [{ title: '2024年2月政策文件', pubtimeStr: '2024.02.18', url: 'https://example.invalid/doc/1' }],
+            },
+          }),
+        }),
+      });
+      expect(okRec.status).toBe('SUCCESS');
+      expect(okRec.pagination_status).toBe('COMPLETE');
+      const evOk = [['EV_GOV_1', 'CH', '2024年2月政策文件', 'POLICY', 'gov', '2024-02-18', '', '', '', '', '', 'N1_POLICY', 'Q_GOV_OK_202402']];
+      expect(generateCoverageFromReceipts(['2024-02'], evOk, [okRec], ['N1_POLICY'], okDir)[0][2]).toBe('COMPLETE');
+
+      // 2. 缺页反例：searchVO 声明 totalpage: 155, currentPage: 0 -> PAGINATION_INCOMPLETE，严禁 COMPLETE
+      const pageDir = path.join(sandboxDir, 'incomplete_pages');
+      const pageRec = await collectNewsQueryLive({
+        targetDir: pageDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'Q_GOV_155P',
+        yearMonth: '2024-02',
+        url: 'https://example.invalid/gov/search?ym=2024-02',
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            searchVO: {
+              totalpage: 155,
+              currentPage: 0,
+              totalCount: 1542,
+              pageSize: 10,
+              listVO: [{ title: '2024年2月样本', pubtimeStr: '2024.02.05', url: 'https://example.invalid/doc/2' }],
+            },
+          }),
+        }),
+      });
+      expect(pageRec.pagination_status).toBe('PAGINATION_INCOMPLETE');
+      expect(pageRec.is_full_month).toBe(false);
+      expect(generateCoverageFromReceipts(['2024-02'], [], [pageRec], ['N1_POLICY'], pageDir)[0][2]).toBe('PAGINATION_INCOMPLETE');
+
+      // 3. 跨月反例：查询 2024-02 却返回 2026.09.24 记录 -> FAILED (RECORD_DATE_OUT_OF_MONTH_RANGE)
+      const crossDir = path.join(sandboxDir, 'cross_month');
+      const crossRec = await collectNewsQueryLive({
+        targetDir: crossDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'Q_GOV_CROSS',
+        yearMonth: '2024-02',
+        url: 'https://example.invalid/gov/search?ym=2024-02',
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            searchVO: {
+              totalpage: 1,
+              currentPage: 0,
+              totalCount: 1,
+              pageSize: 10,
+              listVO: [{ title: '2026年跨月记录', pubtimeStr: '2026.09.24', url: 'https://example.invalid/doc/3' }],
+            },
+          }),
+        }),
+      });
+      expect(crossRec.status).toBe('FAILED');
+      expect(crossRec.response_meta.error).toContain('RECORD_DATE_OUT_OF_MONTH_RANGE');
+      expect(generateCoverageFromReceipts(['2024-02'], [], [crossRec], ['N1_POLICY'], crossDir)[0][2]).toBe('FAILED_INTERRUPTED');
+
+      // 4. 未知分页结构反例：searchVO 缺失 totalpage 与 totalCount -> FAILED (UNKNOWN_GOV_PAGINATION_SCHEMA)
+      const schemaDir = path.join(sandboxDir, 'unknown_schema');
+      const schemaRec = await collectNewsQueryLive({
+        targetDir: schemaDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'Q_GOV_NOSCHEMA',
+        yearMonth: '2024-02',
+        url: 'https://example.invalid/gov/search?ym=2024-02',
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            searchVO: {
+              listVO: [{ title: '缺分页字段', pubtimeStr: '2024.02.10' }],
+            },
+          }),
+        }),
+      });
+      expect(schemaRec.status).toBe('FAILED');
+      expect(schemaRec.response_meta.error).toContain('UNKNOWN_GOV_PAGINATION_SCHEMA');
+
+      // 5. 实盘存证核验：p1_live_evidence_20261124 中 QRY_N1_GOV_202402_LIVE 读盘核验必须返回 verified=false (PAGINATION_INCOMPLETE)
+      const liveDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'p1_live_evidence_20261124');
+      if (fs.existsSync(path.join(liveDir, 'receipts', 'query_receipts.json'))) {
+        const liveReceipts = loadPersistedQueryReceipts(liveDir);
+        const govQ = liveReceipts.find(q => q.queryId === 'QRY_N1_GOV_202402_LIVE');
+        expect(govQ).toBeDefined();
+        expect(govQ.verification.verified).toBe(false);
+        expect(govQ.verification.reason).toBe('PAGINATION_INCOMPLETE');
+      }
+    } finally {
+      safeRmDir(sandboxDir);
+    }
+  });
+
+  it('Regression 37: v9 冻结股票池强校验（首次运行空目录/缺标的/仅表头均阻断发布，完整数据零信号正常出报告）', () => {
+    const sandboxRoot = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_v9_etf_guard');
+    safeRmDir(sandboxRoot);
+    fs.mkdirSync(sandboxRoot, { recursive: true });
+
+    try {
+      // 1. 反例 A：首次运行（无旧 frozen_inputs.json），保留日历与轮动数据、将 ETF 目录置空 -> 必须阻断
+      const v8Empty = path.join(sandboxRoot, 'v8_empty');
+      const outEmpty = path.join(sandboxRoot, 'out_empty');
+      fs.cpSync(OUTPUT_DIR, v8Empty, { recursive: true });
+      for (const f of fs.readdirSync(path.join(v8Empty, 'prices', 'etfs'))) {
+        fs.unlinkSync(path.join(v8Empty, 'prices', 'etfs', f));
+      }
+      expect(() => runPyramidV9Experiment({ outDir: outEmpty, v8Dir: v8Empty, assertOnFail: true }))
+        .toThrow(/必需 ETF 行情缺失|冻结输入阻断/);
+      expect(fs.existsSync(path.join(outEmpty, 'report.md'))).toBe(false);
+
+      // 2. 反例 B：即使传入 allowRebaseline: true，缺 1 只标的 (512480.csv) 也必须阻断
+      const v8MissingOne = path.join(sandboxRoot, 'v8_missing_one');
+      const outMissingOne = path.join(sandboxRoot, 'out_missing_one');
+      fs.cpSync(OUTPUT_DIR, v8MissingOne, { recursive: true });
+      fs.unlinkSync(path.join(v8MissingOne, 'prices', 'etfs', '512480.csv'));
+      expect(() => runPyramidV9Experiment({ outDir: outMissingOne, v8Dir: v8MissingOne, allowRebaseline: true, assertOnFail: true }))
+        .toThrow(/512480\.csv/);
+      expect(fs.existsSync(path.join(outMissingOne, 'report.md'))).toBe(false);
+
+      // 3. 反例 C：ETF 文件仅剩表头 (510300.csv) -> 必须阻断
+      const v8HeaderOnly = path.join(sandboxRoot, 'v8_header_only');
+      const outHeaderOnly = path.join(sandboxRoot, 'out_header_only');
+      fs.cpSync(OUTPUT_DIR, v8HeaderOnly, { recursive: true });
+      const headerLine = fs.readFileSync(path.join(v8HeaderOnly, 'prices', 'etfs', '510300.csv'), 'utf8').split(/\r?\n/)[0];
+      fs.writeFileSync(path.join(v8HeaderOnly, 'prices', 'etfs', '510300.csv'), `${headerLine}\n`, 'utf8');
+      expect(() => runPyramidV9Experiment({ outDir: outHeaderOnly, v8Dir: v8HeaderOnly, assertOnFail: true }))
+        .toThrow(/仅表头或为空/);
+
+      // 4. 正常边界：完整 6 只 ETF 均具备全窗有效行情，但价格完全平坦（0 信号）-> 允许正常发布 27 组零交易报告
+      const v8ZeroSig = path.join(sandboxRoot, 'v8_zero_signal');
+      const outZeroSig = path.join(sandboxRoot, 'out_zero_signal');
+      fs.cpSync(OUTPUT_DIR, v8ZeroSig, { recursive: true });
+      const etfDir = path.join(v8ZeroSig, 'prices', 'etfs');
+      for (const f of fs.readdirSync(etfDir).filter(x => x.endsWith('.csv'))) {
+        const fp = path.join(etfDir, f);
+        const lines = fs.readFileSync(fp, 'utf8').trim().split(/\r?\n/);
+        const flatLines = [lines[0]];
+        for (let i = 1; i < lines.length; i++) {
+          const c = lines[i].split(',');
+          c[1] = '1.000'; c[2] = '1.000'; c[3] = '1.000'; c[4] = '1.000';
+          flatLines.push(c.join(','));
+        }
+        fs.writeFileSync(fp, flatLines.join('\n') + '\n', 'utf8');
+      }
+      const zeroRes = runPyramidV9Experiment({ outDir: outZeroSig, v8Dir: v8ZeroSig, assertOnFail: true });
+      expect(zeroRes.hasFailedCheck).toBe(false);
+      expect(zeroRes.matrix.length).toBe(27);
+      expect(zeroRes.matrix.every(m => m.totalOrders === 0)).toBe(true);
+      expect(fs.existsSync(path.join(outZeroSig, 'report.md'))).toBe(true);
+    } finally {
+      safeRmDir(sandboxRoot);
+    }
+  });
+
+  it('Regression 38: v9 Top3 留一双口径核验（静态贡献剔除 + 完整账户重放，覆盖有替补/无替补/期末持仓三场景）', () => {
+    // 1. 正式产物核验（EXP8_F4_PROFIT_TRAILING / TIER_300K）：静态 +2425.53/1.62%(39笔) vs 重放 +7573.06/5.05%(41笔,含替补成交)
+    const v9Dir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'exp_v9_pyramid_redesign');
+    const summary = JSON.parse(fs.readFileSync(path.join(v9Dir, 'pyramid_v9_compare.json'), 'utf8'));
+    const exp8 = summary.matrix.find(m => m.expId === 'EXP8_F4_PROFIT_TRAILING' && m.tierId === 'TIER_300K');
+    expect(exp8).toBeDefined();
+    expect(exp8.dropTop3Pnl).toBeCloseTo(2425.53, 1);
+    expect(exp8.dropTop3StrategyReturnPct).toBeCloseTo(1.62, 1);
+    expect(exp8.loo3StaticOrdersCount).toBe(39);
+    expect(exp8.dropTop3ReplayPnl).toBeCloseTo(7573.06, 1);
+    expect(exp8.dropTop3ReplayStrategyReturnPct).toBeCloseTo(5.05, 1);
+    expect(exp8.loo3Replay.totalOrders).toBe(41);
+    expect(exp8.loo3Replay.replacementOppCount).toBeGreaterThanOrEqual(1);
+    expect(exp8.loo3Replay.openPositionsCount).toBe(0);
+    expect(Number.isFinite(exp8.loo3Replay.finalCash)).toBe(true);
+    expect(Number.isFinite(exp8.loo3Replay.maxDrawdownPct)).toBe(true);
+
+    // 2. 合成场景 A：剔除后无替补成交（仅 2 笔不重叠机会，剔除 Top1 后剩余 1 笔，替补数 = 0）
+    const calA = ['2024-03-01', '2024-03-04', '2024-03-05', '2024-03-06', '2024-03-07', '2024-03-08', '2024-03-11', '2024-03-12', '2024-03-13', '2024-03-14', '2024-03-15'];
+    const barsA = new Map(calA.map((d, i) => [d, { date: d, open: 10 + i * 0.1, high: 10.1 + i * 0.1, low: 9.95 + i * 0.1, close: 10.05 + i * 0.1 }]));
+    const lookupA = new Map([['512480', barsA]]);
+    const oppsNoRepl = [
+      { oppId: 'OPP_A1', code: '512480', entryDate: '2024-03-01', entryOpen: 10.0, entryAtr: 0.5, sigHigh: 10.5, sigLow: 9.0 },
+      { oppId: 'OPP_A2', code: '512480', entryDate: '2024-03-11', entryOpen: 10.6, entryAtr: 0.5, sigHigh: 11.2, sigLow: 9.5 },
+    ];
+    const baseNoRepl = simulatePyramidV9Core({ opps: oppsNoRepl, barLookup: lookupA, calendar: calA, tierId: 'TIER_300K', config: { mode: 'BASE_ONCE' } });
+    const replayNoRepl = evaluateLeaveOneOutReplay({
+      closedOrders: baseNoRepl.closedOrders,
+      oppsForCfg: oppsNoRepl,
+      barLookup: lookupA,
+      calendar: calA,
+      tierId: 'TIER_300K',
+      config: { mode: 'BASE_ONCE' },
+      dropTopN: 1,
+    });
+    expect(replayNoRepl.replacementOppCount).toBe(0);
+    expect(replayNoRepl.totalOrders).toBe(1);
+    expect(replayNoRepl.openPositionsCount).toBe(0);
+
+    // 3. 合成场景 B：剔除后释放仓位触发期末未平仓替补成交（openPositionsCount === 1 且 unrealizedPnlYuan > 0）
+    const calB = ['2024-03-01', '2024-03-04', '2024-03-05', '2024-03-06', '2024-03-07'];
+    const barsB1 = new Map(calB.map((d, i) => [d, { date: d, open: 10 + i * 0.2, high: 10.2 + i * 0.2, low: 9.9 + i * 0.2, close: 10.1 + i * 0.2 }]));
+    const barsB2 = new Map(calB.map((d, i) => [d, { date: d, open: 10 + i * 0.1, high: 10.15 + i * 0.1, low: 9.95 + i * 0.1, close: 10.1 + i * 0.15 }]));
+    const lookupB = new Map([['512480', barsB1], ['515050', barsB2]]);
+    const oppsOpenEnd = [
+      { oppId: 'OPP_B1', code: '512480', entryDate: '2024-03-01', entryOpen: 10.0, entryAtr: 0.5, sigHigh: 10.5, sigLow: 9.0 },
+      { oppId: 'OPP_B2_REPL', code: '515050', entryDate: '2024-03-05', entryOpen: 10.2, entryAtr: 0.5, sigHigh: 10.6, sigLow: 9.2 },
+    ];
+    const baseOpenEnd = simulatePyramidV9Core({ opps: oppsOpenEnd, barLookup: lookupB, calendar: calB, tierId: 'TIER_300K', config: { mode: 'BASE_ONCE' } });
+    // 原始模拟中 OPP_B1 占用仓位至 03-07 才到期，因此 OPP_B2_REPL 在 03-05 被阻挡；剔除 OPP_B1 后 OPP_B2_REPL 在 03-05 成交并在期末 03-07 仍持仓
+    expect(baseOpenEnd.totalOrders).toBe(1);
+    const replayOpenEnd = evaluateLeaveOneOutReplay({
+      closedOrders: baseOpenEnd.closedOrders,
+      oppsForCfg: oppsOpenEnd,
+      barLookup: lookupB,
+      calendar: calB,
+      tierId: 'TIER_300K',
+      config: { mode: 'BASE_ONCE' },
+      dropTopN: 1,
+    });
+    expect(replayOpenEnd.totalOrders).toBe(0);
+    expect(replayOpenEnd.openPositionsCount).toBe(1);
+    expect(replayOpenEnd.unrealizedPnlYuan).toBeGreaterThan(0);
+    expect(replayOpenEnd.pnlYuan).toBe(replayOpenEnd.unrealizedPnlYuan);
+    expect(replayOpenEnd.finalEquity).toBeGreaterThan(300000);
+  });
+
+  it('Regression 39: v9 ETF 唯一交易日门禁（拒绝重复日期凑数、乱序、非法日期与非交易日缺覆盖）', () => {
+    const sandboxRoot = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_v9_etf_date_guard');
+    safeRmDir(sandboxRoot);
+    fs.mkdirSync(sandboxRoot, { recursive: true });
+
+    try {
+      // 1. 反例 A（复查原样反例）：每只 ETF 仅保留 2 个交易日各重复 300 次（凑 600 行）-> 必须阻断
+      const v8Dup = path.join(sandboxRoot, 'v8_dup');
+      const outDup = path.join(sandboxRoot, 'out_dup');
+      fs.cpSync(OUTPUT_DIR, v8Dup, { recursive: true });
+      for (const f of fs.readdirSync(path.join(v8Dup, 'prices', 'etfs')).filter(x => x.endsWith('.csv'))) {
+        const fp = path.join(v8Dup, 'prices', 'etfs', f);
+        const lines = fs.readFileSync(fp, 'utf8').trim().split(/\r?\n/);
+        const firstRow = lines[1];
+        const lastRow = lines[lines.length - 1];
+        const dupLines = [lines[0], ...Array(300).fill(firstRow), ...Array(300).fill(lastRow)];
+        fs.writeFileSync(fp, dupLines.join('\n') + '\n', 'utf8');
+      }
+      expect(() => runPyramidV9Experiment({ outDir: outDup, v8Dir: v8Dup, assertOnFail: true }))
+        .toThrow(/重复日期/);
+      expect(fs.existsSync(path.join(outDup, 'report.md'))).toBe(false);
+
+      // 2. 反例 B：日期乱序（交换最后两行）-> 必须阻断
+      const v8Order = path.join(sandboxRoot, 'v8_order');
+      const outOrder = path.join(sandboxRoot, 'out_order');
+      fs.cpSync(OUTPUT_DIR, v8Order, { recursive: true });
+      const pOrder = path.join(v8Order, 'prices', 'etfs', '510300.csv');
+      const lOrder = fs.readFileSync(pOrder, 'utf8').trim().split(/\r?\n/);
+      [lOrder[lOrder.length - 2], lOrder[lOrder.length - 1]] = [lOrder[lOrder.length - 1], lOrder[lOrder.length - 2]];
+      fs.writeFileSync(pOrder, lOrder.join('\n') + '\n', 'utf8');
+      expect(() => runPyramidV9Experiment({ outDir: outOrder, v8Dir: v8Order, assertOnFail: true }))
+        .toThrow(/日期乱序/);
+
+      // 3. 反例 C：非法公历日期（2024-02-31）-> 必须阻断
+      const v8Invalid = path.join(sandboxRoot, 'v8_invalid');
+      const outInvalid = path.join(sandboxRoot, 'out_invalid');
+      fs.cpSync(OUTPUT_DIR, v8Invalid, { recursive: true });
+      const pInvalid = path.join(v8Invalid, 'prices', 'etfs', '510300.csv');
+      const lInvalid = fs.readFileSync(pInvalid, 'utf8').trim().split(/\r?\n/);
+      const badCols = lInvalid[50].split(',');
+      badCols[0] = '2024-02-31';
+      lInvalid[50] = badCols.join(',');
+      fs.writeFileSync(pInvalid, lInvalid.join('\n') + '\n', 'utf8');
+      expect(() => runPyramidV9Experiment({ outDir: outInvalid, v8Dir: v8Invalid, assertOnFail: true }))
+        .toThrow(/非法日期/);
+
+      // 4. 反例 D：唯一升序日期够 620 行，但大量落在主窗交易日历外（2020~2022 历史日期 + 仅首尾 2 天落在主窗）-> 必须阻断
+      const v8Gap = path.join(sandboxRoot, 'v8_gap');
+      const outGap = path.join(sandboxRoot, 'out_gap');
+      fs.cpSync(OUTPUT_DIR, v8Gap, { recursive: true });
+      const pGap = path.join(v8Gap, 'prices', 'etfs', '510300.csv');
+      const origGap = fs.readFileSync(pGap, 'utf8').trim().split(/\r?\n/);
+      const synthRows = [origGap[0]];
+      const startDt = new Date(Date.UTC(2020, 0, 1));
+      for (let i = 0; i < 620; i++) {
+        const dt = new Date(startDt.getTime() + i * 86400000);
+        const ds = dt.toISOString().slice(0, 10);
+        synthRows.push(`${ds},1.000,1.000,1.000,1.000,1000,1000`);
+      }
+      synthRows.push(origGap[origGap.length - 1]);
+      fs.writeFileSync(pGap, synthRows.join('\n') + '\n', 'utf8');
+      expect(() => runPyramidV9Experiment({ outDir: outGap, v8Dir: v8Gap, assertOnFail: true }))
+        .toThrow(/主窗实际交易日覆盖不足/);
+    } finally {
+      safeRmDir(sandboxRoot);
+    }
+  });
+
+  it('Regression 40: P1 完整多页新闻 .raw 读盘核验（完整多页通过，缺页/断游标/末页未结束均拒绝）', () => {
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p1_multipage_raw');
+    safeRmDir(sandboxDir);
+    fs.mkdirSync(path.join(sandboxDir, 'receipts', 'responses'), { recursive: true });
+
+    const writeRawAndWrapper = ({ baseName, rawObj, wrapperObj }) => {
+      const rawRel = `receipts/responses/${baseName}.raw`;
+      const jsonRel = `receipts/responses/${baseName}.json`;
+      const rawStr = JSON.stringify(rawObj, null, 2);
+      fs.writeFileSync(path.join(sandboxDir, rawRel), rawStr, 'utf8');
+      const rawSha = crypto.createHash('sha256').update(rawStr).digest('hex');
+      const fullWrapper = {
+        ...wrapperObj,
+        is_live_capture: true,
+        capture_mode: 'LIVE_COLLECTOR',
+        response_meta: { raw_response_path: rawRel, raw_response_sha256: rawSha },
+      };
+      const jsonStr = JSON.stringify(fullWrapper, null, 2);
+      fs.writeFileSync(path.join(sandboxDir, jsonRel), jsonStr, 'utf8');
+      const jsonSha = crypto.createHash('sha256').update(jsonStr).digest('hex');
+      return { rawRel, rawSha, jsonRel, jsonSha };
+    };
+
+    try {
+      // 1. 正常完整 2 页（第 1 页原始响应 has_more=true, next_cursor='c2', total_pages=2；第 2 页 has_more=false, is_last_page=true）-> COMPLETE
+      const p1Ok = writeRawAndWrapper({
+        baseName: 'mp_ok_p1',
+        rawObj: { page: 1, total_pages: 2, has_more: true, next_cursor: 'c2', records: [{ event_id: 'EV_MP_1', public_time: '2024-02-05' }] },
+        wrapperObj: {
+          source_id: 'N1_POLICY', query_id: 'Q_MP_OK', year_month: '2024-02', endpoint_or_params: 'https://example.invalid/mp',
+          page: 1, cursor: 'c1', next_cursor: 'c2', is_last_page: false,
+          records: [{ event_id: 'EV_MP_1', public_time: '2024-02-05', source_id: 'N1_POLICY', query_id: 'Q_MP_OK' }],
+        },
+      });
+      const p2Ok = writeRawAndWrapper({
+        baseName: 'mp_ok_p2',
+        rawObj: { page: 2, total_pages: 2, has_more: false, next_cursor: null, is_last_page: true, records: [{ event_id: 'EV_MP_2', public_time: '2024-02-18' }] },
+        wrapperObj: {
+          source_id: 'N1_POLICY', query_id: 'Q_MP_OK', year_month: '2024-02', endpoint_or_params: 'https://example.invalid/mp',
+          page: 2, cursor: 'c2', next_cursor: null, is_last_page: true, pagination_end: 'CURSOR_END',
+          records: [{ event_id: 'EV_MP_2', public_time: '2024-02-18', source_id: 'N1_POLICY', query_id: 'Q_MP_OK' }],
+        },
+      });
+      const okReceipt = {
+        is_live_capture: true, capture_mode: 'LIVE_COLLECTOR',
+        query_id: 'Q_MP_OK', source_id: 'N1_POLICY', year_month: '2024-02',
+        query_date_range: '20240201-20240229', endpoint_or_params: 'https://example.invalid/mp',
+        pages_planned: 2, pages_completed: 2, pagination_end: 'CURSOR_END',
+        records_returned: 2, status: 'SUCCESS', pagination_status: 'COMPLETE', is_full_month: true,
+        response_sha256: computeAggregateResponseSha256([p1Ok.jsonSha, p2Ok.jsonSha]),
+        pages: [
+          { page: 1, cursor: 'c1', next_cursor: 'c2', is_last_page: false, response_path: p1Ok.jsonRel, response_sha256: p1Ok.jsonSha, raw_response_path: p1Ok.rawRel, raw_response_sha256: p1Ok.rawSha },
+          { page: 2, cursor: 'c2', next_cursor: null, is_last_page: true, pagination_end: 'CURSOR_END', response_path: p2Ok.jsonRel, response_sha256: p2Ok.jsonSha, raw_response_path: p2Ok.rawRel, raw_response_sha256: p2Ok.rawSha },
+        ],
+      };
+      const evOk = [
+        ['EV_MP_1', 'CH', 'T1', 'POLICY', 'gov', '2024-02-05', '', '', '', '', '', 'N1_POLICY', 'Q_MP_OK'],
+        ['EV_MP_2', 'CH', 'T2', 'POLICY', 'gov', '2024-02-18', '', '', '', '', '', 'N1_POLICY', 'Q_MP_OK'],
+      ];
+      persistQueryReceipts(sandboxDir, [okReceipt]);
+      const loadedOk = loadPersistedQueryReceipts(sandboxDir);
+      expect(loadedOk[0].verification.verified).toBe(true);
+      expect(loadedOk[0].verification.reason).toBe('OK');
+      expect(generateCoverageFromReceipts(['2024-02'], evOk, loadedOk, ['N1_POLICY'], sandboxDir)[0][2]).toBe('COMPLETE');
+
+      // 2. 反例：断游标（第 1 页 next_cursor='c2'，第 2 页 cursor='c_broken'）-> 拒绝
+      const p2Broken = writeRawAndWrapper({
+        baseName: 'mp_broken_p2',
+        rawObj: { page: 2, total_pages: 2, has_more: false, next_cursor: null, is_last_page: true, records: [] },
+        wrapperObj: {
+          source_id: 'N1_POLICY', query_id: 'Q_MP_OK', year_month: '2024-02', endpoint_or_params: 'https://example.invalid/mp',
+          page: 2, cursor: 'c_broken', next_cursor: null, is_last_page: true, pagination_end: 'CURSOR_END', records: [],
+        },
+      });
+      const brokenCursorReceipt = {
+        ...okReceipt,
+        records_returned: 1,
+        response_sha256: computeAggregateResponseSha256([p1Ok.jsonSha, p2Broken.jsonSha]),
+        pages: [
+          okReceipt.pages[0],
+          { page: 2, cursor: 'c_broken', next_cursor: null, is_last_page: true, pagination_end: 'CURSOR_END', response_path: p2Broken.jsonRel, response_sha256: p2Broken.jsonSha, raw_response_path: p2Broken.rawRel, raw_response_sha256: p2Broken.rawSha },
+        ],
+      };
+      persistQueryReceipts(sandboxDir, [brokenCursorReceipt]);
+      const loadedBroken = loadPersistedQueryReceipts(sandboxDir);
+      expect(loadedBroken[0].verification.verified).toBe(false);
+      expect(loadedBroken[0].verification.reason).toBe('PAGINATION_CURSOR_MISMATCH');
+
+      // 3. 反例：缺页（第 1 页原始响应声明 total_pages=3，实际仅保存 2 页）-> PAGINATION_INCOMPLETE
+      const p1Three = writeRawAndWrapper({
+        baseName: 'mp_3p_p1',
+        rawObj: { page: 1, total_pages: 3, has_more: true, next_cursor: 'c2', records: [] },
+        wrapperObj: {
+          source_id: 'N1_POLICY', query_id: 'Q_MP_OK', year_month: '2024-02', endpoint_or_params: 'https://example.invalid/mp',
+          page: 1, cursor: 'c1', next_cursor: 'c2', is_last_page: false, records: [],
+        },
+      });
+      const missingPageReceipt = {
+        ...okReceipt,
+        records_returned: 1,
+        response_sha256: computeAggregateResponseSha256([p1Three.jsonSha, p2Ok.jsonSha]),
+        pages: [
+          { page: 1, cursor: 'c1', next_cursor: 'c2', is_last_page: false, response_path: p1Three.jsonRel, response_sha256: p1Three.jsonSha, raw_response_path: p1Three.rawRel, raw_response_sha256: p1Three.rawSha },
+          okReceipt.pages[1],
+        ],
+      };
+      persistQueryReceipts(sandboxDir, [missingPageReceipt]);
+      const loadedMissing = loadPersistedQueryReceipts(sandboxDir);
+      expect(loadedMissing[0].verification.verified).toBe(false);
+      expect(loadedMissing[0].verification.reason).toBe('PAGINATION_INCOMPLETE');
+
+      // 4. 反例：末页原始响应仍未结束（第 2 页 .raw 声明 has_more=true）-> PAGINATION_INCOMPLETE
+      const p2Unfinished = writeRawAndWrapper({
+        baseName: 'mp_unfin_p2',
+        rawObj: { page: 2, total_pages: 2, has_more: true, next_cursor: 'c3', records: [] },
+        wrapperObj: {
+          source_id: 'N1_POLICY', query_id: 'Q_MP_OK', year_month: '2024-02', endpoint_or_params: 'https://example.invalid/mp',
+          page: 2, cursor: 'c2', next_cursor: null, is_last_page: true, pagination_end: 'CURSOR_END', records: [],
+        },
+      });
+      const unfinishedLastReceipt = {
+        ...okReceipt,
+        records_returned: 1,
+        response_sha256: computeAggregateResponseSha256([p1Ok.jsonSha, p2Unfinished.jsonSha]),
+        pages: [
+          okReceipt.pages[0],
+          { page: 2, cursor: 'c2', next_cursor: null, is_last_page: true, pagination_end: 'CURSOR_END', response_path: p2Unfinished.jsonRel, response_sha256: p2Unfinished.jsonSha, raw_response_path: p2Unfinished.rawRel, raw_response_sha256: p2Unfinished.rawSha },
+        ],
+      };
+      persistQueryReceipts(sandboxDir, [unfinishedLastReceipt]);
+      const loadedUnfin = loadPersistedQueryReceipts(sandboxDir);
+      expect(loadedUnfin[0].verification.verified).toBe(false);
+      expect(loadedUnfin[0].verification.reason).toBe('PAGINATION_INCOMPLETE');
+    } finally {
+      safeRmDir(sandboxDir);
+    }
+  });
+
+  it('Regression 41: N1 国务院政策库 timetype=timezd 完整多页采集与 0 基 currentPage 翻页闭环（正常 COMPLETE，回退 timeqb 或截断拒发）', async () => {
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p1_n1_multipage');
+    safeRmDir(sandboxDir);
+    fs.mkdirSync(sandboxDir, { recursive: true });
+
+    try {
+      // 1. 验证按月 URL 构造显式包含 timetype=timezd 与精准闰年月末 2024-02-29
+      const urlP1 = buildGovPolicyMonthUrl({ yearMonth: '2024-02', page: 1, pageSize: 20, query: '金融', baseUrl: 'https://example.invalid/search-gov/data' });
+      expect(urlP1).toContain('timetype=timezd');
+      expect(urlP1).toContain('mintime=2024-02-01');
+      expect(urlP1).toContain('maxtime=2024-02-29');
+      expect(urlP1).toContain('p=1');
+
+      // 2. 正常完整 2 页（服务端返回 0 基 currentPage: 0 -> 1，paramsVO.p: 1 -> 2，totalpage: 2）-> 读盘核验通过并标 COMPLETE
+      const okDir = path.join(sandboxDir, 'ok_2p');
+      const okReceipt = await collectNewsQueryMultiPageLive({
+        targetDir: okDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'QRY_N1_GOV_202402_MP',
+        yearMonth: '2024-02',
+        buildPageUrl: (p) => buildGovPolicyMonthUrl({ yearMonth: '2024-02', page: p, pageSize: 1, query: '金融', baseUrl: 'https://example.invalid/search-gov/data' }),
+        maxPages: 5,
+        fetchImpl: async (url) => {
+          const pNum = Number(new URL(url).searchParams.get('p') || '1');
+          const body = {
+            code: 200,
+            paramsVO: { p: pNum, n: 1, timetype: 'timezd', mintime: '2024-02-01', maxtime: '2024-02-29' },
+            searchVO: {
+              totalCount: 2, totalpage: 2, currentPage: pNum - 1, pageSize: 1,
+              listVO: pNum === 1
+                ? [{ pcode: '国发〔2024〕1号', title: '2月金融政策一', pubtimeStr: '2024.02.05', url: 'https://example.invalid/doc/1' }]
+                : [{ pcode: '国办发〔2024〕2号', title: '2月金融政策二', pubtimeStr: '2024.02.22', url: 'https://example.invalid/doc/2' }],
+            },
+          };
+          return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+        },
+      });
+      expect(okReceipt.status).toBe('SUCCESS');
+      expect(okReceipt.pagination_status).toBe('COMPLETE');
+      expect(okReceipt.pages_planned).toBe(2);
+      expect(okReceipt.pages_completed).toBe(2);
+      expect(okReceipt.records_returned).toBe(2);
+      persistQueryReceipts(okDir, [okReceipt]);
+      const verifiedOk = loadPersistedQueryReceipts(okDir);
+      expect(verifiedOk[0].verification.verified).toBe(true);
+      expect(verifiedOk[0].verification.parsedRecordsCount).toBe(2);
+      const evRowsOk = buildEventsRowsFromReceipts(verifiedOk, okDir);
+      const covOk = generateCoverageFromReceipts(['2024-02'], evRowsOk, verifiedOk, ['N1_POLICY'], okDir);
+      expect(covOk[0][2]).toBe('COMPLETE');
+      expect(reconcileCoverageWithEvents(covOk, evRowsOk, verifiedOk, okDir)).toBe(true);
+
+      // 3. 反例 A：服务端忽略日期条件回退 timetype=timeqb -> 必须直接拦截至 FAILED，严禁标 COMPLETE
+      const qbDir = path.join(sandboxDir, 'fallback_timeqb');
+      const qbReceipt = await collectNewsQueryMultiPageLive({
+        targetDir: qbDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'QRY_N1_GOV_TIMEQB',
+        yearMonth: '2024-02',
+        buildPageUrl: (p) => buildGovPolicyMonthUrl({ yearMonth: '2024-02', page: p, baseUrl: 'https://example.invalid/search-gov/data' }),
+        fetchImpl: async () => ({
+          ok: true, status: 200,
+          text: async () => JSON.stringify({
+            code: 200,
+            paramsVO: { p: 1, timetype: 'timeqb', mintime: '2024-02-01', maxtime: '2024-02-29' },
+            searchVO: { totalCount: 1, totalpage: 1, currentPage: 0, pageSize: 10, listVO: [{ pcode: '国发1号', title: '同月但未按月筛选', pubtimeStr: '2024.02.10' }] },
+          }),
+        }),
+      });
+      expect(qbReceipt.status).toBe('FAILED');
+      expect(qbReceipt.response_meta.error).toContain('GOV_TIMETYPE_FALLBACK_ALL_TIME');
+
+      // 4. 反例 B：超过 maxPages=1 截断未翻完 2 页 -> 如实降级 PAGINATION_INCOMPLETE
+      const truncDir = path.join(sandboxDir, 'truncated_maxpages');
+      const truncReceipt = await collectNewsQueryMultiPageLive({
+        targetDir: truncDir,
+        sourceId: 'N1_POLICY',
+        queryId: 'QRY_N1_GOV_TRUNC',
+        yearMonth: '2024-02',
+        buildPageUrl: (p) => buildGovPolicyMonthUrl({ yearMonth: '2024-02', page: p, baseUrl: 'https://example.invalid/search-gov/data' }),
+        maxPages: 1,
+        fetchImpl: async () => ({
+          ok: true, status: 200,
+          text: async () => JSON.stringify({
+            code: 200,
+            paramsVO: { p: 1, timetype: 'timezd', mintime: '2024-02-01', maxtime: '2024-02-29' },
+            searchVO: { totalCount: 2, totalpage: 2, currentPage: 0, pageSize: 1, listVO: [{ pcode: '国发1号', title: '第1页', pubtimeStr: '2024.02.05' }] },
+          }),
+        }),
+      });
+      expect(truncReceipt.pagination_status).toBe('PAGINATION_INCOMPLETE');
+      expect(truncReceipt.is_full_month).toBe(false);
+      expect(generateCoverageFromReceipts(['2024-02'], [], [truncReceipt], ['N1_POLICY'], truncDir)[0][2]).toBe('PAGINATION_INCOMPLETE');
+    } finally {
+      safeRmDir(sandboxDir);
+    }
+  });
+
+  it('Regression 42: N3 国家统计局 easyquery.htm 新入口 JSON 采集与完整对账（正常 COMPLETE，非200/404/跨月全阻断）', async () => {
+    const sandboxDir = path.join(ROOT_DIR, 'backtest', 'output_rotation_research', 'run_test_p1_n3_easyquery');
+    safeRmDir(sandboxDir);
+    fs.mkdirSync(sandboxDir, { recursive: true });
+
+    try {
+      const n3Url = buildNbsEasyQueryUrl({ yearMonth: '2025-09', indicatorCode: 'A0701', baseUrl: 'https://example.invalid/easyquery.htm' });
+      expect(n3Url).toContain('dbcode=hgyd');
+      expect(n3Url).toContain('A0701');
+      expect(n3Url).toContain('202509');
+
+      // 1. 正常场景：returncode=200，提取 202509 社零月度指标 -> 读盘核验通过并标 COMPLETE
+      const okDir = path.join(sandboxDir, 'ok_nbs');
+      const okRec = await collectNewsQueryMultiPageLive({
+        targetDir: okDir,
+        sourceId: 'N3_MACRO_STATS',
+        queryId: 'QRY_N3_NBS_A0701_202509',
+        yearMonth: '2025-09',
+        buildPageUrl: () => n3Url,
+        maxPages: 1,
+        fetchImpl: async () => ({
+          ok: true, status: 200,
+          text: async () => JSON.stringify({
+            returncode: 200,
+            returndata: {
+              wdnodes: [
+                { wdcode: 'zb', nodes: [{ code: 'A070101', cname: '社会消费品零售总额_当期值', unit: '亿元' }, { code: 'A070102', cname: '社会消费品零售总额_同比增长', unit: '%' }] },
+                { wdcode: 'sj', nodes: [{ code: '202509', cname: '2025年9月' }] },
+              ],
+              datanodes: [
+                { data: { data: 41971.0, strdata: '41971.0', hasdata: true }, wds: [{ wdcode: 'zb', valuecode: 'A070101' }, { wdcode: 'sj', valuecode: '202509' }] },
+                { data: { data: 3.0, strdata: '3.0', hasdata: true }, wds: [{ wdcode: 'zb', valuecode: 'A070102' }, { wdcode: 'sj', valuecode: '202509' }] },
+                { data: { data: 0, strdata: '', hasdata: false }, wds: [{ wdcode: 'zb', valuecode: 'A070103' }, { wdcode: 'sj', valuecode: '202509' }] },
+              ],
+            },
+          }),
+        }),
+      });
+      expect(okRec.status).toBe('SUCCESS');
+      expect(okRec.pagination_status).toBe('COMPLETE');
+      expect(okRec.records_returned).toBe(2);
+      persistQueryReceipts(okDir, [okRec]);
+      const verifiedOk = loadPersistedQueryReceipts(okDir);
+      expect(verifiedOk[0].verification.verified).toBe(true);
+      const evRowsOk = buildEventsRowsFromReceipts(verifiedOk, okDir);
+      const covOk = generateCoverageFromReceipts(['2025-09'], evRowsOk, verifiedOk, ['N3_MACRO_STATS'], okDir);
+      expect(covOk[0][2]).toBe('COMPLETE');
+      expect(reconcileCoverageWithEvents(covOk, evRowsOk, verifiedOk, okDir)).toBe(true);
+
+      // 2. 反例 A：业务错误 returncode=500 -> FAILED
+      const errDir = path.join(sandboxDir, 'nbs_rc_500');
+      const errRec = await collectNewsQueryMultiPageLive({
+        targetDir: errDir, sourceId: 'N3_MACRO_STATS', queryId: 'QRY_N3_ERR', yearMonth: '2025-09', buildPageUrl: () => n3Url,
+        fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ returncode: 500, returndata: null }) }),
+      });
+      expect(errRec.status).toBe('FAILED');
+      expect(errRec.response_meta.error).toContain('NBS_RETURNCODE_ERROR');
+
+      // 3. 反例 B：跨月数据（查 2025-09 返回 202508）-> FAILED (RECORD_DATE_OUT_OF_MONTH_RANGE)
+      const crossDir = path.join(sandboxDir, 'nbs_cross');
+      const crossRec = await collectNewsQueryMultiPageLive({
+        targetDir: crossDir, sourceId: 'N3_MACRO_STATS', queryId: 'QRY_N3_CROSS', yearMonth: '2025-09', buildPageUrl: () => n3Url,
+        fetchImpl: async () => ({
+          ok: true, status: 200,
+          text: async () => JSON.stringify({
+            returncode: 200,
+            returndata: {
+              wdnodes: [{ wdcode: 'zb', nodes: [{ code: 'A070101', cname: '社零', unit: '亿元' }] }, { wdcode: 'sj', nodes: [{ code: '202508', cname: '2025年8月' }] }],
+              datanodes: [{ data: { data: 39000, strdata: '39000', hasdata: true }, wds: [{ wdcode: 'zb', valuecode: 'A070101' }, { wdcode: 'sj', valuecode: '202508' }] }],
+            },
+          }),
+        }),
+      });
+      expect(crossRec.status).toBe('FAILED');
+      expect(crossRec.response_meta.error).toContain('RECORD_DATE_OUT_OF_MONTH_RANGE');
+    } finally {
+      safeRmDir(sandboxDir);
+    }
+  });
+
+  it('Regression 43: N3 国家统计局数据发布栏目 HTML 列表解析器（正常按月提取与 TRS 分页解析，404/空页拦截）', () => {
+    const sampleHtml = `
+      <ul>
+        <li><a href="./202509/t20250915_1961234.html">2025年8月份社会消费品零售总额增长3.4%</a><span>2025-09-15</span></li>
+        <li><a href="./202509/t20250930_1961888.html">2025年9月中国采购经理指数运行情况</a><span>2025-09-30</span></li>
+        <li><a href="./202510/t20251018_1962100.html">2025年9月份国民经济运行情况</a><span>2025-10-18</span></li>
+      </ul>
+      <script>createPageHTML(67, 0, "index", "html");</script>
+    `;
+    const ok = parseNbsZxfbHtmlPage(sampleHtml, { yearMonth: '2025-09', baseUrl: 'https://example.invalid/sj/zxfb/', queryId: 'Q_N3_ZXFB' });
+    expect(ok.ok).toBe(true);
+    expect(ok.totalPages).toBe(67);
+    expect(ok.records.length).toBe(2);
+    expect(ok.records[0].event_id).toBe('EV_NBS_ZXFB_t20250915_1961234');
+    expect(ok.records[0].public_time).toBe('2025-09-15');
+    expect(ok.records[0].url).toBe('https://example.invalid/sj/zxfb/202509/t20250915_1961234.html');
+
+    const err404 = parseNbsZxfbHtmlPage('<html><title>404 Not Found</title></html>', { yearMonth: '2025-09' });
+    expect(err404.ok).toBe(false);
+    expect(err404.error).toBe('NBS_ZXFB_BLOCKED_OR_404_HTML');
   });
 });

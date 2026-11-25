@@ -1,8 +1,0 @@
-candidate_factor_id,factor_name,baseline_name,paired_sample_N,win_rate_delta_pp,mean_return_delta_pct,profit_factor_delta,max_drawdown_delta_pp,top1_excluded_robustness,verdict
-DELTA_CATALYST_DAYS_LEFT,已知催化剩余交易日数,AMBUSH_PULLBACK,0,0,0,0,0,LACK_OF_EVIDENCE,缺证据/样本不足
-DELTA_MA20_BREADTH_CHG5,行业站上MA20成分比例5日变化,AMBUSH_PULLBACK,0,0,0,0,0,LACK_OF_EVIDENCE,缺证据/样本不足
-DELTA_SECTOR_RS20_RANK,行业20日相对强弱截面排名分位（可交易ETF撮合）,PORTFOLIO_ALL,56,3.02,0.43,0.37,-8.64,PASSED,增量有效/可执行候选
-DELTA_MKT_TURNOVER_REGIME,全市场成交额状态（Regime，可交易ETF撮合）,PORTFOLIO_ALL,41,-2.36,0.37,0.33,-6.99,SENSITIVE,观察池/待复验
-DELTA_SECTOR_CROWDING_SHARE,行业成交占比与拥挤度分位（可交易ETF撮合）,PORTFOLIO_ALL,78,4.95,0.28,0.29,-11.04,SENSITIVE,观察池/待复验
-DELTA_PRE_EVENT_RUNUP,事件前已定价程度（买预期卖事实）,AMBUSH_PULLBACK,8,0,0,0,0,LACK_OF_EVIDENCE,缺证据/样本不足
-EXEC_OPEN_GAP_FILTER,次日开盘缺口熔断过滤（±3%）,PORTFOLIO_ALL,96,-1.59,-0.09,-0.09,4.74,FAILED_NEGATIVE_RETURN,证伪/淘汰

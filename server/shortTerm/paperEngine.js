@@ -1,22 +1,18 @@
 /**
- * 1～5 日短线模拟账本与撮合执行引擎（CommonJS）
+ * 1～5 日短线模拟账本与撮合执行引擎（CommonJS · Neon PostgreSQL 云端直连版）
  * 严格职责：
- * 1. 只读消费隔离市场试点库 (market_local_pilot.db) 的日线与板块事件；
- * 2. 模拟 T+1 交易、滑点摩擦、佣金印花税、MA20 大势过滤、单笔止损与 5% 净值回撤熔断暂停；
- * 3. 严格支持 phase = 'development' (2026-02-01 ~ 2026-08-26) 与 phase = 'holdout' (2026-08-27 ~ 2026-11-06)；
- * 4. G2b 门禁隔离：Holdout 运行未写入合法 statistics_hash 前保持 NULL（触发 403 释放拦截）；
- * 5. 将订单、成交、分录、批次库存、净值权益与报告原子写入 short_term_pilot.db。
+ * 1. 只读消费 Neon 主库 md_daily_bar / md_board / md_membership；
+ * 2. 模拟 T+1 交易、滑点摩擦、佣金印花税、MA20 大势过滤、单笔止损与回撤熔断暂停；
+ * 3. 支持 phase = 'development' 与 phase = 'holdout'（未写合法 statistics_hash 保持 NULL 触发 403）；
+ * 4. 将订单、成交、分录、批次库存、净值权益与报告原子写入 Neon st_* 表。
  */
 
-const fs = require('fs');
 const crypto = require('crypto');
-const { sqlVal, execSql, queryJson, runShortTermMigrations } = require('./migrations');
+const { sqlVal, pgQuery, pgExec, runShortTermMigrations } = require('./migrations');
 const { buildAndCommitSnapshot } = require('./candidateEngine');
 
 const UNIT = 10000;
-const DEFAULT_INITIAL_CASH_U = 30000 * UNIT;
 const DEFAULT_MAX_POSITIONS = 2;
-const SLIPPAGE_BPS = 15;
 
 function sha256(str) {
   return crypto.createHash('sha256').update(String(str)).digest('hex');
@@ -30,10 +26,8 @@ function calcFeesU(side, execPriceU, qty) {
   return { commU, stampU, transferU, totalFeeU: commU + stampU + transferU };
 }
 
-/**
- * 在隔离短线库创建并推进一次完整的 1～5 日模拟账户运行
- */
-function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
+/** 在 Neon 主库创建并推进一次完整的 1～5 日模拟账户运行 */
+async function runPaperSimulation(_stDbPath, _marketDbPath, options = {}) {
   const initialCashYuan = Number(options.initialCashYuan) || 30000;
   const initialCashU = initialCashYuan * UNIT;
   const maxPositions = Number(options.maxPositions) || DEFAULT_MAX_POSITIONS;
@@ -60,39 +54,29 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
   const accountId = `acct_${runId}`;
   const nowIso = new Date().toISOString();
 
-  runShortTermMigrations(stDbPath);
+  await runShortTermMigrations();
 
-  const tradeDates = queryJson(
-    marketDbPath,
-    `SELECT DISTINCT trade_date FROM md_daily_bar WHERE trade_date >= ${sqlVal(startDate)} AND trade_date <= ${sqlVal(endDate)} ORDER BY trade_date ASC;`,
-  ).map((r) => r.trade_date);
-
-  if (tradeDates.length < 5) throw new Error(`试点库交易日不足: ${tradeDates.length} 天，无法启动模拟运行`);
-
-  const boardMap = new Map();
-  for (const b of queryJson(marketDbPath, `SELECT m.instrument_id, b.board_name FROM md_membership m JOIN md_board b ON b.board_id = m.board_id;`)) {
-    boardMap.set(b.instrument_id, b.board_name);
-  }
-
-  const allBarsMap = new Map();
-  const stockNames = new Map();
-  const dailyRows = queryJson(
-    marketDbPath,
-    `WITH preferred_adjust AS (
-       SELECT instrument_id, adjust_flag,
-              ROW_NUMBER() OVER (
-                PARTITION BY instrument_id
-                ORDER BY
-                  CASE WHEN COUNT(DISTINCT trade_date) >= 21 THEN 0 ELSE 1 END ASC,
-                  CASE adjust_flag WHEN 'hfq' THEN 1 WHEN 'raw' THEN 2 ELSE 9 END ASC,
-                  COUNT(DISTINCT trade_date) DESC
-              ) AS pref_rn
+  const [tradeDateRows, boardRows, dailyRows] = await Promise.all([
+    pgQuery(`SELECT DISTINCT trade_date::text AS trade_date FROM md_daily_bar WHERE trade_date >= $1::date AND trade_date <= $2::date ORDER BY trade_date ASC;`, [startDate, endDate]),
+    pgQuery(`SELECT m.instrument_id, b.board_name FROM md_membership m JOIN md_board b ON b.board_id = m.board_id;`),
+    pgQuery(
+      `WITH preferred_adjust AS (
+         SELECT instrument_id, adjust_flag,
+                ROW_NUMBER() OVER (
+                  PARTITION BY instrument_id
+                  ORDER BY
+                    CASE WHEN COUNT(DISTINCT trade_date) >= 21 THEN 0 ELSE 1 END ASC,
+                    CASE adjust_flag WHEN 'hfq' THEN 1 WHEN 'raw' THEN 2 ELSE 9 END ASC,
+                    COUNT(DISTINCT trade_date) DESC
+                ) AS pref_rn
        FROM md_daily_bar
-       WHERE trade_date >= '2026-01-05' AND trade_date <= ${sqlVal(endDate)}
+       WHERE trade_date >= '2026-01-05'::date AND trade_date <= $1::date
+         AND adjust_flag IN ('hfq', 'raw')
+         AND source_id IN ('local_data15_pool', 'local_data15_daily_pilot', 'eastmoney_daily_incremental', 'baostock_daily_pilot')
        GROUP BY instrument_id, adjust_flag
      ),
      ranked AS (
-       SELECT d.instrument_id, COALESCE(i.name, d.instrument_id) AS name, d.trade_date,
+       SELECT d.instrument_id, COALESCE(i.name, d.instrument_id) AS name, d.trade_date::text AS trade_date,
               d.open_u, d.high_u, d.low_u, d.close_u,
               CASE WHEN d.volume_unit = 'lot_100shares' THEN d.volume_raw * 100 ELSE d.volume_raw END AS volume_shares,
               d.is_st, d.trade_status,
@@ -113,14 +97,22 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
        JOIN preferred_adjust pa ON pa.instrument_id = d.instrument_id
                                AND pa.adjust_flag = d.adjust_flag
                                AND pa.pref_rn = 1
-       WHERE d.trade_date >= '2026-01-05' AND d.trade_date <= ${sqlVal(endDate)}
+       WHERE d.trade_date >= '2026-01-05'::date AND d.trade_date <= $1::date
+         AND d.adjust_flag IN ('hfq', 'raw')
+         AND d.source_id IN ('local_data15_pool', 'local_data15_daily_pilot', 'eastmoney_daily_incremental', 'baostock_daily_pilot')
      )
-     SELECT instrument_id, name, trade_date, open_u, high_u, low_u, close_u, volume_shares, is_st, trade_status
-     FROM ranked
-     WHERE day_rn = 1
-     ORDER BY instrument_id, trade_date ASC;`,
-  );
+       SELECT instrument_id, name, trade_date, open_u, high_u, low_u, close_u, volume_shares, is_st, trade_status
+       FROM ranked WHERE day_rn = 1 ORDER BY instrument_id, trade_date ASC;`,
+      [endDate]
+    ),
+  ]);
 
+  const tradeDates = tradeDateRows.map((r) => r.trade_date);
+  if (tradeDates.length < 5) throw new Error(`云端交易日不足: ${tradeDates.length} 天，无法启动模拟运行`);
+  const boardMap = new Map(boardRows.map((b) => [b.instrument_id, b.board_name]));
+
+  const allBarsMap = new Map();
+  const stockNames = new Map();
   for (const r of dailyRows) {
     if (String(r.name).toUpperCase().includes('ST') || Number(r.is_st) === 1) continue;
     const openU = Math.round(Number(r.open_u));
@@ -128,27 +120,28 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
     const lowU = Math.round(Number(r.low_u));
     const closeU = Math.round(Number(r.close_u));
     const volRaw = Number(r.volume_shares || 0);
-
-    // 单日异常波动保护：校验合法范围与价格跳空
     if (!(openU > 0 && closeU > 0 && highU >= lowU && highU >= Math.max(openU, closeU) && lowU <= Math.min(openU, closeU))) continue;
     if (Math.abs(closeU - openU) / openU > 0.22) continue;
 
     stockNames.set(r.instrument_id, r.name);
     if (!allBarsMap.has(r.instrument_id)) allBarsMap.set(r.instrument_id, []);
-    allBarsMap.get(r.instrument_id).push({
-      tradeDate: r.trade_date,
-      openU,
-      highU,
-      lowU,
-      closeU,
-      volRaw,
-    });
+    allBarsMap.get(r.instrument_id).push({ tradeDate: r.trade_date, openU, highU, lowU, closeU, volRaw });
   }
-  // 双轨价分离：开启后仅加载不复权(raw)轨撮合与估值，缺失严格拒单不回退 hfq
+
   const rawBarsMap = new Map();
   if (useRawExecutionPrice) {
-    const rawSql = `WITH r AS (SELECT instrument_id,trade_date,open_u,high_u,low_u,close_u,ROW_NUMBER() OVER (PARTITION BY instrument_id,trade_date ORDER BY CASE source_id WHEN 'eastmoney_daily_incremental' THEN 1 WHEN 'local_data15_daily_pilot' THEN 2 WHEN 'baostock_daily_pilot' THEN 3 ELSE 9 END,revision DESC) rn FROM md_daily_bar WHERE adjust_flag='raw' AND trade_date>=${sqlVal(startDate)} AND trade_date<=${sqlVal(endDate)}) SELECT instrument_id,trade_date,open_u,high_u,low_u,close_u FROM r WHERE rn=1;`;
-    for (const r of queryJson(marketDbPath, rawSql)) {
+    const rawRows = await pgQuery(
+      `WITH r AS (
+         SELECT instrument_id, trade_date::text AS trade_date, open_u, high_u, low_u, close_u,
+                ROW_NUMBER() OVER (PARTITION BY instrument_id, trade_date ORDER BY
+                  CASE source_id WHEN 'eastmoney_daily_incremental' THEN 1 WHEN 'local_data15_daily_pilot' THEN 2 WHEN 'baostock_daily_pilot' THEN 3 ELSE 9 END,
+                  revision DESC) rn
+         FROM md_daily_bar WHERE adjust_flag = 'raw' AND trade_date >= $1::date AND trade_date <= $2::date
+       )
+       SELECT instrument_id, trade_date, open_u, high_u, low_u, close_u FROM r WHERE rn = 1;`,
+      [startDate, endDate]
+    );
+    for (const r of rawRows) {
       const [openU, highU, lowU, closeU] = [r.open_u, r.high_u, r.low_u, r.close_u].map((v) => Math.round(Number(v)));
       if (!(openU > 0 && closeU > 0 && highU >= lowU && highU >= Math.max(openU, closeU) && lowU <= Math.min(openU, closeU))) continue;
       if (!rawBarsMap.has(r.instrument_id)) rawBarsMap.set(r.instrument_id, new Map());
@@ -156,11 +149,11 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
     }
   }
 
-  const existingRun = queryJson(stDbPath, `SELECT run_id FROM st_runs WHERE run_id = ${sqlVal(runId)};`);
+  const existingRun = await pgQuery('SELECT run_id FROM st_runs WHERE run_id = $1;', [runId]);
   if (existingRun.length > 0) {
-    execSql(
-      stDbPath,
-      `DELETE FROM st_reports WHERE run_id = ${sqlVal(runId)};
+    await pgExec(
+      `BEGIN;
+       DELETE FROM st_reports WHERE run_id = ${sqlVal(runId)};
        DELETE FROM st_outcomes WHERE run_id = ${sqlVal(runId)};
        DELETE FROM st_lots WHERE account_id = ${sqlVal(accountId)};
        DELETE FROM st_equity WHERE account_id = ${sqlVal(accountId)};
@@ -168,27 +161,18 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
        DELETE FROM st_fills WHERE account_id = ${sqlVal(accountId)};
        DELETE FROM st_orders WHERE run_id = ${sqlVal(runId)};
        DELETE FROM st_accounts WHERE run_id = ${sqlVal(runId)};
-       DELETE FROM st_runs WHERE run_id = ${sqlVal(runId)};`,
+       DELETE FROM st_runs WHERE run_id = ${sqlVal(runId)};
+       COMMIT;`
     );
   }
 
-  const stmts = ['BEGIN IMMEDIATE;'];
+  const stmts = ['BEGIN;'];
   const manifestData = {
-    initialCashYuan,
-    maxPositions,
-    targetPositionBudgetYuan: targetBudgetYuan,
-    drawdownPauseThresholdPct,
-    horizon,
-    enableMa20Filter,
-    stopLossPct,
-    useRawExecutionPrice,
-    maxPerSector,
-    slippageBps,
-    excludeSecurityIds: Array.from(excludeSecurityIds),
-    startDate,
-    endDate,
+    initialCashYuan, maxPositions, targetPositionBudgetYuan: targetBudgetYuan, drawdownPauseThresholdPct,
+    horizon, enableMa20Filter, stopLossPct, useRawExecutionPrice, maxPerSector, slippageBps,
+    excludeSecurityIds: Array.from(excludeSecurityIds), startDate, endDate,
   };
-  stmts.push(`INSERT INTO st_runs (run_id, strategy_version, variant_id, horizon, execution_hash, statistics_hash, manifest_hash, manifest_json, phase, status, created_at) VALUES (${sqlVal(runId)}, ${sqlVal(strategyVersion)}, ${sqlVal(variantId)}, ${horizon}, 'exec_v1_pilot', ${sqlVal(statisticsHash)}, ${sqlVal(sha256(runId))}, ${sqlVal(JSON.stringify(manifestData))}, ${sqlVal(phase)}, 'active', ${sqlVal(nowIso)});`);
+  stmts.push(`INSERT INTO st_runs (run_id, strategy_version, variant_id, horizon, execution_hash, statistics_hash, manifest_hash, manifest_json, phase, status, created_at) VALUES (${sqlVal(runId)}, ${sqlVal(strategyVersion)}, ${sqlVal(variantId)}, ${sqlVal(String(horizon))}, 'exec_v1_pilot', ${sqlVal(statisticsHash)}, ${sqlVal(sha256(runId))}, ${sqlVal(JSON.stringify(manifestData))}::jsonb, ${sqlVal(phase)}, 'active', ${sqlVal(nowIso)});`);
   stmts.push(`INSERT INTO st_accounts (account_id, run_id, initial_cash_u, cash_u, frozen_cash_u, nav_high_watermark_u, paused, state_version, updated_at) VALUES (${sqlVal(accountId)}, ${sqlVal(runId)}, ${initialCashU}, ${initialCashU}, 0, ${initialCashU}, 0, 1, ${sqlVal(nowIso)});`);
 
   let cashU = initialCashU;
@@ -207,7 +191,6 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
     const today = tradeDates[dIdx];
     const prevDay = dIdx > 0 ? tradeDates[dIdx - 1] : null;
 
-    // 1. 到期或触发止损持仓卖出（T+1 保护）
     for (let i = openLots.length - 1; i >= 0; i--) {
       const lot = openLots[i];
       lot.holdDays += 1;
@@ -239,18 +222,16 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
         const outId = `out_${runId}_${orderSeq}`;
 
         stmts.push(`INSERT INTO st_orders (order_id, run_id, account_id, snapshot_id, security_id, name, side, qty, filled_qty, limit_price_u, avg_fill_price_u, fee_u, submitted_at, expires_at, state, reason, idempotency_key) VALUES (${sqlVal(oid)}, ${sqlVal(runId)}, ${sqlVal(accountId)}, NULL, ${sqlVal(lot.securityId)}, ${sqlVal(lot.name)}, 'SELL', ${lot.qty}, ${lot.qty}, ${todayBar.closeU}, ${execSellU}, ${fees.totalFeeU}, ${sqlVal(`${today}T14:55:00+08:00`)}, ${sqlVal(`${today}T15:00:00+08:00`)}, 'filled', ${sqlVal(exitReason)}, ${sqlVal(oid)});`);
-        stmts.push(`INSERT INTO st_fills (fill_id, order_id, account_id, source_event_id, fill_sequence, qty, price_u, fee_json, fill_hash, filled_at) VALUES (${sqlVal(fid)}, ${sqlVal(oid)}, ${sqlVal(accountId)}, ${sqlVal(today)}, 1, ${lot.qty}, ${execSellU}, ${sqlVal(JSON.stringify(fees))}, ${sqlVal(sha256(fid))}, ${sqlVal(`${today}T15:00:00+08:00`)});`);
+        stmts.push(`INSERT INTO st_fills (fill_id, order_id, account_id, source_event_id, fill_sequence, qty, price_u, fee_json, fill_hash, filled_at) VALUES (${sqlVal(fid)}, ${sqlVal(oid)}, ${sqlVal(accountId)}, ${sqlVal(today)}, 1, ${lot.qty}, ${execSellU}, ${sqlVal(JSON.stringify(fees))}::jsonb, ${sqlVal(sha256(fid))}, ${sqlVal(`${today}T15:00:00+08:00`)});`);
         stmts.push(`INSERT INTO st_ledger (entry_id, account_id, fill_id, event_type, delta_cash_u, delta_qty, security_id, event_at) VALUES (${sqlVal(eid)}, ${sqlVal(accountId)}, ${sqlVal(fid)}, 'SELL_FILL', ${proceedU}, ${-lot.qty}, ${sqlVal(lot.securityId)}, ${sqlVal(`${today}T15:00:00+08:00`)});`);
-        stmts.push(`INSERT INTO st_outcomes (outcome_id, run_id, snapshot_id, security_id, horizon, basis, scope_key, evaluation_version, trade_date, status, net_return_pct, net_pnl_u, metrics_json) VALUES (${sqlVal(outId)}, ${sqlVal(runId)}, NULL, ${sqlVal(lot.securityId)}, ${horizon}, 'executable_trade', ${sqlVal(`${today}_${lot.securityId}_${orderSeq}`)}, 'eval_v1', ${sqlVal(today)}, 'complete', ${netRetPct}, ${netPnlU}, ${sqlVal(JSON.stringify({ buyDate: lot.acquiredDate, sellDate: today, qty: lot.qty, exitReason }))});`);
+        stmts.push(`INSERT INTO st_outcomes (outcome_id, run_id, snapshot_id, security_id, horizon, basis, scope_key, evaluation_version, trade_date, status, net_return_pct, net_pnl_u, metrics_json) VALUES (${sqlVal(outId)}, ${sqlVal(runId)}, NULL, ${sqlVal(lot.securityId)}, ${sqlVal(String(horizon))}, 'executable_trade', ${sqlVal(`${today}_${lot.securityId}_${orderSeq}`)}, 'eval_v1', ${sqlVal(today)}, 'complete', ${netRetPct}, ${netPnlU}, ${sqlVal(JSON.stringify({ buyDate: lot.acquiredDate, sellDate: today, qty: lot.qty, exitReason }))}::jsonb);`);
         openLots.splice(i, 1);
       }
     }
 
-    // 2. 若未熔断暂停，检查昨日信号并在今日开盘撮合买入
     if (!paused && prevDay && openLots.length < maxPositions) {
       const heldIds = new Set(openLots.map((l) => l.securityId));
       const signals = [];
-
       for (const [secId, bars] of allBarsMap.entries()) {
         if (heldIds.has(secId) || excludeSecurityIds.has(secId)) continue;
         const pIdx = bars.findIndex((b) => b.tradeDate === prevDay);
@@ -292,13 +273,9 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
 
       signals.sort((a, b) => b.score - a.score || a.secId.localeCompare(b.secId));
       const todaySectorCount = new Map();
-
       for (const sig of signals) {
         if (openLots.length >= maxPositions) break;
-        if (maxPerSector > 0 && sig.boardName) {
-          const sCnt = todaySectorCount.get(sig.boardName) || 0;
-          if (sCnt >= maxPerSector) continue;
-        }
+        if (maxPerSector > 0 && sig.boardName && (todaySectorCount.get(sig.boardName) || 0) >= maxPerSector) continue;
 
         const execBuyU = Math.round(sig.buyOpenU * (1 + slippageBps / 10000));
         const targetBudgetU = Math.min(cashU, targetBudgetYuan * UNIT);
@@ -316,27 +293,15 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
         const eid = `led_${runId}_${orderSeq}`;
         const lotId = `lot_${runId}_${orderSeq}`;
 
-        openLots.push({
-          lotId,
-          securityId: sig.secId,
-          name: sig.name,
-          acquiredDate: today,
-          holdDays: 0,
-          qty,
-          costU: execBuyU,
-          lastPriceU: execBuyU,
-          buyFeeU: fees.totalFeeU,
-        });
-
+        openLots.push({ lotId, securityId: sig.secId, name: sig.name, acquiredDate: today, holdDays: 0, qty, costU: execBuyU, lastPriceU: execBuyU, buyFeeU: fees.totalFeeU });
         if (sig.boardName) todaySectorCount.set(sig.boardName, (todaySectorCount.get(sig.boardName) || 0) + 1);
 
         stmts.push(`INSERT INTO st_orders (order_id, run_id, account_id, snapshot_id, security_id, name, side, qty, filled_qty, limit_price_u, avg_fill_price_u, fee_u, submitted_at, expires_at, state, reason, idempotency_key) VALUES (${sqlVal(oid)}, ${sqlVal(runId)}, ${sqlVal(accountId)}, NULL, ${sqlVal(sig.secId)}, ${sqlVal(sig.name)}, 'BUY', ${qty}, ${qty}, ${sig.buyOpenU}, ${execBuyU}, ${fees.totalFeeU}, ${sqlVal(`${today}T09:35:00+08:00`)}, ${sqlVal(`${today}T09:40:00+08:00`)}, 'filled', '开盘信号触发买入', ${sqlVal(oid)});`);
-        stmts.push(`INSERT INTO st_fills (fill_id, order_id, account_id, source_event_id, fill_sequence, qty, price_u, fee_json, fill_hash, filled_at) VALUES (${sqlVal(fid)}, ${sqlVal(oid)}, ${sqlVal(accountId)}, ${sqlVal(today)}, 1, ${qty}, ${execBuyU}, ${sqlVal(JSON.stringify(fees))}, ${sqlVal(sha256(fid))}, ${sqlVal(`${today}T09:36:00+08:00`)});`);
+        stmts.push(`INSERT INTO st_fills (fill_id, order_id, account_id, source_event_id, fill_sequence, qty, price_u, fee_json, fill_hash, filled_at) VALUES (${sqlVal(fid)}, ${sqlVal(oid)}, ${sqlVal(accountId)}, ${sqlVal(today)}, 1, ${qty}, ${execBuyU}, ${sqlVal(JSON.stringify(fees))}::jsonb, ${sqlVal(sha256(fid))}, ${sqlVal(`${today}T09:36:00+08:00`)});`);
         stmts.push(`INSERT INTO st_ledger (entry_id, account_id, fill_id, event_type, delta_cash_u, delta_qty, security_id, event_at) VALUES (${sqlVal(eid)}, ${sqlVal(accountId)}, ${sqlVal(fid)}, 'BUY_FILL', ${-totalOutU}, ${qty}, ${sqlVal(sig.secId)}, ${sqlVal(`${today}T09:36:00+08:00`)});`);
       }
     }
 
-    // 3. 日终估值与回撤检查
     const mvU = openLots.reduce((a, l) => a + l.lastPriceU * l.qty, 0);
     const navU = cashU + mvU;
     highWatermarkU = Math.max(highWatermarkU, navU);
@@ -344,7 +309,7 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
     if (ddPct > maxDrawdownPct) maxDrawdownPct = ddPct;
     if (ddPct >= drawdownPauseThresholdPct) paused = true;
 
-    stmts.push(`INSERT OR IGNORE INTO st_equity (account_id, as_of, cash_u, market_value_u, nav_u, quality, input_hash) VALUES (${sqlVal(accountId)}, ${sqlVal(today)}, ${cashU}, ${mvU}, ${navU}, 'complete', ${sqlVal(sha256(`${accountId}_${today}`))});`);
+    stmts.push(`INSERT INTO st_equity (account_id, as_of, cash_u, market_value_u, nav_u, quality, input_hash) VALUES (${sqlVal(accountId)}, ${sqlVal(today)}, ${cashU}, ${mvU}, ${navU}, 'complete', ${sqlVal(sha256(`${accountId}_${today}`))}) ON CONFLICT (account_id, as_of) DO NOTHING;`);
   }
 
   const finalMvU = openLots.reduce((a, l) => a + l.lastPriceU * l.qty, 0);
@@ -356,7 +321,6 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
   for (const lot of openLots) {
     stmts.push(`INSERT INTO st_lots (lot_id, account_id, security_id, name, acquired_trade_date, qty, settled_qty, reserved_qty, cost_u, last_price_u) VALUES (${sqlVal(lot.lotId)}, ${sqlVal(accountId)}, ${sqlVal(lot.securityId)}, ${sqlVal(lot.name)}, ${sqlVal(lot.acquiredDate)}, ${lot.qty}, ${lot.qty}, 0, ${lot.costU}, ${lot.lastPriceU});`);
   }
-
   stmts.push(`UPDATE st_accounts SET cash_u = ${cashU}, nav_high_watermark_u = ${highWatermarkU}, paused = ${paused ? 1 : 0}, state_version = 2, updated_at = ${sqlVal(nowIso)} WHERE account_id = ${sqlVal(accountId)};`);
   stmts.push(`UPDATE st_runs SET status = ${sqlVal(paused ? 'paused' : 'completed')} WHERE run_id = ${sqlVal(runId)};`);
 
@@ -368,32 +332,17 @@ function runPaperSimulation(stDbPath, marketDbPath, options = {}) {
     { key: 'riskWithinLimit', label: `最大回撤未触发 ${drawdownPauseThresholdPct}% 熔断暂停`, passed: !paused, detail: `最大回撤 ${maxDrawdownPct}%` },
     { key: 'sampleAdequate', label: '交易样本量达到基线要求(>=10笔)', passed: totalTrades >= 10, detail: `完成交易 ${totalTrades} 笔` },
   ];
-  stmts.push(`INSERT INTO st_reports (report_id, run_id, report_version, verdict, checks_json, evidence_manifest, created_at) VALUES (${sqlVal(`rep_${runId}`)}, ${sqlVal(runId)}, 'v1', ${sqlVal(verdict)}, ${sqlVal(JSON.stringify(checks))}, ${sqlVal(JSON.stringify({ totalTrades, winTrades, winRatePct, profitFactor: pf, totalNetPnlYuan: Number((totalNetPnlU / UNIT).toFixed(2)), maxDrawdownPct, phase }))}, ${sqlVal(nowIso)});`);
+  stmts.push(`INSERT INTO st_reports (report_id, run_id, report_version, verdict, checks_json, evidence_manifest, created_at) VALUES (${sqlVal(`rep_${runId}`)}, ${sqlVal(runId)}, 'v1', ${sqlVal(verdict)}, ${sqlVal(JSON.stringify(checks))}::jsonb, ${sqlVal(JSON.stringify({ totalTrades, winTrades, winRatePct, profitFactor: pf, totalNetPnlYuan: Number((totalNetPnlU / UNIT).toFixed(2)), maxDrawdownPct, phase }))}::jsonb, ${sqlVal(nowIso)});`);
   stmts.push('COMMIT;');
-  execSql(stDbPath, stmts.join('\n'));
+  await pgExec(stmts.join('\n'));
 
   return {
-    runId,
-    accountId,
-    variantId,
-    horizon,
-    phase,
-    statisticsHash,
+    runId, accountId, variantId, horizon, phase, statisticsHash,
     enableMa20Filter: Boolean(enableMa20Filter),
     stopLossPct: stopLossPct !== undefined && stopLossPct !== null ? Number(stopLossPct) : null,
-    useRawExecutionPrice,
-    totalTrades,
-    winTrades,
-    winRatePct,
-    profitFactor: pf,
-    totalNetPnlYuan: Number((totalNetPnlU / UNIT).toFixed(2)),
-    maxDrawdownPct,
-    paused,
-    verdict,
+    useRawExecutionPrice, totalTrades, winTrades, winRatePct, profitFactor: pf,
+    totalNetPnlYuan: Number((totalNetPnlU / UNIT).toFixed(2)), maxDrawdownPct, paused, verdict,
   };
 }
 
-module.exports = {
-  buildAndCommitSnapshot,
-  runPaperSimulation,
-};
+module.exports = { buildAndCommitSnapshot, runPaperSimulation };

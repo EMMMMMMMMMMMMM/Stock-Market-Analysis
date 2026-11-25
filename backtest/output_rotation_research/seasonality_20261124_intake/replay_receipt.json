@@ -1,0 +1,19 @@
+{
+  "status": "PASS",
+  "input_fingerprint": "a7eb23b629b5c5b48df5c23185f59e38ac5eb9272795195e1e577d2bb1b90a5a",
+  "verified_attachment_count": 39,
+  "observations_each": 714,
+  "replay_outputs": [
+    "backtest/output_rotation_research/seasonality_20261124_replay_a/baseline.json",
+    "backtest/output_rotation_research/seasonality_20261124_replay_b/baseline.json"
+  ],
+  "baseline_sha256": "41b7b38ce75b88c4d9f68755501903afecf85e1af4648081c091fe8b675f96c0",
+  "byte_identical": true,
+  "matches_previous_huayin_diagnostic": true,
+  "vitest": {
+    "command": "node ./app/node_modules/vitest/vitest.mjs run backtest/__tests__/seasonalityDelivery.test.mjs --config app/vite.config.ts",
+    "passed": 10,
+    "failed": 0
+  },
+  "scope": "离线接收与探索复现，不是S0协议冻结或S1至S5策略验收"
+}

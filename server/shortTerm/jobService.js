@@ -1,69 +1,60 @@
 /**
- * 短线任务调度与异步请求服务（CommonJS）
+ * 短线任务调度与异步请求服务（CommonJS · Neon PostgreSQL 云端直连版）
  * 严格按照细则 §三、§四设计：
  * 1. 处理 POST /api/short-term/jobs 研究模拟与快照任务提交与幂等防护；
  * 2. 处理 GET /requests/:requestKey 提交应答恢复与查询；
  * 3. 处理 GET /jobs/:jobId 任务执行状态与结果查询；
  * 4. 处理 GET /snapshots/:snapshotId 冻结候选快照与证据清单查询；
- * 5. 纯中文注释，单文件行数严格控制在 400 行以内。
+ * 5. 纯中文注释，单文件行数严格控制在 250 行以内。
  */
 
-const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { sqlVal, execSql, queryJson, runShortTermMigrations } = require('./migrations');
+const { parseJson, isNeonAvailable, pgQuery, runShortTermMigrations } = require('./migrations');
 const { buildAndCommitSnapshot, runPaperSimulation } = require('./paperEngine');
 
 const UNIT = 10000;
 
 function resolvePaths(overrides = {}) {
   const rootDir = overrides.rootDir || path.resolve(__dirname, '..', '..');
-  const stDbPath = overrides.stDbPath || process.env.SHORT_TERM_DB_PATH || path.join(rootDir, 'server', 'data', 'short_term_pilot', 'short_term_pilot.db');
-  const marketDbPath = overrides.marketDbPath || process.env.MARKET_PILOT_DB_PATH || path.join(rootDir, 'server', 'data', 'market_pilot', 'market_local_pilot.db');
-  return { rootDir, stDbPath, marketDbPath };
+  return { rootDir, stDbPath: 'neon:primary', marketDbPath: 'neon:primary' };
 }
 
-/**
- * 显式初始化隔离试点库基准演示数据（仅由脚本或显式命令触发，严禁在 GET 接口中静默写库）
- */
-function initPilotDataIfEmpty(overrides = {}) {
-  const paths = resolvePaths(overrides);
-  runShortTermMigrations(paths.stDbPath);
-  if (!fs.existsSync(paths.marketDbPath)) return { initialized: false, reason: 'market_db_not_found' };
+/** 显式初始化基准演示数据（仅由脚本或显式命令触发，严禁在 GET 接口中静默写库） */
+async function initPilotDataIfEmpty() {
+  if (!isNeonAvailable()) return { initialized: false, reason: 'neon_not_configured' };
+  await runShortTermMigrations();
 
-  const existingRuns = queryJson(paths.stDbPath, 'SELECT COUNT(*) AS cnt FROM st_runs;');
-  const latestDateRow = queryJson(paths.marketDbPath, 'SELECT MAX(trade_date) AS max_d FROM md_daily_bar;');
+  const [existingRuns, latestDateRow, existingSnaps] = await Promise.all([
+    pgQuery('SELECT COUNT(*)::int AS cnt FROM st_runs;'),
+    pgQuery(`SELECT MAX(trade_date)::text AS max_d FROM md_daily_bar WHERE trade_date >= '2026-01-01';`),
+    pgQuery('SELECT COUNT(*)::int AS cnt FROM st_snapshots;'),
+  ]);
   const latestDate = latestDateRow[0]?.max_d || '2026-08-26';
 
-  const existingSnaps = queryJson(paths.stDbPath, 'SELECT COUNT(*) AS cnt FROM st_snapshots;');
   if (Number(existingSnaps[0]?.cnt || 0) === 0) {
-    buildAndCommitSnapshot(paths.stDbPath, paths.marketDbPath, '2026-08-26', 'STRAT_C_REBOUND');
-    buildAndCommitSnapshot(paths.stDbPath, paths.marketDbPath, latestDate, 'STRAT_C_REBOUND');
+    await buildAndCommitSnapshot('neon:primary', 'neon:primary', '2026-08-26', 'STRAT_C_REBOUND');
+    await buildAndCommitSnapshot('neon:primary', 'neon:primary', latestDate, 'STRAT_C_REBOUND');
   }
-
   if (Number(existingRuns[0]?.cnt || 0) === 0) {
-    runPaperSimulation(paths.stDbPath, paths.marketDbPath, { variantId: 'STRAT_C_REBOUND', horizon: 5, phase: 'development' });
-    runPaperSimulation(paths.stDbPath, paths.marketDbPath, { variantId: 'STRAT_C_REBOUND', horizon: 3, phase: 'development' });
+    await runPaperSimulation('neon:primary', 'neon:primary', { variantId: 'STRAT_C_REBOUND', horizon: 5, phase: 'development' });
+    await runPaperSimulation('neon:primary', 'neon:primary', { variantId: 'STRAT_C_REBOUND', horizon: 3, phase: 'development' });
   }
-
   return { initialized: true };
 }
 
-/**
- * 提交短线研究/冻结/模拟作业
- */
-function submitJob(body, idempotencyKey, overrides = {}) {
-  const paths = resolvePaths(overrides);
-  runShortTermMigrations(paths.stDbPath);
+/** 提交短线研究/冻结/模拟作业 */
+async function submitJob(body, idempotencyKey) {
+  await runShortTermMigrations();
   const payloadHash = crypto.createHash('sha256').update(JSON.stringify(body || {})).digest('hex');
 
   if (idempotencyKey) {
-    const existing = queryJson(paths.stDbPath, `SELECT * FROM st_requests WHERE request_key = ${sqlVal(idempotencyKey)};`);
+    const existing = await pgQuery('SELECT * FROM st_requests WHERE request_key = $1;', [idempotencyKey]);
     if (existing.length > 0) {
       if (existing[0].payload_hash !== payloadHash) {
         return { conflict: true, message: 'Idempotency-Key 复用但请求体哈希不一致' };
       }
-      return { reused: true, jobId: existing[0].job_id, result: JSON.parse(existing[0].result_ref || '{}') };
+      return { reused: true, jobId: existing[0].job_id, result: parseJson(existing[0].result_ref, {}) };
     }
   }
 
@@ -77,9 +68,9 @@ function submitJob(body, idempotencyKey, overrides = {}) {
       : null;
 
   if (action === 'freeze') {
-    result = buildAndCommitSnapshot(paths.stDbPath, paths.marketDbPath, body?.tradeDate || '2026-08-26', body?.variantId || 'STRAT_C_REBOUND', { enableMa20Filter });
+    result = await buildAndCommitSnapshot('neon:primary', 'neon:primary', body?.tradeDate || '2026-08-26', body?.variantId || 'STRAT_C_REBOUND', { enableMa20Filter });
   } else {
-    result = runPaperSimulation(paths.stDbPath, paths.marketDbPath, {
+    result = await runPaperSimulation('neon:primary', 'neon:primary', {
       variantId: body?.variantId || 'STRAT_C_REBOUND',
       horizon: body?.horizon || 5,
       phase: body?.phase || 'development',
@@ -89,18 +80,18 @@ function submitJob(body, idempotencyKey, overrides = {}) {
   }
 
   if (idempotencyKey) {
-    execSql(paths.stDbPath, `INSERT INTO st_requests (request_key, action, payload_hash, job_id, result_ref, created_at) VALUES (${sqlVal(idempotencyKey)}, ${sqlVal(action)}, ${sqlVal(payloadHash)}, ${sqlVal(jobId)}, ${sqlVal(JSON.stringify(result))}, ${sqlVal(new Date().toISOString())});`);
+    await pgQuery(
+      `INSERT INTO st_requests (request_key, action, payload_hash, job_id, result_ref, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (request_key) DO NOTHING;`,
+      [idempotencyKey, action, payloadHash, jobId, JSON.stringify(result), new Date().toISOString()]
+    );
   }
   return { reused: false, jobId, result };
 }
 
-/**
- * 按 requestKey 查询已提交请求的恢复状态
- */
-function getRequestByKey(requestKey, overrides = {}) {
-  const paths = resolvePaths(overrides);
-  runShortTermMigrations(paths.stDbPath);
-  const rows = queryJson(paths.stDbPath, `SELECT * FROM st_requests WHERE request_key = ${sqlVal(requestKey)};`);
+/** 按 requestKey 查询已提交请求的恢复状态 */
+async function getRequestByKey(requestKey) {
+  const rows = await pgQuery('SELECT * FROM st_requests WHERE request_key = $1;', [requestKey]);
   if (rows.length === 0) return { notFound: true };
   const r = rows[0];
   return {
@@ -109,20 +100,15 @@ function getRequestByKey(requestKey, overrides = {}) {
       action: r.action,
       payloadHash: r.payload_hash,
       jobId: r.job_id,
-      result: JSON.parse(r.result_ref || '{}'),
+      result: parseJson(r.result_ref, {}),
       createdAt: r.created_at,
     },
   };
 }
 
-/**
- * 按 jobId 查询任务状态
- */
-function getJobById(jobId, overrides = {}) {
-  const paths = resolvePaths(overrides);
-  runShortTermMigrations(paths.stDbPath);
-  // 先查 st_jobs 表
-  const jobRows = queryJson(paths.stDbPath, `SELECT * FROM st_jobs WHERE job_id = ${sqlVal(jobId)};`);
+/** 按 jobId 查询任务状态 */
+async function getJobById(jobId) {
+  const jobRows = await pgQuery('SELECT * FROM st_jobs WHERE job_id = $1;', [jobId]);
   if (jobRows.length > 0) {
     const j = jobRows[0];
     return {
@@ -133,15 +119,14 @@ function getJobById(jobId, overrides = {}) {
         attempt: j.attempt,
         fence: j.fence,
         error: j.error,
-        result: JSON.parse(j.result_ref || '{}'),
+        result: parseJson(j.result_ref, {}),
         createdAt: j.created_at,
         updatedAt: j.updated_at,
       },
     };
   }
 
-  // 兜底查 st_requests
-  const reqRows = queryJson(paths.stDbPath, `SELECT * FROM st_requests WHERE job_id = ${sqlVal(jobId)};`);
+  const reqRows = await pgQuery('SELECT * FROM st_requests WHERE job_id = $1;', [jobId]);
   if (reqRows.length > 0) {
     const r = reqRows[0];
     return {
@@ -149,28 +134,23 @@ function getJobById(jobId, overrides = {}) {
         jobId: r.job_id,
         action: r.action,
         state: 'succeeded',
-        result: JSON.parse(r.result_ref || '{}'),
+        result: parseJson(r.result_ref, {}),
         createdAt: r.created_at,
       },
     };
   }
-
   return { notFound: true };
 }
 
-/**
- * 查询指定快照快照元信息与候选标的清单
- */
-function getSnapshotDetail(snapshotId, overrides = {}) {
-  const paths = resolvePaths(overrides);
-  runShortTermMigrations(paths.stDbPath);
-  const snapRows = queryJson(paths.stDbPath, `SELECT * FROM st_snapshots WHERE snapshot_id = ${sqlVal(snapshotId)};`);
+/** 查询指定快照元信息与候选标的清单 */
+async function getSnapshotDetail(snapshotId) {
+  const snapRows = await pgQuery('SELECT * FROM st_snapshots WHERE snapshot_id = $1;', [snapshotId]);
   if (snapRows.length === 0) return { notFound: true };
   const snap = snapRows[0];
 
-  const candRows = queryJson(
-    paths.stDbPath,
-    `SELECT * FROM st_candidates WHERE snapshot_id = ${sqlVal(snapshotId)} ORDER BY eligible DESC, COALESCE(rank, 999999) ASC, security_id ASC;`,
+  const candRows = await pgQuery(
+    `SELECT * FROM st_candidates WHERE snapshot_id = $1 ORDER BY eligible DESC, COALESCE(rank, 999999) ASC, security_id ASC;`,
+    [snapshotId]
   );
 
   return {
@@ -182,7 +162,7 @@ function getSnapshotDetail(snapshotId, overrides = {}) {
       inputHash: snap.input_hash,
       executionHash: snap.execution_hash,
       quality: snap.quality,
-      manifest: JSON.parse(snap.manifest_json || '{}'),
+      manifest: parseJson(snap.manifest_json, {}),
       createdAt: snap.created_at,
       candidateCount: candRows.length,
       candidatesCount: candRows.length,
@@ -191,15 +171,15 @@ function getSnapshotDetail(snapshotId, overrides = {}) {
         name: c.name,
         eligible: Boolean(c.eligible),
         rank: c.rank,
-        closeYuan: Number((c.close_u / UNIT).toFixed(2)),
+        closeYuan: Number((Number(c.close_u) / UNIT).toFixed(2)),
         ret3dPct: c.ret_3d_pct,
         volRatio: c.vol_ratio,
         closeInRangePos: c.close_in_range_pos,
         boardName: c.board_name,
         eventCount: c.event_count,
         latestNoticeTitle: c.latest_notice_title,
-        reasons: JSON.parse(c.reason_json || '[]'),
-        features: JSON.parse(c.features_json || '{}'),
+        reasons: parseJson(c.reason_json, []),
+        features: parseJson(c.features_json, {}),
       })),
     },
   };

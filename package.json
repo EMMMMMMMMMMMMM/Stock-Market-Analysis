@@ -2,7 +2,11 @@
   "name": "stockradar",
   "private": true,
   "scripts": {
+    "build": "npm --prefix app run build",
     "dev": "concurrently -n server,app -c blue,green \"npm --prefix server start\" \"npm --prefix app run dev\"",
+    "neon:sync": "node scripts/migration/neon/runMigration.mjs --stage=sqlite && node scripts/migration/neon/runMigration.mjs --stage=ref && node scripts/migration/neon/syncSecondaryProjects.mjs",
+    "neon:verify": "node scripts/migration/neon/runMigration.mjs --verify",
+    "neon:cache:clear": "node -e \"require('fs').rmSync('.cache/neon_query_cache', { recursive: true, force: true }); console.log('Cleared .cache/neon_query_cache');\"",
     "install:all": "npm --prefix server install && npm --prefix app install",
     "test:rotation": "node ./app/node_modules/vitest/vitest.mjs run backtest/__tests__/rotationResearchAll.test.mjs --config app/vite.config.ts",
     "test:rotation:p0": "node ./app/node_modules/vitest/vitest.mjs run backtest/__tests__/rotationResearchP0.test.mjs --config app/vite.config.ts",
@@ -18,6 +22,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
+    "@neon/config": "^1.14.6",
+    "@neon/env": "^2.1.9",
     "cross-spawn": "^7.0.6",
     "zod": "^3.25.76"
   }

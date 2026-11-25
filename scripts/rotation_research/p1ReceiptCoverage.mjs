@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { extractPaginationInfo, validateRecordDatesAgainstMonth } from './p1NewsLiveCollector.mjs';
 
 export const NEWS_PACKAGES = ['N1_POLICY', 'N2_EPAPER', 'N3_MACRO_STATS', 'N4_ANNOUNCEMENTS'];
 
@@ -328,9 +329,34 @@ export function verifyReceiptAgainstDisk(q, targetDir, { allowFixtures = false }
       if (!SHA256_RE.test(effectiveRawSha)) {
         return fail('INVALID_RAW_HASH_FORMAT', `第 ${p.page} 页原始响应缺少合法 64 位 raw_response_sha256`);
       }
-      const actualRawSha = sha256Hex(fs.readFileSync(fullRawPath));
+      const rawFileBuf = fs.readFileSync(fullRawPath);
+      const actualRawSha = sha256Hex(rawFileBuf);
       if (actualRawSha.toLowerCase() !== effectiveRawSha.toLowerCase()) {
         return fail('RAW_RESPONSE_HASH_MISMATCH', `第 ${p.page} 页原始响应文件 SHA256 冲突 (声明 ${effectiveRawSha}, 实际 ${actualRawSha})`);
+      }
+      // 对真实采集原始 JSON 内容复核嵌套分页（如 searchVO.totalpage）：
+      // 中间页允许 hasNextPage=true（校验后续页衔接与总页数），仅末页严格要求无下一页
+      const isLastRawPage = i === sortedPages.length - 1;
+      try {
+        const rawParsed = JSON.parse(rawFileBuf.toString('utf8'));
+        if (rawParsed && typeof rawParsed === 'object' && !Array.isArray(rawParsed)) {
+          const rawPag = extractPaginationInfo(rawParsed);
+          if (!rawPag.ok) return fail('RAW_PAGINATION_INVALID', `第 ${p.page} 页原始响应分页结构非法: ${rawPag.error}`);
+          if (rawPag.totalPages > q.pagesCompleted || rawPag.totalPages > sortedPages.length) {
+            return fail('PAGINATION_INCOMPLETE', `第 ${p.page} 页原始响应声明共 ${rawPag.totalPages} 页，实际仅完成 ${q.pagesCompleted} 页`);
+          }
+          if (isLastRawPage && rawPag.hasNextPage) {
+            return fail('PAGINATION_INCOMPLETE', `末页(第 ${p.page} 页)原始响应仍声明存在下一页 (hasNextPage=true, nextCursor=${rawPag.nextCursor ?? 'null'})`);
+          }
+          if (!isLastRawPage && rawPag.nextCursor) {
+            const nextPageObj = sortedPages[i + 1];
+            if (nextPageObj && nextPageObj.cursor && nextPageObj.cursor !== rawPag.nextCursor) {
+              return fail('PAGINATION_CURSOR_MISMATCH', `第 ${p.page} 页原始响应 nextCursor(${rawPag.nextCursor})与第 ${nextPageObj.page} 页游标(${nextPageObj.cursor})不衔接`);
+            }
+          }
+        }
+      } catch {
+        // 非 JSON 原始文本由上游 FAILED 分支处理
       }
       verifiedResponsePaths.push(effectiveRawPath);
     }
@@ -386,6 +412,10 @@ export function verifyReceiptAgainstDisk(q, targetDir, { allowFixtures = false }
       return fail('RESPONSE_RECORDS_INVALID', `第 ${p.page} 页响应缺少 records/items/data 数组`);
     }
 
+    const dateCheck = validateRecordDatesAgainstMonth(records, q.yearMonth);
+    if (!dateCheck.ok) {
+      return fail('RECORD_DATE_OUT_OF_MONTH_RANGE', `第 ${p.page} 页${dateCheck.error}`);
+    }
     for (const rec of records) {
       if (rec && typeof rec === 'object') {
         const recSource = rec.source_id ?? rec.sourceId;
@@ -696,6 +726,8 @@ export function generateCoverageFromReceipts(months, evRows, qRows = [], package
           'RESPONSE_METADATA_MISMATCH',
           'RECORD_KEY_MISMATCH',
           'RECORD_COUNT_MISMATCH',
+          'RECORD_DATE_OUT_OF_MONTH_RANGE',
+          'RAW_PAGINATION_INVALID',
           'RESPONSE_PARSE_ERROR',
           'RESPONSE_RECORDS_INVALID',
         ].includes(q.verification.reason)

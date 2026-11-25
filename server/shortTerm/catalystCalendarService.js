@@ -10,9 +10,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { queryJson, sqlVal } = require('./migrations');
-const { resolvePaths } = require('./repository');
-const { loadMergedSectorBars } = require('./h2OnlineSync');
+const { pgQuery, isNeonAvailable } = require('./migrations');
+const { mergeHistWithOnlineCache, prefetchSectorFromNeon } = require('./h2OnlineSync');
 
 const SECTOR_CONFIG = {
   tech: {
@@ -173,30 +172,28 @@ function computeBankDividendWindow(curDate) {
  * 获取 H2 轻量化催化日历与板块生命周期身位
  * @param {object} options
  */
-function getH2CatalystCalendar(options = {}) {
+async function getH2CatalystCalendar(options = {}) {
   const sector = ['tech', 'bank', 'retail'].includes(options.sector) ? options.sector : 'tech';
   const cfg = SECTOR_CONFIG[sector];
-  const paths = resolvePaths(options);
-
-  if (!fs.existsSync(paths.marketDbPath)) {
+  if (!isNeonAvailable()) {
     return {
       available: false,
-      message: '市场试点库不存在，请先执行数据导入',
+      message: 'Neon 主库未配置，请检查 DATABASE_URL',
       sector,
       sectorName: cfg.name,
     };
   }
 
-  // 1. 读取该板块最新日期的成分股近 21 日日线，计算量化身位
-  const rawBars = queryJson(
-    paths.marketDbPath,
-    `SELECT b.instrument_id, b.trade_date, b.close_u, b.open_u, b.high_u, b.low_u,
+  // 1. 从 Neon 主库读取该板块近半年成分股日线，计算量化身位
+  const rawBars = await pgQuery(
+    `SELECT b.instrument_id, b.trade_date::text AS trade_date, b.close_u, b.open_u, b.high_u, b.low_u,
             CASE WHEN b.volume_unit = 'lot_100shares' THEN b.volume_raw * 100 ELSE b.volume_raw END AS volume_shares
      FROM md_daily_bar b
      JOIN md_membership m ON m.instrument_id = b.instrument_id
      JOIN md_board bd ON bd.board_id = m.board_id
-     WHERE bd.board_code = ${sqlVal(cfg.boardCode)}
+     WHERE bd.board_code = $1 AND b.trade_date >= '2026-06-01'
      ORDER BY b.instrument_id ASC, b.trade_date ASC;`,
+    [cfg.boardCode]
   );
 
   const stockBars = new Map();
@@ -207,13 +204,24 @@ function getH2CatalystCalendar(options = {}) {
     if (bar.trade_date > latestDate) latestDate = bar.trade_date;
   }
 
-  // 若试点库中成分股关联尚未就绪，优雅回退至本地行业池日线
+  // 若试点库中成分股关联尚未就绪，通过 pool.json + Neon 云端主库（含本地热缓存）回退加载行业池日线
   const sectorDir = path.resolve(__dirname, '../../backtest', `data15${sector}`);
   if (stockBars.size === 0 && fs.existsSync(sectorDir)) {
-    const files = fs.readdirSync(sectorDir).filter((f) => /^\d{6}\.json$/.test(f));
-    for (const file of files) {
-      const code = file.replace('.json', '');
-      const merged = loadMergedSectorBars(sector, code);
+    let codes = [];
+    const poolFp = path.join(sectorDir, 'pool.json');
+    if (fs.existsSync(poolFp)) {
+      try {
+        const poolObj = JSON.parse(fs.readFileSync(poolFp, 'utf8'));
+        const list = Array.isArray(poolObj) ? poolObj : (poolObj.stocks || poolObj.pool || []);
+        codes = list.map((x) => (typeof x === 'string' ? x : x.code)).filter((c) => /^\d{6}$/.test(String(c || '')));
+      } catch { codes = []; }
+    }
+    if (codes.length === 0) {
+      codes = fs.readdirSync(sectorDir).filter((f) => /^\d{6}\.json$/.test(f)).map((f) => f.replace('.json', ''));
+    }
+    const recentByCode = await prefetchSectorFromNeon(codes, { sinceDate: '2026-06-01', sector });
+    for (const code of codes) {
+      const merged = mergeHistWithOnlineCache(sector, code, recentByCode.get(code) || []);
       if (merged && merged.length > 0) {
         const mapped = merged.slice(-25).map((b) => ({
           instrument_id: code,
@@ -300,31 +308,31 @@ function getH2CatalystCalendar(options = {}) {
   const reportWindow = computeFinancialReportWindow(curDate);
   const dividendWindow = cfg.dividendSupport ? computeBankDividendWindow(curDate) : null;
 
-  // 4. 查询该板块近期关键公告事件 (前 5 条)
-  let rawEvents = queryJson(
-    paths.marketDbPath,
+  // 4. 从 Neon 主库查询该板块近期关键公告事件 (前 5 条)
+  let rawEvents = await pgQuery(
     `SELECT e.event_id, e.instrument_id, i.name, e.title, e.notice_date
      FROM md_event e
      JOIN md_instrument i ON i.instrument_id = e.instrument_id
      JOIN md_membership m ON m.instrument_id = e.instrument_id
      JOIN md_board b ON b.board_id = m.board_id
-     WHERE b.board_code = ${sqlVal(cfg.boardCode)}
+     WHERE b.board_code = $1
      ORDER BY e.notice_date DESC
      LIMIT 5;`,
+    [cfg.boardCode]
   );
 
   if (rawEvents.length === 0) {
     const stockCodes = Array.from(stockBars.keys()).map((k) => k.replace(/^(SH|SZ)\./, ''));
     if (stockCodes.length > 0) {
-      const inClause = stockCodes.slice(0, 50).flatMap((c) => [sqlVal(`SH.${c}`), sqlVal(`SZ.${c}`)]).join(',');
-      rawEvents = queryJson(
-        paths.marketDbPath,
-        `SELECT e.event_id, e.instrument_id, COALESCE(i.name, e.instrument_id) as name, e.title, e.notice_date
+      const instIds = stockCodes.slice(0, 50).flatMap((c) => [`SH.${c}`, `SZ.${c}`]);
+      rawEvents = await pgQuery(
+        `SELECT e.event_id, e.instrument_id, COALESCE(i.name, e.instrument_id) AS name, e.title, e.notice_date
          FROM md_event e
          LEFT JOIN md_instrument i ON i.instrument_id = e.instrument_id
-         WHERE e.instrument_id IN (${inClause})
+         WHERE e.instrument_id = ANY($1::text[])
          ORDER BY e.notice_date DESC
          LIMIT 5;`,
+        [instIds]
       );
     }
   }

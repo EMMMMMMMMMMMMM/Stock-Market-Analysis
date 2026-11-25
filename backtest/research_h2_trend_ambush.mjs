@@ -18,19 +18,20 @@ import {
 } from './short_term_h2_engine.mjs';
 
 const require = createRequire(import.meta.url);
-const { loadMergedSectorBars } = require('../server/shortTerm/h2OnlineSync.js');
+const { loadMergedSectorBars, prefetchSectorFromNeon } = require('../server/shortTerm/h2OnlineSync.js');
 
 const REPORT_PATH = path.resolve('backtest/output_tech_research/h2_trend_ambush_report.json');
 const SPLIT_DATE = '2023-01-01';
 
 /**
- * 加载特定行业池的日线数据（自动无缝拼接隔离增量日线）
+ * 加载特定行业池的日线数据（云端 Neon 预热 + 热缓存 + 无缝拼接增量日线）
  */
-function loadSectorPool(sectorKey, dirPath) {
+async function loadSectorPool(sectorKey, dirPath) {
   const poolJsonPath = path.join(dirPath, 'pool.json');
   if (!fs.existsSync(poolJsonPath)) throw new Error(`未找到池定义文件：${poolJsonPath}`);
   const poolData = JSON.parse(fs.readFileSync(poolJsonPath, 'utf-8'));
   const stocksMeta = poolData.stocks || [];
+  await prefetchSectorFromNeon(stocksMeta.map((s) => s.code));
   const stocks = [];
   const calendarSet = new Set();
 
@@ -126,8 +127,8 @@ function getSampleTier(count) {
 /**
  * 运行单个行业的回测评估
  */
-function evaluateSector(sectorKey, sectorName, dirPath) {
-  const pool = loadSectorPool(sectorKey, dirPath);
+async function evaluateSector(sectorKey, sectorName, dirPath) {
+  const pool = await loadSectorPool(sectorKey, dirPath);
   const strategies = ['BASE_BREAKOUT', 'AMBUSH_PULLBACK', 'AMBUSH_LOW_BASE'];
   const horizons = [5, 10];
   const results = {};
@@ -303,11 +304,11 @@ function buildFrontendSectorPayload(sectorRes, verdict) {
   };
 }
 
-// 执行三大行业回测
+// 执行三大行业回测（云端 Neon 优先 + 热缓存）
 console.log('正在执行 H2 三行业趋势 + 埋伏对比回测...');
-const techReport = evaluateSector('tech', '科技行业池', 'backtest/data15tech');
-const retailReport = evaluateSector('retail', '零售行业池', 'backtest/data15retail');
-const bankReport = evaluateSector('bank', '银行行业池', 'backtest/data15bank');
+const techReport = await evaluateSector('tech', '科技行业池', 'backtest/data15tech');
+const retailReport = await evaluateSector('retail', '零售行业池', 'backtest/data15retail');
+const bankReport = await evaluateSector('bank', '银行行业池', 'backtest/data15bank');
 
 const verdicts = {
   tech: makeVerdict(techReport),

@@ -1,0 +1,17 @@
+{
+  "date": "2026-11-24",
+  "action": "untrack_local_research_data_only",
+  "removed_from_index_count": 2756,
+  "removed_worktree_bytes": 694519665,
+  "remaining_previously_tracked_backtest_files": 202,
+  "remaining_bytes": 2573502,
+  "csv_untracked_count": 491,
+  "local_contents_sha256_verified": true,
+  "local_archive": "backtest/data_backups/git_data_20261124_01/tracked_data.tar.gz",
+  "archive_sha256": "3584cbe9e35906468da987e6bf9c68abe10798228b618b36542b92785052bec8",
+  "archive_bytes": 200232805,
+  "head_before": "055693d729156d230b67b4d5f56b5bb98ac47f82",
+  "history_rewritten": false,
+  "committed": false,
+  "pushed": false
+}

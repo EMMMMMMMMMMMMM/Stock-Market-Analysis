@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const util = require('util');
 const { execFile } = require('child_process');
-const { syncH2OnlineDailyBars, loadMergedSectorBars } = require('./h2OnlineSync');
+const { syncH2OnlineDailyBars, loadMergedSectorBarsAsync } = require('./h2OnlineSync');
 
 const execFileAsync = util.promisify(execFile);
 const REPORT_PATH = path.resolve(__dirname, '../../backtest/output_tech_research/h2_trend_ambush_report.json');
@@ -126,13 +126,13 @@ function getH2Overview({ sector = 'tech', variantKey = null } = {}) {
 }
 
 /**
- * 获取个股买卖点 K 线复盘数据（纯只读，自动合并增量日线）
+ * 获取个股买卖点 K 线复盘数据（纯只读，云端 Neon 优先并自动合并增量日线）
  */
-function getH2StockChart({ sector = 'tech', code, entryDate, exitDate } = {}) {
+async function getH2StockChart({ sector = 'tech', code, entryDate, exitDate } = {}) {
   if (!code) throw new Error('缺少股票代码 code 参数');
 
-  // 1. 读取历史与增量合并后的日线数据
-  const allBars = loadMergedSectorBars(sector, code);
+  // 1. 读取云端/热缓存与增量合并后的日线数据
+  const allBars = await loadMergedSectorBarsAsync(sector, code);
   if (!allBars || allBars.length === 0) {
     throw new Error(`未找到标的 [${code}] 的日线数据`);
   }

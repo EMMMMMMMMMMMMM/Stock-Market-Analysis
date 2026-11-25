@@ -35,12 +35,38 @@ pnpm-debug.log*
 package-lock.json.bak
 
 # ===== 数据文件（体积大，不入库）=====
+# 用户交付的原始压缩包解压附件，仅本地保留，正式研究缓存另用 JSON。
+backtest/data_seasonality/
 # data/ 整目录忽略，仅分时数据地基（data/minutes/）例外入库：
 # 纯行情数据无隐私、换机须随 git 走（东财 backfill 窗口仅约 31 交易日，窗口外丢失不可回补）
 data/*
 !data/minutes/
 *.csv
-!backtest/output_rotation_research/**/*.csv
+# 回测行情、缓存及运行结果默认仅存本地，不随每次研究累积进 Git。
+# 保留源码、测试；结果目录仅放行报告和复现必需的小清单。
+backtest/data*/**
+!backtest/data*/**/
+!backtest/data*/pool.json
+backtest/etf*/
+backtest/*_cache.json
+backtest/output*/**
+!backtest/output*/**/
+!backtest/output*/**/*.md
+!backtest/output*/**/manifest.json
+!backtest/output*/**/protocol.json
+!backtest/output*/**/frozen_inputs.json
+!backtest/output_foundation_p0_baseline/protected_hashes_baseline.json
+!backtest/output_foundation_p2_p3/frozen_pool_manifest.json
+!backtest/output_data5/execution_fee_schedule.json
+# 原始交付和本地备份整体忽略，不被上面的小清单例外重新放行。
+backtest/data_seasonality/
+backtest/data_backups/
+# 季节研究的行情适配、全量审计和可重建复算结果仅存本地。
+# 只保留轻量复跑回执，便于换机后核对输入指纹和验收结果。
+backtest/output_rotation_research/seasonality_*/
+!backtest/output_rotation_research/seasonality_20261124_intake/
+backtest/output_rotation_research/seasonality_20261124_intake/*
+!backtest/output_rotation_research/seasonality_20261124_intake/replay_receipt.json
 *.xlsx
 *.parquet
 *.h5
@@ -61,6 +87,8 @@ backtest/temp_untracked_minutes_*/
 # ===== 敏感信息（密钥、令牌等，严禁入库）=====
 .env
 .env.*
+*.local.md
+docs/待实现的计划/.neon_credentials.local.md
 *.pem
 *.key
 secrets/
@@ -82,3 +110,4 @@ scripts/screenshots/
 
 # ===== 测试与验收截图产物（仅留本机，不入远端）=====
 artifacts/
+.neon

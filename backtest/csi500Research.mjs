@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { buildAll, buildWeekMaps, readCsv, stat, toWeekly, DATA_DIR } from './portfolio/signals.mjs';
+import { fetchDailyBarsBatchFromNeon } from '../scripts/migration/neon/neonDataSource.mjs';
 
 export const CSI_DIR = path.resolve('backtest/data500pit');
 export const SPLIT_NAMES = ['development', 'validation', 'sealedHoldout'];
@@ -76,6 +77,44 @@ export function loadCsiStocks(membership = loadMembership()) {
       dateIdx: new Map(daily.map((b, i) => [b.date, i])),
     };
   });
+}
+
+/** 异步云端版中证 500 股票加载器（兼容已清理本地个股 JSON，自动穿透 Neon 主库 + 中证 500 专库） */
+export async function loadCsiStocksAsync(membership = loadMembership(), codesFilter = null) {
+  const localFiles = fs.readdirSync(CSI_DIR).filter((f) => /^\d{6}\.json$/.test(f)).sort();
+  if (localFiles.length > 0 && !codesFilter) return loadCsiStocks(membership);
+  const indMap = fs.existsSync(path.join(CSI_DIR, 'industry_map.json')) ? readJson(path.join(CSI_DIR, 'industry_map.json')) : {};
+  const allCodes = codesFilter ? [...new Set(codesFilter)] : [...membership.byCode.keys()].sort();
+  const items = allCodes.map((code) => {
+    const iv = membership.byCode.get(code);
+    const metaInd = indMap[code];
+    return {
+      code,
+      name: iv?.[0]?.name || metaInd?.name || code,
+      industry: typeof metaInd === 'string' ? metaInd : (metaInd?.industry || 'unknown'),
+    };
+  });
+  const batch = await fetchDailyBarsBatchFromNeon({ codes: allCodes, adjust: 'tr' });
+  const out = [];
+  for (const item of items) {
+    const res = batch.get(item.code);
+    const daily = (res?.rows || []).map((r) => ({
+      date: r.date, open: Number(r.open), high: Number(r.high), low: Number(r.low),
+      close: Number(r.close), volume: Number(r.volume || 0), amount: Number(r.amount || 0),
+    }));
+    if (daily.length === 0) continue;
+    const bars = toWeekly(daily);
+    const { weekEnd } = buildWeekMaps(daily);
+    const cands = buildAll(bars, item.code);
+    for (const sig of cands) sig.asOf = daily[weekEnd[sig.i]].date;
+    out.push({
+      code: item.code, name: item.name || item.code, industry: indMap[item.code] ?? item.industry ?? 'unknown',
+      daily, bars, cands, intervals: membership.byCode.get(item.code) ?? [],
+      weekEndDates: weekEnd.map((i) => daily[i].date),
+      dateIdx: new Map(daily.map((b, i) => [b.date, i])),
+    });
+  }
+  return out;
 }
 
 export function loadMa40Gate() {

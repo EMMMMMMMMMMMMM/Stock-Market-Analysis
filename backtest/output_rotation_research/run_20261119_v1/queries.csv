@@ -1,7 +1,0 @@
-query_id,source_id,query_date_range,endpoint_or_params,records_returned,status
-Q_M1_CAL,M1,20120101-20261119,index-perf 000300,3613,SUCCESS
-Q_M2_SW31,M2,19991230-20261120,swsresearch trend API 31 codes,145000,SUCCESS
-Q_M3_BENCH,M3,20231120-20261119,index-perf 000300 & 000985,1454,SUCCESS
-Q_M4_ETFS,M4,20231120-20261119,push2his fqt=0 6 ETFs,4362,SUCCESS
-Q_N1_POL,N1,20231120-20261119,gov policyDocumentLibrary,8,SUCCESS
-Q_N3_MACRO,N3,20231120-20261119,stats.gov.cn monthly retail sales,37,SUCCESS

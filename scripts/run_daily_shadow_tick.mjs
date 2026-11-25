@@ -59,7 +59,7 @@ export async function runDailyShadowTick(options = {}) {
 
   // 3. 推进前向影子账户跟踪（透传单笔止损与 raw 原价撮合，区间延伸至最新 tradeDate）
   const forwardStartDate = options.startDate || '2026-10-09';
-  const simC = runPaperSimulation(paths.stDbPath, paths.marketDbPath, {
+  const simC = await runPaperSimulation(paths.stDbPath, paths.marketDbPath, {
     variantId: 'STRAT_C_REBOUND',
     horizon: 5,
     enableMa20Filter: true,
@@ -71,7 +71,7 @@ export async function runDailyShadowTick(options = {}) {
     runId: `forward_shadow_strat_c_h5_${tradeDate.replace(/-/g, '')}`,
   });
 
-  const simH1 = runPaperSimulation(paths.stDbPath, paths.marketDbPath, {
+  const simH1 = await runPaperSimulation(paths.stDbPath, paths.marketDbPath, {
     variantId: 'H1_MOMENTUM',
     horizon: 1,
     enableMa20Filter: true,

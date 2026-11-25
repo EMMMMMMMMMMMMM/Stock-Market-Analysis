@@ -11,14 +11,15 @@ import path from 'node:path';
 import { verifyProtectedHashes } from '../verify_data_foundation_p0.mjs';
 import { simulatePyramidV9Core, OOS_SPLIT_DATE } from './pyramidEngineV9.mjs';
 
-/** 留一复核：从订单中真正剔除指定 Top 盈利 oppId 对应的全部订单并重算指标 */
+/** 静态贡献剔除：从已成交订单中剔除指定 Top 盈利 oppId 对应的全部订单并重算指标（不重放替补成交） */
 export function evaluateLeaveOneOut(closedOrders, mainlineBudget, initialCapital, dropTopN = 3) {
   const oppPnlMap = new Map();
   for (const o of closedOrders) {
     oppPnlMap.set(o.oppId, (oppPnlMap.get(o.oppId) || 0) + o.pnlYuan);
   }
   const sortedOppIds = [...oppPnlMap.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]);
-  const droppedOppSet = new Set(sortedOppIds.slice(0, dropTopN));
+  const droppedOppIds = sortedOppIds.slice(0, dropTopN);
+  const droppedOppSet = new Set(droppedOppIds);
 
   const remaining = closedOrders.filter((o) => !droppedOppSet.has(o.oppId));
   const wins = remaining.filter((o) => o.pnlYuan > 0);
@@ -30,12 +31,48 @@ export function evaluateLeaveOneOut(closedOrders, mainlineBudget, initialCapital
   const remainingStrategyReturnPct = Number(((remainingPnlYuan / mainlineBudget) * 100).toFixed(2));
 
   return {
+    droppedOppIds,
     droppedOppCount: droppedOppSet.size,
     remainingOrdersCount: remaining.length,
     winRatePct,
     profitFactor,
     pnlYuan: remainingPnlYuan,
     strategyReturnPct: remainingStrategyReturnPct,
+  };
+}
+
+/** 留一账户重放：排除相同 Top 盈利 oppId 后用完整机会流重放账户，核对替补成交、现金、费用、回撤与期末持仓 */
+export function evaluateLeaveOneOutReplay({ closedOrders, oppsForCfg, barLookup, calendar, tierId, config, dropTopN = 3 }) {
+  const oppPnlMap = new Map();
+  const origOppSet = new Set();
+  for (const o of closedOrders || []) {
+    origOppSet.add(o.oppId);
+    oppPnlMap.set(o.oppId, (oppPnlMap.get(o.oppId) || 0) + o.pnlYuan);
+  }
+  const droppedOppIds = [...oppPnlMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, dropTopN).map((e) => e[0]);
+  const droppedSet = new Set(droppedOppIds);
+  const filteredOpps = (oppsForCfg || []).map((o) => (droppedSet.has(o.oppId) ? { ...o, rejectReason: 'LOO_EXCLUDED_TOP_N' } : { ...o }));
+  const replayRes = simulatePyramidV9Core({ opps: filteredOpps, barLookup, calendar, tierId, config });
+  const replacementOppIds = [...new Set(replayRes.closedOrders.map((o) => o.oppId).filter((id) => !origOppSet.has(id)))];
+  const lastNav = replayRes.navHistory[replayRes.navHistory.length - 1];
+  return {
+    droppedOppIds,
+    droppedOppCount: droppedOppIds.length,
+    totalOrders: replayRes.totalOrders,
+    replacementOppCount: replacementOppIds.length,
+    replacementOppIds,
+    pnlYuan: replayRes.totalPnlYuan,
+    realizedPnlYuan: replayRes.realizedPnlYuan,
+    unrealizedPnlYuan: replayRes.unrealizedPnlYuan,
+    openPositionsCount: replayRes.openPositionsCount,
+    strategyReturnPct: replayRes.totalStrategyReturnPct,
+    accountReturnPct: replayRes.totalAccountReturnPct,
+    winRatePct: replayRes.winRatePct,
+    profitFactor: replayRes.profitFactor,
+    maxDrawdownPct: replayRes.maxDrawdownPct,
+    minCommLossYuan: replayRes.minCommLossYuan,
+    finalCash: lastNav ? lastNav.cash : replayRes.initialCapital,
+    finalEquity: lastNav ? lastNav.equity : replayRes.initialCapital,
   };
 }
 
@@ -226,12 +263,18 @@ export function evaluateV9AcceptanceChecks({
     looAuditErrors.push('EXP8_300K_LOO3_MISMATCH');
   }
   for (const r of matrix) {
-    const nums = [r.dropTop1Pnl, r.dropTop3Pnl, r.dropTop3StrategyReturnPct, r.dropTop3WinRatePct, r.dropTop3ProfitFactor];
-    if (nums.some((v) => !Number.isFinite(v))) looAuditErrors.push(`${r.expId}_${r.tierId}_LOO_NON_FINITE`);
+    const nums = [
+      r.dropTop1Pnl, r.dropTop3Pnl, r.dropTop3StrategyReturnPct, r.dropTop3WinRatePct, r.dropTop3ProfitFactor,
+      r.dropTop3ReplayPnl, r.dropTop3ReplayStrategyReturnPct, r.dropTop3ReplayMaxDrawdownPct,
+    ];
+    if (nums.some((v) => !Number.isFinite(v)) || !r.loo3Replay) looAuditErrors.push(`${r.expId}_${r.tierId}_LOO_NON_FINITE`);
     if (r.oosOrdersCount < 10 && (!r.isDegraded || !r.degradeReasons.includes('OOS_SMALL_SAMPLE'))) {
       looAuditErrors.push(`${r.expId}_${r.tierId}_MISSING_OOS_DEGRADE`);
     }
-    if (r.totalPnlYuan > 0 && r.dropTop3Pnl < 0 && (!r.isDegraded || !r.degradeReasons.includes('HIGH_CONCENTRATION_RISK'))) {
+    if (r.oosOrdersCount > 0 && r.oosStrategyReturnPct < 0 && (!r.isDegraded || !r.degradeReasons.includes('OOS_NEGATIVE_RETURN'))) {
+      looAuditErrors.push(`${r.expId}_${r.tierId}_MISSING_OOS_NEG_DEGRADE`);
+    }
+    if (r.totalPnlYuan > 0 && (r.dropTop3Pnl < 0 || r.dropTop3ReplayPnl < 0) && (!r.isDegraded || !r.degradeReasons.includes('HIGH_CONCENTRATION_RISK'))) {
       looAuditErrors.push(`${r.expId}_${r.tierId}_MISSING_CONCENTRATION_DEGRADE`);
     }
     if (r.expId === 'EXP9_F4_EQUAL_EXPOSURE' && r.equalExposureAudit && !r.equalExposureAudit.matched && (!r.isDegraded || !r.degradeReasons.includes('EQUAL_EXPOSURE_MISMATCH'))) {
@@ -285,13 +328,14 @@ export function buildV9ReportMarkdown({
   }
 
   const eqMatchText = eq300Audit.matched
-    ? '各项暴露指标完全匹配'
+    ? `时间加权暴露指标匹配通过（机会 ${eq300Audit.refMetrics.oppCount}/${eq300Audit.eqMetrics.oppCount}、持仓日 ${eq300Audit.refMetrics.totalHeldDays}/${eq300Audit.eqMetrics.totalHeldDays}、资金占用主方案 ${(eq300Audit.refMetrics.capitalDays / 10000).toFixed(2)} 万元日 vs 参照 ${(eq300Audit.eqMetrics.capitalDays / 10000).toFixed(2)} 万元日，偏差 ${(eq300Audit.diffs.capitalDaysDiffPct * 100).toFixed(2)}%）；同等暴露下主方案累计盈亏 ${exp8.totalPnlYuan} 元 vs 参照 ${exp9.totalPnlYuan} 元，OOS ${exp8.oosStrategyReturnPct}% vs ${exp9.oosStrategyReturnPct}%`
     : `未完全匹配（失败项：${eq300Audit.failedCriteria.join('/')}，资金占用主方案 ${(eq300Audit.refMetrics.capitalDays / 10000).toFixed(2)} 万元日 vs 参照 ${(eq300Audit.eqMetrics.capitalDays / 10000).toFixed(2)} 万元日，偏差 ${(eq300Audit.diffs.capitalDaysDiffPct * 100).toFixed(2)}%），已自动降级为 ${exp9.degradeReasons.join(';')}`;
 
   const loo3Sign = exp8.dropTop3StrategyReturnPct >= 0 ? `+${exp8.dropTop3StrategyReturnPct}%` : `${exp8.dropTop3StrategyReturnPct}%`;
+  const loo3ReplaySign = exp8.dropTop3ReplayStrategyReturnPct >= 0 ? `+${exp8.dropTop3ReplayStrategyReturnPct}%` : `${exp8.dropTop3ReplayStrategyReturnPct}%`;
   const loo3Conclusion = exp8.dropTop3Pnl < 0
-    ? `已转亏（${exp8.dropTop3Pnl} 元），触发高集中度风险自动降级`
-    : `未转亏（保留盈利 ${exp8.dropTop3Pnl} 元，胜率 ${exp8.dropTop3WinRatePct}%，PF ${exp8.dropTop3ProfitFactor}）`;
+    ? `静态贡献剔除已转亏（${exp8.dropTop3Pnl} 元），触发高集中度风险自动降级`
+    : `静态贡献剔除未转亏（${exp8.dropTop3Pnl} 元 / ${loo3Sign}，剩余 ${exp8.loo3StaticOrdersCount} 笔，胜率 ${exp8.dropTop3WinRatePct}%，PF ${exp8.dropTop3ProfitFactor}）；账户重放剔除（含替补成交 ${exp8.loo3Replay.replacementOppCount} 次，共 ${exp8.loo3Replay.totalOrders} 笔）为 ${exp8.dropTop3ReplayPnl} 元 / ${loo3ReplaySign}（最大回撤 ${exp8.dropTop3ReplayMaxDrawdownPct}%，期末持仓 ${exp8.loo3Replay.openPositionsCount} 笔）`;
   const exp8DegradeText = exp8.isDegraded ? `已触发自动降级（${exp8.degradeReasons.join(';')}）` : '未触发自动降级（NORMAL）';
 
   const reportLines = [

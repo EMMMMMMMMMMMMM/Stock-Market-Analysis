@@ -1,6 +1,6 @@
 /**
  * 1～5 日短线研究与模拟账本 Express 路由 (/api/short-term/*)
- * 严格遵循统一响应契约 { ok, data/error, meta } 与只读/幂等边界
+ * 全面直连 Neon PostgreSQL 异步连接池，严格遵循统一响应契约 { ok, data/error, meta }
  */
 
 const express = require('express');
@@ -38,26 +38,26 @@ function sendErr(res, statusCode, code, message, retryable = false, scope = {}) 
   });
 }
 
-router.get('/api/short-term/status', (_req, res) => {
+router.get('/api/short-term/status', async (_req, res) => {
   try {
-    const data = repo.getStatus();
+    const data = await repo.getStatus();
     return sendOk(res, data, { module: 'short_term' }, data.marketPilotConnected ? 'complete' : 'partial');
   } catch (err) {
     return sendErr(res, 500, 'STATUS_ERROR', err.message, true);
   }
 });
 
-router.get('/api/short-term/coverage', (req, res) => {
+router.get('/api/short-term/coverage', async (req, res) => {
   const tradeDate = req.query.tradeDate ? String(req.query.tradeDate) : null;
   try {
-    const data = repo.getCoverage(tradeDate);
+    const data = await repo.getCoverage(tradeDate);
     return sendOk(res, data, { tradeDate: data.tradeDate || tradeDate }, data.quality, data.missingReasons || []);
   } catch (err) {
     return sendErr(res, 500, 'COVERAGE_ERROR', err.message, true, { tradeDate });
   }
 });
 
-router.get('/api/short-term/candidates', (req, res) => {
+router.get('/api/short-term/candidates', async (req, res) => {
   const tradeDate = req.query.tradeDate ? String(req.query.tradeDate) : undefined;
   const variantId = req.query.variantId ? String(req.query.variantId) : 'STRAT_C_REBOUND';
   const limit = req.query.limit ? Number(req.query.limit) : 20;
@@ -66,7 +66,7 @@ router.get('/api/short-term/candidates', (req, res) => {
       ? undefined
       : (req.query.enableMa20Filter === 'true' || req.query.enableMa20Filter === '1');
   try {
-    const data = repo.getCandidates({ tradeDate, variantId, limit, enableMa20Filter });
+    const data = await repo.getCandidates({ tradeDate, variantId, limit, enableMa20Filter });
     return sendOk(
       res,
       data,
@@ -78,15 +78,11 @@ router.get('/api/short-term/candidates', (req, res) => {
   }
 });
 
-router.get('/api/short-term/runs', (req, res) => {
+router.get('/api/short-term/runs', async (req, res) => {
   try {
-    let data = repo.getRuns();
-    if (req.query.variantId) {
-      data = data.filter((r) => r.variantId === String(req.query.variantId));
-    }
-    if (req.query.horizon) {
-      data = data.filter((r) => Number(r.horizon) === Number(req.query.horizon));
-    }
+    let data = await repo.getRuns();
+    if (req.query.variantId) data = data.filter((r) => r.variantId === String(req.query.variantId));
+    if (req.query.horizon) data = data.filter((r) => Number(r.horizon) === Number(req.query.horizon));
     if (req.query.enableMa20Filter !== undefined) {
       const wantMa20 = req.query.enableMa20Filter === 'true' || req.query.enableMa20Filter === '1';
       data = data.filter((r) => Boolean(r.enableMa20Filter) === wantMa20);
@@ -102,23 +98,21 @@ router.get('/api/short-term/runs', (req, res) => {
   }
 });
 
-router.post('/api/short-term/runs', (req, res) => {
+router.post('/api/short-term/runs', async (req, res) => {
   const idempotencyKey = req.get('Idempotency-Key') || req.body?.idempotencyKey || null;
   try {
-    const out = repo.submitJob({ ...(req.body || {}), action: 'paper' }, idempotencyKey);
-    if (out.conflict) {
-      return sendErr(res, 409, 'IDEMPOTENCY_CONFLICT', out.message, false);
-    }
+    const out = await repo.submitJob({ ...(req.body || {}), action: 'paper' }, idempotencyKey);
+    if (out.conflict) return sendErr(res, 409, 'IDEMPOTENCY_CONFLICT', out.message, false);
     return sendOk(res, out, { jobId: out.jobId, runId: out.result?.runId || null }, 'complete', [], 201);
   } catch (err) {
     return sendErr(res, 500, 'RUN_CREATE_ERROR', err.message, true);
   }
 });
 
-router.get('/api/short-term/runs/:runId/account', (req, res) => {
+router.get('/api/short-term/runs/:runId/account', async (req, res) => {
   const { runId } = req.params;
   try {
-    const out = repo.getAccountDetail(runId);
+    const out = await repo.getAccountDetail(runId);
     if (out.notFound) return sendErr(res, 404, 'RUN_NOT_FOUND', `未找到运行 ${runId}`, false, { runId });
     if (out.forbidden) return sendErr(res, 403, out.forbidden.code, out.forbidden.message, false, { runId });
     return sendOk(res, out.data, { runId, accountId: out.data.accountId });
@@ -127,11 +121,11 @@ router.get('/api/short-term/runs/:runId/account', (req, res) => {
   }
 });
 
-router.get('/api/short-term/runs/:runId/orders', (req, res) => {
+router.get('/api/short-term/runs/:runId/orders', async (req, res) => {
   const { runId } = req.params;
   const limit = req.query.limit ? Number(req.query.limit) : 50;
   try {
-    const out = repo.getOrders(runId, limit);
+    const out = await repo.getOrders(runId, limit);
     if (out.notFound) return sendErr(res, 404, 'RUN_NOT_FOUND', `未找到运行 ${runId}`, false, { runId });
     if (out.forbidden) return sendErr(res, 403, out.forbidden.code, out.forbidden.message, false, { runId });
     return sendOk(res, out.data, { runId, count: out.data.length });
@@ -140,11 +134,11 @@ router.get('/api/short-term/runs/:runId/orders', (req, res) => {
   }
 });
 
-router.get('/api/short-term/runs/:runId/outcomes', (req, res) => {
+router.get('/api/short-term/runs/:runId/outcomes', async (req, res) => {
   const { runId } = req.params;
   const limit = req.query.limit ? Number(req.query.limit) : 100;
   try {
-    const out = repo.getOutcomes(runId, limit);
+    const out = await repo.getOutcomes(runId, limit);
     if (out.notFound) return sendErr(res, 404, 'RUN_NOT_FOUND', `未找到运行 ${runId}`, false, { runId });
     if (out.forbidden) return sendErr(res, 403, out.forbidden.code, out.forbidden.message, false, { runId });
     return sendOk(res, out.data, { runId, count: out.data.length });
@@ -153,10 +147,10 @@ router.get('/api/short-term/runs/:runId/outcomes', (req, res) => {
   }
 });
 
-router.get('/api/short-term/runs/:runId/reports/latest', (req, res) => {
+router.get('/api/short-term/runs/:runId/reports/latest', async (req, res) => {
   const { runId } = req.params;
   try {
-    const out = repo.getLatestReport(runId);
+    const out = await repo.getLatestReport(runId);
     if (out.notFound) return sendErr(res, 404, 'RUN_NOT_FOUND', `未找到运行 ${runId}`, false, { runId });
     if (out.forbidden) return sendErr(res, 403, out.forbidden.code, out.forbidden.message, false, { runId });
     return sendOk(res, out.data, { runId }, out.data ? 'complete' : 'partial');
@@ -165,23 +159,21 @@ router.get('/api/short-term/runs/:runId/reports/latest', (req, res) => {
   }
 });
 
-router.post('/api/short-term/jobs', (req, res) => {
+router.post('/api/short-term/jobs', async (req, res) => {
   const idempotencyKey = req.get('Idempotency-Key') || req.body?.idempotencyKey || null;
   try {
-    const out = repo.submitJob(req.body || {}, idempotencyKey);
-    if (out.conflict) {
-      return sendErr(res, 409, 'IDEMPOTENCY_CONFLICT', out.message, false);
-    }
+    const out = await repo.submitJob(req.body || {}, idempotencyKey);
+    if (out.conflict) return sendErr(res, 409, 'IDEMPOTENCY_CONFLICT', out.message, false);
     return sendOk(res, out, { jobId: out.jobId }, 'complete', [], 202);
   } catch (err) {
     return sendErr(res, 500, 'JOB_ERROR', err.message, true);
   }
 });
 
-router.get('/api/short-term/snapshots/:snapshotId', (req, res) => {
+router.get('/api/short-term/snapshots/:snapshotId', async (req, res) => {
   const { snapshotId } = req.params;
   try {
-    const out = repo.getSnapshotDetail(snapshotId);
+    const out = await repo.getSnapshotDetail(snapshotId);
     if (out.notFound) return sendErr(res, 404, 'SNAPSHOT_NOT_FOUND', `未找到候选快照 ${snapshotId}`, false, { snapshotId });
     return sendOk(res, out.data, { snapshotId });
   } catch (err) {
@@ -189,10 +181,10 @@ router.get('/api/short-term/snapshots/:snapshotId', (req, res) => {
   }
 });
 
-router.get('/api/short-term/requests/:requestKey', (req, res) => {
+router.get('/api/short-term/requests/:requestKey', async (req, res) => {
   const { requestKey } = req.params;
   try {
-    const out = repo.getRequestByKey(requestKey);
+    const out = await repo.getRequestByKey(requestKey);
     if (out.notFound) return sendErr(res, 404, 'REQUEST_NOT_FOUND', `未找到请求幂等记录 ${requestKey}`, false, { requestKey });
     return sendOk(res, out.data, { requestKey });
   } catch (err) {
@@ -200,10 +192,10 @@ router.get('/api/short-term/requests/:requestKey', (req, res) => {
   }
 });
 
-router.get('/api/short-term/jobs/:jobId', (req, res) => {
+router.get('/api/short-term/jobs/:jobId', async (req, res) => {
   const { jobId } = req.params;
   try {
-    const out = repo.getJobById(jobId);
+    const out = await repo.getJobById(jobId);
     if (out.notFound) return sendErr(res, 404, 'JOB_NOT_FOUND', `未找到作业 ${jobId}`, false, { jobId });
     return sendOk(res, out.data, { jobId });
   } catch (err) {
@@ -224,10 +216,10 @@ router.get('/api/short-term/h2/overview', (req, res) => {
   }
 });
 
-router.get('/api/short-term/h2/stock-chart', (req, res) => {
+router.get('/api/short-term/h2/stock-chart', async (req, res) => {
   const { sector, code, entryDate, exitDate } = req.query;
   try {
-    const data = h2Service.getH2StockChart({
+    const data = await h2Service.getH2StockChart({
       sector: sector ? String(sector) : 'tech',
       code: String(code || ''),
       entryDate: entryDate ? String(entryDate) : undefined,
@@ -239,10 +231,10 @@ router.get('/api/short-term/h2/stock-chart', (req, res) => {
   }
 });
 
-router.get('/api/short-term/h2/catalyst-calendar', (req, res) => {
+router.get('/api/short-term/h2/catalyst-calendar', async (req, res) => {
   const sector = req.query.sector ? String(req.query.sector) : 'tech';
   try {
-    const data = catalystService.getH2CatalystCalendar({ sector });
+    const data = await catalystService.getH2CatalystCalendar({ sector });
     return sendOk(res, data, { sector }, data.available ? 'complete' : 'partial');
   } catch (err) {
     return sendErr(res, 500, 'H2_CALENDAR_ERROR', err.message, true, { sector });

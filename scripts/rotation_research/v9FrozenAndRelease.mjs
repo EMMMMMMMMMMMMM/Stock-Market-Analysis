@@ -16,6 +16,15 @@ export function sha256Hex(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
+export const REQUIRED_V9_ETF_FILES = Object.freeze([
+  '510300.csv',
+  '512010.csv',
+  '512480.csv',
+  '512800.csv',
+  '512880.csv',
+  '515050.csv',
+]);
+
 export const TOP_LEVEL_RELEASE_ENTRIES = [
   'orders.csv',
   'orders_v9_profit_ride.csv',
@@ -76,11 +85,12 @@ export function collectImmutableEntries(rootDir, v8Dir, entryRelPath = 'backtest
   addEntry(path.join(rootDir, 'backtest', 'output_foundation_p0_baseline', 'protected_hashes_baseline.json'), 'INPUT_DATA', 'P0受保护数据哈希审计基线');
 
   const etfsDir = path.join(v8Dir, 'prices', 'etfs');
-  if (fs.existsSync(etfsDir)) {
-    const etfFiles = fs.readdirSync(etfsDir).filter((ef) => ef.endsWith('.csv') || ef.endsWith('.json')).sort();
-    for (const ef of etfFiles) {
-      addEntry(path.join(etfsDir, ef), 'INPUT_DATA', `ETF日线行情输入: ${ef}`);
-    }
+  const presentEtfs = fs.existsSync(etfsDir)
+    ? fs.readdirSync(etfsDir).filter((ef) => ef.endsWith('.csv') || ef.endsWith('.json'))
+    : [];
+  const allEtfs = [...new Set([...REQUIRED_V9_ETF_FILES, ...presentEtfs])].sort();
+  for (const ef of allEtfs) {
+    addEntry(path.join(etfsDir, ef), 'INPUT_DATA', `ETF日线行情输入: ${ef}`);
   }
 
   const codeDeps = collectTransitiveLocalImports(rootDir, entryRelPath);
@@ -120,46 +130,103 @@ export function resolveCurrentReleaseDir(outDir) {
   return outDir;
 }
 
-/** 核对既有冻结清单中的不可变输入与依赖代码，防止篡改后被静默重新登记 */
-export function verifyExistingFrozenManifest(outDir, currentImmutable, rootDir) {
-  const activeDir = resolveCurrentReleaseDir(outDir);
-  const frozenPath = path.join(activeDir, 'frozen_inputs.json');
-  if (!fs.existsSync(frozenPath)) {
-    return { hasExistingManifest: false, ok: true, mismatches: [], frozenPath };
+/** 校验严格合法公历日期 YYYY-MM-DD（拦截 2024-02-31 等伪造日期） */
+function isValidCalendarDate(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/** 按冻结股票池校验 ETF 输入文件存在性、唯一有序有效交易日与主窗覆盖范围 */
+export function validateFrozenEtfUniverse(v8Dir, { requiredFiles = REQUIRED_V9_ETF_FILES, minBars = 600, maxStartDate = '2024-01-31', minEndDate = '2026-10-31' } = {}) {
+  const errors = [];
+  const etfsDir = path.join(v8Dir, 'prices', 'etfs');
+  if (!fs.existsSync(etfsDir) || !fs.statSync(etfsDir).isDirectory()) {
+    return [`ETF 行情目录缺失: ${etfsDir}`];
   }
-  const existing = JSON.parse(fs.readFileSync(frozenPath, 'utf8'));
-  const relOutPrefix = `${path.relative(rootDir, outDir).replace(/\\/g, '/')}/`;
-  const mismatches = [];
+  const calPath = path.join(v8Dir, 'calendar.csv');
+  const cal3yrSet = new Set();
+  if (fs.existsSync(calPath) && fs.statSync(calPath).isFile()) {
+    for (const line of fs.readFileSync(calPath, 'utf8').trim().split(/\r?\n/).slice(1)) {
+      const c = line.split(',');
+      if (c[3] === '1' && isValidCalendarDate(String(c[0] || '').trim())) cal3yrSet.add(String(c[0]).trim());
+    }
+  }
+  const minCalendarCoverage = cal3yrSet.size > 0 ? Math.min(minBars, Math.floor(cal3yrSet.size * 0.95)) : 0;
 
-  for (const item of existing) {
-    const isOutputArtifact = item.category === 'OUTPUT_ARTIFACT' || (!item.category && String(item.file || '').startsWith(relOutPrefix));
-    if (isOutputArtifact) continue;
-
-    const absPath = path.join(rootDir, item.file);
-    if (!fs.existsSync(absPath)) {
-      mismatches.push(`冻结文件缺失: ${item.file}`);
+  for (const ef of requiredFiles) {
+    const fp = path.join(etfsDir, ef);
+    if (!fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
+      errors.push(`必需 ETF 行情缺失: ${ef}`);
       continue;
     }
-    const actualSha = sha256Hex(fs.readFileSync(absPath));
-    if (actualSha !== item.sha256) {
-      mismatches.push(`冻结文件哈希变更: ${item.file} (基线 ${item.sha256.slice(0, 12)}, 当前 ${actualSha.slice(0, 12)})`);
+    const lines = fs.readFileSync(fp, 'utf8').trim().split(/\r?\n/).filter(Boolean);
+    if (lines.length < 2) {
+      errors.push(`ETF 行情仅表头或为空: ${ef}`);
+      continue;
+    }
+    const seenDates = new Set();
+    const validUniqueDates = new Set();
+    let prevDate = null, minDate = null, maxDate = null, fileErr = null;
+    for (let i = 1; i < lines.length; i++) {
+      const c = lines[i].split(',');
+      const d = String(c[0] || '').trim();
+      if (!isValidCalendarDate(d)) { fileErr = `ETF 行情存在非法日期(${d}): ${ef}`; break; }
+      if (seenDates.has(d)) { fileErr = `ETF 行情存在重复日期(${d}): ${ef}`; break; }
+      if (prevDate && d < prevDate) { fileErr = `ETF 行情日期乱序(${prevDate} -> ${d}): ${ef}`; break; }
+      seenDates.add(d);
+      prevDate = d;
+      const o = Number(c[1]), cl = Number(c[2]), hi = Number(c[3]), lo = Number(c[4]);
+      if (o > 0 && cl > 0 && hi > 0 && lo > 0 && Number.isFinite(o + cl + hi + lo)) {
+        validUniqueDates.add(d);
+        if (!minDate || d < minDate) minDate = d;
+        if (!maxDate || d > maxDate) maxDate = d;
+      }
+    }
+    if (fileErr) { errors.push(fileErr); continue; }
+    if (validUniqueDates.size < minBars) {
+      errors.push(`ETF 唯一有效交易日数不足(${validUniqueDates.size} < ${minBars}): ${ef}`);
+    } else if (minDate > maxStartDate || maxDate < minEndDate) {
+      errors.push(`ETF 行情覆盖范围不足(${minDate}..${maxDate}): ${ef}`);
+    } else if (minCalendarCoverage > 0) {
+      let covered = 0;
+      for (const d of validUniqueDates) if (cal3yrSet.has(d)) covered++;
+      if (covered < minCalendarCoverage) errors.push(`ETF 主窗实际交易日覆盖不足(${covered}/${cal3yrSet.size}): ${ef}`);
     }
   }
+  return errors;
+}
+
+/** 核对既有冻结清单与必需输入完整性（首次运行亦强制校验必需输入与 ETF 全集） */
+export function verifyExistingFrozenManifest(outDir, currentImmutable, rootDir, { allowRebaseline = false, v8Dir = null } = {}) {
+  const activeDir = resolveCurrentReleaseDir(outDir);
+  const frozenPath = path.join(activeDir, 'frozen_inputs.json');
+  const hasExistingManifest = fs.existsSync(frozenPath);
+  const mismatches = [];
 
   for (const cur of currentImmutable) {
-    if (!cur.exists) {
-      mismatches.push(`必需输入/依赖文件缺失: ${cur.file}`);
+    if (!cur.exists) mismatches.push(`必需输入/依赖文件缺失: ${cur.file}`);
+  }
+  if (v8Dir) mismatches.push(...validateFrozenEtfUniverse(v8Dir));
+
+  if (hasExistingManifest && !allowRebaseline) {
+    const existing = JSON.parse(fs.readFileSync(frozenPath, 'utf8'));
+    const relOutPrefix = `${path.relative(rootDir, outDir).replace(/\\/g, '/')}/`;
+    for (const item of existing) {
+      const isOutputArtifact = item.category === 'OUTPUT_ARTIFACT' || (!item.category && String(item.file || '').startsWith(relOutPrefix));
+      if (isOutputArtifact) continue;
+      const absPath = path.join(rootDir, item.file);
+      if (!fs.existsSync(absPath)) { mismatches.push(`冻结文件缺失: ${item.file}`); continue; }
+      const actualSha = sha256Hex(fs.readFileSync(absPath));
+      if (actualSha !== item.sha256) mismatches.push(`冻结文件哈希变更: ${item.file} (基线 ${item.sha256.slice(0, 12)}, 当前 ${actualSha.slice(0, 12)})`);
+    }
+    const existingFiles = new Set(existing.map((e) => e.file));
+    for (const cur of currentImmutable) {
+      if (cur.category === 'INPUT_DATA' && !existingFiles.has(cur.file)) mismatches.push(`新增未登记输入文件: ${cur.file}`);
     }
   }
-
-  const existingFiles = new Set(existing.map((e) => e.file));
-  for (const cur of currentImmutable) {
-    if (cur.category === 'INPUT_DATA' && !existingFiles.has(cur.file)) {
-      mismatches.push(`新增未登记输入文件: ${cur.file}`);
-    }
-  }
-
-  return { hasExistingManifest: true, ok: mismatches.length === 0, mismatches, frozenPath };
+  return { hasExistingManifest, ok: mismatches.length === 0, mismatches, frozenPath };
 }
 
 /** 构造完整冻结清单（不可变输入 + 全部传递代码依赖 + 当前不可变批次产物） */

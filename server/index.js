@@ -102,6 +102,8 @@ app.use(shortTermRouter);
 const { startShortTermScheduler, stopShortTermScheduler } = require('./shortTerm/scheduler');
 const { telemetryRouter } = require('./telemetryRouter');
 app.use(telemetryRouter);
+const { createNeonRouter } = require('./db/neonRouter');
+app.use(createNeonRouter());
 
 if (TEST_INSTANCE_TOKEN) {
   app.use((_req, res, next) => {

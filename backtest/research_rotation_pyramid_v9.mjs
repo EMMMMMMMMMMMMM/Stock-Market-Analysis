@@ -22,6 +22,7 @@ import {
 } from '../scripts/rotation_research/v9FrozenAndRelease.mjs';
 import {
   evaluateLeaveOneOut,
+  evaluateLeaveOneOutReplay,
   evaluateV9AcceptanceChecks,
   buildV9ReportMarkdown,
 } from '../scripts/rotation_research/v9AcceptanceAndReport.mjs';
@@ -76,11 +77,9 @@ export function runPyramidV9Experiment(options = {}) {
   if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
   const runId = `v9_${new Date().toISOString().replace(/[:.]/g, '-')}_${crypto.randomBytes(3).toString('hex')}`;
 
-  // 0. 计算前核验既有冻结清单（含全部传递依赖代码与审计基线）
+  // 0. 计算前强核验必需输入与 ETF 股票池全集（首次运行与重基线亦强制阻断空目录/缺标的/仅表头）
   const preImmutable = collectImmutableEntries(ROOT_DIR, v8Dir);
-  const preFrozenCheck = allowRebaseline
-    ? { hasExistingManifest: fs.existsSync(path.join(resolveCurrentReleaseDir(outDir), 'frozen_inputs.json')), ok: true, mismatches: [] }
-    : verifyExistingFrozenManifest(outDir, preImmutable, ROOT_DIR);
+  const preFrozenCheck = verifyExistingFrozenManifest(outDir, preImmutable, ROOT_DIR, { allowRebaseline, v8Dir });
 
   if (!preFrozenCheck.ok) {
     const detail = preFrozenCheck.mismatches.join('; ');
@@ -147,12 +146,16 @@ export function runPyramidV9Experiment(options = {}) {
   const detailedSimResults = new Map();
   const equalExposureAudits = {};
 
-  const pushMatrixRow = (cfg, tierId, res, extra = {}) => {
+  const pushMatrixRow = (cfg, tierId, res, oppsForCfg, simConfig, extra = {}) => {
     const loo1 = evaluateLeaveOneOut(res.closedOrders, res.mainlineBudget, res.initialCapital, 1);
     const loo3 = evaluateLeaveOneOut(res.closedOrders, res.mainlineBudget, res.initialCapital, 3);
+    const loo3Replay = evaluateLeaveOneOutReplay({
+      closedOrders: res.closedOrders, oppsForCfg, barLookup, calendar, tierId, config: simConfig, dropTopN: 3,
+    });
     const degradeReasons = [];
     if (res.oosOrdersCount < 10) degradeReasons.push('OOS_SMALL_SAMPLE');
-    if (res.totalPnlYuan > 0 && loo3.pnlYuan < 0) degradeReasons.push('HIGH_CONCENTRATION_RISK');
+    if (res.oosOrdersCount > 0 && res.oosStrategyReturnPct < 0) degradeReasons.push('OOS_NEGATIVE_RETURN');
+    if (res.totalPnlYuan > 0 && (loo3.pnlYuan < 0 || loo3Replay.pnlYuan < 0)) degradeReasons.push('HIGH_CONCENTRATION_RISK');
     if (extra.equalExposureAudit && !extra.equalExposureAudit.matched) degradeReasons.push('EQUAL_EXPOSURE_MISMATCH');
 
     matrix.push({
@@ -167,6 +170,9 @@ export function runPyramidV9Experiment(options = {}) {
       dropTop1Pnl: loo1.pnlYuan, dropTop3Pnl: loo3.pnlYuan,
       dropTop1StrategyReturnPct: loo1.strategyReturnPct, dropTop3StrategyReturnPct: loo3.strategyReturnPct,
       dropTop3WinRatePct: loo3.winRatePct, dropTop3ProfitFactor: loo3.profitFactor,
+      loo3StaticOrdersCount: loo3.remainingOrdersCount,
+      dropTop3ReplayPnl: loo3Replay.pnlYuan, dropTop3ReplayStrategyReturnPct: loo3Replay.strategyReturnPct,
+      dropTop3ReplayMaxDrawdownPct: loo3Replay.maxDrawdownPct, loo3Replay,
       isDegraded: degradeReasons.length > 0, degradeReasons,
       minCommLossYuan: res.minCommLossYuan, openPositionsCount: res.openPositionsCount,
       isExPostReferenceOnly: Boolean(extra.isExPostReferenceOnly),
@@ -185,7 +191,7 @@ export function runPyramidV9Experiment(options = {}) {
     for (const tierId of tiers) {
       const res = simulatePyramidV9Core({ opps: oppsForCfg, barLookup, calendar, tierId, config: cfg });
       detailedSimResults.set(`${cfg.id}_${tierId}`, res);
-      pushMatrixRow(cfg, tierId, res);
+      pushMatrixRow(cfg, tierId, res, oppsForCfg, cfg);
     }
   }
 
@@ -205,18 +211,29 @@ export function runPyramidV9Experiment(options = {}) {
 
   for (const tierId of tiers) {
     const refSim = detailedSimResults.get(`EXP8_F4_PROFIT_TRAILING_${tierId}`);
-    const tierExposureMap = new Map();
+    // 按机会级时间加权资金占用（总金额×天数 / 机会持仓天数）构造严格等暴露首日预算
+    const byOpp = new Map();
     for (const o of refSim.closedOrders) {
-      tierExposureMap.set(o.oppId, Number(((tierExposureMap.get(o.oppId) || 0) + o.investedCapital).toFixed(2)));
+      const cur = byOpp.get(o.oppId) || { capDays: 0, maxHeld: 0 };
+      cur.capDays += o.investedCapital * o.heldDays;
+      cur.maxHeld = Math.max(cur.maxHeld, o.heldDays);
+      byOpp.set(o.oppId, cur);
     }
+    const tierExposureMap = new Map();
+    for (const [oppId, stat] of byOpp.entries()) {
+      if (stat.maxHeld > 0) {
+        tierExposureMap.set(oppId, Number((stat.capDays / stat.maxHeld).toFixed(2)));
+      }
+    }
+    const eqSimConfig = { ...exp9Cfg, equalExposureMap: tierExposureMap };
     const eqRes = simulatePyramidV9Core({
       opps: f4OppsForEq, barLookup, calendar, tierId,
-      config: { ...exp9Cfg, equalExposureMap: tierExposureMap },
+      config: eqSimConfig,
     });
     detailedSimResults.set(`${exp9Cfg.id}_${tierId}`, eqRes);
     const eqAudit = auditV9EqualExposure(refSim, eqRes);
     equalExposureAudits[tierId] = eqAudit;
-    pushMatrixRow(exp9Cfg, tierId, eqRes, {
+    pushMatrixRow(exp9Cfg, tierId, eqRes, f4OppsForEq, eqSimConfig, {
       isExPostReferenceOnly: true, executableStrategy: false, equalExposureAudit: eqAudit,
     });
   }

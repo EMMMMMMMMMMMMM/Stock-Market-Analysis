@@ -13,27 +13,34 @@
 export const OOS_SPLIT_DATE = '2025-11-20';
 
 /**
- * 审计主实验与等暴露参照组的暴露匹配误差（覆盖机会集合、投入金额、持仓时间与金额×天数）
+ * 审计主实验与等暴露参照组的暴露匹配误差（覆盖机会集合、时间加权日均资本、机会级持仓时间与金额×天数）
  * 注意：等暴露参照组依赖主实验事后成交结果构建，属于事后信息参照，不得作为可执行策略。
  */
 export function auditV9EqualExposure(refRes, eqRes, { capitalTolPct = 0.01, capitalDaysTolPct = 0.02, heldDaysTol = 0 } = {}) {
   const summarize = (orders) => {
     const oppSet = new Set();
+    const oppMaxHeld = new Map();
     let investedCapital = 0;
-    let totalHeldDays = 0;
+    let trancheHeldDays = 0;
     let capitalDays = 0;
     for (const o of orders) {
       oppSet.add(o.oppId);
+      oppMaxHeld.set(o.oppId, Math.max(oppMaxHeld.get(o.oppId) || 0, o.heldDays));
       investedCapital += o.investedCapital;
-      totalHeldDays += o.heldDays;
+      trancheHeldDays += o.heldDays;
       capitalDays += o.investedCapital * o.heldDays;
     }
+    let oppHeldDays = 0;
+    for (const d of oppMaxHeld.values()) oppHeldDays += d;
+    const timeWeightedAvgCapital = oppHeldDays > 0 ? Number((capitalDays / oppHeldDays).toFixed(2)) : 0;
     return {
       oppSet,
       oppCount: oppSet.size,
       orderCount: orders.length,
       investedCapital: Number(investedCapital.toFixed(2)),
-      totalHeldDays,
+      timeWeightedAvgCapital,
+      oppHeldDays,
+      trancheHeldDays,
       capitalDays: Number(capitalDays.toFixed(2)),
     };
   };
@@ -43,11 +50,12 @@ export function auditV9EqualExposure(refRes, eqRes, { capitalTolPct = 0.01, capi
 
   const missingOppIds = [...ref.oppSet].filter((id) => !eq.oppSet.has(id));
   const extraOppIds = [...eq.oppSet].filter((id) => !ref.oppSet.has(id));
-  const capitalDiffYuan = Number((eq.investedCapital - ref.investedCapital).toFixed(2));
-  const capitalDiffPct = ref.investedCapital > 0
-    ? Number((Math.abs(capitalDiffYuan) / ref.investedCapital).toFixed(4))
-    : (eq.investedCapital === 0 ? 0 : 1);
-  const heldDaysDiff = eq.totalHeldDays - ref.totalHeldDays;
+  const capitalDiffYuan = Number((eq.timeWeightedAvgCapital - ref.timeWeightedAvgCapital).toFixed(2));
+  const capitalDiffPct = ref.timeWeightedAvgCapital > 0
+    ? Number((Math.abs(capitalDiffYuan) / ref.timeWeightedAvgCapital).toFixed(4))
+    : (eq.timeWeightedAvgCapital === 0 ? 0 : 1);
+  const nominalCapitalDiffYuan = Number((eq.investedCapital - ref.investedCapital).toFixed(2));
+  const heldDaysDiff = eq.oppHeldDays - ref.oppHeldDays;
   const capitalDaysDiffYuanDays = Number((eq.capitalDays - ref.capitalDays).toFixed(2));
   const capitalDaysDiffPct = ref.capitalDays > 0
     ? Number((Math.abs(capitalDaysDiffYuanDays) / ref.capitalDays).toFixed(4))
@@ -71,14 +79,18 @@ export function auditV9EqualExposure(refRes, eqRes, { capitalTolPct = 0.01, capi
       oppCount: ref.oppCount,
       orderCount: ref.orderCount,
       investedCapital: ref.investedCapital,
-      totalHeldDays: ref.totalHeldDays,
+      timeWeightedAvgCapital: ref.timeWeightedAvgCapital,
+      totalHeldDays: ref.oppHeldDays,
+      trancheHeldDays: ref.trancheHeldDays,
       capitalDays: ref.capitalDays,
     },
     eqMetrics: {
       oppCount: eq.oppCount,
       orderCount: eq.orderCount,
       investedCapital: eq.investedCapital,
-      totalHeldDays: eq.totalHeldDays,
+      timeWeightedAvgCapital: eq.timeWeightedAvgCapital,
+      totalHeldDays: eq.oppHeldDays,
+      trancheHeldDays: eq.trancheHeldDays,
       capitalDays: eq.capitalDays,
     },
     diffs: {
@@ -88,6 +100,7 @@ export function auditV9EqualExposure(refRes, eqRes, { capitalTolPct = 0.01, capi
       extraOppIds,
       capitalDiffYuan,
       capitalDiffPct,
+      nominalCapitalDiffYuan,
       heldDaysDiff,
       capitalDaysDiffYuanDays,
       capitalDaysDiffPct,
