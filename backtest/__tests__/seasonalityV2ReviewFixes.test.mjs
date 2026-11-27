@@ -122,22 +122,31 @@ g_pass = {
     'G11': {'closed_trades': 60, 'mean_trade_return_pct': 1.5, 'total_net_pnl': 25000.0, 'profit_factor': 1.8, 'cagr_pct': 6.0, 'max_drawdown_pct': 8.0, 'calmar': 0.75},
 }
 rob_pass = {
-    'active_years': 14, 'loyo_replay_all_positive': True, 'loyo_replay_min_pnl': 5000.0, 'loyo_replay_min_pf': 1.2,
-    'loso_replay_all_positive': True, 'loso_replay_min_pnl': 6000.0, 'loso_replay_min_pf': 1.25,
+    'active_years': 14,
+    'cluster_stats': {'raw_n': 60, 'cluster_count': 14, 'effective_n': 48.0, 'ci95_low_pct': 0.4, 'ci95_high_pct': 2.6, 'icc_rho': 0.05},
+    'drop_top1_trade_replay': {'total_net_pnl': 18000.0, 'profit_factor': 1.5, 'cagr_pct': 4.5, 'max_drawdown_pct': 9.0, 'valuation_reliability': 'RELIABLE'},
+    'loyo_replay_all_positive': True, 'loyo_replay_min_pnl': 5000.0, 'loyo_replay_min_pf': 1.2, 'loyo_replay_min_cagr_pct': 1.5, 'loyo_replay_worst_dd_pct': 12.0, 'loyo_replay_min_calmar': 0.12,
+    'loso_replay_all_positive': True, 'loso_replay_min_pnl': 6000.0, 'loso_replay_min_pf': 1.25, 'loso_replay_min_cagr_pct': 1.8, 'loso_replay_worst_dd_pct': 11.0, 'loso_replay_min_calmar': 0.16,
     'early_2010_2017_mean_pct': 1.2, 'late_2018_2025_mean_pct': 1.7,
 }
 stress_pass = {'mean_trade_return_pct': 1.1, 'total_net_pnl': 18000.0}
+pci_pass = {
+    'vs_g00_year_cluster': {'ci95_low_pp': 0.5, 'ci95_high_pp': 2.0, 'ci95_positive': True},
+    'vs_g00_stock_cluster': {'ci95_low_pp': 0.4, 'ci95_high_pp': 2.1, 'ci95_positive': True},
+    'vs_g10_year_cluster': {'ci95_low_pp': 0.2, 'ci95_high_pp': 1.5, 'ci95_positive': True},
+    'vs_g01_year_cluster': {'ci95_low_pp': 0.3, 'ci95_high_pp': 1.6, 'ci95_positive': True},
+}
 
-v_all_pass = evaluate_direction_verdict('power_summer', 'T1', g_pass, rob_pass, stress_pass, st_history_known=True)
-v_unknown_st = evaluate_direction_verdict('power_summer', 'T1', g_pass, rob_pass, stress_pass, st_history_known=False)
+v_all_pass = evaluate_direction_verdict('power_summer', 'T1', g_pass, rob_pass, stress_pass, st_history_known=True, paired_increment_ci=pci_pass)
+v_unknown_st = evaluate_direction_verdict('power_summer', 'T1', g_pass, rob_pass, stress_pass, st_history_known=False, paired_increment_ci=pci_pass)
 g_small = dict(g_pass, G11=dict(g_pass['G11'], closed_trades=12))
-v_small = evaluate_direction_verdict('power_summer', 'T1', g_small, rob_pass, stress_pass, st_history_known=True)
+v_small = evaluate_direction_verdict('power_summer', 'T1', g_small, rob_pass, stress_pass, st_history_known=True, paired_increment_ci=pci_pass)
 
 fail_leak = []
 unk_leak = []
 for gid in REQUIRED_GATE_IDS:
-    vf = evaluate_direction_verdict('power_summer', 'T1', g_pass, rob_pass, stress_pass, st_history_known=True, gate_overrides={gid: FAIL})
-    vu = evaluate_direction_verdict('power_summer', 'T1', g_pass, rob_pass, stress_pass, st_history_known=True, gate_overrides={gid: UNKNOWN})
+    vf = evaluate_direction_verdict('power_summer', 'T1', g_pass, rob_pass, stress_pass, st_history_known=True, gate_overrides={gid: FAIL}, paired_increment_ci=pci_pass)
+    vu = evaluate_direction_verdict('power_summer', 'T1', g_pass, rob_pass, stress_pass, st_history_known=True, gate_overrides={gid: UNKNOWN}, paired_increment_ci=pci_pass)
     if vf['category'] == 'HISTORICAL_STAGE_SUPPORT': fail_leak.append(gid)
     if vu['category'] == 'HISTORICAL_STAGE_SUPPORT': unk_leak.append(gid)
 

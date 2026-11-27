@@ -1,0 +1,360 @@
+{
+  "plan02_standardized_batch": "backtest/data_seasonal_activation/ds_20261127_v1/standardized",
+  "plan02_business_hash": "bb505bcf137db6fbfbcc89f0eb948fcadb5ba67caff658bec81ff49c0ec776e6",
+  "stock_group_counts_used": {
+    "E": 95,
+    "C": 27,
+    "R": 90,
+    "T": 52
+  },
+  "local_cache_verified_reuse": {
+    "000985_long": {
+      "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/benchmarks/000985_long.json",
+      "sha256": "8420c5c623b535226f3de55192f673df72c5da7f013d968496a61e26f405e352",
+      "overlap_days": 3157,
+      "overlap_max_close_diff_pct": 0.0,
+      "post_2024_days_added": 455,
+      "spliced_start": "2009-01-05",
+      "spliced_end": "2026-11-19",
+      "verification_status": "VERIFIED_REUSE"
+    },
+    "sw_l1_sectors": {
+      "801010": {
+        "name": "农林牧渔",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801010.json",
+        "sha256": "8428c6b2412ffee16120874232daf49ef00ce76f4edf513b45c68cd41255b162",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801030": {
+        "name": "基础化工",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801030.json",
+        "sha256": "649280c0668da8c946726ecd9537283977059e216fb732f91f16cae9478b5b45",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801040": {
+        "name": "钢铁",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801040.json",
+        "sha256": "7090e2897b9f59e9955d92121db450b2f36adf0ead9d15061309f883ed6061f5",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801050": {
+        "name": "有色金属",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801050.json",
+        "sha256": "ec33a0af03885819da87ca3cd3a74ca12dac8410979a271a2534296e366379f9",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801080": {
+        "name": "电子",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801080.json",
+        "sha256": "9fc986606560a79eac22fe7e6126d453d1317562b8b1a3eaf3b0e6852ffe7a92",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801110": {
+        "name": "家用电器",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801110.json",
+        "sha256": "fb55d6b24460ff620a7b08dab8555a987ee8182f6697dc3e47d4512eb44c6384",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801120": {
+        "name": "食品饮料",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801120.json",
+        "sha256": "8d56dcd986911e1aaf6f378c93639ff253642694347aaa06e1d423fb60f0cf7c",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801130": {
+        "name": "纺织服饰",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801130.json",
+        "sha256": "4eabc07a9e1a5e9fc0d83bf550d57b61e6ffb8305853494560c42fc392df0a89",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801140": {
+        "name": "轻工制造",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801140.json",
+        "sha256": "6a4ac0482115783ba29ffdeef60310e604f4033d84303bdc0543ada234461a38",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801150": {
+        "name": "医药生物",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801150.json",
+        "sha256": "e903a3949d67cdde1b9c66f0969684940973b1b8e79d9390e12a90ce484b4571",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801160": {
+        "name": "公用事业",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801160.json",
+        "sha256": "d522db9f83f74c0fd8d81b51a9f60ecdc8d79b017f9e373c287fad0231ae9d48",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801170": {
+        "name": "交通运输",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801170.json",
+        "sha256": "17f8729637578699b3ba4da3c65c178bf8f5cd56c6b4920dd6f4a8f1c2423d5a",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801180": {
+        "name": "房地产",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801180.json",
+        "sha256": "74f643aa36a174d85dc688a721c5f8a40945753ddcf42b80c3b72662e898c174",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801200": {
+        "name": "商贸零售",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801200.json",
+        "sha256": "2053a321371fee052f6cb1f2e4df78b2a2277d0faf75c6ade192e3eae9b26df0",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801210": {
+        "name": "社会服务",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801210.json",
+        "sha256": "c1aea78fe3a5fa4da06f86849080accb56d8cc90550f934ae4fa645684607f4e",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801230": {
+        "name": "综合",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801230.json",
+        "sha256": "fa364b4b431dd270e2e5d96424ee6a82b441bc7e179291147baf9d87866a7ce1",
+        "rows_2009_plus": 4324,
+        "actual_start": "2009-01-05",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801710": {
+        "name": "建筑材料",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801710.json",
+        "sha256": "e7d99584514eaa4b8fbbc7685814a2e8be5c2af43a7a951dfb8873b71fe93d0b",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801720": {
+        "name": "建筑装饰",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801720.json",
+        "sha256": "8992ce16a2f33f14c71c71f9f2f23e35a6e3d3e7cf64735a1e6e914ce14bba0e",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801730": {
+        "name": "电力设备",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801730.json",
+        "sha256": "bc782f510d5ed4f0bd4d590d3b8ea3a6d805919d5e74ec43da46bbeda5bdb111",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801740": {
+        "name": "国防军工",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801740.json",
+        "sha256": "32c0a64e575b0d20a379d1c4495ff1af77935795c76b37fa3388f9d5dd16d74c",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801750": {
+        "name": "计算机",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801750.json",
+        "sha256": "92d859a6bfe89996848854d0d40f04d94091d4de0ead35720c2cc9c72bd06dbe",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801760": {
+        "name": "传媒",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801760.json",
+        "sha256": "b1fe9cb27d7243fe401c983b56cbb6de432f626636706a3003117c009fcd9557",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801770": {
+        "name": "通信",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801770.json",
+        "sha256": "f89d026394dae0b692f1e53d12e3df67945dde9af47f3a0aa636eeabf7a44972",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801780": {
+        "name": "银行",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801780.json",
+        "sha256": "a502067469b0b38b60c6e3d1cc7d6e971ad9db29acdf03d8c1cfbebcae242d27",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801790": {
+        "name": "非银金融",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801790.json",
+        "sha256": "df54258479d5e80cdeb27765ae738506a09aa660beb2792aff6e6c38cff47ec7",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801880": {
+        "name": "汽车",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801880.json",
+        "sha256": "37f648ff08234983f498bafc4caa818648c905d1809de245d1cecfb3c9ef381e",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801890": {
+        "name": "机械设备",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801890.json",
+        "sha256": "1def5c5b997587d0597248e77eae5f5bae995c2f0c844c4b8193db5c0123fd33",
+        "rows_2009_plus": 3082,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801950": {
+        "name": "煤炭",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801950.json",
+        "sha256": "8f35b9304243a79b2165ed32ad2b5b9d047b619493917702e2bbb86150e38bd2",
+        "rows_2009_plus": 3089,
+        "actual_start": "2014-02-21",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801960": {
+        "name": "石油石化",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801960.json",
+        "sha256": "e80f215f0159620a52078b323add2ce3e4185db9646d594b619d6ec0ee992927",
+        "rows_2009_plus": 1188,
+        "actual_start": "2021-12-13",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801970": {
+        "name": "环保",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801970.json",
+        "sha256": "35f76088b03bbf4c6258868dfcafba678661aee3c71282a28dd45bc4f24a24bd",
+        "rows_2009_plus": 1188,
+        "actual_start": "2021-12-13",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      },
+      "801980": {
+        "name": "美容护理",
+        "source_path": "backtest/output_rotation_research/run_20261119_v8/prices/sectors/SW801980.json",
+        "sha256": "d7f54cfbe02700a718d0685ccb447d8e420e3b237e8a658f57c75bad38c7a56d",
+        "rows_2009_plus": 1188,
+        "actual_start": "2021-12-13",
+        "actual_end": "2026-11-20",
+        "ohlc_bad_rows": 0,
+        "verification_status": "VERIFIED_REUSE"
+      }
+    }
+  },
+  "data_isolations": {
+    "non_calendar_bars_isolated": [
+      {
+        "stock": "SZSE_002356",
+        "date": "2013-10-07",
+        "reason": "not_in_trading_calendar"
+      }
+    ],
+    "holiday_fixes": [
+      {
+        "orig_year": 2011,
+        "closure_start": "2011-12-31",
+        "corrected_year": 2012
+      },
+      {
+        "orig_year": 2016,
+        "closure_start": "2016-12-31",
+        "corrected_year": 2017
+      },
+      {
+        "orig_year": 2022,
+        "closure_start": "2022-12-31",
+        "corrected_year": 2023
+      }
+    ]
+  }
+}

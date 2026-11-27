@@ -99,14 +99,12 @@ def simulate_portfolio_account(
                         receivables.append({'pay_date': pay_d, 'amount': div_amt, 'code': pos['code'], 'ex_date': d})
                 if b10 > 0 or s10 > 0:
                     pos['shares'] = pos['shares'] * ratio
-                # 同步按除权除息公式调整缺报价参考价，防止送转增股后继续用除权前价制造虚假暴涨与回撤
+                # 共用 s3_ca_valuation 除权参考价链，确保与单笔账本口径逐位一致
                 if c10 > 0 or b10 > 0 or s10 > 0:
-                    if pos['last_known_price'] > 0 and ratio > 0:
-                        adj_px = (pos['last_known_price'] - c_per_share) / ratio
-                        if adj_px > 0:
-                            pos['last_known_price'] = adj_px
-                        else:
-                            pos['valuation_unknown'] = True
+                    from seasonality_v2.s3_ca_valuation import apply_ca_chain_to_price
+                    adj_px, val_ok = apply_ca_chain_to_price(pos['last_known_price'], [ca])
+                    if val_ok and adj_px is not None:
+                        pos['last_known_price'] = adj_px
                     else:
                         pos['valuation_unknown'] = True
 

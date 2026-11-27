@@ -64,6 +64,7 @@ def build_matched_observation_windows(
             idx += 1
         return out
 
+    all_eligible_seasonal_windows = []
     seasonal_windows = []
     ordinary_windows = []
     fallback_seasonal = []
@@ -82,20 +83,22 @@ def build_matched_observation_windows(
         first_eligible_sd = seq[20]['date']
 
         for y in range(year_start, year_end + 1):
-            # 1. 构建当年该股所有合格季节观察窗
+            # 1. 构建当年该股所有事前合格季节观察窗（绝不依赖未来普通月或未来基准）
             yr_seasonal = []
             if direction in ('power_summer', 'coal_heating'):
                 for m in target_months:
                     sds = [sd for sd in _month_window_signals(y, m) if sd in date_to_idx and sd >= first_eligible_sd]
                     if sds:
-                        yr_seasonal.append({
+                        sw_item = {
                             'window_id': f'{code}_{y}_M{m:02d}',
                             'code': code, 'year': y, 'label': f'M{m:02d}', 'month_num': m,
                             'anchor_signal_date': sds[0],
                             'obs_signal_dates': sds,
                             'window_length_days': len(sds),
                             'pre_market_state': market_states.get(sds[0], 'UNKNOWN_STATE'),
-                        })
+                        }
+                        yr_seasonal.append(sw_item)
+                        all_eligible_seasonal_windows.append(dict(sw_item))
             else:
                 for r in [x for x in holiday_rows if int(x['year']) == y]:
                     ltd = r['last_trading_day']
@@ -105,14 +108,16 @@ def build_matched_observation_windows(
                     raw_sds = [calendar[ei - 1] for ei in range(max(1, ltd_idx - 19), ltd_idx + 1)]
                     sds = [sd for sd in raw_sds if sd in date_to_idx and sd >= first_eligible_sd]
                     if sds:
-                        yr_seasonal.append({
+                        sw_item = {
                             'window_id': f'{code}_{y}_{r["holiday"]}',
                             'code': code, 'year': y, 'label': r['holiday'], 'month_num': int(ltd[5:7]),
                             'anchor_signal_date': sds[0],
                             'obs_signal_dates': sds,
                             'window_length_days': len(sds),
                             'pre_market_state': market_states.get(sds[0], 'UNKNOWN_STATE'),
-                        })
+                        }
+                        yr_seasonal.append(sw_item)
+                        all_eligible_seasonal_windows.append(dict(sw_item))
 
             # 2. 构建当年该股全部非目标候选普通月窗
             yr_ord_pool = []
@@ -228,6 +233,7 @@ def build_matched_observation_windows(
 
     primary_cnt = len(seasonal_windows)
     return {
+        'all_eligible_seasonal_windows': all_eligible_seasonal_windows,
         'seasonal_windows': seasonal_windows,
         'ordinary_windows': ordinary_windows,
         'fallback_diff_state_diagnostic': {
@@ -239,6 +245,7 @@ def build_matched_observation_windows(
         'unmatched_seasonal_windows': unmatched_seasonal_windows,
         'full_year_windows': full_year_windows,
         'pairing_audit': {
+            'executable_seasonal_window_count': len(all_eligible_seasonal_windows),
             'strict_1to1_verified': primary_cnt == len(ordinary_windows),
             'all_primary_same_pre_market_state': all(w['market_state_matched'] for w in seasonal_windows),
             'primary_paired_window_count': primary_cnt,
@@ -248,5 +255,6 @@ def build_matched_observation_windows(
             'no_same_length_excluded_count': no_same_length_excluded,
             'unmatched_seasonal_count': len(unmatched_seasonal_windows),
             'control_sufficiency_status': 'SUFFICIENT' if primary_cnt > 0 else 'INSUFFICIENT_QUALIFIED_CONTROLS',
+            'ex_post_matching_role': 'ATTRIBUTION_ONLY_DOES_NOT_FILTER_EXECUTABLE_ACCOUNT',
         },
     }

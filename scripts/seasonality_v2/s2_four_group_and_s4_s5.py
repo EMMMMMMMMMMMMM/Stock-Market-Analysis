@@ -1,10 +1,10 @@
-"""S2 严格同状态四组增量对照、S4 稳健性与 S5 自动裁定调度模块（R2/R3/R4 最终收口）。
+"""S2 零前视可执行账户 + 共同窗四组归因对照 + S4 稳健性与 S5 裁定调度模块（P1-1 / P2-5 完整版）。
 
-核心约束：
-1. 主比较严格仅使用同事前市场状态的 1-to-1 同长配对（见 s2_window_matcher.py）；
-2. 异状态备用对照单列至 fallback_diff_state_diagnostic，严禁参与主比较与主裁定；
-3. 缺少合格同状态对照时，向 S5 传入 pairing_audit 明确标记证据不足；
-4. R1 截止日强隔离、R4 静态剔除与完整机会流留一重放并列、R2 唯一必需门槛集合裁定。
+核心保证：
+1. P1-1 零前视分离：可执行策略账户（G10_EXECUTABLE / G11_EXECUTABLE）严格运行在全部事前合格季节窗（all_eligible_seasonal_windows）上，绝不用未来普通月或未来基准回头删除季节窗；
+2. P2-5 共同窗口四组归因：在严格 1-to-1 同状态配对窗（matched_ordinary_windows / matched_seasonal_windows）上，同时运行 G00_MATCHED_ANCHOR、G01_MATCHED_ORD_TREND（普通窗走势触发）、G10_MATCHED_ANCHOR、G11_MATCHED_TREND 四组，并保留全年 G01_FULL_YEAR_TREND 参照；
+3. 明确区分“已成交单笔平均净收益”与“账户年化 CAGR”，异状态备用对照单列诊断；
+4. R4 双口径留一（含有效样本与簇区间）与 R2 14 项唯一必需门槛联动裁定。
 """
 
 from __future__ import annotations
@@ -15,7 +15,9 @@ import statistics
 from seasonality_v2.s0_protocol_and_adapt import write_json
 from seasonality_v2.s2_window_matcher import _compute_pre_market_states, build_matched_observation_windows
 from seasonality_v2.s3_execution_engine import execute_single_signal, simulate_portfolio_account
-from seasonality_v2.s4_robustness_replay import calc_static_contribution_drop, run_dual_robustness
+from seasonality_v2.s4_robustness_replay import (
+    calc_paired_increment_cluster_ci, calc_static_contribution_drop, run_dual_robustness,
+)
 from seasonality_v2.s5_verdict_gates import evaluate_direction_verdict
 
 
@@ -93,7 +95,7 @@ def extract_window_group_signals(
 
 
 def _compact_account_metrics(sim: dict, opp_stats: dict) -> dict:
-    """汇总四组对照账户指标及机会母集统计（触发/未触发/拒单/资金占用/估值可靠性）。"""
+    """汇总账户指标及机会母集统计（明确区分已成交单笔均收益与账户年化 CAGR）。"""
     return {
         'valuation_reliability': sim.get('valuation_reliability', 'RELIABLE'),
         'valuation_unknown_days': sim.get('valuation_unknown_days', 0),
@@ -167,7 +169,7 @@ def run_s2_s3_s4_s5(
     stock_meta: list[dict],
     holiday_rows: list[dict],
 ) -> dict:
-    """运行修复后的 S2/S3/S4/S5 全流程并落盘。"""
+    """运行零前视可执行账户 + 共同窗四组归因 + 双口径留一与 14 项唯一门槛裁定。"""
     cal_index = {d: i for i, d in enumerate(calendar)}
     cutoff_main = '2025-12-31'
     cal_2010_2025 = [d for d in calendar if '2010-01-01' <= d <= cutoff_main]
@@ -218,100 +220,105 @@ def run_s2_s3_s4_s5(
         win_sets = build_matched_observation_windows(
             direction, codes, calendar, cal_index, hfq_seqs, holiday_rows, 2010, 2025, bench_300=bench_300
         )
+        all_exec_sw = win_sets['all_eligible_seasonal_windows']
+        matched_sw = win_sets['seasonal_windows']
+        matched_ow = win_sets['ordinary_windows']
+        full_yr_w = win_sets['full_year_windows']
         fb = win_sets['fallback_diff_state_diagnostic']
 
         for tpl in templates:
-            trig_g00, untrig_g00 = extract_window_group_signals(win_sets['ordinary_windows'], False, tpl, hfq_seqs)
-            trig_g10, untrig_g10 = extract_window_group_signals(win_sets['seasonal_windows'], False, tpl, hfq_seqs)
-            trig_g01, untrig_g01 = extract_window_group_signals(win_sets['full_year_windows'], True, tpl, hfq_seqs)
-            trig_g11, untrig_g11 = extract_window_group_signals(win_sets['seasonal_windows'], True, tpl, hfq_seqs)
+            # A. 零前视可执行策略账户（全部事前合格季节窗，绝不受未来普通月或未来基准影响）
+            ex_g10_trig, ex_g10_untrig = extract_window_group_signals(all_exec_sw, False, tpl, hfq_seqs)
+            ex_g11_trig, ex_g11_untrig = extract_window_group_signals(all_exec_sw, True, tpl, hfq_seqs)
 
-            # 异状态备用对照单列诊断信号（不进主比较）
-            fb_trig_g00, _ = extract_window_group_signals(fb['ordinary_windows'], False, tpl, hfq_seqs)
-            fb_trig_g10, _ = extract_window_group_signals(fb['seasonal_windows'], False, tpl, hfq_seqs)
+            # B. 严格共同窗四组归因对照（同一批 1-to-1 同状态配对窗：普通窗锚点/普通窗走势/季节窗锚点/季节窗走势）
+            mc_g00_trig, mc_g00_untrig = extract_window_group_signals(matched_ow, False, tpl, hfq_seqs)
+            mc_g01_trig, mc_g01_untrig = extract_window_group_signals(matched_ow, True, tpl, hfq_seqs)
+            mc_g10_trig, mc_g10_untrig = extract_window_group_signals(matched_sw, False, tpl, hfq_seqs)
+            mc_g11_trig, mc_g11_untrig = extract_window_group_signals(matched_sw, True, tpl, hfq_seqs)
 
-            group_defs = {
-                'G00': (win_sets['ordinary_windows'], trig_g00, untrig_g00),
-                'G10': (win_sets['seasonal_windows'], trig_g10, untrig_g10),
-                'G01': (win_sets['full_year_windows'], trig_g01, untrig_g01),
-                'G11': (win_sets['seasonal_windows'], trig_g11, untrig_g11),
-            }
+            # C. 全年 12 个自然月走势参照 & 异状态备用诊断
+            fy_g01_trig, fy_g01_untrig = extract_window_group_signals(full_yr_w, True, tpl, hfq_seqs)
+            fb_g00_trig, _ = extract_window_group_signals(fb['ordinary_windows'], False, tpl, hfq_seqs)
+            fb_g10_trig, _ = extract_window_group_signals(fb['seasonal_windows'], False, tpl, hfq_seqs)
 
             for h in horizons:
-                group_runs, group_metrics = {}, {}
-                for grp, (wlist, trigs, untrigs) in group_defs.items():
-                    cands, sim = _run_group(trigs, h, cal_2010_2025, cutoff_main, 10.0, include_daily=(h == 10 and grp == 'G11'))
-                    opp_stats = {
-                        'observation_windows': len(wlist),
-                        'triggered_opportunities': len(trigs),
-                        'untriggered_cash_windows': len(untrigs),
-                    }
-                    group_runs[grp] = (trigs, cands, sim, opp_stats)
-                    group_metrics[grp] = _compact_account_metrics(sim, opp_stats)
+                def _eval(wlist, trigs, untrigs, inc_daily=False):
+                    cands, sim = _run_group(trigs, h, cal_2010_2025, cutoff_main, 10.0, include_daily=inc_daily)
+                    stats = {'observation_windows': len(wlist), 'triggered_opportunities': len(trigs), 'untriggered_cash_windows': len(untrigs)}
+                    return trigs, cands, sim, stats, _compact_account_metrics(sim, stats)
+
+                # 可执行账户（无前视）
+                ex10_t, ex10_c, ex10_s, ex10_st, ex10_m = _eval(all_exec_sw, ex_g10_trig, ex_g10_untrig, False)
+                ex11_t, ex11_c, ex11_s, ex11_st, ex11_m = _eval(all_exec_sw, ex_g11_trig, ex_g11_untrig, inc_daily=(h == 10))
+                # 共同窗四组归因
+                _, _, mc00_s, _, mc00_m = _eval(matched_ow, mc_g00_trig, mc_g00_untrig, False)
+                _, _, mc01_s, _, mc01_m = _eval(matched_ow, mc_g01_trig, mc_g01_untrig, False)
+                _, _, mc10_s, _, mc10_m = _eval(matched_sw, mc_g10_trig, mc_g10_untrig, False)
+                _, _, mc11_s, _, mc11_m = _eval(matched_sw, mc_g11_trig, mc_g11_untrig, False)
+                # 全年走势参照
+                _, _, fy01_s, _, fy01_m = _eval(full_yr_w, fy_g01_trig, fy_g01_untrig, False)
 
                 fb_diag_summary = None
                 if h == 10:
-                    _, fb_sim_g00 = _run_group(fb_trig_g00, h, cal_2010_2025, cutoff_main, 10.0, False)
-                    _, fb_sim_g10 = _run_group(fb_trig_g10, h, cal_2010_2025, cutoff_main, 10.0, False)
+                    _, fb_sim_g00 = _run_group(fb_g00_trig, h, cal_2010_2025, cutoff_main, 10.0, False)
+                    _, fb_sim_g10 = _run_group(fb_g10_trig, h, cal_2010_2025, cutoff_main, 10.0, False)
                     fb_diag_summary = {
-                        'isDiagnosticOnly': True,
-                        'excludedFromPrimaryVerdict': True,
+                        'isDiagnosticOnly': True, 'excludedFromPrimaryVerdict': True,
                         'pair_count': len(fb['seasonal_windows']),
-                        'G00_fallback_diff_state': {
-                            'closed_trades': fb_sim_g00['closed_trades'],
-                            'mean_trade_return_pct': fb_sim_g00['mean_trade_return_pct'],
-                            'total_net_pnl': fb_sim_g00['total_net_pnl'],
-                        },
-                        'G10_fallback_diff_state': {
-                            'closed_trades': fb_sim_g10['closed_trades'],
-                            'mean_trade_return_pct': fb_sim_g10['mean_trade_return_pct'],
-                            'total_net_pnl': fb_sim_g10['total_net_pnl'],
-                        },
+                        'G00_fallback_diff_state': {'closed_trades': fb_sim_g00['closed_trades'], 'mean_trade_return_pct': fb_sim_g00['mean_trade_return_pct'], 'total_net_pnl': fb_sim_g00['total_net_pnl']},
+                        'G10_fallback_diff_state': {'closed_trades': fb_sim_g10['closed_trades'], 'mean_trade_return_pct': fb_sim_g10['mean_trade_return_pct'], 'total_net_pnl': fb_sim_g10['total_net_pnl']},
                     }
 
-                attr = _calc_missed_and_exposure_ref(group_runs['G10'][2], group_runs['G11'][2], untrig_g11)
+                # 顶层 groups 保留标准四组键：G00/G01 使用共同窗严格对照（G00=普通窗锚点，G01=普通窗走势），G10/G11 使用零前视可执行全季节窗
+                groups_primary = {'G00': mc00_m, 'G01': mc01_m, 'G10': ex10_m, 'G11': ex11_m}
+                common_win_4grp = {
+                    'role': 'EX_POST_MATCHED_COMMON_WINDOW_ATTRIBUTION_ONLY',
+                    'G00_matched_ordinary_anchor': mc00_m,
+                    'G01_matched_ordinary_trend': mc01_m,
+                    'G10_matched_seasonal_anchor': mc10_m,
+                    'G11_matched_seasonal_trend': mc11_m,
+                    'G01_full_year_trend_reference': fy01_m,
+                }
+                attr = _calc_missed_and_exposure_ref(ex10_s, ex11_s, ex_g11_untrig)
+
                 s2_matrix.append({
-                    'direction': direction,
-                    'template_id': tpl,
-                    'horizon': h,
-                    'is_primary_horizon': h == 10,
-                    'stock_count': len(codes),
+                    'direction': direction, 'template_id': tpl, 'horizon': h,
+                    'is_primary_horizon': h == 10, 'stock_count': len(codes),
                     'pairing_audit': win_sets['pairing_audit'],
+                    'executable_accounts': {'G10_executable_all_seasonal': ex10_m, 'G11_executable_all_seasonal': ex11_m},
+                    'matched_common_window_comparison': common_win_4grp,
                     'fallback_diff_state_diagnostic': fb_diag_summary,
                     'unmatched_seasonal_windows': win_sets['unmatched_seasonal_windows'],
-                    'groups': group_metrics,
+                    'groups': groups_primary,
                     'comparability_attribution': attr,
                 })
 
                 if h == 10:
                     key = f'{direction}__{tpl}__h10'
-                    g11_trigs, g11_cands, g11_sim, _ = group_runs['G11']
-                    s3_daily_nav[key] = g11_sim.pop('daily_nav_series', [])
+                    s3_daily_nav[key] = ex11_s.pop('daily_nav_series', [])
                     s3_ledgers[key] = {
-                        'direction': direction,
-                        'template_id': tpl,
-                        'horizon': h,
-                        'cutoff_date': cutoff_main,
-                        'st_history_known': False,
-                        'summary': group_metrics['G11'],
-                        'untriggered_windows': untrig_g11,
-                        'accepted_trades': g11_sim['accepted_trades'],
-                        'open_mtm_list': g11_sim['open_mtm_list'],
-                        'rejected_execution_list': g11_sim['rejected_execution_list'],
-                        'rejected_account_list': g11_sim['rejected_account_list'],
+                        'direction': direction, 'template_id': tpl, 'horizon': h,
+                        'cutoff_date': cutoff_main, 'st_history_known': False,
+                        'universe_role': 'ALL_PREKNOWN_ELIGIBLE_SEASONAL_WINDOWS_NO_LOOKAHEAD',
+                        'summary': ex11_m, 'untriggered_windows': ex_g11_untrig,
+                        'accepted_trades': ex11_s['accepted_trades'],
+                        'open_mtm_list': ex11_s['open_mtm_list'],
+                        'rejected_execution_list': ex11_s['rejected_execution_list'],
+                        'rejected_account_list': ex11_s['rejected_account_list'],
                     }
 
                     stress_grid = {}
                     for bps in (0.0, 10.0, 20.0, 30.0):
-                        sim_s = g11_sim if bps == 10.0 else _run_group(g11_trigs, h, cal_2010_2025, cutoff_main, bps, False)[1]
-                        stress_grid[f'slip_{int(bps)}bp'] = _compact_account_metrics(sim_s, group_runs['G11'][3])
+                        sim_s = ex11_s if bps == 10.0 else _run_group(ex11_t, h, cal_2010_2025, cutoff_main, bps, False)[1]
+                        stress_grid[f'slip_{int(bps)}bp'] = _compact_account_metrics(sim_s, ex11_st)
 
                     dual_g11 = run_dual_robustness(
-                        g11_cands, g11_sim, cal_2010_2025, raw_prices, corp_actions_map,
+                        ex11_c, ex11_s, cal_2010_2025, raw_prices, corp_actions_map,
                         initial_capital=300000.0, cutoff_date=cutoff_main,
                     )
                     dual_g10 = run_dual_robustness(
-                        group_runs['G10'][1], group_runs['G10'][2], cal_2010_2025, raw_prices, corp_actions_map,
+                        ex10_c, ex10_s, cal_2010_2025, raw_prices, corp_actions_map,
                         initial_capital=300000.0, cutoff_date=cutoff_main,
                     )
 
@@ -320,61 +327,56 @@ def run_s2_s3_s4_s5(
                         w26 = build_matched_observation_windows(
                             direction, codes, calendar, cal_index, hfq_seqs, holiday_rows, 2026, 2026, bench_300=bench_300
                         )
-                        tr26, un26 = extract_window_group_signals(w26['seasonal_windows'], True, tpl, hfq_seqs)
+                        tr26, un26 = extract_window_group_signals(w26['all_eligible_seasonal_windows'], True, tpl, hfq_seqs)
                         _, sim26 = _run_group(tr26, h, cal_2026, cutoff_2026, 10.0, False)
                         d26_metrics = _compact_account_metrics(sim26, {
-                            'observation_windows': len(w26['seasonal_windows']),
-                            'triggered_opportunities': len(tr26),
-                            'untriggered_cash_windows': len(un26),
+                            'observation_windows': len(w26['all_eligible_seasonal_windows']),
+                            'triggered_opportunities': len(tr26), 'untriggered_cash_windows': len(un26),
                         })
 
+                    paired_inc_ci = calc_paired_increment_cluster_ci(
+                        matched_sw, mc11_s['accepted_trades'], mc00_s['accepted_trades'],
+                        mc10_s['accepted_trades'], mc01_s['accepted_trades'],
+                    )
+
                     s4_robustness.append({
-                        'direction': direction,
-                        'template_id': tpl,
-                        'horizon': h,
-                        'g11_robustness': dual_g11,
-                        'g10_robustness': dual_g10,
-                        'g11_cost_stress': stress_grid,
-                        'diagnostic_2026_not_oos': d26_metrics,
+                        'direction': direction, 'template_id': tpl, 'horizon': h,
+                        'g11_robustness': dual_g11, 'g10_robustness': dual_g10,
+                        'paired_increment_cluster_ci': paired_inc_ci,
+                        'g11_cost_stress': stress_grid, 'diagnostic_2026_not_oos': d26_metrics,
                     })
 
+                    # P1-1 修复：S5 严格分离共同窗 4 组（增量门槛）与全部事前合格季节窗（可执行账户质量/成本/留一门槛）
+                    common_win_4 = {'G00': mc00_m, 'G01': mc01_m, 'G10': mc10_m, 'G11': mc11_m}
                     s5_verdicts.append(
                         evaluate_direction_verdict(
-                            direction=direction,
-                            template_id=tpl,
-                            g_metrics=group_metrics,
+                            direction=direction, template_id=tpl,
+                            g_metrics=common_win_4,
                             rob_replay=dual_g11['account_replay_leave_one'],
                             stress_20bp=stress_grid['slip_20bp'],
                             st_history_known=False,
                             pairing_audit=win_sets['pairing_audit'],
+                            common_window_metrics=common_win_4,
+                            executable_g11_metrics=ex11_m,
+                            paired_increment_ci=paired_inc_ci,
                         )
                     )
 
     s2_out = {
-        'status': 'S2_STRICT_SAME_STATE_FOUR_GROUP_COMPLETED',
-        'isAdoptedInProduction': False,
-        'preregistered_combinations': len(s2_matrix),
-        'primary_horizon': 10,
-        'matrix': s2_matrix,
+        'status': 'S2_ZERO_LOOKAHEAD_EXEC_AND_COMMON_WINDOW_COMPLETED',
+        'isAdoptedInProduction': False, 'preregistered_combinations': len(s2_matrix),
+        'primary_horizon': 10, 'matrix': s2_matrix,
     }
     s3_out = {
-        'status': 'S3_RAW_MTM_EXECUTION_SIMULATED_CONSTRAINED',
-        'cutoff_date': cutoff_main,
-        'st_history_known': False,
-        'isAdoptedInProduction': False,
-        'liveTradingAuthorized': False,
-        'ledgers': s3_ledgers,
+        'status': 'S3_RAW_MTM_EXECUTION_ZERO_LOOKAHEAD_CONSTRAINED',
+        'cutoff_date': cutoff_main, 'st_history_known': False,
+        'isAdoptedInProduction': False, 'liveTradingAuthorized': False, 'ledgers': s3_ledgers,
     }
-    s4_out = {
-        'status': 'S4_DUAL_ROBUSTNESS_REPLAY_COMPLETED',
-        'isAdoptedInProduction': False,
-        'robustness': s4_robustness,
-    }
+    s4_out = {'status': 'S4_DUAL_ROBUSTNESS_CLUSTER_CI_COMPLETED', 'isAdoptedInProduction': False, 'robustness': s4_robustness}
     s5_out = {
-        'status': 'S5_UNIFIED_GATE_VERDICT_ISSUED',
-        'isAdoptedInProduction': False,
-        'liveTradingAuthorized': False,
-        'overall_governance_note': '本裁定仅基于同事前市场状态严格配对与唯一必需门槛集合自动生成，异状态备用对照单列诊断；仅约束已测样本、窗口与模板，生产隔离不变。',
+        'status': 'S5_UNIFIED_14GATE_VERDICT_ISSUED',
+        'isAdoptedInProduction': False, 'liveTradingAuthorized': False,
+        'overall_governance_note': '可执行账户严格零前视，事后同状态配对仅作共同窗归因对照，14 项必需门槛含最大单剔除重放、留一风险与簇区间；仅约束已测样本/窗口/模板，生产隔离不变。',
         'verdicts': s5_verdicts,
     }
 

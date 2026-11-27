@@ -67,6 +67,8 @@ backtest/output_rotation_research/seasonality_*/
 !backtest/output_rotation_research/seasonality_20261124_intake/
 backtest/output_rotation_research/seasonality_20261124_intake/*
 !backtest/output_rotation_research/seasonality_20261124_intake/replay_receipt.json
+# 临时换机压缩包、逐文件清单与包内交接副本仅保留本地，正式接续说明放在 docs/。
+backtest/output_rotation_research/migration_*/
 *.xlsx
 *.parquet
 *.h5
