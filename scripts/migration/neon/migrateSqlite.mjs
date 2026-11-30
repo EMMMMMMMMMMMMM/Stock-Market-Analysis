@@ -21,7 +21,8 @@ rows = [dict(r) for r in conn.execute(f'SELECT * FROM "{tbl}"')]
 conn.close()
 sys.stdout.write(json.dumps(rows, ensure_ascii=False))
 `;
-  const out = execFileSync('python3', ['-c', py, dbAbsPath, tableName], {
+  const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
+  const out = execFileSync(pythonBin, ['-c', py, dbAbsPath, tableName], {
     maxBuffer: 256 * 1024 * 1024,
     encoding: 'utf8',
   });

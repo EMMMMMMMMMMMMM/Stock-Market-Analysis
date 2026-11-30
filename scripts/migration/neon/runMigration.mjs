@@ -15,10 +15,11 @@ import { migrateAllOutputs } from './migrateOutputs.mjs';
 function parseArgs() {
   const args = process.argv.slice(2);
   const stageArg = args.find((a) => a.startsWith('--stage='));
+  const hasVerify = args.includes('--verify');
   return {
     initSchema: args.includes('--init-schema'),
-    stage: stageArg ? stageArg.split('=')[1] : 'all',
-    verify: args.includes('--verify'),
+    stage: stageArg ? stageArg.split('=')[1] : (hasVerify ? 'none' : 'all'),
+    verify: hasVerify,
   };
 }
 
