@@ -20,6 +20,55 @@ def _normalize_pay_date(ca: dict, ex_date: str) -> str:
     return ex_date
 
 
+def _settle_exited_position(
+    pos: dict,
+    t: dict,
+    d: str,
+    still_active: list[dict],
+    accepted: list[dict],
+    closed_uids: set[str],
+) -> float:
+    """结算平仓主仓位并把尚未到账/未卖出的应收送转股转入在途列表，返回应入账现金。"""
+    if 'net_proceeds_at_exit' in t:
+        cash_delta = float(t['net_proceeds_at_exit'])
+        # 延迟到账送股在 sale_date 前必须以「应收股份」形态逐日按当日已知市价估值，禁止提前记入未来卖出净额
+        for ds in t.get('delayed_share_sales', []):
+            still_active.append({
+                'code': pos['code'],
+                'entry_date': d,  # 防止 Step B 重复对历史除权日复算
+                'shares': float(ds['shares']),
+                'cost_basis': 0.0,
+                'last_known_price': pos['last_known_price'],
+                'last_known_date': pos['last_known_date'],
+                'valuation_unknown': bool(pos.get('valuation_unknown')),
+                'dividends_accrued': 0.0,
+                'trade_ref': {
+                    'status': 'RECEIVABLE_SHARE_LOT',
+                    'code': pos['code'],
+                    'sale_date': ds.get('sale_date'),
+                    'net_proceeds': float(ds['net_proceeds']),
+                },
+            })
+        for us in t.get('unsettled_receivable_shares', []):
+            still_active.append({
+                'code': pos['code'],
+                'entry_date': d,
+                'shares': float(us['shares']),
+                'cost_basis': 0.0,
+                'last_known_price': pos['last_known_price'],
+                'last_known_date': pos['last_known_date'],
+                'valuation_unknown': bool(pos.get('valuation_unknown')),
+                'dividends_accrued': 0.0,
+                'trade_ref': {'status': 'UNSETTLED_RECEIVABLE_SHARES', 'code': pos['code']},
+            })
+    else:
+        cash_delta = float(t['net_proceeds']) - float(t.get('cash_dividends', 0.0))
+    accepted.append(t)
+    if t.get('trade_uid'):
+        closed_uids.add(t['trade_uid'])
+    return cash_delta
+
+
 def simulate_portfolio_account(
     trades: list[dict],
     calendar: list[str],
@@ -28,6 +77,7 @@ def simulate_portfolio_account(
     corp_actions_map: dict[str, dict[str, list[dict]]] | None = None,
     cutoff_date: str | None = None,
     include_daily_series: bool = False,
+    require_parent_accepted: bool = False,
 ) -> dict:
     """将单笔执行候选按时间序回放到独立模拟账户，逐日按原始市价估值并输出完整风险指标。"""
     raw_prices = raw_prices or {}
@@ -46,7 +96,7 @@ def simulate_portfolio_account(
     for t in ordered:
         st = t.get('status')
         ed = t.get('entry_date')
-        if st in ('FILLED', 'FILLED_DELAYED_EXIT', 'OPEN_MTM_AT_END') and ed and ed <= eff_end:
+        if st in ('FILLED', 'FILLED_DELAYED_EXIT', 'OPEN_MTM_AT_END', 'OPEN_UNVERIFIABLE_EXIT') and ed and ed <= eff_end:
             by_entry.setdefault(ed, []).append(t)
         elif st != 'RIGHT_CENSORED_ENTRY':
             other_rejected.append(t)
@@ -57,6 +107,7 @@ def simulate_portfolio_account(
     # 活跃持仓列表
     active = []
     accepted = []
+    closed_uids = set()
     rejected_account = []
     daily_series = []
 
@@ -79,6 +130,11 @@ def simulate_portfolio_account(
 
         # Step B: 除权除息独立入账（仅对 entry_date < d 的在途持仓生效），同步调整缺报价估值价
         for pos in active:
+            st_pos = pos['trade_ref'].get('status')
+            if st_pos in ('RECEIVABLE_SHARE_LOT', 'UNSETTLED_RECEIVABLE_SHARES'):
+                continue
+            if st_pos == 'OPEN_UNVERIFIABLE_EXIT' and d >= (pos['trade_ref'].get('unverifiable_exit_date') or ''):
+                continue
             if pos['entry_date'] >= d:
                 continue
             ca_list = corp_actions_map.get(pos['code'], {}).get(d, [])
@@ -108,9 +164,13 @@ def simulate_portfolio_account(
                     else:
                         pos['valuation_unknown'] = True
 
-        # Step C: 开盘撮合当日新买入（同股不可重叠持仓，资金不足拒单）
+        # Step C: 开盘撮合当日新买入（同股不可重叠持仓，资金不足拒单；开启父单校验时首轮未成交平仓则拦截第二轮）
         active_codes = {pos['code'] for pos in active}
         for t in by_entry.get(d, []):
+            parent_uid = t.get('parent_trade_uid')
+            if require_parent_accepted and parent_uid and parent_uid not in closed_uids:
+                rejected_account.append({**t, 'account_reject_reason': 'REJECT_ROUND1_NOT_FILLED_IN_ACCOUNT'})
+                continue
             if t['code'] in active_codes:
                 rejected_account.append({**t, 'account_reject_reason': 'OVERLAPPING_POSITION_SAME_STOCK'})
                 continue
@@ -133,8 +193,32 @@ def simulate_portfolio_account(
             else:
                 rejected_account.append({**t, 'account_reject_reason': 'REJECT_INSUFFICIENT_CASH'})
 
+        # Step C2: 仅处理显式 exit_phase=='OPEN' 的开盘平仓（默认 CLOSE 保持零变化，避免当日开盘资金瞬间回转与虚增暴露）
+        still_after_open_exit = []
+        for pos in active:
+            t = pos['trade_ref']
+            st = t.get('status')
+            exit_d = t.get('actual_exit_date')
+            if (
+                t.get('exit_phase') == 'OPEN'
+                and pos['entry_date'] < d
+                and st in ('FILLED', 'FILLED_DELAYED_EXIT')
+                and exit_d == d
+                and exit_d <= eff_end
+            ):
+                cash += _settle_exited_position(pos, t, d, still_after_open_exit, accepted, closed_uids)
+            else:
+                still_after_open_exit.append(pos)
+        active = still_after_open_exit
+
         # Step D: 刷新当日收盘可知原始市价（缺报价沿用已同步除权调整的最近可知价，严禁用成本替代）
         for pos in active:
+            t = pos['trade_ref']
+            if t.get('status') == 'OPEN_UNVERIFIABLE_EXIT':
+                unv_d = t.get('unverifiable_exit_date')
+                if unv_d and d >= unv_d:
+                    pos['valuation_unknown'] = True
+                    continue
             bar = raw_prices.get(pos['code'], {}).get(d)
             if bar and bar.get('close', 0.0) > 0:
                 pos['last_known_price'] = float(bar['close'])
@@ -151,15 +235,22 @@ def simulate_portfolio_account(
             active_days_count += 1
         total_capital_days += day_mkt_val_pre_exit
 
-        # Step F: 收盘处理当日到期的平仓（仅现金流 = 卖出净额，分红已在 Step B 独立入账避免重复计算）
+        # Step F: 收盘处理当日到期的平仓与延迟到账送股卖出（严格禁止未来卖出价提前进入历史净值）
         still_active = []
         for pos in active:
             t = pos['trade_ref']
+            st = t.get('status')
+            if st == 'RECEIVABLE_SHARE_LOT':
+                sale_d = t.get('sale_date')
+                if sale_d and sale_d == d and sale_d <= eff_end:
+                    cash += float(t['net_proceeds'])
+                else:
+                    still_active.append(pos)
+                continue
+
             exit_d = t.get('actual_exit_date')
-            if t['status'] in ('FILLED', 'FILLED_DELAYED_EXIT') and exit_d == d and exit_d <= eff_end:
-                sell_net_ex_div = float(t['net_proceeds']) - float(t.get('cash_dividends', 0.0))
-                cash += sell_net_ex_div
-                accepted.append(t)
+            if st in ('FILLED', 'FILLED_DELAYED_EXIT') and exit_d == d and exit_d <= eff_end:
+                cash += _settle_exited_position(pos, t, d, still_active, accepted, closed_uids)
             else:
                 still_active.append(pos)
         active = still_active
@@ -197,11 +288,12 @@ def simulate_portfolio_account(
         unk = bool(pos.get('valuation_unknown'))
         mv = None if unk else pos['shares'] * pos['last_known_price']
         tot_val = None if unk else (mv + pos['dividends_accrued'])
+        pos_status = pos['trade_ref'].get('status') if pos['trade_ref'].get('status') in ('OPEN_UNVERIFIABLE_EXIT', 'UNSETTLED_RECEIVABLE_SHARES', 'RECEIVABLE_SHARE_LOT') else 'OPEN_MTM_AT_END'
         open_mtm_list.append({
-            'status': 'OPEN_MTM_AT_END',
+            'status': pos_status,
             'code': pos['code'],
             'entry_date': pos['entry_date'],
-            'mtm_date': pos['last_known_date'],
+            'mtm_date': None if unk else pos['last_known_date'],
             'valuation_reliable': not unk,
             'shares_current': round(pos['shares'], 4),
             'mtm_price': None if unk else round(pos['last_known_price'], 4),

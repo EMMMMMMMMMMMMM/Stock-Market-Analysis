@@ -265,8 +265,34 @@ def analyze_direction_yearly(
                 stocks_small_move_only += 1
 
         all_clusters_count += len(yr_clusters)
-        wave_rate = round(stocks_with_wave / active_stocks, 4) if active_stocks else 0.0
-        if active_stocks > 0 and wave_rate < 0.15:
+        evaluable_stocks = active_stocks - stocks_unknown_or_censored_only
+        # [P2修复] 按可评价股票数（evaluable_stocks）计算分母；
+        # 1. active_stocks==0：当年窗口内无足够报价标的，标为 INSUFFICIENT_DATA_NO_ACTIVE_STOCKS；
+        # 2. evaluable_stocks==0：有足够报价但全部标签均不可计算，标为 INSUFFICIENT_DATA_NO_EVALUABLE_STOCKS；
+        # 3. evaluable_stocks>0 且 wave_rate<0.15：确认为无波段年。
+        if evaluable_stocks <= 0:
+            status_str = (
+                "INSUFFICIENT_DATA_NO_ACTIVE_STOCKS"
+                if active_stocks == 0
+                else "INSUFFICIENT_DATA_NO_EVALUABLE_STOCKS"
+            )
+            yearly_rows.append({
+                "year": yr,
+                "window_start": w_dates[0] if w_dates else None,
+                "window_end": w_dates[-1] if w_dates else None,
+                "window_days": len(w_dates),
+                "active_stocks": active_stocks,
+                "evaluable_stocks": 0,
+                "stocks_with_wave": 0,
+                "wave_stock_rate": None,
+                "stocks_small_move_only": 0,
+                "stocks_unknown_or_censored_only": stocks_unknown_or_censored_only,
+                "missing_quote_unknown_stock_days": yr_missing_unknown,
+                "status": status_str,
+            })
+            continue
+        wave_rate = round(stocks_with_wave / evaluable_stocks, 4)
+        if wave_rate < 0.15:
             no_wave_years.append(yr)
         elif wave_rate >= 0.50:
             high_breadth_years.append(yr)
@@ -281,6 +307,7 @@ def analyze_direction_yearly(
             "window_end": w_dates[-1],
             "window_days": len(w_dates),
             "active_stocks": active_stocks,
+            "evaluable_stocks": evaluable_stocks,
             "stocks_with_wave": stocks_with_wave,
             "wave_stock_rate": wave_rate,
             "stocks_small_move_only": stocks_small_move_only,
@@ -343,14 +370,20 @@ def analyze_sw_index_yearly(win_id, win_spec, sw_code, sw_bars, open_dates, open
             continue
         qual = []
         best_r, best_ex = None, None
+        valid_count = 0
         for wpos, d in in_win:
             lbl = compute_forward_label(st_like, d, horizon, open_dates, open_idx, bench_series, 0.05, 0.02)
             if lbl["right_censored"] or lbl["missing_quote_unknown"]:
                 continue
+            valid_count += 1
             if best_r is None or lbl["ret"] > best_r:
                 best_r, best_ex = lbl["ret"], lbl["excess"]
             if lbl["qualifies"]:
                 qual.append({"date": d, "win_pos": wpos, "ret": lbl["ret"], "excess": lbl["excess"]})
+        # [P2修复] 行业指数：有效评估为 0 时不能推断行情，标记"不可判断"，不计入无行情分母
+        if valid_count == 0:
+            yearly.append({"year": yr, "status": "INSUFFICIENT_DATA_ALL_CENSORED_OR_MISSING"})
+            continue
         cls = _cluster_qualifying_days(qual, horizon)
         if cls:
             wave_years.append(yr)
