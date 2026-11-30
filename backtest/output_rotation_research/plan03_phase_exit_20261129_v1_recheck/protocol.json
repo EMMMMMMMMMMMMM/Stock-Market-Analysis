@@ -1,0 +1,23 @@
+{
+  "schema_version": "plan03_phase_exit_protocol_v1",
+  "run_id": "plan03_phase_exit_20261129_v1_recheck",
+  "dataset": "ds_20261128_v2",
+  "cutoff": "2026-11-26",
+  "code_version": "a9120132bd492086b38885c4615176e98340bb93",
+  "candidates": {
+    "B_MACD_SEASON": "4-8月季节内 & PIT电力成分 & 日线MACD(12/26/9) DIF上穿DEA",
+    "R_REPAIR": "B_MACD_SEASON & 收盘价 <= MA20",
+    "T_CONTINUATION": "B_MACD_SEASON & MA20 < 收盘价 < MA20*1.10 & 上一完整ISO周MACD处于DIF>DEA"
+  },
+  "exits": {
+    "E0": "固定10交易日收盘退出（遇停牌/跌停收盘顺延）",
+    "E1": "入场后第1~14日首次日线MACD死叉收盘确认->次交易日开盘卖出；否则最迟第15交易日收盘退出（遇停牌/开盘跌停/收盘跌停按真实约束顺延）"
+  },
+  "account": {
+    "initial_capital": 300000.0,
+    "budget": 30000.0,
+    "slippage_bps": 10.0,
+    "stress_cost_mult": 2.0
+  },
+  "historical_contact": "2010-2025与2026均属已接触历史，仅探索研究，不得称为全新样本外或生产采纳。"
+}

@@ -1,0 +1,15 @@
+{
+  "dataset_id": "ds_20261128_v2",
+  "cutoff_date": "2026-11-26",
+  "sha256": {
+    "pack_A/calendar.json": "8ad15bf1b82459b4d76bc46bef45f2a3ee8d25fa7d2e8531a71ebfc9bf546099",
+    "pack_A/holidays.json": "ece4eead10b79fa0db963d17c4f5bf21ac2b2984f1a97fd58b6572c814c5a2c9",
+    "pack_A/securities.json": "c8a805defe8c377c8b8cc885b75d0eefea2e4033c4d97d624f8e434b9fd10071",
+    "pack_A/index_daily/000985.json": "7e00db76f69077eb33f63bca5674b974ec737c1323daf942e4d8fd44cc5682f3",
+    "pack_A/index_daily/000300.json": "dc6bfde6674bc0a61904f5fed63fa91d9f4477b3455ffa0796e7501ec86ac934",
+    "pack_B/industry_membership.json": "ae3548f9d1b804df280f7f0deee779730221ac1ef1164ae6107ac0c20b63fd9d",
+    "pack_B/corporate_actions.json": "6a143a53728771dfe6b2717d952fde8fb237f058fe2192a0149c78b14c66988e",
+    "pack_B/suspension_records.json": "fdd57b55e3fc6329db8ee462202090f800503d83c17a87ba7f8b881f9026f1bb",
+    "pack_B/trading_rules.json": "cd6e269c2912b74de80c2e9eee7aba2dba44cb72b5ccfb50eede1148c36b2edf"
+  }
+}
