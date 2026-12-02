@@ -1,0 +1,29 @@
+{
+  "schema_version": "yeren_m01_single_rater_blind_record_v1",
+  "locked_at": "2026-12-02",
+  "human_rater_count": 1,
+  "note": "用户单人盲标完成（严格在揭晓未来收益前锁定）；未用模型冒充第二名人工判读者。",
+  "user_decisions_on_9_limit_days": {
+    "2020-05-07": "ABORT_NO_RESPONSE",
+    "2021-07-27": "BUY_FAST_SEAL_0935",
+    "2021-07-29": "ABORT_NO_RESPONSE",
+    "2021-07-30": "BUY_CORE_RESPONSE (SSE_600905 10:05)",
+    "2021-08-02": "ABORT_NO_RESPONSE",
+    "2022-06-02": "ABORT_NO_RESPONSE",
+    "2022-06-07": "ABORT_NO_RESPONSE",
+    "2022-06-08": "BUY_FAST_SEAL_0935",
+    "2022-06-09": "BUY_FAST_SEAL_0935"
+  },
+  "proxy_A_vs_user": {
+    "overlap_buy": [
+      "2021-07-30"
+    ],
+    "proxy_A_missed_user_fast_seal": [
+      "2021-07-27",
+      "2022-06-08",
+      "2022-06-09"
+    ],
+    "proxy_A_false_positives": [],
+    "action_taken": "按原稿 #41 L497 增设独立分支 M01_B_FAST_SEAL_DIRECT_CORE 与主支 M01_A 并行冻结检验（计入多重比较次数=3）。"
+  }
+}

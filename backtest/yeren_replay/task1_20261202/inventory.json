@@ -1,0 +1,4959 @@
+{
+  "schema_version": "yeren_task1_inventory_v1",
+  "generated_at": "2026-12-02",
+  "target_primary_window": {
+    "start_date": "2020-01-01",
+    "end_date": "2026-11-26",
+    "warmup_window": "2019-10-01..2019-12-31"
+  },
+  "long_term_daily_window": {
+    "start_date": "2010-01-01",
+    "end_date": "2019-12-31"
+  },
+  "reference_run_manifest": "backtest/output_rotation_research/seasonal_breadth_20261201_p1fix_r1/inputs_manifest.json",
+  "protected_readonly_assets": {
+    "data/minutes/": "946 files (26 watchlist stocks only, protected read-only baseline, NOT used for market-wide or seasonal pool replay)",
+    "quant.db": "Production SQLite DB, strictly read-only"
+  },
+  "standardized_ds_20261128_v2": {
+    "root": "backtest/data_seasonal_activation/ds_20261128_v2/standardized",
+    "security_universe_count": 541,
+    "raw_daily_file_count": 535,
+    "securities_missing_raw_daily": [
+      "SSE_600632",
+      "SSE_600709",
+      "SZSE_000022",
+      "SZSE_000556",
+      "SZSE_000588",
+      "SZSE_000653"
+    ],
+    "tables": {
+      "pack_A/calendar.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_A/calendar.json",
+        "sha256": "8ad15bf1b82459b4d76bc46bef45f2a3ee8d25fa7d2e8531a71ebfc9bf546099",
+        "row_count": 6540,
+        "fields": [
+          "exchange",
+          "date",
+          "is_open",
+          "source_id"
+        ],
+        "date_field": "date",
+        "earliest_date": "2009-01-01",
+        "latest_date": "2026-11-27",
+        "non_null_date_rows": 6540,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "calendar",
+          "source_id": "S_SINA_CAL",
+          "source_url": "https://finance.sina.com.cn/realstock/company/klc_td_sh.txt",
+          "fetched_at": "2026-11-28T15:17:45+08:00",
+          "timezone": "Asia/Shanghai",
+          "actual_start": "2009-01-01",
+          "actual_end": "2026-11-27"
+        }
+      },
+      "pack_A/holidays.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_A/holidays.json",
+        "sha256": "ece4eead10b79fa0db963d17c4f5bf21ac2b2984f1a97fd58b6572c814c5a2c9",
+        "row_count": 120,
+        "fields": [
+          "holiday_id",
+          "holiday_year",
+          "exchange",
+          "holiday_name",
+          "holiday_date",
+          "closure_start",
+          "closure_end",
+          "reopen_date",
+          "announcement_date",
+          "announcement_time",
+          "time_precision",
+          "source_url",
+          "derivation",
+          "source_id"
+        ],
+        "date_field": null,
+        "earliest_date": null,
+        "latest_date": null,
+        "non_null_date_rows": 0,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "holidays",
+          "status": "COMPLETE",
+          "fetched_at": "2026-11-28T15:17:45+08:00",
+          "timezone": "Asia/Shanghai",
+          "note": "覆盖 2009~2026-11-27 全部含工作日法定休市，消除元旦跨年主键冲突并绑定国务院通知原文。",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 120
+        }
+      },
+      "pack_A/securities.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_A/securities.json",
+        "sha256": "c8a805defe8c377c8b8cc885b75d0eefea2e4033c4d97d624f8e434b9fd10071",
+        "row_count": 541,
+        "fields": [
+          "exchange",
+          "code",
+          "name",
+          "security_type",
+          "board",
+          "list_date",
+          "delist_date",
+          "group_id",
+          "industry_name",
+          "sw_l3",
+          "classification_version",
+          "membership_basis",
+          "universe_snapshot_at",
+          "selection_rule",
+          "former_name",
+          "industry_csrc",
+          "source_id"
+        ],
+        "date_field": "list_date",
+        "earliest_date": "1990-12-19",
+        "latest_date": "2026-07-29",
+        "non_null_date_rows": 541,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "securities",
+          "source_id": "S_EM_F10+S_SW_PIT",
+          "fetched_at": "2026-11-28T15:18:16+08:00",
+          "timezone": "Asia/Shanghai",
+          "universe_snapshot_at": "2026-11-27",
+          "status": "COMPLETE",
+          "membership_basis": "pit_union_2009_2026"
+        }
+      },
+      "pack_A/index_daily/000985.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_A/index_daily/000985.json",
+        "sha256": "7e00db76f69077eb33f63bca5674b974ec737c1323daf942e4d8fd44cc5682f3",
+        "row_count": 4347,
+        "fields": [
+          "provider",
+          "index_code",
+          "date",
+          "index_name",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "amount",
+          "index_type",
+          "classification_version",
+          "source_id"
+        ],
+        "date_field": "date",
+        "earliest_date": "2009-01-05",
+        "latest_date": "2026-11-26",
+        "non_null_date_rows": 4347,
+        "source": "中证指数有限公司",
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "index_daily",
+          "provider": "中证指数有限公司",
+          "index_code": "000985",
+          "index_name": "中证全指",
+          "index_type": "price_index",
+          "fetched_at": "2026-11-28T15:18:19+08:00"
+        }
+      },
+      "pack_A/index_daily/000300.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_A/index_daily/000300.json",
+        "sha256": "dc6bfde6674bc0a61904f5fed63fa91d9f4477b3455ffa0796e7501ec86ac934",
+        "row_count": 4347,
+        "fields": [
+          "provider",
+          "index_code",
+          "date",
+          "index_name",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "amount",
+          "index_type",
+          "classification_version",
+          "source_id"
+        ],
+        "date_field": "date",
+        "earliest_date": "2009-01-05",
+        "latest_date": "2026-11-26",
+        "non_null_date_rows": 4347,
+        "source": "中证指数有限公司",
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "index_daily",
+          "provider": "中证指数有限公司",
+          "index_code": "000300",
+          "index_name": "沪深300",
+          "index_type": "price_index",
+          "fetched_at": "2026-11-28T15:18:18+08:00"
+        }
+      },
+      "pack_A/index_daily/000905.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_A/index_daily/000905.json",
+        "sha256": "8dcdbe8f157100fd503fb9823d4a7838cf56e7cdd2f6e9dca9c7b99b42024a0c",
+        "row_count": 4347,
+        "fields": [
+          "provider",
+          "index_code",
+          "date",
+          "index_name",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "amount",
+          "index_type",
+          "classification_version",
+          "source_id"
+        ],
+        "date_field": "date",
+        "earliest_date": "2009-01-05",
+        "latest_date": "2026-11-26",
+        "non_null_date_rows": 4347,
+        "source": "中证指数有限公司",
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "index_daily",
+          "provider": "中证指数有限公司",
+          "index_code": "000905",
+          "index_name": "中证500",
+          "index_type": "price_index",
+          "fetched_at": "2026-11-28T15:18:18+08:00"
+        }
+      },
+      "pack_B/industry_membership.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_B/industry_membership.json",
+        "sha256": "ae3548f9d1b804df280f7f0deee779730221ac1ef1164ae6107ac0c20b63fd9d",
+        "row_count": 1528,
+        "fields": [
+          "classification_version",
+          "industry_code",
+          "industry_name",
+          "exchange",
+          "code",
+          "name",
+          "effective_from",
+          "effective_to",
+          "announcement_date",
+          "announcement_time",
+          "time_precision",
+          "weight",
+          "membership_basis",
+          "snapshot_at",
+          "group_id",
+          "source_id"
+        ],
+        "date_field": "effective_from",
+        "earliest_date": "1990-01-01",
+        "latest_date": "2026-11-20",
+        "non_null_date_rows": 1528,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "industry_membership",
+          "status": "COMPLETE",
+          "covered_stocks": 541,
+          "total_target_stocks": 541,
+          "fetched_at": "2026-11-28T17:23:33+08:00",
+          "timezone": "Asia/Shanghai",
+          "note": "源自申万宏源全市场历史分类表（StockClassifyUse_stock.xls），包含完整历史转入转出及 2014/2021 两版口径；原表无单独公告发布日故 announcement_date 保持 null。"
+        }
+      },
+      "pack_B/trading_rules.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_B/trading_rules.json",
+        "sha256": "cd6e269c2912b74de80c2e9eee7aba2dba44cb72b5ccfb50eede1148c36b2edf",
+        "row_count": 16,
+        "fields": [
+          "rule_id",
+          "exchange",
+          "board",
+          "security_type",
+          "effective_from",
+          "effective_to",
+          "rule_type",
+          "rule_text",
+          "rate",
+          "unit",
+          "published_date",
+          "source_url",
+          "source_id"
+        ],
+        "date_field": "effective_from",
+        "earliest_date": "1990-12-19",
+        "latest_date": "2023-08-28",
+        "non_null_date_rows": 16,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "trading_rules",
+          "status": "COMPLETE",
+          "fetched_at": "2026-11-28T17:23:33+08:00",
+          "timezone": "Asia/Shanghai",
+          "note": "完整覆盖印花税、沪深北过户费历史演变、分板块最小交易单位、以及各板块分时期涨跌幅制度原文与规则参数。",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 16
+        }
+      },
+      "pack_B/st_risk_warning.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_B/st_risk_warning.json",
+        "sha256": "003cc43f4603a351c747c2d0bdfe8874d847d0c0a02a76e982dc054baf77fc63",
+        "row_count": 9,
+        "fields": [
+          "exchange",
+          "code",
+          "name",
+          "start_date",
+          "end_date",
+          "n_days"
+        ],
+        "date_field": "start_date",
+        "earliest_date": "2009-01-05",
+        "latest_date": "2026-04-14",
+        "non_null_date_rows": 9,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "st_risk_warning",
+          "status": "PARTIAL",
+          "fetched_at": "2026-11-28T17:24:15+08:00",
+          "timezone": "Asia/Shanghai",
+          "note": "已缓存 Baostock 标的+东财 F10 曾用名全链路从未含 ST 标的提供准确逐日核验；其余曾经涉 ST 且缺逐日切换记录的标的严格保留 null。",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 9
+        }
+      },
+      "pack_B/suspension_records.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_B/suspension_records.json",
+        "sha256": "fdd57b55e3fc6329db8ee462202090f800503d83c17a87ba7f8b881f9026f1bb",
+        "row_count": 6892,
+        "fields": [
+          "exchange",
+          "code",
+          "name",
+          "suspend_date",
+          "suspend_end",
+          "resumption_date",
+          "n_trading_days",
+          "baostock_tradestatus0_days",
+          "is_suspended",
+          "official_reason",
+          "suspend_expire",
+          "source_id"
+        ],
+        "date_field": "suspend_date",
+        "earliest_date": "2009-01-06",
+        "latest_date": "2026-11-12",
+        "non_null_date_rows": 6892,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "suspension_records",
+          "status": "COMPLETE",
+          "fetched_at": "2026-11-28T17:24:15+08:00",
+          "timezone": "Asia/Shanghai",
+          "note": "基于修补后缺失交易日 + 东财 RPT_CUSTOM_SUSPEND_DATA_INTERFACE 官方停牌原因 + 已缓存 Baostock tradestatus=0 构建。",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 6892
+        }
+      },
+      "pack_B/missing_bars.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_B/missing_bars.json",
+        "sha256": "1ee74c3061f403a0ca72018d7188a80ee03e190d921154ab2f7a4c1942743ad8",
+        "row_count": 452,
+        "fields": [
+          "exchange",
+          "code",
+          "name",
+          "n_missing",
+          "first",
+          "last",
+          "dates"
+        ],
+        "date_field": null,
+        "earliest_date": null,
+        "latest_date": null,
+        "non_null_date_rows": 0,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "trading_status_missing_bars",
+          "status": "COMPLETE",
+          "fetched_at": "2026-11-28T17:24:07+08:00",
+          "timezone": "Asia/Shanghai",
+          "note": "已用东财日线/Baostock缓存修补搜狐全局遗漏日后的真实缺失日列表。",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 452
+        }
+      },
+      "pack_B/capital.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_B/capital.json",
+        "sha256": "5306c8ad5fbff5d13004ce17794c510d5e9827532e0810d6d833b6b4aede610d",
+        "row_count": 15140,
+        "fields": [
+          "exchange",
+          "code",
+          "effective_from",
+          "effective_to",
+          "vintage_id",
+          "total_shares",
+          "float_shares",
+          "limited_shares",
+          "announcement_date",
+          "change_reason",
+          "field_map_note",
+          "source_id"
+        ],
+        "date_field": "effective_from",
+        "earliest_date": "1988-09-16",
+        "latest_date": "2026-12-02",
+        "non_null_date_rows": 15140,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "capital",
+          "status": "COMPLETE",
+          "fetched_at": "2026-11-28T17:23:58+08:00",
+          "timezone": "Asia/Shanghai",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 15140
+        }
+      },
+      "pack_B/corporate_actions.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_B/corporate_actions.json",
+        "sha256": "6a143a53728771dfe6b2717d952fde8fb237f058fe2192a0149c78b14c66988e",
+        "row_count": 7748,
+        "fields": [
+          "exchange",
+          "code",
+          "action_id",
+          "action_type",
+          "announcement_date",
+          "announcement_time",
+          "time_precision",
+          "record_date",
+          "ex_date",
+          "pay_date",
+          "shares_credit_date",
+          "cash_per_share",
+          "bonus_ratio",
+          "split_ratio",
+          "rights_ratio",
+          "rights_price",
+          "cash_per_10_original",
+          "bonus_per_10_original",
+          "it_per_10_original",
+          "plan_profile",
+          "status",
+          "report_date",
+          "source_url",
+          "source_id"
+        ],
+        "date_field": "ex_date",
+        "earliest_date": "1992-11-09",
+        "latest_date": "2026-12-04",
+        "non_null_date_rows": 7698,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "corporate_actions",
+          "status": "COMPLETE",
+          "fetched_at": "2026-11-28T17:23:48+08:00",
+          "timezone": "Asia/Shanghai",
+          "allotment_rows_added": 246,
+          "note": "全面修复 split_ratio（按每10股转增除以10补全），由巨潮分红明细回填派息日(pay_date)与股份到账日(shares_credit_date)，并合并配股（rights_ratio/rights_price）与新增65只PIT标的分红。",
+          "storage_format": "compact_array_rows_v1"
+        }
+      },
+      "pack_A/index_daily/sw_l1": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_A/index_daily/sw_l1",
+        "file_count": 31,
+        "empty_file_count": 0,
+        "total_rows": 109801,
+        "fields": [
+          "provider",
+          "index_code",
+          "date",
+          "index_name",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "amount",
+          "index_type",
+          "classification_version",
+          "source_id"
+        ],
+        "earliest_date": "2009-01-05",
+        "latest_date": "2026-11-26",
+        "sources": {
+          "申万宏源研究": 31
+        }
+      },
+      "pack_A/raw_daily": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_A/raw_daily",
+        "file_count": 535,
+        "empty_file_count": 0,
+        "total_rows": 1862810,
+        "fields": [
+          "exchange",
+          "code",
+          "date",
+          "open",
+          "high",
+          "low",
+          "close",
+          "prev_close",
+          "volume",
+          "amount",
+          "source_id"
+        ],
+        "earliest_date": "2009-01-05",
+        "latest_date": "2026-11-26",
+        "sources": {
+          "unknown": 535
+        }
+      },
+      "pack_A/adjustment_factors": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_A/adjustment_factors",
+        "file_count": 474,
+        "empty_file_count": 0,
+        "total_rows": 5834,
+        "fields": [
+          "exchange",
+          "code",
+          "date",
+          "vintage_id",
+          "factor",
+          "method",
+          "base_date",
+          "source_id"
+        ],
+        "earliest_date": "2009-01-05",
+        "latest_date": "2026-11-25",
+        "sources": {
+          "unknown": 474
+        }
+      },
+      "pack_B/price_limits": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_B/price_limits",
+        "file_count": 535,
+        "empty_file_count": 0,
+        "total_rows": 1862810,
+        "fields": [
+          "exchange",
+          "code",
+          "date",
+          "prev_close",
+          "ex_ref_price",
+          "is_st",
+          "limit_pct",
+          "no_limit",
+          "limit_up",
+          "limit_down",
+          "derivation",
+          "source_id"
+        ],
+        "earliest_date": "2009-01-05",
+        "latest_date": "2026-11-26",
+        "sources": {
+          "unknown": 535
+        }
+      },
+      "pack_B/st_daily": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_B/st_daily",
+        "file_count": 535,
+        "empty_file_count": 0,
+        "total_rows": 1865429,
+        "fields": [
+          "exchange",
+          "code",
+          "date",
+          "is_st",
+          "tradestatus",
+          "is_delisting_period",
+          "source_id"
+        ],
+        "earliest_date": "2009-01-05",
+        "latest_date": "2026-11-26",
+        "sources": {
+          "unknown": 535
+        }
+      },
+      "pack_C/C01_electricity_by_sector.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C01_electricity_by_sector.json",
+        "sha256": "e1dd7be604ea3bc25171b19843cb11744c712bdb0543617fdaeab2143cb3e2f2",
+        "row_count": 743,
+        "fields": [
+          "series_id",
+          "region",
+          "period_label",
+          "value",
+          "unit",
+          "frequency",
+          "cumulative",
+          "vintage_basis",
+          "source_id",
+          "period_end"
+        ],
+        "date_field": "period_end",
+        "earliest_date": "2010-01-31",
+        "latest_date": "2026-10-31",
+        "non_null_date_rows": 743,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "industry_series",
+          "series_id": "C01_分产业用电量",
+          "fetched_at": "2026-11-28T16:11:31+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "PARTIAL",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 743
+        }
+      },
+      "pack_C/C01_electricity_society.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C01_electricity_society.json",
+        "sha256": "d4c4f6810e48a5510588604e6c8bea6975520fa8b6364ce16d9a99b9b42a745e",
+        "row_count": 186,
+        "fields": [
+          "series_id",
+          "region",
+          "period_start",
+          "period_end",
+          "period_label",
+          "value",
+          "yoy",
+          "unit",
+          "frequency",
+          "cumulative",
+          "published_date",
+          "published_time",
+          "time_precision",
+          "vintage_basis",
+          "source_url",
+          "source_id"
+        ],
+        "date_field": "period_end",
+        "earliest_date": "2010-01-31",
+        "latest_date": "2026-10-31",
+        "non_null_date_rows": 186,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "industry_series",
+          "series_id": "C01_全社会用电量",
+          "fetched_at": "2026-11-28T16:11:31+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "PARTIAL",
+          "note": "全数修复 period_end 公历月末日期；仍保持 vintage_basis=latest_only 与 published_date=null（真实发布时间未逐月追溯 2010~2021）。",
+          "storage_format": "compact_array_rows_v1"
+        }
+      },
+      "pack_C/C01_power_generation.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C01_power_generation.json",
+        "sha256": "d964ec9434ea6017acef00cee20ac839c5873250b4d9414134e2bea4f5fa70e4",
+        "row_count": 303,
+        "fields": [
+          "series_id",
+          "region",
+          "period_start",
+          "period_end",
+          "period_label",
+          "value",
+          "yoy",
+          "unit",
+          "frequency",
+          "cumulative",
+          "published_date",
+          "published_time",
+          "time_precision",
+          "vintage_basis",
+          "source_url",
+          "source_id"
+        ],
+        "date_field": "period_end",
+        "earliest_date": "2021-12-31",
+        "latest_date": "2026-10-31",
+        "non_null_date_rows": 303,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "industry_series",
+          "series_id": "C01_发电量与分电源结构",
+          "fetched_at": "2026-11-28T16:11:31+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "PARTIAL",
+          "note": "源自国家统计局官网《能源生产情况》月度新闻稿原文（2022~2026），含准确 published_date。",
+          "storage_format": "compact_array_rows_v1"
+        }
+      },
+      "pack_C/C02_weather_forecasts.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C02_weather_forecasts.json",
+        "sha256": "a6389ba9ee318a4c92e7593c6e1b08ee6a3fe82cc18774dc84e90fe6cd1d797f",
+        "row_count": 41500,
+        "fields": [
+          "forecast_id",
+          "region",
+          "issued_date",
+          "issued_time",
+          "time_precision",
+          "target_start",
+          "target_end",
+          "variable",
+          "value",
+          "unit",
+          "data_type",
+          "source_url",
+          "source_id"
+        ],
+        "date_field": null,
+        "earliest_date": null,
+        "latest_date": null,
+        "non_null_date_rows": 0,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "weather_forecasts",
+          "source_id": "S_OPEN_METEO_FC",
+          "fetched_at": "2026-11-28T16:10:24+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "PARTIAL",
+          "note": "Open-Meteo 历史数值模式预报存档（10城市，有效非空档案起于 2021 年中至 2026-11-26）；2010~2021 初及中国气象局预警档案未公开，与再分析表严格分表存储。",
+          "storage_format": "compact_array_rows_v1"
+        }
+      },
+      "pack_C/C02_weather_reanalysis.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C02_weather_reanalysis.json",
+        "sha256": "6e2a6f777a7fea0638bb702fb41b1eadc83af717910c09072a4183a497d78767",
+        "row_count": 185220,
+        "fields": [
+          "series_id",
+          "region",
+          "period_label",
+          "value",
+          "unit",
+          "frequency",
+          "data_type",
+          "source_id"
+        ],
+        "date_field": null,
+        "earliest_date": null,
+        "latest_date": null,
+        "non_null_date_rows": 0,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "industry_series",
+          "series_id": "C02_气温_reanalysis",
+          "source_id": "S_OPEN_METEO",
+          "fetched_at": "2026-11-28T16:10:07+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "COMPLETE",
+          "note": "全 10 城 2010-01-01~2026-11-26 ERA5 再分析格点日值（补全南京/呼和浩特/太原/杭州）；仅代表再分析实况，严禁冒充事前预报。"
+        }
+      },
+      "pack_C/C03_coal_futures.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C03_coal_futures.json",
+        "sha256": "38aa9427350d2cbd32804037ea292f2f608478d2b246ddd56280c0a8b8cf3599",
+        "row_count": 1760,
+        "fields": [
+          "series_id",
+          "region",
+          "period_label",
+          "value",
+          "unit",
+          "frequency",
+          "cumulative",
+          "vintage_basis",
+          "source_id"
+        ],
+        "date_field": null,
+        "earliest_date": null,
+        "latest_date": null,
+        "non_null_date_rows": 0,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "industry_series",
+          "series_id": "C03_动力煤期货主力连续(ZC0)",
+          "fetched_at": "2026-11-28T16:11:38+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "PARTIAL",
+          "note": "郑商所动力煤主力连续合约（2015-05-26~2022-12-30）；2023年后因品种交割萎缩/规则调整停滞。",
+          "storage_format": "compact_array_rows_v1"
+        }
+      },
+      "pack_C/C03_coal_market_series.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C03_coal_market_series.json",
+        "sha256": "2c7b97c1227e2ea5c2481e36aba333e19a83ad13db414a1ac6f4c5639631a52f",
+        "row_count": 8818,
+        "fields": [
+          "series_id",
+          "region",
+          "period_start",
+          "period_end",
+          "period_label",
+          "value",
+          "yoy",
+          "unit",
+          "frequency",
+          "cumulative",
+          "published_date",
+          "published_time",
+          "time_precision",
+          "vintage_basis",
+          "source_url",
+          "source_id"
+        ],
+        "date_field": "period_end",
+        "earliest_date": "2010-03-29",
+        "latest_date": "2026-11-26",
+        "non_null_date_rows": 8818,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "industry_series",
+          "series_id": "C03_煤炭及能源价格产销量",
+          "fetched_at": "2026-11-28T16:11:48+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "PARTIAL",
+          "note": "包含 2010~2026 能源/焦炭指数日线（弥补 ZC0 2023+ 空白）与 2022~2026 统计局原煤产量/进口量；秦皇岛/CCTD官方现货周指付费墙未纳入。",
+          "storage_format": "compact_array_rows_v1"
+        }
+      },
+      "pack_C/C03_heating_schedule.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C03_heating_schedule.json",
+        "sha256": "9097101c70ea48d9b33ce32cc34a90563eeaa636b933bdc95d5e10eead9fbe5b",
+        "row_count": 10,
+        "fields": [
+          "city",
+          "province",
+          "start_mmdd",
+          "end_mmdd",
+          "statutory_rule"
+        ],
+        "date_field": null,
+        "earliest_date": null,
+        "latest_date": null,
+        "non_null_date_rows": 0,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "heating_schedule",
+          "fetched_at": "2026-11-28T16:11:48+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "COMPLETE",
+          "note": "北方 10 重点供暖城市地方法规规定采暖起止日历。",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 10
+        }
+      },
+      "pack_C/C04_retail_sales.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C04_retail_sales.json",
+        "sha256": "4f8912274c3ee542d1a35de2090216ae9e91e9d0440f7c5c79ab910f5458d05e",
+        "row_count": 187,
+        "fields": [
+          "series_id",
+          "region",
+          "period_label",
+          "value",
+          "yoy",
+          "unit",
+          "frequency",
+          "cumulative",
+          "published_date",
+          "time_precision",
+          "vintage_basis",
+          "source_url",
+          "source_id",
+          "period_end"
+        ],
+        "date_field": "period_end",
+        "earliest_date": "2010-01-31",
+        "latest_date": "2026-10-31",
+        "non_null_date_rows": 187,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "industry_series",
+          "series_id": "C04_社会消费品零售总额",
+          "fetched_at": "2026-11-28T16:11:31+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "PARTIAL",
+          "note": "修复全部 period_end 公历月末日期，并从统计局新闻稿补全 2022~2026 真实 published_date；2010~2021 保留 latest_only。",
+          "storage_format": "compact_array_rows_v1"
+        }
+      },
+      "pack_C/C04_travel_consumption_emi.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C04_travel_consumption_emi.json",
+        "sha256": "e11d845a94cebef79c027f81e1479565d213093c9d81a87b3b5a34f67ab05cd6",
+        "row_count": 1386,
+        "fields": [
+          "series_id",
+          "region",
+          "period_start",
+          "period_end",
+          "period_label",
+          "value",
+          "yoy",
+          "unit",
+          "frequency",
+          "cumulative",
+          "published_date",
+          "published_time",
+          "time_precision",
+          "vintage_basis",
+          "source_url",
+          "source_id"
+        ],
+        "date_field": "period_end",
+        "earliest_date": "2009-01-31",
+        "latest_date": "2026-10-31",
+        "non_null_date_rows": 1386,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "industry_series",
+          "series_id": "C04_文旅消费客运高频代理序列",
+          "fetched_at": "2026-11-28T16:11:38+08:00",
+          "timezone": "Asia/Shanghai",
+          "status": "PARTIAL",
+          "note": "覆盖 2010~2026 百家零售同比/民航铁路客运/饭店ADR；均为 latest_only 序列。",
+          "storage_format": "compact_array_rows_v1"
+        }
+      },
+      "pack_C/C05_company_reports.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C05_company_reports.json",
+        "sha256": "8bb9fa5ccaa278ff9e82ca1b544a2b4aca14cf1552e72e1a4c8a6efb4ae2969b",
+        "row_count": 49385,
+        "fields": [
+          "code",
+          "announcement_id",
+          "title",
+          "published_date",
+          "published_time",
+          "time_precision",
+          "source_url",
+          "source_id"
+        ],
+        "date_field": null,
+        "earliest_date": null,
+        "latest_date": null,
+        "non_null_date_rows": 0,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "company_reports",
+          "status": "COMPLETE",
+          "fetched_at": "2026-11-28T16:20:24+08:00",
+          "timezone": "Asia/Shanghai",
+          "note": "全市场样本股巨潮资讯 2010~2026-11-26 年报/半年报/季报/业绩预告精准公告时间戳档案。",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 49385
+        }
+      },
+      "pack_C/C05_events.json": {
+        "path": "backtest/data_seasonal_activation/ds_20261128_v2/standardized/pack_C/C05_events.json",
+        "sha256": "f41295346fc9bad8eba8be4dda6301f53c6bd37c6fca2632cd73630701ee9ff7",
+        "row_count": 15,
+        "fields": [
+          "event_id",
+          "title",
+          "event_type",
+          "issuer",
+          "subject_codes",
+          "industry_tags",
+          "published_date",
+          "published_time",
+          "time_precision",
+          "effective_date",
+          "event_stage",
+          "revision_of",
+          "source_url",
+          "summary_fact",
+          "source_id"
+        ],
+        "date_field": "effective_date",
+        "earliest_date": "2014-08-21",
+        "latest_date": "2026-09-30",
+        "non_null_date_rows": 12,
+        "source": null,
+        "meta_summary": {
+          "schema_version": "seasonal_data_collection_v2",
+          "dataset": "events",
+          "status": "COMPLETE",
+          "fetched_at": "2026-11-28T16:11:48+08:00",
+          "timezone": "Asia/Shanghai",
+          "note": "覆盖 2014~2026-09 能源电价、煤炭价格、旅游消费与促消费国务院/部委官网政策原文，发布日与抓取日严格分离。",
+          "storage_format": "compact_array_rows_v1",
+          "row_count": 15
+        }
+      }
+    },
+    "industry_membership_top_categories": {
+      "110102:农林牧渔-种植业-粮食种植": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "110104:农林牧渔-种植业-食用菌": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "110202:农林牧渔-渔业-水产养殖": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "110501:农林牧渔-农产品加工-果蔬加工": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "110502:农林牧渔-农产品加工-粮油加工": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "110503:110503": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "110601:110601": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "110701:110701": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "110704:农林牧渔-养殖业-其他养殖": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "110801:农林牧渔-动物保健Ⅱ-动物保健Ⅲ": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "110901:农林牧渔-农业综合Ⅱ-农业综合Ⅲ": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "210201:采掘-煤炭开采-煤炭开采": {
+        "rows": 38,
+        "unique_securities": 38
+      },
+      "210202:采掘-煤炭开采-焦炭加工": {
+        "rows": 14,
+        "unique_securities": 14
+      },
+      "210301:210301": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "220101:220101": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "220103:220103": {
+        "rows": 3,
+        "unique_securities": 2
+      },
+      "220201:基础化工-化学原料-纯碱": {
+        "rows": 2,
+        "unique_securities": 1
+      },
+      "220202:基础化工-化学原料-氯碱": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "220203:基础化工-化学原料-无机盐": {
+        "rows": 5,
+        "unique_securities": 4
+      },
+      "220204:基础化工-化学原料-其他化学原料": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "220205:基础化工-化学原料-煤化工": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220301:220301": {
+        "rows": 3,
+        "unique_securities": 2
+      },
+      "220303:220303": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "220304:220304": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "220305:基础化工-化学制品-涂料油墨": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "220306:220306": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220307:基础化工-化学制品-民爆制品": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "220308:基础化工-化学制品-纺织化学制品": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220309:基础化工-化学制品-其他化学制品": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220312:220312": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220313:基础化工-化学制品-聚氨酯": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220401:基础化工-化学纤维-涤纶": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "220402:220402": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "220404:基础化工-化学纤维-其他化学纤维": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220406:基础化工-化学纤维-锦纶": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220503:基础化工-塑料-改性塑料": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220603:基础化工-橡胶-炭黑": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220702:220702": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "220804:基础化工-农化制品-钾肥": {
+        "rows": 2,
+        "unique_securities": 1
+      },
+      "230101:230101": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "230102:230102": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "240102:240102": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "240104:240104": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "240105:240105": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "240106:240106": {
+        "rows": 5,
+        "unique_securities": 5
+      },
+      "240301:有色金属-工业金属-铝": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "240303:有色金属-工业金属-铅锌": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "240401:有色金属-贵金属-黄金": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "240501:有色金属-小金属-稀土": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "240504:有色金属-小金属-其他小金属": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "240603:有色金属-能源金属-锂": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "250102:250102": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "250103:250103": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "250104:250104": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "250201:250201": {
+        "rows": 8,
+        "unique_securities": 8
+      },
+      "250202:250202": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "250204:250204": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "260102:260102": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "260105:260105": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "260106:260106": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "260202:260202": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "260207:260207": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "260209:260209": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "260301:260301": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "260402:260402": {
+        "rows": 5,
+        "unique_securities": 5
+      },
+      "260403:260403": {
+        "rows": 5,
+        "unique_securities": 4
+      },
+      "260404:260404": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "260405:260405": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "260501:260501": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "270101:270101": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "270201:270201": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "270203:电子-元件-被动元件": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "270301:电子-光学光电子-面板": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "270302:电子-光学光电子-LED": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "270401:电子-其他电子Ⅱ-其他电子Ⅲ": {
+        "rows": 4,
+        "unique_securities": 3
+      },
+      "270504:电子-消费电子-消费电子零部件及组装": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "280201:280201": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "280202:汽车-汽车零部件-车身附件及饰件": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "280301:280301": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "280302:汽车-汽车服务-汽车经销商": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "280303:汽车-汽车服务-汽车综合服务": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "310102:310102": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "310201:310201": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "310301:310301": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "310305:310305": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "320101:320101": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "320102:320102": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "320201:320201": {
+        "rows": 6,
+        "unique_securities": 6
+      },
+      "330101:330101": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "330104:330104": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "330105:330105": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "330201:家用电器-黑色家电-彩电": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "330202:家用电器-黑色家电-其他黑色家电": {
+        "rows": 5,
+        "unique_securities": 5
+      },
+      "340101:340101": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "340301:340301": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "340303:340303": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "340304:340304": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "340305:340305": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "340404:食品饮料-食品加工-其他食品": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "340407:食品饮料-食品加工-保健品": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "340602:食品饮料-非白酒-其他酒类": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "340702:食品饮料-饮料乳品-乳品": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "340801:食品饮料-休闲食品-零食": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "350101:350101": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "350102:纺织服饰-纺织制造-棉纺": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "350103:350103": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "350104:纺织服饰-纺织制造-印染": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "350106:纺织服饰-纺织制造-其他纺织": {
+        "rows": 4,
+        "unique_securities": 3
+      },
+      "350201:350201": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "350202:350202": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "350204:350204": {
+        "rows": 2,
+        "unique_securities": 1
+      },
+      "350207:350207": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "350301:纺织服饰-饰品-钟表珠宝": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "350303:纺织服饰-饰品-其他饰品": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "360101:360101": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "360201:360201": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "360202:轻工制造-包装印刷-印刷": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "360301:360301": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "360303:360303": {
+        "rows": 5,
+        "unique_securities": 4
+      },
+      "360304:360304": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "370101:医药生物-化学制药-原料药": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "370102:医药生物-化学制药-化学制剂": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "370301:370301": {
+        "rows": 6,
+        "unique_securities": 6
+      },
+      "370303:医药生物-生物制品-疫苗": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "370304:医药生物-生物制品-其他生物制品": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "370401:370401": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "370402:医药生物-医药商业-医药流通": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "370601:370601": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "370603:医药生物-医疗服务-医疗研发外包": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "370604:医药生物-医疗服务-医院": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "410101:公用事业-电力-火力发电": {
+        "rows": 43,
+        "unique_securities": 40
+      },
+      "410102:公用事业-电力-水力发电": {
+        "rows": 24,
+        "unique_securities": 23
+      },
+      "410103:公用事业-电力-燃机发电": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "410104:公用事业-电力-热力服务": {
+        "rows": 30,
+        "unique_securities": 29
+      },
+      "410105:公用事业-电力-新能源发电": {
+        "rows": 23,
+        "unique_securities": 23
+      },
+      "410106:公用事业-电力-光伏发电": {
+        "rows": 17,
+        "unique_securities": 17
+      },
+      "410107:公用事业-电力-风力发电": {
+        "rows": 16,
+        "unique_securities": 16
+      },
+      "410108:公用事业-电力-核力发电": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "410109:公用事业-电力-其他能源发电": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "410110:公用事业-电力-电能综合服务": {
+        "rows": 18,
+        "unique_securities": 18
+      },
+      "410201:410201": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "410301:公用事业-燃气Ⅱ-燃气Ⅲ": {
+        "rows": 4,
+        "unique_securities": 3
+      },
+      "410401:410401": {
+        "rows": 8,
+        "unique_securities": 8
+      },
+      "420101:420101": {
+        "rows": 21,
+        "unique_securities": 21
+      },
+      "420201:420201": {
+        "rows": 26,
+        "unique_securities": 25
+      },
+      "420301:420301": {
+        "rows": 14,
+        "unique_securities": 14
+      },
+      "420401:420401": {
+        "rows": 10,
+        "unique_securities": 10
+      },
+      "420501:420501": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "420601:420601": {
+        "rows": 17,
+        "unique_securities": 17
+      },
+      "420701:420701": {
+        "rows": 7,
+        "unique_securities": 7
+      },
+      "420801:420801": {
+        "rows": 53,
+        "unique_securities": 52
+      },
+      "420802:交通运输-物流-原材料供应链服务": {
+        "rows": 14,
+        "unique_securities": 14
+      },
+      "420803:交通运输-物流-中间产品及消费品供应链服务": {
+        "rows": 8,
+        "unique_securities": 8
+      },
+      "420804:交通运输-物流-快递": {
+        "rows": 6,
+        "unique_securities": 6
+      },
+      "420805:交通运输-物流-跨境物流": {
+        "rows": 11,
+        "unique_securities": 11
+      },
+      "420806:交通运输-物流-仓储物流": {
+        "rows": 6,
+        "unique_securities": 6
+      },
+      "420807:交通运输-物流-公路货运": {
+        "rows": 8,
+        "unique_securities": 8
+      },
+      "420901:交通运输-铁路公路-高速公路": {
+        "rows": 23,
+        "unique_securities": 22
+      },
+      "420902:交通运输-铁路公路-公交": {
+        "rows": 9,
+        "unique_securities": 9
+      },
+      "420903:交通运输-铁路公路-铁路运输": {
+        "rows": 8,
+        "unique_securities": 8
+      },
+      "421001:交通运输-航空机场-航空运输": {
+        "rows": 9,
+        "unique_securities": 9
+      },
+      "421002:交通运输-航空机场-机场": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "421101:交通运输-航运港口-航运": {
+        "rows": 19,
+        "unique_securities": 19
+      },
+      "421102:交通运输-航运港口-港口": {
+        "rows": 18,
+        "unique_securities": 18
+      },
+      "430101:房地产-房地产开发-住宅开发": {
+        "rows": 47,
+        "unique_securities": 39
+      },
+      "430103:房地产-房地产开发-产业地产": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "430201:430201": {
+        "rows": 2,
+        "unique_securities": 1
+      },
+      "430301:房地产-房地产服务-物业管理": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "430302:房地产-房地产服务-房产租赁经纪": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "440201:440201": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "440301:440301": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "450101:商业贸易-贸易-贸易Ⅲ": {
+        "rows": 66,
+        "unique_securities": 62
+      },
+      "450102:450102": {
+        "rows": 24,
+        "unique_securities": 24
+      },
+      "450103:450103": {
+        "rows": 18,
+        "unique_securities": 17
+      },
+      "450201:商贸零售-贸易Ⅱ-贸易Ⅲ": {
+        "rows": 53,
+        "unique_securities": 50
+      },
+      "450301:商贸零售-一般零售-百货": {
+        "rows": 37,
+        "unique_securities": 36
+      },
+      "450302:商贸零售-一般零售-超市": {
+        "rows": 12,
+        "unique_securities": 12
+      },
+      "450303:商贸零售-一般零售-多业态零售": {
+        "rows": 31,
+        "unique_securities": 27
+      },
+      "450304:商贸零售-一般零售-商业物业经营": {
+        "rows": 19,
+        "unique_securities": 19
+      },
+      "450401:商贸零售-专业连锁Ⅱ-专业连锁Ⅲ": {
+        "rows": 16,
+        "unique_securities": 16
+      },
+      "450501:450501": {
+        "rows": 13,
+        "unique_securities": 13
+      },
+      "450502:450502": {
+        "rows": 11,
+        "unique_securities": 11
+      },
+      "450601:商贸零售-互联网电商-综合电商": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "450602:商贸零售-互联网电商-跨境电商": {
+        "rows": 10,
+        "unique_securities": 10
+      },
+      "450603:商贸零售-互联网电商-电商服务": {
+        "rows": 10,
+        "unique_securities": 10
+      },
+      "450701:商贸零售-旅游零售Ⅱ-旅游零售Ⅲ": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "460101:休闲服务-景点-人工景区": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "460102:休闲服务-景点-自然景区": {
+        "rows": 12,
+        "unique_securities": 12
+      },
+      "460201:休闲服务-酒店-酒店": {
+        "rows": 17,
+        "unique_securities": 16
+      },
+      "460301:休闲服务-餐饮-餐饮": {
+        "rows": 26,
+        "unique_securities": 22
+      },
+      "460401:休闲服务-旅游综合-旅游综合": {
+        "rows": 6,
+        "unique_securities": 6
+      },
+      "460801:社会服务-专业服务-人力资源服务": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "460803:社会服务-专业服务-会展服务": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "460901:社会服务-酒店餐饮-酒店": {
+        "rows": 7,
+        "unique_securities": 7
+      },
+      "460902:社会服务-酒店餐饮-餐饮": {
+        "rows": 5,
+        "unique_securities": 4
+      },
+      "461002:社会服务-旅游及景区-人工景区": {
+        "rows": 6,
+        "unique_securities": 6
+      },
+      "461003:社会服务-旅游及景区-自然景区": {
+        "rows": 13,
+        "unique_securities": 13
+      },
+      "461004:社会服务-旅游及景区-旅游综合": {
+        "rows": 9,
+        "unique_securities": 9
+      },
+      "470101:470101": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "470201:470201": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "470203:470203": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "470301:470301": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "470302:470302": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "470303:470303": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "490101:非银金融-证券Ⅱ-证券Ⅲ": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "490301:490301": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "490302:非银金融-多元金融-金融控股": {
+        "rows": 5,
+        "unique_securities": 5
+      },
+      "490308:非银金融-多元金融-其他多元金融": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "510101:综合-综合Ⅱ-综合Ⅲ": {
+        "rows": 47,
+        "unique_securities": 43
+      },
+      "610101:建筑材料-水泥-水泥制造": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "610303:建筑材料-装修建材-其他建材": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "620201:建筑装饰-装修装饰Ⅱ-装修装饰Ⅲ": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "620303:620303": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "620306:建筑装饰-基础建设-基建市政工程": {
+        "rows": 2,
+        "unique_securities": 1
+      },
+      "620307:建筑装饰-基础建设-园林工程": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "620401:建筑装饰-专业工程-钢结构": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "620402:建筑装饰-专业工程-化学工程": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "620404:建筑装饰-专业工程-其他专业工程": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "620501:620501": {
+        "rows": 2,
+        "unique_securities": 1
+      },
+      "620601:建筑装饰-工程咨询服务Ⅱ-工程咨询服务Ⅲ": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "630202:630202": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630203:630203": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "630301:电力设备-其他电源设备Ⅱ-综合电力设备商": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630302:630302": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630303:630303": {
+        "rows": 9,
+        "unique_securities": 9
+      },
+      "630305:630305": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630306:电力设备-其他电源设备Ⅱ-其他电源设备Ⅲ": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630404:630404": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630504:电力设备-光伏设备-光伏辅材": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "630701:电力设备-电池-锂电池": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "630702:电力设备-电池-电池化学品": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630703:电力设备-电池-锂电专用设备": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630705:电力设备-电池-蓄电池及其他电池": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "630803:电力设备-电网设备-电网自动化设备": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630804:电力设备-电网设备-电工仪器仪表": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "630805:电力设备-电网设备-线缆部件及其他": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "640102:640102": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "640103:机械设备-通用设备-磨具磨料": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "640106:机械设备-通用设备-其他通用设备": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "640108:机械设备-通用设备-金属制品": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "640201:640201": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "640203:机械设备-专用设备-能源及重型设备": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "640205:640205": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "640401:640401": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "640501:机械设备-轨交设备Ⅱ-轨交设备Ⅲ": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "650401:国防军工-航海装备Ⅱ-航海装备Ⅲ": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "710101:710101": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "710103:计算机-计算机设备-其他计算机设备": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "710201:710201": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "710202:710202": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "710301:计算机-IT服务Ⅱ-IT服务Ⅲ": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "720102:720102": {
+        "rows": 4,
+        "unique_securities": 3
+      },
+      "720201:720201": {
+        "rows": 6,
+        "unique_securities": 6
+      },
+      "720301:720301": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "720302:720302": {
+        "rows": 6,
+        "unique_securities": 6
+      },
+      "720303:720303": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "720401:传媒-游戏Ⅱ-游戏Ⅲ": {
+        "rows": 6,
+        "unique_securities": 6
+      },
+      "720501:传媒-广告营销-营销代理": {
+        "rows": 4,
+        "unique_securities": 4
+      },
+      "720601:传媒-影视院线-影视动漫制作": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "720701:传媒-数字媒体-视频媒体": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "720706:传媒-数字媒体-其他数字媒体": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "730101:730101": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "730103:通信-通信服务-通信工程及服务": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "740101:煤炭-煤炭开采-动力煤": {
+        "rows": 22,
+        "unique_securities": 22
+      },
+      "740102:煤炭-煤炭开采-焦煤": {
+        "rows": 12,
+        "unique_securities": 12
+      },
+      "740201:煤炭-焦炭Ⅱ-焦炭Ⅲ": {
+        "rows": 9,
+        "unique_securities": 9
+      },
+      "750101:石油石化-油气开采Ⅱ-油气开采Ⅲ": {
+        "rows": 2,
+        "unique_securities": 2
+      },
+      "750301:石油石化-炼化及贸易-炼油化工": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "750302:石油石化-炼化及贸易-油品石化贸易": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "760101:环保-环境治理-大气治理": {
+        "rows": 1,
+        "unique_securities": 1
+      },
+      "760103:环保-环境治理-固废治理": {
+        "rows": 3,
+        "unique_securities": 3
+      },
+      "770201:美容护理-化妆品-化妆品制造及其他": {
+        "rows": 1,
+        "unique_securities": 1
+      }
+    }
+  },
+  "s12_minutes_v1_audit": {
+    "root": "backtest/data_seasonal_activation/s12_minutes_v1",
+    "note_on_manifest_count": "inputs_manifest.json counted 103 .json files (101 stock files + crawl_manifest.json + self_check_report.json); actual stock count is 101.",
+    "source": "baostock",
+    "source_note": "baostock query_history_k_data_plus, frequency=5, adjustflag=3(不复权)",
+    "granularity_minutes": 5,
+    "clock_semantics": "shanghai_interval_end (09:35..11:30, 13:05..15:00, 48 bars/day)",
+    "call_auction_included": false,
+    "self_check_status": "READY_GE_80PCT",
+    "stock_count": 101,
+    "pit_power_union_count": 131,
+    "pit_power_missing_from_minutes": [
+      "SSE_600052",
+      "SSE_600131",
+      "SSE_600149",
+      "SSE_600167",
+      "SSE_600226",
+      "SSE_600241",
+      "SSE_600475",
+      "SSE_600758",
+      "SSE_600864",
+      "SSE_601222",
+      "SSE_603031",
+      "SSE_603032",
+      "SSE_603071",
+      "SZSE_000159",
+      "SZSE_000301",
+      "SZSE_000426",
+      "SZSE_000534",
+      "SZSE_000602",
+      "SZSE_000692",
+      "SZSE_000695",
+      "SZSE_000720",
+      "SZSE_000939",
+      "SZSE_001210",
+      "SZSE_002060",
+      "SZSE_002245",
+      "SZSE_002479",
+      "SZSE_002499",
+      "SZSE_002610",
+      "SZSE_002893",
+      "SZSE_300139",
+      "SZSE_300335"
+    ],
+    "minutes_not_in_4101_power": [
+      "SZSE_301046"
+    ],
+    "year_summary": {
+      "2020": {
+        "stock_count": 87,
+        "unique_trading_days": 103,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "total_bars": 424416,
+        "time_range": [
+          "09:35",
+          "15:00"
+        ],
+        "unique_bar_times_count": 48
+      },
+      "2021": {
+        "stock_count": 95,
+        "unique_trading_days": 104,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "total_bars": 451920,
+        "time_range": [
+          "09:35",
+          "15:00"
+        ],
+        "unique_bar_times_count": 48
+      },
+      "2022": {
+        "stock_count": 97,
+        "unique_trading_days": 103,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "total_bars": 473664,
+        "time_range": [
+          "09:35",
+          "15:00"
+        ],
+        "unique_bar_times_count": 48
+      },
+      "2023": {
+        "stock_count": 98,
+        "unique_trading_days": 103,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "total_bars": 483840,
+        "time_range": [
+          "09:35",
+          "15:00"
+        ],
+        "unique_bar_times_count": 48
+      },
+      "2024": {
+        "stock_count": 99,
+        "unique_trading_days": 104,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "total_bars": 490709,
+        "time_range": [
+          "09:35",
+          "15:00"
+        ],
+        "unique_bar_times_count": 48
+      },
+      "2025": {
+        "stock_count": 99,
+        "unique_trading_days": 104,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "total_bars": 490128,
+        "time_range": [
+          "09:35",
+          "15:00"
+        ],
+        "unique_bar_times_count": 48
+      },
+      "2026": {
+        "stock_count": 100,
+        "unique_trading_days": 104,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "total_bars": 496176,
+        "time_range": [
+          "09:35",
+          "15:00"
+        ],
+        "unique_bar_times_count": 48
+      }
+    },
+    "per_stock_coverage": {
+      "SSE_600011": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600021": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600023": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600025": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600027": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 716,
+        "total_bars": 34274,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4944,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4514,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600032": {
+        "earliest_date": "2021-05-25",
+        "latest_date": "2026-08-31",
+        "trading_days": 588,
+        "total_bars": 28224,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2021": 3360,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600098": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600101": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600116": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 724,
+        "total_bars": 34752,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4896,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600157": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 717,
+        "total_bars": 34275,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4944,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4515,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600163": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600236": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600292": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600310": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600396": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 722,
+        "total_bars": 34656,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4896,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4896,
+          "2024": 4944,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600452": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600483": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600505": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600509": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600575": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600578": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600642": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600644": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600674": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600719": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 706,
+        "total_bars": 33888,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4416,
+          "2023": 4560,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600726": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 716,
+        "total_bars": 34368,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4896,
+          "2021": 4992,
+          "2022": 4608,
+          "2023": 4896,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600744": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600780": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600795": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600821": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 722,
+        "total_bars": 34656,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4848,
+          "2021": 4944,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600863": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600868": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600886": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600900": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600905": {
+        "earliest_date": "2021-06-10",
+        "latest_date": "2026-08-31",
+        "trading_days": 576,
+        "total_bars": 27648,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2021": 2784,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600930": {
+        "earliest_date": "2025-07-16",
+        "latest_date": "2026-08-31",
+        "trading_days": 137,
+        "total_bars": 6576,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2025": 1584,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600956": {
+        "earliest_date": "2020-06-29",
+        "latest_date": "2026-08-31",
+        "trading_days": 668,
+        "total_bars": 32064,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 2208,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600969": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600979": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600982": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_600995": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 724,
+        "total_bars": 34752,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4896,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_601016": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_601619": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_601778": {
+        "earliest_date": "2020-05-19",
+        "latest_date": "2026-08-31",
+        "trading_days": 695,
+        "total_bars": 33360,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 3504,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_601908": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_601985": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_601991": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_603105": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_603693": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 724,
+        "total_bars": 34752,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4944,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_605011": {
+        "earliest_date": "2021-06-30",
+        "latest_date": "2026-08-31",
+        "trading_days": 563,
+        "total_bars": 27024,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2021": 2160,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_605028": {
+        "earliest_date": "2021-07-12",
+        "latest_date": "2026-08-31",
+        "trading_days": 555,
+        "total_bars": 26640,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2021": 1776,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_605162": {
+        "earliest_date": "2021-07-07",
+        "latest_date": "2026-08-31",
+        "trading_days": 558,
+        "total_bars": 26784,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2021": 1920,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SSE_605580": {
+        "earliest_date": "2021-08-19",
+        "latest_date": "2026-08-31",
+        "trading_days": 527,
+        "total_bars": 25296,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2021": 432,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000027": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000037": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000040": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2024-08-30",
+        "trading_days": 472,
+        "total_bars": 22656,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 2832
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000155": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 705,
+        "total_bars": 33840,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4464,
+          "2021": 4992,
+          "2022": 4464,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000507": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 722,
+        "total_bars": 34656,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4800,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000531": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000537": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000539": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000543": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000591": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000595": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 716,
+        "total_bars": 34368,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4896,
+          "2021": 4944,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4752,
+          "2025": 4944,
+          "2026": 4944
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000600": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000601": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 713,
+        "total_bars": 34224,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4368,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000631": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000690": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000722": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 724,
+        "total_bars": 34752,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4944,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000767": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000791": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000803": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 723,
+        "total_bars": 34704,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4848,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000862": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000875": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000883": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000899": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 720,
+        "total_bars": 34560,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4704,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000958": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000966": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 715,
+        "total_bars": 34320,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4464,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_000993": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_001248": {
+        "earliest_date": "2026-07-02",
+        "latest_date": "2026-08-31",
+        "trading_days": 43,
+        "total_bars": 2064,
+        "months_covered": [
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2026": 2064
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_001258": {
+        "earliest_date": "2022-07-27",
+        "latest_date": "2026-08-31",
+        "trading_days": 441,
+        "total_bars": 21168,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2022": 1248,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_001286": {
+        "earliest_date": "2023-04-10",
+        "latest_date": "2026-08-31",
+        "trading_days": 411,
+        "total_bars": 19728,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2023": 4752,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_001289": {
+        "earliest_date": "2022-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 518,
+        "total_bars": 24864,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_001376": {
+        "earliest_date": "2024-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 312,
+        "total_bars": 14976,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_001896": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 724,
+        "total_bars": 34752,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4944,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002015": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002039": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002053": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002218": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002256": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 723,
+        "total_bars": 34704,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4896,
+          "2021": 4944,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002310": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 723,
+        "total_bars": 34704,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4944,
+          "2025": 4944,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002480": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 715,
+        "total_bars": 34320,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4512,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002608": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002616": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_002617": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_003035": {
+        "earliest_date": "2021-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 622,
+        "total_bars": 29856,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_003816": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_300040": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_300125": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 722,
+        "total_bars": 34656,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4944,
+          "2025": 4944,
+          "2026": 4944
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_300317": {
+        "earliest_date": "2020-04-01",
+        "latest_date": "2026-08-31",
+        "trading_days": 725,
+        "total_bars": 34800,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2020": 4944,
+          "2021": 4992,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      },
+      "SZSE_301046": {
+        "earliest_date": "2021-08-17",
+        "latest_date": "2026-08-31",
+        "trading_days": 529,
+        "total_bars": 25392,
+        "months_covered": [
+          "04",
+          "05",
+          "06",
+          "07",
+          "08"
+        ],
+        "bars_by_year": {
+          "2021": 528,
+          "2022": 4944,
+          "2023": 4944,
+          "2024": 4992,
+          "2025": 4992,
+          "2026": 4992
+        },
+        "time_range": [
+          "09:35",
+          "15:00"
+        ]
+      }
+    }
+  },
+  "required_fields_acceptance": [
+    {
+      "table": "calendar_security",
+      "status": "PARTIAL",
+      "earliest_date": "2009-01-01",
+      "latest_date": "2026-11-27",
+      "security_scope": "541 scoped seasonal securities only (NOT full A-share market ~5,000+)",
+      "source": "ds_20261128_v2/pack_A + pack_B",
+      "pit_known_at_time": true,
+      "gaps": "Missing full A-share SSE/SZSE/BSE security master, delisted stocks outside the 541-stock pool, and full-market ST/suspension intervals."
+    },
+    {
+      "table": "market_daily",
+      "status": "MISSING_PRIMARY_PROXY_ONLY",
+      "earliest_date": "2009-01-05",
+      "latest_date": "2026-11-26",
+      "security_scope": "Index proxy only (000985 中证全指, 000300, 000905, 31 SW L1 indices)",
+      "source": "ds_20261128_v2/pack_A/index_daily",
+      "pit_known_at_time": true,
+      "gaps": "No true SSE+SZSE(+BSE) full A-share daily total turnover (CNY) or market-wide advance/decline counts; 000985 is proxy only."
+    },
+    {
+      "table": "theme_members",
+      "status": "MISSING_THEME_INDUSTRY_PARTIAL",
+      "earliest_date": "1990-01-01",
+      "latest_date": "2026-11-20",
+      "security_scope": "Shenwan industry history for 541 scoped stocks only; 0 concept/theme PIT snapshots",
+      "source": "ds_20261128_v2/pack_B/industry_membership.json",
+      "pit_known_at_time": true,
+      "gaps": "Completely missing full-market PIT concept/theme membership (e.g., AI/算力/华为链/液冷/存储/电网设备) and full-market industry membership."
+    },
+    {
+      "table": "theme_market",
+      "status": "MISSING_THEME_SW_L1_ONLY",
+      "earliest_date": "2009-01-05",
+      "latest_date": "2026-11-26",
+      "security_scope": "31 SW L1 industry daily indices only",
+      "source": "ds_20261128_v2/pack_A/index_daily/sw_l1",
+      "pit_known_at_time": true,
+      "gaps": "Missing full-market theme/concept daily cross-section (turnover, pct_chg, up/down count, turnover rank) needed for #23 '三天成交居前' and all-market competition."
+    },
+    {
+      "table": "stock_daily",
+      "status": "PARTIAL",
+      "earliest_date": "2009-01-05",
+      "latest_date": "2026-11-26",
+      "security_scope": "535 scoped securities (raw_daily + price_limits + adjustment_factors for 474)",
+      "source": "ds_20261128_v2/pack_A + pack_B",
+      "pit_known_at_time": true,
+      "gaps": "Missing full A-share daily OHLCV/amount/float_mkt_cap for all ~5,000+ stocks (including delisted) needed for cross-theme competition & full-market #41/#20/#31."
+    },
+    {
+      "table": "limit_events",
+      "status": "MISSING",
+      "earliest_date": null,
+      "latest_date": null,
+      "security_scope": "None (only theoretical daily limit prices exist in pack_B/price_limits)",
+      "source": null,
+      "pit_known_at_time": false,
+      "gaps": "Completely missing market-wide daily limit-up/down event log: first-seal time, last-seal time, break count (炸板), reseal time (回封), consecutive board height (连板高度), seal status."
+    },
+    {
+      "table": "auction",
+      "status": "MISSING",
+      "earliest_date": null,
+      "latest_date": null,
+      "security_scope": "None (0 pre-09:30 records in s12_minutes_v1)",
+      "source": null,
+      "pit_known_at_time": false,
+      "gaps": "Completely missing 09:20 indicative call auction snapshots and 09:25 matching price/volume/amount/unmatched volume required by #15/#37/#38/#23(口播)/#57."
+    },
+    {
+      "table": "intraday",
+      "status": "PARTIAL_5M_POWER_APR_AUG_ONLY",
+      "earliest_date": "2020-04-01",
+      "latest_date": "2026-08-31",
+      "security_scope": "101 power-sector stocks, 5-minute bars, ONLY months 04-08 (2020-2026)",
+      "source": "baostock (s12_minutes_v1)",
+      "pit_known_at_time": true,
+      "gaps": "1) Missing months 01-03 & 09-12 for the 101 power stocks (needed for full-year group ②); 2) Missing 1-minute/tick bars needed for exact #41 seal-vs-core-response ordering inside 5m bars; 3) Missing all non-power candidate/competing theme stocks; 4) Missing PIT power stocks not in the 101-stock list."
+    },
+    {
+      "table": "catalyst",
+      "status": "PARTIAL_SEASONAL_MACRO_ONLY",
+      "earliest_date": "2010-01-31",
+      "latest_date": "2026-11-26",
+      "security_scope": "pack_C macro/industry/company reports + 15 curated C05_events",
+      "source": "ds_20261128_v2/pack_C",
+      "pit_known_at_time": "Mixed (reanalysis weather is ex-post; C05_events & company_reports have publish dates)",
+      "gaps": "Missing general market theme catalyst/announcement timestamps with hour/minute precision for #25 ('资金先于消息') and sudden theme events."
+    },
+    {
+      "table": "execution_reference",
+      "status": "AVAILABLE_CORE_RULES",
+      "earliest_date": "1990-12-19",
+      "latest_date": "2023-08-28",
+      "security_scope": "16 trading rule records (T+1, lot size, stamp duty, limit regimes)",
+      "source": "ds_20261128_v2/pack_B/trading_rules.json",
+      "pit_known_at_time": true,
+      "gaps": "Verify 2023-08-28..2026-11-26 rule updates (e.g. BSE / STAR / ChiNext price cage 2% rules for #38 价格笼子扫单)."
+    }
+  ]
+}

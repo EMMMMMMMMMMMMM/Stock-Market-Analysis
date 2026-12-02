@@ -1,0 +1,399 @@
+{
+  "schema_version": "yeren_m01_local_5m_two_case_check_v1",
+  "checked_at": "2026-12-02",
+  "pilot_window": "2021-08-09..2021-08-16",
+  "downgrade_scope_disclosure": "本核验基于本地已有 ds_20261128_v2(申万发电行业 PIT 成分 + capital.json 流通股本) 与 s12_minutes_v1(101股 5 分钟线)，非全市场概念题材、非 1 分钟/逐笔、无 09:20/09:25 集合竞价。",
+  "returns_sealed": true,
+  "daily_traces": [
+    {
+      "trade_date": "2021-08-09",
+      "pit_power_member_count": 92,
+      "missing_5m_member_count": 12,
+      "missing_cap_or_20d_count": 4,
+      "top2_proxy_core": [
+        {
+          "sid": "SSE_600905",
+          "name": "三峡能源",
+          "t1_float_mkt_cap_yi": 412.8,
+          "amt_20d_yi": 886.33
+        },
+        {
+          "sid": "SZSE_000155",
+          "name": "川能动力",
+          "t1_float_mkt_cap_yi": 322.71,
+          "amt_20d_yi": 584.47
+        }
+      ],
+      "first_5m_limit_hits_count": 1,
+      "earliest_hit": {
+        "sid": "SSE_600956",
+        "name": "新天绿能",
+        "first_5m_seal_bar": "14:25",
+        "bar_idx": 40,
+        "close": 13.59,
+        "up_limit": 13.59
+      },
+      "core_trace": [
+        {
+          "core_sid": "SSE_600905",
+          "core_name": "三峡能源",
+          "pre_seal_bar": "14:20",
+          "pre_seal_base_close": 5.91,
+          "post_15m_bars": [
+            {
+              "bar_time": "14:30",
+              "close": 5.9,
+              "rel_vs_base_pct": -0.169,
+              "vwap": 5.9148,
+              "above_vwap": false
+            },
+            {
+              "bar_time": "14:35",
+              "close": 5.89,
+              "rel_vs_base_pct": -0.338,
+              "vwap": 5.9143,
+              "above_vwap": false
+            },
+            {
+              "bar_time": "14:40",
+              "close": 5.89,
+              "rel_vs_base_pct": -0.338,
+              "vwap": 5.9138,
+              "above_vwap": false
+            }
+          ],
+          "max_rel_15m_pct": -0.169,
+          "proxy_status": "NO_RESPONSE",
+          "triggered_bar": null
+        },
+        {
+          "core_sid": "SZSE_000155",
+          "core_name": "川能动力",
+          "pre_seal_bar": "14:20",
+          "pre_seal_base_close": 24.0,
+          "post_15m_bars": [
+            {
+              "bar_time": "14:30",
+              "close": 23.92,
+              "rel_vs_base_pct": -0.333,
+              "vwap": 23.7215,
+              "above_vwap": true
+            },
+            {
+              "bar_time": "14:35",
+              "close": 24.08,
+              "rel_vs_base_pct": 0.333,
+              "vwap": 23.7244,
+              "above_vwap": true
+            },
+            {
+              "bar_time": "14:40",
+              "close": 24.49,
+              "rel_vs_base_pct": 2.042,
+              "vwap": 23.7436,
+              "above_vwap": true
+            }
+          ],
+          "max_rel_15m_pct": 2.042,
+          "proxy_status": "TRIGGERED",
+          "triggered_bar": "14:40"
+        }
+      ]
+    },
+    {
+      "trade_date": "2021-08-10",
+      "pit_power_member_count": 92,
+      "missing_5m_member_count": 12,
+      "missing_cap_or_20d_count": 4,
+      "top2_proxy_core": [
+        {
+          "sid": "SSE_600905",
+          "name": "三峡能源",
+          "t1_float_mkt_cap_yi": 409.32,
+          "amt_20d_yi": 826.59
+        },
+        {
+          "sid": "SZSE_000155",
+          "name": "川能动力",
+          "t1_float_mkt_cap_yi": 305.18,
+          "amt_20d_yi": 582.9
+        }
+      ],
+      "first_5m_limit_hits_count": 0,
+      "earliest_hit": null,
+      "core_trace": []
+    },
+    {
+      "trade_date": "2021-08-11",
+      "pit_power_member_count": 92,
+      "missing_5m_member_count": 12,
+      "missing_cap_or_20d_count": 4,
+      "top2_proxy_core": [
+        {
+          "sid": "SSE_600905",
+          "name": "三峡能源",
+          "t1_float_mkt_cap_yi": 406.54,
+          "amt_20d_yi": 758.18
+        },
+        {
+          "sid": "SZSE_000155",
+          "name": "川能动力",
+          "t1_float_mkt_cap_yi": 316.61,
+          "amt_20d_yi": 578.6
+        }
+      ],
+      "first_5m_limit_hits_count": 1,
+      "earliest_hit": {
+        "sid": "SSE_600032",
+        "name": "浙江新能",
+        "first_5m_seal_bar": "10:25",
+        "bar_idx": 10,
+        "close": 10.57,
+        "up_limit": 10.57
+      },
+      "core_trace": [
+        {
+          "core_sid": "SSE_600905",
+          "core_name": "三峡能源",
+          "pre_seal_bar": "10:20",
+          "pre_seal_base_close": 5.78,
+          "post_15m_bars": [
+            {
+              "bar_time": "10:30",
+              "close": 5.97,
+              "rel_vs_base_pct": 3.287,
+              "vwap": 5.865,
+              "above_vwap": true
+            },
+            {
+              "bar_time": "10:35",
+              "close": 5.99,
+              "rel_vs_base_pct": 3.633,
+              "vwap": 5.8784,
+              "above_vwap": true
+            },
+            {
+              "bar_time": "10:40",
+              "close": 5.97,
+              "rel_vs_base_pct": 3.287,
+              "vwap": 5.8845,
+              "above_vwap": true
+            }
+          ],
+          "max_rel_15m_pct": 3.633,
+          "proxy_status": "TRIGGERED",
+          "triggered_bar": "10:30"
+        },
+        {
+          "core_sid": "SZSE_000155",
+          "core_name": "川能动力",
+          "pre_seal_bar": "10:20",
+          "pre_seal_base_close": 24.6,
+          "post_15m_bars": [
+            {
+              "bar_time": "10:30",
+              "close": 24.3,
+              "rel_vs_base_pct": -1.22,
+              "vwap": 24.8008,
+              "above_vwap": false
+            },
+            {
+              "bar_time": "10:35",
+              "close": 24.48,
+              "rel_vs_base_pct": -0.488,
+              "vwap": 24.7855,
+              "above_vwap": false
+            },
+            {
+              "bar_time": "10:40",
+              "close": 24.57,
+              "rel_vs_base_pct": -0.122,
+              "vwap": 24.7809,
+              "above_vwap": false
+            }
+          ],
+          "max_rel_15m_pct": -0.122,
+          "proxy_status": "NO_RESPONSE",
+          "triggered_bar": null
+        }
+      ]
+    },
+    {
+      "trade_date": "2021-08-12",
+      "pit_power_member_count": 92,
+      "missing_5m_member_count": 12,
+      "missing_cap_or_20d_count": 4,
+      "top2_proxy_core": [
+        {
+          "sid": "SSE_600905",
+          "name": "三峡能源",
+          "t1_float_mkt_cap_yi": 411.41,
+          "amt_20d_yi": 712.47
+        },
+        {
+          "sid": "SZSE_000155",
+          "name": "川能动力",
+          "t1_float_mkt_cap_yi": 332.36,
+          "amt_20d_yi": 579.18
+        }
+      ],
+      "first_5m_limit_hits_count": 1,
+      "earliest_hit": {
+        "sid": "SSE_600032",
+        "name": "浙江新能",
+        "first_5m_seal_bar": "09:40",
+        "bar_idx": 1,
+        "close": 11.63,
+        "up_limit": 11.63
+      },
+      "core_trace": [
+        {
+          "core_sid": "SSE_600905",
+          "core_name": "三峡能源",
+          "pre_seal_bar": "09:35",
+          "pre_seal_base_close": 5.84,
+          "post_15m_bars": [
+            {
+              "bar_time": "09:45",
+              "close": 5.83,
+              "rel_vs_base_pct": -0.171,
+              "vwap": 5.8347,
+              "above_vwap": false
+            },
+            {
+              "bar_time": "09:50",
+              "close": 5.82,
+              "rel_vs_base_pct": -0.342,
+              "vwap": 5.8321,
+              "above_vwap": false
+            },
+            {
+              "bar_time": "09:55",
+              "close": 5.86,
+              "rel_vs_base_pct": 0.342,
+              "vwap": 5.8327,
+              "above_vwap": true
+            }
+          ],
+          "max_rel_15m_pct": 0.342,
+          "proxy_status": "NO_RESPONSE",
+          "triggered_bar": null
+        },
+        {
+          "core_sid": "SZSE_000155",
+          "core_name": "川能动力",
+          "pre_seal_bar": "09:35",
+          "pre_seal_base_close": 25.14,
+          "post_15m_bars": [
+            {
+              "bar_time": "09:45",
+              "close": 25.11,
+              "rel_vs_base_pct": -0.119,
+              "vwap": 25.0238,
+              "above_vwap": true
+            },
+            {
+              "bar_time": "09:50",
+              "close": 25.26,
+              "rel_vs_base_pct": 0.477,
+              "vwap": 25.0334,
+              "above_vwap": true
+            },
+            {
+              "bar_time": "09:55",
+              "close": 24.88,
+              "rel_vs_base_pct": -1.034,
+              "vwap": 25.0388,
+              "above_vwap": false
+            }
+          ],
+          "max_rel_15m_pct": 0.477,
+          "proxy_status": "NO_RESPONSE",
+          "triggered_bar": null
+        }
+      ]
+    },
+    {
+      "trade_date": "2021-08-13",
+      "pit_power_member_count": 93,
+      "missing_5m_member_count": 13,
+      "missing_cap_or_20d_count": 5,
+      "top2_proxy_core": [
+        {
+          "sid": "SSE_600905",
+          "name": "三峡能源",
+          "t1_float_mkt_cap_yi": 404.46,
+          "amt_20d_yi": 679.14
+        },
+        {
+          "sid": "SZSE_000155",
+          "name": "川能动力",
+          "t1_float_mkt_cap_yi": 324.74,
+          "amt_20d_yi": 577.27
+        }
+      ],
+      "first_5m_limit_hits_count": 3,
+      "earliest_hit": {
+        "sid": "SSE_605011",
+        "name": "杭州热电",
+        "first_5m_seal_bar": "09:35",
+        "bar_idx": 0,
+        "close": 20.14,
+        "up_limit": 20.14
+      },
+      "core_trace": [
+        {
+          "core_sid": "SSE_600905",
+          "status": "ORDER_UNKNOWN",
+          "reason": "首封落于首根09:35 bar(09:35)，无封前连续竞价基价且同bar先后不可证"
+        },
+        {
+          "core_sid": "SZSE_000155",
+          "status": "ORDER_UNKNOWN",
+          "reason": "首封落于首根09:35 bar(09:35)，无封前连续竞价基价且同bar先后不可证"
+        }
+      ]
+    },
+    {
+      "trade_date": "2021-08-16",
+      "pit_power_member_count": 93,
+      "missing_5m_member_count": 13,
+      "missing_cap_or_20d_count": 5,
+      "top2_proxy_core": [
+        {
+          "sid": "SSE_600905",
+          "name": "三峡能源",
+          "t1_float_mkt_cap_yi": 397.51,
+          "amt_20d_yi": 641.53
+        },
+        {
+          "sid": "SZSE_000155",
+          "name": "川能动力",
+          "t1_float_mkt_cap_yi": 349.25,
+          "amt_20d_yi": 594.23
+        }
+      ],
+      "first_5m_limit_hits_count": 5,
+      "earliest_hit": {
+        "sid": "SSE_601778",
+        "name": "晶科科技",
+        "first_5m_seal_bar": "09:35",
+        "bar_idx": 0,
+        "close": 7.1,
+        "up_limit": 7.1
+      },
+      "core_trace": [
+        {
+          "core_sid": "SSE_600905",
+          "status": "ORDER_UNKNOWN",
+          "reason": "首封落于首根09:35 bar(09:35)，无封前连续竞价基价且同bar先后不可证"
+        },
+        {
+          "core_sid": "SZSE_000155",
+          "status": "ORDER_UNKNOWN",
+          "reason": "首封落于首根09:35 bar(09:35)，无封前连续竞价基价且同bar先后不可证"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,320 @@
+{
+  "schema_version": "yeren_missing_request_v1",
+  "generated_at": "2026-12-02",
+  "companion_spec": "docs/待实现的计划/设计方案_野人研究数据采集_独立网页任务书.md",
+  "primary_date_range": {
+    "start_date": "2020-01-01",
+    "end_date": "2026-11-26"
+  },
+  "warmup_date_range": {
+    "start_date": "2019-10-01",
+    "end_date": "2019-12-31"
+  },
+  "pilot_sample_range": {
+    "start_date": "2021-08-09",
+    "end_date": "2021-08-16"
+  },
+  "existing_reusable_assets": {
+    "ds_20261128_v2_daily_535_stocks": "2009-01-05..2026-11-26 (do NOT re-download these 535 stocks' raw daily unless supplementing missing float_mkt_cap or reconciling full-market universe)",
+    "s12_minutes_v1_101_power_stocks_5m": "2020..2026 months 04-08 only, 5-minute OHLCV (09:35..15:00, no 09:25 auction)"
+  },
+  "requests": [
+    {
+      "priority": "P0_BLOCKER",
+      "table": "market_daily",
+      "scope": "ALL_A_SHARE_MARKETS (SSE, SZSE, BSE separated)",
+      "date_range": "2019-10-01..2026-11-26",
+      "required_fields": [
+        "trade_date",
+        "exchange_scope",
+        "a_share_turnover_cny",
+        "includes_bse_flag",
+        "includes_funds_flag",
+        "advancers",
+        "decliners",
+        "flat_count",
+        "index_code",
+        "index_close"
+      ],
+      "unlocks_rules": [
+        "#23 成交额/主线分母",
+        "#24 市场放量与情绪",
+        "#31 冰点判定"
+      ],
+      "reason": "Local ds_20261128_v2 only has 000985 index proxy; lacks true SSE+SZSE A-share total turnover and daily advance/decline breadth."
+    },
+    {
+      "priority": "P0_BLOCKER",
+      "table": "limit_events",
+      "scope": "ALL_A_SHARE_STOCKS (including delisted/ST)",
+      "date_range": "2019-10-01..2026-11-26",
+      "required_fields": [
+        "trade_date",
+        "security_id",
+        "event_time",
+        "event_type (touch/seal/break/reseal)",
+        "direction (up/down)",
+        "first_seal_time",
+        "last_seal_time",
+        "open_count",
+        "consecutive_boards",
+        "sealed_at_close",
+        "limit_price",
+        "source_granularity"
+      ],
+      "unlocks_rules": [
+        "#41 龙头先封板时点",
+        "#31 冰点与首日批量涨停",
+        "#32 连板高度压制",
+        "#34/#46 接力与换手板",
+        "#39 断板反包",
+        "#40 炸板回封",
+        "#42 补涨龙起算点",
+        "#23 口播盘初多股涨停"
+      ],
+      "reason": "Completely absent locally; unlocks #41 first-seal timing and all limit-up/board-height/break-reseal modes."
+    },
+    {
+      "priority": "P0_BLOCKER",
+      "table": "theme_members",
+      "scope": "ALL_A_SHARE_THEMES_AND_INDUSTRIES (PIT snapshots)",
+      "date_range": "2019-10-01..2026-11-26",
+      "required_fields": [
+        "taxonomy",
+        "theme_id",
+        "theme_name",
+        "security_id",
+        "effective_from",
+        "effective_to",
+        "published_at_or_snapshot_as_of",
+        "source_version"
+      ],
+      "unlocks_rules": [
+        "#20/#23/#41/#43/#56/#59 全市场竞争题材与同题材核心/中军/跟随识别"
+      ],
+      "reason": "Local pack_B/industry_membership.json only covers 541 scoped stocks under Shenwan industry; zero concept/theme PIT history."
+    },
+    {
+      "priority": "P0_BLOCKER",
+      "table": "theme_market",
+      "scope": "ALL_A_SHARE_THEMES_AND_INDUSTRIES (daily cross-section; intraday cumulative if available)",
+      "date_range": "2019-10-01..2026-11-26",
+      "required_fields": [
+        "trade_date",
+        "as_of",
+        "theme_id",
+        "turnover_cny",
+        "pct_chg",
+        "advancers",
+        "decliners",
+        "turnover_rank",
+        "rank_denominator"
+      ],
+      "unlocks_rules": [
+        "#23 图文卡三天成交居前",
+        "#14 主线退潮",
+        "#20/#41 全市场题材竞争"
+      ],
+      "reason": "Local sw_l1 only covers 31 L1 industries without concept themes or intraday cross-sections."
+    },
+    {
+      "priority": "P1_HIGH",
+      "table": "calendar_security",
+      "scope": "ALL_A_SHARE_STOCKS (SSE, SZSE, BSE, including delisted/renamed)",
+      "date_range": "2019-10-01..2026-11-26",
+      "required_fields": [
+        "exchange",
+        "trade_date",
+        "is_open",
+        "security_id",
+        "code",
+        "name_pit",
+        "board",
+        "list_date",
+        "delist_date",
+        "st_intervals",
+        "suspension_intervals",
+        "limit_regime",
+        "effective_date"
+      ],
+      "unlocks_rules": [
+        "全市场无幸存者偏差回测",
+        "#32/#38/#46 涨跌停制度与ST/停牌过滤"
+      ],
+      "reason": "Local pack_A/securities.json only covers 541 stocks."
+    },
+    {
+      "priority": "P1_HIGH",
+      "table": "stock_daily",
+      "scope": "ALL_A_SHARE_STOCKS_OUTSIDE_535_POOL (plus float_mkt_cap for all stocks including existing 535)",
+      "date_range": "2019-10-01..2026-11-26",
+      "required_fields": [
+        "security_id",
+        "trade_date",
+        "pre_close",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume_shares",
+        "amount_cny",
+        "up_limit",
+        "down_limit",
+        "is_suspended",
+        "float_mkt_cap_cny",
+        "adj_factor_separate_table"
+      ],
+      "unlocks_rules": [
+        "#41 中军容量股日内/日频识别",
+        "#28 大市值口径",
+        "全市场②组对照与竞争题材收益核算"
+      ],
+      "reason": "Local raw_daily covers 535 stocks only and lacks full-market stocks + daily float_mkt_cap."
+    },
+    {
+      "priority": "P1_HIGH",
+      "table": "intraday",
+      "scope": "1) 101 existing power stocks: supplement months 01-03 & 09-12 (2020-2026) + upgrade to 1-minute where available; 2) Missing PIT power stocks (listed below); 3) All competing theme core/leader candidates identified after theme_members + limit_events intake",
+      "date_range": "2020-01-01..2026-11-26",
+      "granularity_preference": "1m_or_tick_preferred_5m_fallback",
+      "existing_power_stocks_count": 101,
+      "existing_power_months_covered": [
+        "04",
+        "05",
+        "06",
+        "07",
+        "08"
+      ],
+      "existing_power_months_missing": [
+        "01",
+        "02",
+        "03",
+        "09",
+        "10",
+        "11",
+        "12"
+      ],
+      "pit_power_stocks_missing_all_months": [
+        "SSE_600052",
+        "SSE_600131",
+        "SSE_600149",
+        "SSE_600167",
+        "SSE_600226",
+        "SSE_600241",
+        "SSE_600475",
+        "SSE_600758",
+        "SSE_600864",
+        "SSE_601222",
+        "SSE_603031",
+        "SSE_603032",
+        "SSE_603071",
+        "SZSE_000159",
+        "SZSE_000301",
+        "SZSE_000426",
+        "SZSE_000534",
+        "SZSE_000602",
+        "SZSE_000692",
+        "SZSE_000695",
+        "SZSE_000720",
+        "SZSE_000939",
+        "SZSE_001210",
+        "SZSE_002060",
+        "SZSE_002245",
+        "SZSE_002479",
+        "SZSE_002499",
+        "SZSE_002610",
+        "SZSE_002893",
+        "SZSE_300139",
+        "SZSE_300335"
+      ],
+      "required_fields": [
+        "trade_date",
+        "security_id",
+        "bar_time",
+        "granularity",
+        "interval_convention",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume_shares",
+        "amount_cny"
+      ],
+      "unlocks_rules": [
+        "#41 龙头封板与中军响应先后顺序",
+        "#35/#63 盘中分时承接与均价线",
+        "#40 炸板回封顺序",
+        "全年②组 vs 季节③组对照"
+      ],
+      "reason": "Existing s12_minutes_v1 is 5m-only, power-only, Apr-Aug only, and cannot resolve sub-5-minute ordering for #41."
+    },
+    {
+      "priority": "P1_HIGH",
+      "table": "auction",
+      "scope": "CANDIDATE_AND_LIMIT_EVENT_STOCKS (09:20 indicative + 09:25 match)",
+      "date_range": "2020-01-01..2026-11-26",
+      "required_fields": [
+        "trade_date",
+        "security_id",
+        "snapshot_time",
+        "phase (09:20_indicative / 09:25_match)",
+        "indicative_or_match_price",
+        "matched_volume_shares",
+        "matched_amount_cny",
+        "unmatched_volume_shares",
+        "unmatched_side"
+      ],
+      "unlocks_rules": [
+        "#15 集合竞价看点",
+        "#23 口播次日竞价",
+        "#37 次日竞价延续性",
+        "#38 竞价弱转强扫单",
+        "#57 次日竞价确认"
+      ],
+      "reason": "Completely absent locally (0 pre-09:30 records in s12_minutes_v1)."
+    },
+    {
+      "priority": "P2_MEDIUM",
+      "table": "catalyst",
+      "scope": "MARKET_THEME_ANNOUNCEMENTS_AND_POLICY_NEWS",
+      "date_range": "2020-01-01..2026-11-26",
+      "required_fields": [
+        "source",
+        "title",
+        "url",
+        "first_published_at",
+        "updated_at",
+        "time_precision",
+        "linked_entities_or_themes",
+        "link_basis"
+      ],
+      "unlocks_rules": [
+        "#25 资金先于消息验证",
+        "复盘突发题材首次分歧"
+      ],
+      "reason": "Local pack_C only has 15 curated seasonal events + macro series; lacks general market theme catalyst timestamps."
+    },
+    {
+      "priority": "P2_MEDIUM",
+      "table": "execution_reference",
+      "scope": "SSE/SZSE/BSE_PRICE_CAGE_AND_FEE_UPDATES",
+      "date_range": "2020-01-01..2026-11-26",
+      "required_fields": [
+        "exchange",
+        "board",
+        "effective_from",
+        "effective_to",
+        "price_cage_rule",
+        "auction_rules",
+        "t_plus_1",
+        "stamp_duty_and_exchange_fees",
+        "rule_source_url"
+      ],
+      "unlocks_rules": [
+        "#38 价格笼子最高扫单",
+        "真实成交与费用核验"
+      ],
+      "reason": "Local pack_B/trading_rules.json ends at 2023-08-28; verify 2023-2026 updates and 2% price cage specs across boards."
+    }
+  ]
+}

@@ -1,0 +1,462 @@
+{
+  "schema_version": "yeren_task1_mode_rules_v1",
+  "generated_at": "2026-12-02",
+  "source_manuscript_sha256": "5d4797477e6e044b949c312dc4685eca9aa8fd574a3c579df710e323f7c8118b",
+  "principles": [
+    "超短/短线与波段严格分离，禁止共用同一套止损与持有期。",
+    "第23条图文卡“连续3天成交居前”仅归属 M04，严禁给 M01(#41)/M02(#20)/M03(#31) 强加3天等待。",
+    "无原稿退出或仓位依据的模式标记 signal_only=true，工程假设单独评估不归因于原作者。",
+    "无法在当时客观定义的词（如“审美”“人气”“冰点阈值”）标记 subjective_terms，须双人独立盲标或以带编号的研究代理(PROXY_*)单列版本。",
+    "5分钟OHLC若无法分辨同一根bar内事件先后，必须标 ORDER_UNKNOWN，不得倒填成交。"
+  ],
+  "modes": [
+    {
+      "mode_id": "M01_LEADER_SEAL_CORE_RESPONSE",
+      "mode_name": "龙头先封板、中军正向响应（首个优先验收链）",
+      "priority_rank": 1,
+      "style_bucket": "超短",
+      "source_entries": [
+        "#41 (L490-L498)",
+        "#15 (L179)",
+        "#21 (L265)",
+        "#23-ASR (L288)",
+        "#43 (L514)",
+        "#59 (L540)",
+        "#20 (L257)",
+        "#26 (L342)"
+      ],
+      "testability_now": "BLOCKED_BY_DATA",
+      "testability_after_crawl": "TESTABLE_WITH_PROXIES",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "全市场所有交易日（季节窗口仅作日历提示；对照②全年运行，对照③仅预设季节窗允许新开仓）。剔除已确认主线退潮日（M10）。",
+        "how_to_pick_theme_at_time": "逐时记录竞争题材、短线龙头首封、同题材中军和跟随梯队。百亿容量来自#23-ASR，流通市值与成交额前2的硬筛仅用于代理支。",
+        "data_needed": [
+          "theme_members",
+          "theme_market",
+          "limit_events",
+          "stock_daily"
+        ]
+      },
+      "step_by_step_chain": [
+        {
+          "step": 1,
+          "name": "全市场题材竞争与候选核心锁定",
+          "manuscript_ref": "#41 L495 / #23-ASR L288 / #43 L514",
+          "rule": "人工主支盘前按当时证据各自锁定候选；代理支对 T−1 流通市值≥100亿元的同题材成员按截至昨日20个交易日成交额合计取前2，平局按代码，缺值记未知。",
+          "earliest_known_time": "T日09:15前",
+          "data_support_now": "缺全市场theme_members与流通市值"
+        },
+        {
+          "step": 2,
+          "name": "短线龙头率先封板",
+          "manuscript_ref": "#41 L495, L497",
+          "rule": "盘中（或09:25一字）某题材短线票率先封死涨停板，记录精确首封时刻 t_seal。",
+          "earliest_known_time": "t_seal（盘中实时）",
+          "data_support_now": "完全缺失（无全市场limit_events）"
+        },
+        {
+          "step": 3,
+          "name": "中军首次正向响应与板块放量验证",
+          "manuscript_ref": "#41 L495, L497",
+          "rule": "人工主支逐时独立判断封后响应。代理支仅在首封后当日15个连续竞价交易分钟内，首次同时满足相对首封前最后可证实成交价拉升≥1.5%、价格严格高于当时累计VWAP；缺基价或顺序不明记未知。竞价与创新高仅诊断。",
+          "earliest_known_time": "max(t_seal, t_resp) 所在1m/5m bar收盘完成时刻",
+          "data_support_now": "仅电力4-8月5m（若t_seal与t_resp落同根5m bar，必须标ORDER_UNKNOWN）"
+        },
+        {
+          "step": 4,
+          "name": "可挂单时刻与真实成交判定",
+          "manuscript_ref": "#41 L497 / #15 L179",
+          "rule": "下单目标为给出正向反馈的容量中军（非老龙、非杂毛）。最早可挂单时刻为确认bar收完后的下一根bar开盘（严禁在同一根确认bar倒填成交）。若中军尚未涨停且有连续成交量，按下一bar开盘价+滑点成交；若已涨停/一字板缺成交队列证据，标 UNVERIFIED_FILL 并单列上界情景。",
+          "earliest_known_time": "确认bar之后下一根bar开盘",
+          "data_support_now": "缺1m/逐笔与非电力分钟线"
+        },
+        {
+          "step": 5,
+          "name": "反馈分支：继续等 / 加仓 / 切换 / 离场",
+          "manuscript_ref": "#41 L496-L497 / #20 L257 / #26 L342-L343 / #50 L602",
+          "rule": "① 若为20cm(300)套利标：T+1开盘无论溢价或不及预期直接卖（#41 L496）；② 中军主线持仓：T+1低开不及预期或10:30仍在昨日收盘/水下起不来则止损离场（#20/#26）；T+1冲高回落触及成本线保本走（#26/#50）；若T+1按预期走出+3%~4%中阳线允许加仓（#27）；③ 第3日（T+2）若龙头走强且可成交，中军按#41 L497切换至龙头（跨条目拼接，与固定持有5日对照单列）。",
+          "earliest_known_time": "T+1 09:25 / 10:30 / T+2盘中",
+          "data_support_now": "缺auction与全市场分钟线"
+        }
+      ],
+      "mandatory_independent_branches": [
+        {
+          "branch_id": "M01_B1_NO_CORE_RESPONSE",
+          "condition": "封板后未带动中军或板块无放量，人工主支记录当时依据；代理响应按第3步判断，窗口结束前不能仅因一度跌破VWAP判无响应。证据不足单列未知。",
+          "action": "放弃买入（记录 ABORT_NO_CORE_RESPONSE），保持空仓，继续观察其他竞争题材。"
+        },
+        {
+          "branch_id": "M01_B2_LEADER_UNFILLABLE",
+          "condition": "龙头一字板/秒板买不到，或中军也已瞬间封板买不到。",
+          "action": "龙头买不到时按#41/#15规则转买响应中的容量中军（或龙二）；若中军本身也买不到，记录 UNFILLABLE_SKIP（主账户不成交，另记上界情景统计“判断对但买不到”）。"
+        },
+        {
+          "branch_id": "M01_B3_CONFIRM_AFTER_BUY_POINT_OR_SAME_BAR",
+          "condition": "仅有5m数据时龙头封板与中军响应落入同一根5m bar导致先后不可证，或确认信号在收盘后才完整可得。",
+          "action": "标 ORDER_UNKNOWN 或 CONFIRM_TOO_LATE，主回测放弃入场，严禁倒填成交。"
+        }
+      ],
+      "cross_entry_stitching_rationale": "买入与第3日切龙头直接来自#41；T+1不及预期止损与保本退出引用#20/#26/#50同源短线纪律，并在回测中同步提供“纯信号评估(固定5日)”与“拼接退出”双版本归因。",
+      "subjective_terms": [
+        "中军辨识度/人气（以近20日成交额与市值代理 PROXY_CORE_01）",
+        "中军开始移动阈值（以PROXY_CORE_RESP_01定义）"
+      ],
+      "counter_example_from_manuscript": "#5 L65（2026-03-02）：空间龙高位震荡不上板时，底下小弟和跟风不敢上，此时不构成M01买点；#56 L533（2026-02-27）：错把后发酵分支(算力)当先动主分支(电力电网)会在下午炸板吃面。",
+      "first_round_review": {
+        "primary": "TWO_INDEPENDENT_HUMAN_BLIND_LABELS_FIRST",
+        "proxies": "DIAGNOSTIC_ONLY_AFTER_LABEL_LOCK",
+        "auction_0920": "CONTEXT_ONLY",
+        "freeze_status": "PENDING_DATA_AND_BLIND_REVIEW"
+      }
+    },
+    {
+      "mode_id": "M02_BURST_DAY_WATCH_DIVERGENCE",
+      "mode_name": "爆发日入观察池→等分歧承接/分歧转一致上龙头",
+      "priority_rank": 2,
+      "style_bucket": "超短",
+      "source_entries": [
+        "#20 (L254-L257)",
+        "#21 (L265-L267)",
+        "#23-ASR (L288)",
+        "#34 (L408-L410)",
+        "R08 (L672)"
+      ],
+      "testability_now": "BLOCKED_BY_DATA",
+      "testability_after_crawl": "TESTABLE_WITH_PROXIES",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "高位旧主线已退潮至冰点后（#20 L254），或突发大题材首日爆发（R08 L672）；不适用大周期未退时的低位一日反弹。",
+        "how_to_pick_theme_at_time": "T日同题材批量首板（≥3-5家涨停，#23-ASR）且有百亿中军参与，T日全部加入观察池，跳过1进2/2进3杂毛（#34）。"
+      },
+      "entry_action": "T日只观察不追老龙；等待首次分歧日（T+1或T+2）观察承接，当龙头出现分歧转一致/弱转强时首次介入龙头。",
+      "wait_add_exit": "非龙头10:00前冲高/不冲高必卖、10:30水下无论盈亏必卖（#20 L257）；确认龙头按#26让利润奔跑+保本止损；退潮三征兆（#14）清仓。",
+      "missing_data": [
+        "limit_events",
+        "theme_members",
+        "auction",
+        "intraday"
+      ],
+      "subjective_terms": [
+        "大周期死透判定",
+        "龙头分歧转一致实时定义"
+      ],
+      "counter_example_from_manuscript": "#20 L254：大周期未退时低位题材哪怕放量也只是2-3天反弹，非新主线；#21 L266：爆发日追老龙次日必砸。"
+    },
+    {
+      "mode_id": "M03_FREEZING_POINT_TRIAL_PYRAMID",
+      "mode_name": "情绪冰点三日：前两天空仓→第三天试错→主升加仓",
+      "priority_rank": 3,
+      "style_bucket": "超短",
+      "source_entries": [
+        "#31 (L386-L388)",
+        "#32 (L394-L395)",
+        "#33 (L401-L402)",
+        "#11 (L134)",
+        "#27 (L350)",
+        "R12 (L676)"
+      ],
+      "testability_now": "BLOCKED_BY_DATA",
+      "testability_after_crawl": "TESTABLE_WITH_PROXIES",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "全市场进入情绪冰点（PROXY_FREEZE_01：由退潮高度压制#32 + 跌停家数/红盘家数极值事前冻结定义）。",
+        "how_to_pick_theme_at_time": "冰点D1、D2强制空仓；冰点D3观察率先出现批量涨停的新题材。"
+      },
+      "entry_action": "D3以≤10%小仓位（上限20%）试错新题材候选；D4若龙一回封/反包+小弟批量助攻+中军启动（主升确认），逐步加仓推仓位。",
+      "wait_add_exit": "D4若分歧且龙头、中位均不行，判一日游立即止损离场，重新等新题材；主升成立锁仓，遇#14退潮或R12双杀降仓至20%-30%/清仓。",
+      "missing_data": [
+        "market_daily",
+        "limit_events",
+        "theme_members",
+        "intraday"
+      ],
+      "subjective_terms": [
+        "情绪冰点触发阈值(PROXY_FREEZE_01)"
+      ],
+      "counter_example_from_manuscript": "#31 L387：试错本身无确定性，次日无延续直接一日游；#33 L401：一开始就满仓梭哈不叫试错。"
+    },
+    {
+      "mode_id": "M04_MAINLINE_3DAY_CONFIRM",
+      "mode_name": "【#23图文卡独立分支】两市放量+连续3日成交居前确认主线",
+      "priority_rank": 4,
+      "style_bucket": "短线",
+      "source_entries": [
+        "#23-CARD (L280-L287)",
+        "#24 (L320-L323)"
+      ],
+      "testability_now": "PARTIAL_PROXY_ONLY",
+      "testability_after_crawl": "FULLY_TESTABLE",
+      "signal_only": true,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "两市总成交额持续放大（增量行情），仅用于检验“确认3天后再进是否太晚/剩多少肉”，严禁强加给M01/M02/M03。",
+        "how_to_pick_theme_at_time": "全市场所有题材/行业横截面中，连续3个交易日成交额居前 + 板块批量走强 + 指数均线向上。"
+      },
+      "entry_action": "T+2收盘确认真主线，T+3开盘（或盘初成交额前排批量活跃确认后）聚焦核心标的。注：原稿#23未给明确退出规则，故本模式 signal_only=true，工程退出(如5日/M10退潮)单列对照。",
+      "wait_add_exit": "信号检验为主；搭配M10退潮退出或固定5日退出作对照。",
+      "missing_data": [
+        "market_daily(真实两市总额)",
+        "theme_market(全市场题材横截面排行)"
+      ],
+      "subjective_terms": [
+        "“居前”具体名次(PROXY_RANK_TOP_K: Top3/Top5敏感性)"
+      ],
+      "counter_example_from_manuscript": "旧S13研究已提示：等3天确认在电力上导致平均延迟2.64日追高，需在全市场题材横截面上重新检验是否仍有剩余主升。"
+    },
+    {
+      "mode_id": "M05_AUCTION_WEAK_TO_STRONG",
+      "mode_name": "烂板次日集合竞价高开爆量弱转强扫单",
+      "priority_rank": 5,
+      "style_bucket": "超短",
+      "source_entries": [
+        "#38 (L444-L447)",
+        "#15 (L175-L180)",
+        "#18 (L227-L230)",
+        "#37 (L438)",
+        "#57 (L304-L305)"
+      ],
+      "testability_now": "BLOCKED_BY_DATA",
+      "testability_after_crawl": "TESTABLE_IF_AUCTION_AVAILABLE",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "大题材核心或昨日大烂板（高换手、盘中多次开板）次日09:20-09:25集合竞价。",
+        "how_to_pick_theme_at_time": "全市场昨日烂板/断板高辨识度核心股，排除非情绪震荡票（#15 L179）。"
+      },
+      "entry_action": "09:25满足：①高开（但不超+4%~+5%性价比上限，#57 L305；或强更强大高开）②竞价爆量（达昨日成交额10%-20%，#15 L177，或≥1亿，#38 L445）③09:20已开始维护非09:24:59偷袭（#18 L227）。以价格笼子上限扫单成交。",
+      "wait_add_exit": "若属套利次日无论高低开盘走（#38 L447）；若属主线核心按#26/#50保本止损+让利润奔跑；若昨日高开无量（如昨10亿竞价200万）判诱多放弃。",
+      "missing_data": [
+        "auction(09:20+09:25)",
+        "limit_events",
+        "execution_reference(价格笼子)"
+      ],
+      "subjective_terms": [
+        "09:20持续维护判定(缺高频快照时标部分还原)"
+      ],
+      "counter_example_from_manuscript": "#15 L177：昨日成交10亿、次日竞价拉+2%但仅成交200万，系主力隔夜对倒诱多，买进吃面。"
+    },
+    {
+      "mode_id": "M06_BOARD_BREAK_RESEAL",
+      "mode_name": "炸板回封板（弱转强唯一第一买点）与回踩后首板确认",
+      "priority_rank": 6,
+      "style_bucket": "超短",
+      "source_entries": [
+        "#40 (L462-L464)",
+        "#58 (L481-L483)",
+        "#53 (L202-L204)"
+      ],
+      "testability_now": "BLOCKED_BY_DATA",
+      "testability_after_crawl": "TESTABLE_WITH_EXECUTION_BOUND",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "昨日大烂板次日冲板（#40），或前期箱体震荡回踩后首次涨停（#58）。",
+        "how_to_pick_theme_at_time": "主线龙头/趋势龙头，排除全天沿均线横盘无动作标的。"
+      },
+      "entry_action": "必须观测到盘中“首封→炸板→回封”完整顺序后在回封时刻打板（#40）；或回踩首板排板（#58，缺队列证据须单列上界情景）。",
+      "wait_add_exit": "若再次炸板先卖50%，破均价线反抽不收复清剩余50%，30分钟不回封当日永久放弃（#53）；次日大幅高开若1分钟内未封板视为弱直接卖出（#58 L483）。",
+      "missing_data": [
+        "limit_events(完整炸板回封序列)",
+        "intraday(1m/逐笔)"
+      ],
+      "subjective_terms": [
+        "排板成交排队位置（无L2逐笔委托队列时无法证实成交，单列上界情景）"
+      ],
+      "counter_example_from_manuscript": "#40 L464：未在板上炸板释放分歧直接封死买入，次日多头变空头直接砸盘；#53 L203：清仓后主观接回亏-6%。"
+    },
+    {
+      "mode_id": "M07_BROKEN_BOARD_REVERSAL",
+      "mode_name": "断板放量无大负反馈尾盘低吸→次日/两日反包",
+      "priority_rank": 7,
+      "style_bucket": "超短",
+      "source_entries": [
+        "#39 (L453-L455)",
+        "#48 (L584)",
+        "#53 (L202-L204)"
+      ],
+      "testability_now": "BLOCKED_BY_DATA",
+      "testability_after_crawl": "FULLY_TESTABLE",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "高辨识度中军或龙头断板日（非全市场大退潮）。",
+        "how_to_pick_theme_at_time": "有辨识度中军/龙头，当日断板但放量（相对前日或5日均量放大）且收盘无大负反馈（∈[-2%, +2%]）。"
+      },
+      "entry_action": "经典支(M07a)：断板日14:55尾盘买入；进化支(M07b)：断板次日盘中深水-5%至-6%低吸。",
+      "wait_add_exit": "经典支T+1弱转强上板/冲高卖出，不及预期早盘止损；进化支T+2反包卖出；若盘中炸板按#53减半+破均线清仓。",
+      "missing_data": [
+        "limit_events",
+        "stock_daily",
+        "intraday"
+      ],
+      "subjective_terms": [
+        "放量阈值倍数(研究预设≥1.2x前日或5日均量)"
+      ],
+      "counter_example_from_manuscript": "#39 L453：断板日缩量证明买盘枯竭不可买；L455：对手盘变聪明导致1日反包进化为2日深水反包。"
+    },
+    {
+      "mode_id": "M08_FIVE_DIP_BUYS",
+      "mode_name": "前期龙头/中军五种低吸（排除杂毛）",
+      "priority_rank": 8,
+      "style_bucket": "短线",
+      "source_entries": [
+        "#16 (L188-L194)",
+        "#47 (L574)",
+        "#35/#63 (L422/L654)"
+      ],
+      "testability_now": "BLOCKED_BY_DATA",
+      "testability_after_crawl": "PARTIALLY_TESTABLE",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "连板接力胜率下降的震荡/分歧环境。",
+        "how_to_pick_theme_at_time": "严格限定前期阶段题材龙头或高辨识度中军，绝对排除杂毛。"
+      },
+      "entry_action": "五支分列：①黄金坑圆弧底（主观未定义，需人工盲标）；②红盘突破回踩前压位；③低位2-3板换手放量假阴真阳；④龙头首阴（与#14冲突，单列警告）；⑤≥7板龙头回踩10/20日线见3阳。",
+      "wait_add_exit": "第4支次日无论强弱必走；第5支吃1涨停或双头跑；其余按#26/#50次日不及预期止损/保本走。",
+      "missing_data": [
+        "theme_members",
+        "limit_events",
+        "stock_daily",
+        "intraday"
+      ],
+      "subjective_terms": [
+        "黄金坑圆弧底形态（不可纯机械定义，标人工盲标或暂不测）"
+      ],
+      "counter_example_from_manuscript": "#14 L166：龙头首阴战法作者自述当前胜率低已不做，若次日续跌直接确认退潮深套。"
+    },
+    {
+      "mode_id": "M09_CONTINUOUS_BOARD_NODE",
+      "mode_name": "【独立对照模式】冰点节点二进三/换手连板接力（与#34冲突单列）",
+      "priority_rank": 9,
+      "style_bucket": "超短",
+      "source_entries": [
+        "#45 (L552-L558)",
+        "#46 (L564-L568)"
+      ],
+      "testability_now": "BLOCKED_BY_DATA",
+      "testability_after_crawl": "TESTABLE_WITH_PROXIES",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "情绪冰点次日（回暖首日）或中位次要热点全面急杀次日；非节点日强制空仓。",
+        "how_to_pick_theme_at_time": "连板榜单中从2进3起步，筛选竞价砸不死高开/放量换手板，排除量化缩量跳空板。"
+      },
+      "entry_action": "节点日10:30/下午打2进3换手板（单笔≤1/3仓）；冰点杂毛首板09:50后进。",
+      "wait_add_exit": "T+1仅看前5分钟（09:30-09:35），比首日强留/加，弱吃一价走；炸板看板块指数决定竞价卖或冲高卖；阶段赚20%-30%空仓等下一节点。",
+      "missing_data": [
+        "limit_events",
+        "auction",
+        "intraday",
+        "theme_market"
+      ],
+      "subjective_terms": [
+        "连板“审美最漂亮”",
+        "同花顺“最近多板”急杀指标(用全市场连板晋级率/溢价代理)"
+      ],
+      "counter_example_from_manuscript": "#34 L408-L410：作者在2026-04另一切片明确称“不要做一进二/二进三，能买到的都是杂毛，现在做连板有一个亏一个”。",
+      "first_round_review": {
+        "status": "DEFERRED",
+        "generate_signals": false,
+        "include_in_comparisons": false
+      }
+    },
+    {
+      "mode_id": "M10_MAINLINE_EBB_EXIT_GATE",
+      "mode_name": "全局风控/退潮门控与持仓退出协议（跨模式护栏）",
+      "priority_rank": 10,
+      "style_bucket": "通用纪律",
+      "source_entries": [
+        "#3",
+        "#6",
+        "#11",
+        "#12",
+        "#13",
+        "#14",
+        "#19",
+        "#20",
+        "#24",
+        "#26",
+        "#27",
+        "#32",
+        "#33",
+        "#50",
+        "#52",
+        "#53",
+        "#57",
+        "R02-R04",
+        "R11-R12"
+      ],
+      "testability_now": "PARTIAL_RULES_ONLY",
+      "testability_after_crawl": "FULLY_TESTABLE",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "全周期每日开盘前、盘中与收盘后运行。",
+        "how_to_pick_theme_at_time": "监测主线退潮三征兆（#14：中军负反馈+龙头滞涨+中位先杀）、高度压制（#32）、缩量且昨日涨停溢价递减（#24）、红盘3-4天不上攻（R02）。"
+      },
+      "entry_action": "退潮/弱势期限制仓位≤5%-30%或空仓（#3/R03/R04/R12）；禁止下跌加仓（#13/#27）；非龙头执行10:00/10:30早卖（#20）；龙头不设上限止盈但守成本保本（#26/#50）；炸板减半+破均线清仓+30分钟不回封止步（#53）。",
+      "wait_add_exit": "作为M01-M09的统一风控与仓位层，支持与“固定等仓+固定5日退出”做逐项消融对照。",
+      "missing_data": [
+        "market_daily",
+        "limit_events",
+        "theme_members",
+        "intraday"
+      ],
+      "subjective_terms": [
+        "中军负反馈/龙头滞涨量化阈值(冻结为明确代理参数)"
+      ],
+      "counter_example_from_manuscript": "#53 L203（违纪接回亏-6%）；R06 L670（冲高降成本补仓与禁止下跌加仓的张力）。"
+    },
+    {
+      "mode_id": "M11_SWING_FUNDAMENTAL_VOLUME",
+      "mode_name": "【波段/轮动独立体系】底部放量、业绩低位科技与热门题材红卖绿买",
+      "priority_rank": 11,
+      "style_bucket": "波段",
+      "source_entries": [
+        "#8",
+        "#11 (L135)",
+        "#25",
+        "#26 (L343)",
+        "#28",
+        "#36",
+        "#41 (L498)",
+        "#47",
+        "#51",
+        "#61",
+        "#62",
+        "R07",
+        "R09",
+        "R10"
+      ],
+      "testability_now": "PARTIAL_535_STOCKS_ONLY",
+      "testability_after_crawl": "PARTIALLY_TESTABLE",
+      "signal_only": false,
+      "market_regime_and_theme_watch": {
+        "when_to_watch": "与超短彻底隔离：适合电风扇轮动市（#61/R10）、业绩披露期（#47）或机构主导大票期（#28）。",
+        "how_to_pick_theme_at_time": "①热门轮动题材连跌3天低吸、红2天卖（#61）；②周/月线低位底部放量+业绩预期/低位科技（#25/#47）；③跳空缺口作保护价（#62）。"
+      },
+      "entry_action": "仅检验可客观化的两支：M11a（热门题材连跌3天吸、红2天卖，#61）与 M11b（周/月线低位放量+5%硬止损，#25/#26）。#8主力四阶段与#62筹码峰因缺数据/主观意图不作主下单检验。",
+      "wait_add_exit": "波段硬止损-5%（#26 L343）；持有期1-2个月（R07）或业绩兑现透支落袋（#11 L135）；低位不做T（#51）；跳空缺口回补失效（#62）。",
+      "missing_data": [
+        "theme_market(热门题材日频)",
+        "stock_daily(全市场+市值)",
+        "catalyst(业绩公告精确时间)"
+      ],
+      "subjective_terms": [
+        "主力吸筹/洗盘/震仓意图(#8)",
+        "业绩是否已提前透支(#11)",
+        "筹码峰数据缺失(#62)"
+      ],
+      "counter_example_from_manuscript": "R08 L672：警惕“永远站在光里”的情绪票（如存储三个月跌-68%）；#25 L335：把波段当短线3天不涨就卖会反复洗出。"
+    }
+  ],
+  "mode_coverage_summary": {
+    "total_modes": 11,
+    "ultra_short_or_short_modes": 9,
+    "swing_modes": 1,
+    "global_risk_modes": 1,
+    "testable_now_count": 3,
+    "after_crawl_breakdown": {
+      "TESTABLE_WITH_PROXIES": 4,
+      "FULLY_TESTABLE": 3,
+      "TESTABLE_IF_AUCTION_AVAILABLE": 1,
+      "TESTABLE_WITH_EXECUTION_BOUND": 1,
+      "PARTIALLY_TESTABLE": 2
+    }
+  }
+}

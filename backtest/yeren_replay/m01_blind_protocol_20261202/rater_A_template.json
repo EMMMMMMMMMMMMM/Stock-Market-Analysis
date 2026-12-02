@@ -1,0 +1,228 @@
+{
+  "schema_version": "yeren_m01_blind_rating_sheet_v1",
+  "rater_id": "rater_A",
+  "sample_manifest_sha256": "b5bf887312843abdcd58e3400c7ff894d02c5f22a877f05903ce2fb4ba92c8f8",
+  "instructions": "仅观看当日及之前当时可见截面（隐藏后续行情、盈亏、对方记录与代理结果）。逐日独立填写后锁定文件哈希。",
+  "records": [
+    {
+      "window_id": "W_2020_01",
+      "trade_date": "2020-05-06",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2020_01",
+      "trade_date": "2020-05-07",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2020_01",
+      "trade_date": "2020-05-08",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2020_01",
+      "trade_date": "2020-05-11",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2020_01",
+      "trade_date": "2020-05-12",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2021_01",
+      "trade_date": "2021-07-27",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2021_01",
+      "trade_date": "2021-07-28",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2021_01",
+      "trade_date": "2021-07-29",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2021_01",
+      "trade_date": "2021-07-30",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2021_01",
+      "trade_date": "2021-08-02",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2022_01",
+      "trade_date": "2022-06-02",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2022_01",
+      "trade_date": "2022-06-06",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2022_01",
+      "trade_date": "2022-06-07",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2022_01",
+      "trade_date": "2022-06-08",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2022_01",
+      "trade_date": "2022-06-09",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2023_01",
+      "trade_date": "2023-04-04",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2023_01",
+      "trade_date": "2023-04-06",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2023_01",
+      "trade_date": "2023-04-07",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2023_01",
+      "trade_date": "2023-04-10",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    },
+    {
+      "window_id": "W_2023_01",
+      "trade_date": "2023-04-11",
+      "industry_context": "申万发电运营（降级单行业口径，缺全市场题材竞争）",
+      "observed_leader_sid": null,
+      "leader_first_seal_5m_bar": null,
+      "selected_core_sid": null,
+      "core_first_response_5m_bar": null,
+      "decision": null,
+      "evidence_note": ""
+    }
+  ]
+}

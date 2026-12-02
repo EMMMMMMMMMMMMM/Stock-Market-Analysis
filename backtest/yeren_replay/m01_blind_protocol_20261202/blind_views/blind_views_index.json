@@ -1,0 +1,156 @@
+{
+  "schema_version": "yeren_m01_blind_views_index_v1",
+  "generated_at": "2026-12-02",
+  "returns_sealed": true,
+  "proxy_hidden": true,
+  "windows": [
+    {
+      "window_id": "W_2020_01",
+      "file": "blind_views/W_2020_01_view.md",
+      "sha256": "8d20937af72cc93414586085496fcef709aafa79fa81c9e1ffdff6d340f1d976",
+      "days": [
+        {
+          "trade_date": "2020-05-06",
+          "pit_members": 76,
+          "missing_5m": 11,
+          "limit_touch_or_seal_count": 0
+        },
+        {
+          "trade_date": "2020-05-07",
+          "pit_members": 76,
+          "missing_5m": 11,
+          "limit_touch_or_seal_count": 1
+        },
+        {
+          "trade_date": "2020-05-08",
+          "pit_members": 76,
+          "missing_5m": 11,
+          "limit_touch_or_seal_count": 0
+        },
+        {
+          "trade_date": "2020-05-11",
+          "pit_members": 76,
+          "missing_5m": 11,
+          "limit_touch_or_seal_count": 0
+        },
+        {
+          "trade_date": "2020-05-12",
+          "pit_members": 76,
+          "missing_5m": 11,
+          "limit_touch_or_seal_count": 0
+        }
+      ]
+    },
+    {
+      "window_id": "W_2021_01",
+      "file": "blind_views/W_2021_01_view.md",
+      "sha256": "a6b4a32999375d68d726fc43338a363fed9958fed218eb066b127a8ff23289b4",
+      "days": [
+        {
+          "trade_date": "2021-07-27",
+          "pit_members": 85,
+          "missing_5m": 10,
+          "limit_touch_or_seal_count": 1
+        },
+        {
+          "trade_date": "2021-07-28",
+          "pit_members": 85,
+          "missing_5m": 10,
+          "limit_touch_or_seal_count": 0
+        },
+        {
+          "trade_date": "2021-07-29",
+          "pit_members": 85,
+          "missing_5m": 10,
+          "limit_touch_or_seal_count": 1
+        },
+        {
+          "trade_date": "2021-07-30",
+          "pit_members": 92,
+          "missing_5m": 12,
+          "limit_touch_or_seal_count": 6
+        },
+        {
+          "trade_date": "2021-08-02",
+          "pit_members": 92,
+          "missing_5m": 12,
+          "limit_touch_or_seal_count": 2
+        }
+      ]
+    },
+    {
+      "window_id": "W_2022_01",
+      "file": "blind_views/W_2022_01_view.md",
+      "sha256": "e220003f667b6cf7dddbb5f5e7ad61224fd64d7f16c266315ad1a0203dde3391",
+      "days": [
+        {
+          "trade_date": "2022-06-02",
+          "pit_members": 95,
+          "missing_5m": 13,
+          "limit_touch_or_seal_count": 1
+        },
+        {
+          "trade_date": "2022-06-06",
+          "pit_members": 95,
+          "missing_5m": 13,
+          "limit_touch_or_seal_count": 0
+        },
+        {
+          "trade_date": "2022-06-07",
+          "pit_members": 95,
+          "missing_5m": 13,
+          "limit_touch_or_seal_count": 1
+        },
+        {
+          "trade_date": "2022-06-08",
+          "pit_members": 95,
+          "missing_5m": 13,
+          "limit_touch_or_seal_count": 4
+        },
+        {
+          "trade_date": "2022-06-09",
+          "pit_members": 95,
+          "missing_5m": 13,
+          "limit_touch_or_seal_count": 2
+        }
+      ]
+    },
+    {
+      "window_id": "W_2023_01",
+      "file": "blind_views/W_2023_01_view.md",
+      "sha256": "ec6b2ba37101651ba24b7a29dca0617ac2601ff10bfc5ad9f47ae3ecd0c88ca3",
+      "days": [
+        {
+          "trade_date": "2023-04-04",
+          "pit_members": 95,
+          "missing_5m": 12,
+          "limit_touch_or_seal_count": 0
+        },
+        {
+          "trade_date": "2023-04-06",
+          "pit_members": 95,
+          "missing_5m": 12,
+          "limit_touch_or_seal_count": 0
+        },
+        {
+          "trade_date": "2023-04-07",
+          "pit_members": 95,
+          "missing_5m": 12,
+          "limit_touch_or_seal_count": 0
+        },
+        {
+          "trade_date": "2023-04-10",
+          "pit_members": 95,
+          "missing_5m": 12,
+          "limit_touch_or_seal_count": 0
+        },
+        {
+          "trade_date": "2023-04-11",
+          "pit_members": 95,
+          "missing_5m": 12,
+          "limit_touch_or_seal_count": 0
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema_version": "yeren_m01_blind_protocol_v1",
+  "frozen_at": "2026-12-02",
+  "mode_id": "M01_LEADER_SEAL_CORE_RESPONSE",
+  "branch": "先封板、再响应（降级本地发电 5m 验收版）",
+  "returns_sealed": true,
+  "sample_manifest_sha256": "b5bf887312843abdcd58e3400c7ff894d02c5f22a877f05903ce2fb4ba92c8f8",
+  "why_public_free_sources_failed": [
+    {
+      "table": "market_daily",
+      "priority": "P0_BLOCKER",
+      "why_unavailable": "baostock 全市场 4,750 只逐只拉取实测 3-4s/只（全市场约 4.4-5.3 小时）且连续查询第 5 只后接口挂起 >100s；000985 返回 0 行；东财 push2/push2his 返回 HTTP 503；上交所 query.sse.com.cn 仅给成交金额无涨跌家数。",
+      "evidence_ref": "backtest/data_yeren_replay/pilot_probe_20261202/raw/probe_log.json"
+    },
+    {
+      "table": "limit_events",
+      "priority": "P0_BLOCKER",
+      "why_unavailable": "东财涨停股池(akshare stock_zt_pool_em)对近期 2026-11-26 返回 65 行（含首末封板/炸板/连板），但对 2021-08-09 与 2022-08-09 均返回 0 行（历史深度不足）；无跌停池与逐笔 event_time。",
+      "evidence_ref": "backtest/data_yeren_replay/pilot_probe_20261202/raw/probe_log.json"
+    },
+    {
+      "table": "theme_members",
+      "priority": "P0_BLOCKER",
+      "why_unavailable": "东财概念板块接口 HTTP 503；且公网概念接口即使可用也仅提供当前成分快照，无 effective_from/effective_to PIT 历史。",
+      "evidence_ref": "backtest/data_yeren_replay/pilot_probe_20261202/raw/feasibility_matrix.csv"
+    },
+    {
+      "table": "theme_market",
+      "priority": "P0_BLOCKER",
+      "why_unavailable": "push2his.eastmoney.com 板块 K 线接口 HTTP 503，且缺历史成分无法自行聚合。",
+      "evidence_ref": "backtest/data_yeren_replay/pilot_probe_20261202/raw/feasibility_matrix.csv"
+    },
+    {
+      "table": "intraday_1m",
+      "priority": "P1_HIGH",
+      "why_unavailable": "东财 1 分钟接口仅保留近 5 个交易日（对 2021 返回 0 行）；baostock 1 分钟返回错误码 10004012“请求数据类型不正确”。",
+      "evidence_ref": "backtest/data_yeren_replay/pilot_probe_20261202/raw/probe_log.json"
+    },
+    {
+      "table": "auction",
+      "priority": "P1_HIGH",
+      "why_unavailable": "无任何公开免费历史 09:20 指示快照或 09:25 集合竞价撮合源；5 分钟样本首根即为 09:35。",
+      "evidence_ref": "backtest/data_yeren_replay/pilot_probe_20261202/raw/feasibility_matrix.csv"
+    }
+  ],
+  "downgraded_local_scope": {
+    "universe": "申万发电运营 PIT 行业成分（ds_20261128_v2/pack_B/industry_membership.json，单行业口径，不含全市场题材竞争）",
+    "intraday_granularity": "5 分钟 OHLCV（s12_minutes_v1，48 根/日，09:35-15:00，无 09:20/09:25 竞价）",
+    "float_mkt_cap_source": "pack_B/capital.json PIT float_shares × T-1 close",
+    "limit_proxy": "5 分钟 bar 收盘价 >= pack_B/price_limits 当日 up_limit - 0.005（近似首封 5m bar，无法还原 bar 内炸板/回封与真实排队队列）"
+  },
+  "label_taxonomy": {
+    "BUY": "当日可证实先封板、且同行业候选大票在封后给出明确正向响应，下一根 5m bar 开盘具备可挂单条件",
+    "WAIT": "已出现封板或异动，但尚未达到买入确认条件，继续观察",
+    "ABORT_NO_RESPONSE": "已有龙头封板，但封后候选大票确实未给出正向响应（证据齐全、明确否定）",
+    "EMPTY_NO_LEADER": "当日申万发电池无任何成员封板，保持空仓",
+    "ORDER_UNKNOWN": "首封落于 09:35 首根 5m bar（无封前基价）或龙头封板与中军拉升落在同一根 5m bar 内，先后顺序不可证",
+    "DATA_GAP_UNKNOWN": "当日关键候选大票缺 5m 分钟线或 T-1 流通股本/20 日成交额窗口缺值，无法判断"
+  },
+  "inter_rater_agreement_rules": {
+    "human_only_requirement": "必须由两名独立判读者完成，严禁用两次模型运行冒充双人盲标；若无人可做双标，状态保持 PENDING_HUMAN_BLIND_LABELING。",
+    "time_tolerance": "±1 根 5 分钟 bar（即 ±5 分钟）",
+    "metrics_to_report_separately": [
+      "1. 候选身份一致率（龙头代码与中军代码完全一致比例，报告分母与未知占比）",
+      "2. 动作一致率（6 态决策一致率 + 二分类 BUY vs 非BUY Cohen's kappa，分歧留在分母）",
+      "3. 首次响应时刻一致率（在双方均判 BUY 的交集内，|t_A - t_B| <= 5 分钟的比例）"
+    ],
+    "proxy_diagnostic_lock": "锁定两份人工盲标 SHA-256 后，再揭晓 PROXY_CORE_01 与 PROXY_CORE_RESP_01 对照，统计代理命中率、漏判率与误报率；严禁根据盈亏修改阈值。"
+  }
+}

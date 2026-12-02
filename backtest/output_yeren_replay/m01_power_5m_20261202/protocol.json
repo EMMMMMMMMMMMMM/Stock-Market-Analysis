@@ -1,0 +1,23 @@
+{
+  "schema_version": "yeren_task3_m01_power_5m_protocol_v1",
+  "frozen_at": "2026-12-02",
+  "scope_disclosure": "降级本地口径：申万发电运营 PIT 行业 + s12_minutes_v1 5m 线（2020-2026 仅 4-8 月，无竞价/无 1m/无全市场概念题材）。整段 2020-2026 均属按后来规则的历史重构。",
+  "branches": [
+    "M01_A (先封再响应: >=1.5%且站上VWAP)",
+    "M01_B (09:35首根快封->09:40开盘直买第一中军)",
+    "M01_AB (两支合并)"
+  ],
+  "multiple_testing_trials": 3,
+  "exits": [
+    "E_MODE (T+1低开止损/10:30水下止损/浮盈2.5%保本/最晚5日收)",
+    "E_FIX5D (固定5日收单变量消融)"
+  ],
+  "costs": {
+    "commission": 0.0003,
+    "min_commission": 5.0,
+    "stamp_duty": "0.001 pre-2023-08-28 / 0.0005 post",
+    "slippage_each_side": 0.001
+  },
+  "random_control_seeds": 100,
+  "protocol_sha256": "4de1978256bafdb43868d847d0a416206161ed97ab56cf8b6ee06296b7c310d7"
+}
