@@ -79,8 +79,6 @@ def simulate_pressure_account(
     raw_prices = universe["raw_prices"]
     drop_s = drop_stocks or set()
     drop_y = drop_years or set()
-    rng = random.Random(seed)
-
     by_d1: dict[str, dict[str, Any]] = {}
     for ev in sorted(events, key=lambda x: x["event_date"]):
         if ev.get("status") != "COMPARABLE" or int(ev["year"]) in drop_y:
@@ -92,7 +90,9 @@ def simulate_pressure_account(
         d1 = od[si + 1]
         if d1 > eff_end:
             continue
-        selected, denom_n = _select_codes_for_mode(ev, mode, rng)
+        # 与第一关一致按 (seed, event_date) 独立播种，避免 drop_years 或前序事件改变后续随机抽样
+        rng_ev = random.Random(seed * 1000003 + int(sd.replace("-", "")))
+        selected, denom_n = _select_codes_for_mode(ev, mode, rng_ev)
         d5 = od[si + 5] if si + 5 < len(od) else "9999-99-99"
         by_d1[d1] = {
             "event_date": sd,

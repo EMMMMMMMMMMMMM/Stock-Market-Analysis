@@ -861,6 +861,50 @@ class TestSeasonalPressureFixes(unittest.TestCase):
             self.assertEqual(gsql_bars["14:35"]["close"], 12.00)
             self.assertEqual(gsql_bars["14:35"]["clock_semantics"], "shanghai_interval_end")
 
+    def test_gate2_b_random_per_event_seed_matches_gate1_and_invariant_to_drop_years(self) -> None:
+        """验证第二关 B 组按 (seed, event_date) 独立播种：与第一关抽样一致，且 drop_years 不偏移后续年份选股。"""
+        import random
+        from seasonal_research.s12_pressure_portfolio import simulate_pressure_account
+        ds = [
+            "2020-05-06", "2020-05-07", "2020-05-08", "2020-05-11", "2020-05-12", "2020-05-13", "2020-05-14",
+            "2021-05-06", "2021-05-07", "2021-05-10", "2021-05-11", "2021-05-12", "2021-05-13", "2021-05-14",
+        ]
+        codes = [f"SSE_60000{i}" for i in range(1, 7)]
+        oi = {d: i for i, d in enumerate(ds)}
+        raw_prices = {c: {d: {"open": 10.0, "high": 10.2, "low": 9.8, "close": 10.1, "volume": 1e6, "amount": 1e7} for d in ds} for c in codes}
+        price_limits = {c: {d: {"is_st": 0, "limit_up": 11.0, "limit_down": 9.0, "no_limit": False} for d in ds} for c in codes}
+        stocks_hfq = {
+            c: {
+                "meta": {"group_id": "E", "exchange": "SSE", "code": c.split("_")[1]},
+                "dates": list(ds), "date_to_idx": dict(oi),
+                "open": [10.0] * len(ds), "high": [10.2] * len(ds), "low": [9.8] * len(ds),
+                "close": [10.1] * len(ds), "volume": [1e6] * len(ds), "amount": [1e7] * len(ds),
+            }
+            for c in codes
+        }
+        bm = {d: {"open": 1000.0, "close": 1000.0} for d in ds}
+        uni = {
+            "open_dates": ds, "open_idx": oi, "holiday_anchors": {},
+            "benchmarks": {"000985": dict(bm), "000300": dict(bm)},
+            "sec_meta": {c: {"exchange": "SSE", "code": c.split("_")[1], "group_id": "E", "list_date": "2010-01-01", "delist_date": None} for c in codes},
+            "raw_prices": raw_prices, "ca_map": {c: {} for c in codes},
+            "pit_intervals": {c: [("2010-01-01", "9999-12-31", "E")] for c in codes},
+            "price_limits": price_limits, "susp_lookup": {c: [] for c in codes},
+            "stocks_hfq": stocks_hfq,
+        }
+        events = [
+            {"event_date": "2020-05-06", "year": 2020, "status": "COMPARABLE", "k_obs": 6, "k_sel": 3, "group_A_codes": list(codes), "group_C_codes": codes[:3], "group_D_codes": codes[:3]},
+            {"event_date": "2021-05-06", "year": 2021, "status": "COMPARABLE", "k_obs": 6, "k_sel": 3, "group_A_codes": list(codes), "group_C_codes": codes[:3], "group_D_codes": codes[:3]},
+        ]
+        seed = 7
+        full_acc = simulate_pressure_account("B_RANDOM_HALF", uni, events, seed=seed, cutoff_date="2021-05-14")
+        drop_acc = simulate_pressure_account("B_RANDOM_HALF", uni, events, seed=seed, cutoff_date="2021-05-14", drop_years={2020})
+        picked_2021_full = sorted(t["code"] for t in full_acc["closed_trades"] if t["signal_date"] == "2021-05-06")
+        picked_2021_drop = sorted(t["code"] for t in drop_acc["closed_trades"] if t["signal_date"] == "2021-05-06")
+        expected_gate1 = sorted(random.Random(seed * 1000003 + 20210506).sample(sorted(codes), 3))
+        self.assertEqual(picked_2021_full, expected_gate1)
+        self.assertEqual(picked_2021_drop, expected_gate1)
+
 
 if __name__ == "__main__":
     unittest.main()

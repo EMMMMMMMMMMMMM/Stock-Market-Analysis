@@ -567,8 +567,7 @@ def load_and_audit_power_minutes(
     }
 
     gap_manifest = {
-        "schema_version": "data_gap_manifest_v1",
-        "generated_for": "季节窗口内共同抛压后的承接辨识研究",
+        "schema_version": "data_gap_manifest_v1", "generated_for": "季节窗口内共同抛压后的承接辨识研究",
         "blocking_status": blocking_status,
         "summary": {
             "total_gap_items": len(gap_items),
@@ -585,14 +584,10 @@ def load_and_audit_power_minutes(
 
 
 def audit_power_dataset(
-    repo_root: pathlib.Path,
-    std_root: pathlib.Path | None = None,
-    start_date: str = "2010-01-01",
-    cutoff_date: str = "2026-11-26",
-    extra_minute_dirs: list[pathlib.Path] | None = None,
-    extra_sqlite_paths: list[pathlib.Path] | None = None,
-    supplied_sw_minutes: dict[str, Any] | None = None,
-    supplied_stock_minutes: dict[str, dict[str, Any]] | None = None,
+    repo_root: pathlib.Path, std_root: pathlib.Path | None = None,
+    start_date: str = "2010-01-01", cutoff_date: str = "2026-11-26",
+    extra_minute_dirs: list[pathlib.Path] | None = None, extra_sqlite_paths: list[pathlib.Path] | None = None,
+    supplied_sw_minutes: dict[str, Any] | None = None, supplied_stock_minutes: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """兼容旧两元组接口：执行动态分钟加载与覆盖盘点，返回 (inventory, data_gap_manifest)。"""
     inv, gap, _, _ = load_and_audit_power_minutes(

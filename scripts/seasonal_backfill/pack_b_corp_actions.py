@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import pathlib
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
-
-import akshare as ak
-import pandas as pd
-import requests
 
 from scripts.seasonal_backfill.common import (
     iter_table_dicts,
@@ -21,10 +19,6 @@ from scripts.seasonal_backfill.common import (
     write_json,
 )
 
-import threading
-from akshare.stock.finance.stock_allotment_cninfo import _get_file_content_cninfo
-import py_mini_racer
-
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 _CNINFO_V8_LOCK = threading.Lock()
 _CNINFO_V8_VM = None
@@ -35,6 +29,8 @@ def _get_cninfo_mcode() -> str:
     global _CNINFO_V8_VM
     with _CNINFO_V8_LOCK:
         if _CNINFO_V8_VM is None:
+            import py_mini_racer
+            from akshare.stock.finance.stock_allotment_cninfo import _get_file_content_cninfo
             _CNINFO_V8_VM = py_mini_racer.MiniRacer()
             _CNINFO_V8_VM.eval(_get_file_content_cninfo("cninfo.js"))
         return str(_CNINFO_V8_VM.call("getResCode1"))
@@ -42,6 +38,7 @@ def _get_cninfo_mcode() -> str:
 
 def _cninfo_post(url: str, params: dict[str, str]) -> list[dict[str, Any]]:
     """调用巨潮 webapi POST 并返回 records 列表。"""
+    import requests
     headers = {
         "Accept": "*/*", "Accept-Enckey": _get_cninfo_mcode(), "Content-Length": "0",
         "Host": "webapi.cninfo.com.cn", "Origin": "https://webapi.cninfo.com.cn",
@@ -54,7 +51,7 @@ def _cninfo_post(url: str, params: dict[str, str]) -> list[dict[str, Any]]:
 
 def _to_date_str(v: Any) -> str | None:
     """将各种日期/NaT 值转为 YYYY-MM-DD 或 None。"""
-    if v is None or (isinstance(v, float) and pd.isna(v)):
+    if v is None or (isinstance(v, float) and math.isnan(v)):
         return None
     s = str(v).strip()
     if not s or s.lower() in ("nan", "nat", "none", "null", "-"):
@@ -67,7 +64,7 @@ def _to_date_str(v: Any) -> str | None:
 def _parse_rights_per_10(v: Any) -> float | None:
     """解析配股比例（兼容数字 2.5 或文本 '10配2.5'，统一返回每10股配股数）。"""
     import re
-    if v is None or (isinstance(v, float) and pd.isna(v)):
+    if v is None or (isinstance(v, float) and math.isnan(v)):
         return None
     f = _to_float(v)
     if f is not None:
@@ -78,7 +75,7 @@ def _parse_rights_per_10(v: Any) -> float | None:
 
 def _to_float(v: Any) -> float | None:
     """安全转浮点数，无效值返回 None。"""
-    if v is None or (isinstance(v, float) and pd.isna(v)):
+    if v is None or (isinstance(v, float) and math.isnan(v)):
         return None
     try:
         return float(v)
@@ -114,6 +111,7 @@ def _fetch_cninfo_div_one(code: str, cache_dir: pathlib.Path) -> tuple[str, list
 
 def _fetch_em_bonus_for_new(exch: str, code: str, cache_dir: pathlib.Path) -> list[dict[str, Any]]:
     """为新增 PIT 标的拉取东财分红送配明细（RPT_SHAREBONUS_DET）。"""
+    import requests
     fp = cache_dir / f"{code}.json"
     if fp.exists():
         return read_json(fp)
@@ -165,6 +163,8 @@ def _fetch_allotment_rows(sec_map: dict[str, dict[str, Any]], raw_dir: pathlib.P
     if em_pg_fp.exists():
         em_pg_recs = read_json(em_pg_fp)
     else:
+        import akshare as ak
+        import pandas as pd
         df_pg = retry_call(ak.stock_pg_em, label="stock_pg_em")
         em_pg_recs = []
         for _, r in df_pg.iterrows():
@@ -407,6 +407,7 @@ def build_b07_capital(pack_b: pathlib.Path, sec_map: dict[str, dict[str, Any]]) 
         if fp.exists():
             recs = read_json(fp)
         else:
+            import requests
             suf = "SH" if exch == "SSE" else ("BJ" if exch == "BSE" else "SZ")
             res = retry_call(
                 lambda sc=f"{code}.{suf}": requests.get(

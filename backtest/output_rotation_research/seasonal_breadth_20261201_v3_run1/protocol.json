@@ -1,0 +1,189 @@
+{
+  "schema_version": "seasonal_breadth_activation_protocol_v1",
+  "run_id": "seasonal_breadth_20261201_v3_run1",
+  "frozen_before_outcome_inspection": true,
+  "inputs_manifest_sha256": "938e8192ffc3c1bafe69fd818b3301c9407d61bd413891298a5d1ac20cac2d96",
+  "historical_contact_disclosure": "2010-01-01至2026-11-26全部为已接触历史，且本次新增条件基于文字稿与既有复盘构造，所有历史结果均标为探索性研究；前向验证需在协议与输入冻结后另行开展。",
+  "clock_and_period": {
+    "warmup_start": "2009-01-01",
+    "study_start": "2010-01-01",
+    "cutoff_date": "2026-11-26",
+    "daily_evidence_cutoff": "15:00_Asia/Shanghai_close",
+    "entry_timing": "next_market_trading_day_open",
+    "primary_holding_td": 5,
+    "descriptive_horizons_td": [
+      1,
+      3,
+      10
+    ],
+    "calendar_basis": "pack_A/calendar.json + pack_A/holidays.json"
+  },
+  "directions": [
+    {
+      "direction_id": "E_power",
+      "name": "发电运营（4–8月主窗）",
+      "group_id": "E",
+      "role": "primary",
+      "window_type": "calendar_months",
+      "start_mmdd": "04-01",
+      "end_mmdd": "08-31",
+      "sw_proxy": "801160"
+    },
+    {
+      "direction_id": "E_power_out",
+      "name": "发电运营（窗外对照：1–3月及9–12月）",
+      "group_id": "E",
+      "role": "out_of_window_control",
+      "window_type": "out_of_calendar_months",
+      "exclude_start_mmdd": "04-01",
+      "exclude_end_mmdd": "08-31",
+      "sw_proxy": "801160"
+    },
+    {
+      "direction_id": "C_coal",
+      "name": "煤炭（7–12月）",
+      "group_id": "C",
+      "role": "transfer",
+      "window_type": "calendar_months",
+      "start_mmdd": "07-01",
+      "end_mmdd": "12-31",
+      "sw_proxy": "801950"
+    },
+    {
+      "direction_id": "R_spring",
+      "name": "商贸零售·春节前40日",
+      "group_id": "R",
+      "role": "transfer",
+      "window_type": "pre_holiday",
+      "holiday": "春节",
+      "lookback_td": 40,
+      "sw_proxy": "801200"
+    },
+    {
+      "direction_id": "R_labor",
+      "name": "商贸零售·五一前40日",
+      "group_id": "R",
+      "role": "transfer",
+      "window_type": "pre_holiday",
+      "holiday": "劳动节",
+      "lookback_td": 40,
+      "sw_proxy": "801200"
+    },
+    {
+      "direction_id": "R_national",
+      "name": "商贸零售·国庆前40日",
+      "group_id": "R",
+      "role": "transfer",
+      "window_type": "pre_holiday",
+      "holiday": "国庆节",
+      "lookback_td": 40,
+      "sw_proxy": "801200"
+    },
+    {
+      "direction_id": "T_spring",
+      "name": "出行服务·春节前40日",
+      "group_id": "T",
+      "role": "transfer",
+      "window_type": "pre_holiday",
+      "holiday": "春节",
+      "lookback_td": 40,
+      "sw_proxy": "801210"
+    },
+    {
+      "direction_id": "T_labor",
+      "name": "出行服务·五一前40日",
+      "group_id": "T",
+      "role": "transfer",
+      "window_type": "pre_holiday",
+      "holiday": "劳动节",
+      "lookback_td": 40,
+      "sw_proxy": "801210"
+    },
+    {
+      "direction_id": "T_national",
+      "name": "出行服务·国庆前40日",
+      "group_id": "T",
+      "role": "transfer",
+      "window_type": "pre_holiday",
+      "holiday": "国庆节",
+      "lookback_td": 40,
+      "sw_proxy": "801210"
+    }
+  ],
+  "conditions": {
+    "A1": {
+      "origin": "研究代理（源自文字稿#23/#24）",
+      "definition": "S_t > median(S_{t-20..t-1})，其中 S_t = PIT行业有效A股成交额之和 / 市场成交额；基期不含当日且不得跳过未知日期拼满20日。",
+      "primary_market_denominator_status": "DATA_INSUFFICIENT（缺全市场A股总成交额）",
+      "proxy_market_denominator": "000985 中证全指成交额（元）"
+    },
+    "A3": {
+      "origin": "研究代理（源自文字稿#23/#24）",
+      "definition": "最近连续3个市场交易日（t-2, t-1, t）均满足 A1。"
+    },
+    "B": {
+      "origin": "研究代理（源自文字稿#23/#24）",
+      "definition": "当日PIT非确认停牌成员收盘到收盘（后复权/含公司行动）跑赢000985的家数严格超过有效分母50%；缺有效比较留分母求上下界，跨50%记UNKNOWN，恰好50%为未满足。"
+    },
+    "B_ex_top3": {
+      "origin": "研究代理（源自文字稿#5/#41/#56/#59）",
+      "definition": "剔除截至t-1过去20交易日成交额中位数最大的3只容量股代理后重算B。"
+    },
+    "primary_signal": "A3_AND_B",
+    "lead_signal": "A1_AND_B",
+    "four_cells": [
+      "A3_AND_B",
+      "A3_ONLY",
+      "B_ONLY",
+      "NEITHER"
+    ],
+    "event_dedup_min_spacing_td": 5,
+    "max_events_per_year": null
+  },
+  "matching_control": {
+    "strata": [
+      "direction_id",
+      "year",
+      "month",
+      "pre_t_minus_1_bm20_ret_sign"
+    ],
+    "selection": "同层内优先选日历距离最近且未来5交易日收益区间不与已配事件重叠的 NEITHER 日；无放回；按事件日较早、控制日较早破同分；不跨年回填。"
+  },
+  "execution_rules": {
+    "executor": "s3_execution_v2.execute_signal_v2",
+    "notional_budget_per_stock": 10000.0,
+    "slippage_bps": 10.0,
+    "cost_multipliers": [
+      1.0,
+      2.0
+    ],
+    "lot_size": 100,
+    "reject_keeps_cash": true,
+    "delayed_exit_on_suspension_or_limit_down": true
+  },
+  "intraday_and_s12_integration": {
+    "s12_window": "2020-01-01..2026-11-26（电力4–8月28批闭环事件）",
+    "s12_random_seeds": 100,
+    "causal_1430_state": "仅使用t-1已知日状态或截至14:30实时可算状态",
+    "close_joint_state": "使用当日收盘确认A3+B/A1+B时统一标为decision_time=15:00_close",
+    "intraday_1430_above_open_case": "原28批中仅2026-05-08(46/90)过半回到开盘价上方，单列案例不推断有效",
+    "vwap_diagnostic_35_63": "排除低点方向冲突，仅以累计成交额/累计成交股数求VWAP对齐S12峰、谷、14:30三点单列诊断"
+  },
+  "statistical_gates": {
+    "primary_comparison": "E_power 4–8月 A3_AND_B 相对同层匹配 NEITHER 的5日扣费净收益差",
+    "min_paired_events": 20,
+    "min_year_clusters": 4,
+    "min_effective_n_trades": 100.0,
+    "require_net_return_positive": true,
+    "require_event_ci95_lower_gt_zero": true,
+    "require_year_ci95_lower_gt_zero": true,
+    "max_bh_fdr_q": 0.05,
+    "require_drop_top_year_positive": true,
+    "test_families": [
+      "family_1_primary_matched_E_power",
+      "family_2_four_cells_E_power",
+      "family_3_transfer_windows",
+      "family_4_s12_interaction"
+    ]
+  }
+}
