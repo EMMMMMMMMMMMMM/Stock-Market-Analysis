@@ -1,0 +1,82 @@
+{
+  "base_commit": "4ac3613e2d5eca32bb06d30d54b9706d0b162677",
+  "python": "3.12.13",
+  "artifacts_sha256": {
+    "C_close_next_annual.json": "48e64d8b0796f4e6a4e216338e9ada859d0465600d27b31f366e882ec5529eb8",
+    "C_close_next_season.json": "dc45603e0b63366afa0d0841ab48455403477138c9090aaf61e68ca1fba8e753",
+    "C_intraday_annual.json": "2c263eca6ce359ba559ed52b641dc9a0145bfa1f767f2d3f7e3fbc4e87144003",
+    "C_intraday_season.json": "b37a0cd1e5cb6855dbf3ee71251a5af79ab75ab0e2be80e62c002fad12eb853a",
+    "E_close_next_annual.json": "5226258d49c21d208d6e73775c87fa9a7a5bb5c4483fbd0962f5c9dae9441fab",
+    "E_close_next_season.json": "c8fcd1702545ea0332e2e999e5fc87261869f29756b530d91b6a01159a5239b2",
+    "E_intraday_annual.json": "81e1d854b8a226ef31cea6438553cf675dbdb10c6ff9d0a4fdf2449e28fa5ec2",
+    "E_intraday_season.json": "b28dd27b128416a006d1a67e05084c2a1b7d2b2d44c416c8c1acb6f9c0b8aa27",
+    "M01_A.json": "479363742e620d2c6e6382cb1211076f14f827fc82bb78a9dd20cc90b2c7b44c",
+    "M01_AB.json": "605b2663b7b22643ac0fc38546020be02635fd7633b315d43db9ab90f8585ff1",
+    "M01_B.json": "8873251c9e550b999210e990f33cad98a6f5c25b57734653f8161d3e253d4cfa",
+    "M04.json": "0f0b85965058a7657a77159060a7d7996e08259ad78c81636d37c795fdfc67e0",
+    "M07a.json": "5db0fd6e265a49c0f7380a5bc1c920f89e0cd103f7ec20887a37d3721fed27dc",
+    "M07b.json": "00e2316cdbb958db109a315edc69a4f568ff758f13846d4fa23cf8e557bbd22c",
+    "annual_windows.json": "0fc4965adc81d0a98f5764859228fe37871e00f97e0c72e872d0d6288176d376",
+    "checks.json": "b38ad1ebbb42d7021fec1cfdd5d129b3c38d1f3c805f586c6fe56f9f12919fef",
+    "family.json": "04d42e36688feb75d734c43eb9bfc67e155e7d555935ed7f45436e39b48df86b",
+    "inputs.json": "046c8cfe0082f4eafc932530738e81a8f1d2f5c6cffb701974fda9ac0f5b3f61",
+    "minute_decisions.json": "b1498243ac6109637001db6d217b46940eaacbfde860518ecd553a84f07cbe8c",
+    "minute_inputs.json": "14d048717c89b83b5de36172549832aff8ff7cd5d5ffc7ae1bcb6785b4b00cca",
+    "minute_partial_days.json": "490ad5490b25589b12af5c64b3fd02df6e5e85b9fadd627a44b4ff318fed087b",
+    "old487_attribution.json": "902e0ff735f03ea7f0432053cb49a97b817eefc46cd4f7796e603a44e4ba7941",
+    "opportunities_C.json": "e97c4a8d9c0ada917e38d41eeec286c6ffee4efbe6fa8d968929b5728bc17dcb",
+    "opportunities_E.json": "48ca36fda421c4e40bf29bc215a352a90624f48251d6cd6d9c50cc86f9e06761",
+    "prefix.json": "cddbdb4c07abe8cbf8c58079ff9abb776514a0393ba626f8f709b18e16e7da1d",
+    "protocol.json": "930e3ddd29958506c64efa9a9e9eaa14d32c070a9ea71c7773b87f154d4b3e29",
+    "r3_coverage.json": "663c9ff887c758e2f010af0cf51c254c14b824234788a843a641ba2a591b41a5"
+  },
+  "double_run_equal": 27,
+  "tests": {
+    "phase2": 8,
+    "old_m01": 6,
+    "disk_prefix": [
+      "2023-06-30",
+      "2025-08-29"
+    ]
+  },
+  "test_source_sha256": "4c20bebfb3caea7d7c211ac1160a05b5f4abdd68b1f33b0fa091a91d87481092",
+  "frozen_sha256": {
+    "run_m01_power_5m_replay.py": "5b87420607df02a0ae347ab2fc9be88930f5c5f7807e9c038d9793e91b5e54b9",
+    "run_m04_m07_m11b_local_replay.py": "6ea0111fa64ccbf8247cd71e0dcefe0268df0c38e1f04af8954e6dbe9ff226f3"
+  },
+  "family": {
+    "p": {
+      "E_intraday_annual": 0.96875,
+      "E_intraday_season": 0.6875,
+      "E_close_next_annual": 0.84375,
+      "E_close_next_season": 0.796875,
+      "C_intraday_annual": 0.65,
+      "C_intraday_season": 1.0,
+      "C_close_next_annual": 0.515625,
+      "C_close_next_season": 1.0,
+      "M04": 0.7035,
+      "M01_A": null,
+      "M01_B": null,
+      "M01_AB": null,
+      "M07a": null,
+      "M07b": null
+    },
+    "q": {
+      "E_intraday_annual": 1,
+      "E_intraday_season": 1,
+      "E_close_next_annual": 1,
+      "E_close_next_season": 1,
+      "C_intraday_annual": 1,
+      "C_intraday_season": 1,
+      "C_close_next_annual": 1,
+      "C_close_next_season": 1,
+      "M04": 1,
+      "M01_A": null,
+      "M01_B": null,
+      "M01_AB": null,
+      "M07a": null,
+      "M07b": null
+    },
+    "confirmatory": false
+  }
+}
