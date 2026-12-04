@@ -59,6 +59,14 @@ backtest/output*/**
 !backtest/output_foundation_p2_p3/frozen_pool_manifest.json
 !backtest/output_data5/execution_fee_schedule.json
 # 野人研究重整（P0–P3）精选复现回执与统计摘要（不含大体积 .jsonl 明细），便于换机直接核验与接续
+!backtest/output_yeren_replay/phase2_followup_11/inputs.json
+!backtest/output_yeren_replay/phase2_followup_11/minute_inputs.json
+!backtest/output_yeren_replay/phase2_followup_11/M04.json
+!backtest/output_yeren_replay/phase2_followup_11/r3_coverage.json
+!backtest/output_yeren_replay/phase2_followup_12/inputs.json
+!backtest/output_yeren_replay/phase2_followup_12/minute_inputs.json
+!backtest/output_yeren_replay/phase2_followup_12/M04.json
+!backtest/output_yeren_replay/phase2_followup_12/r3_coverage.json
 !backtest/output_yeren_replay/research_reset_p0_p2_v4_1/baseline_receipt.json
 !backtest/output_yeren_replay/research_reset_p0_p2_v4_1/question_registry.json
 !backtest/output_yeren_replay/research_reset_p0_p2_v4_1/coverage_summary.json

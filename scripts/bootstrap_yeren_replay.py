@@ -1,4 +1,4 @@
-"""跨机接续预检与重建脚本：核对代码/脚本完整性，并在新机缺少 phase2_followup_11 本地 JSON 时自动安全重建与校验。"""
+"""跨机接续预检与重建脚本：核对代码/脚本完整性，并在新机缺少 phase2_followup_11/12 本地 JSON 时自动安全重建与校验。"""
 import argparse
 import shutil
 import subprocess
@@ -35,16 +35,24 @@ REQUIRED_FILES = (
     'scripts/run_yeren_research_reset_p3.py',
     'scripts/verify_yeren_research_reset_p3.py',
     'backtest/output_yeren_replay/phase2_followup_11/manifest.json',
+    'backtest/output_yeren_replay/phase2_followup_11/inputs.json',
+    'backtest/output_yeren_replay/phase2_followup_11/minute_inputs.json',
+    'backtest/output_yeren_replay/phase2_followup_12/manifest.json',
     'backtest/output_yeren_replay/research_reset_p0_p2_v4_1/baseline_receipt.json',
     'backtest/output_yeren_replay/research_reset_p3_v4_1/statistics.json',
 )
+
+# 6 份随 Git 跟踪的回执与含原始绝对路径小清单，跨机重建时不覆盖，确保 30/30 SHA-256 严格一致
+PRESERVE_TRACKED = frozenset({
+    'manifest.json', 'protocol.json', 'inputs.json', 'minute_inputs.json', 'M04.json', 'r3_coverage.json',
+})
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--std', type=Path, default=STD, help='本地标准化日线目录')
     p.add_argument('--minute', type=Path, default=MIN, help='本地发电 5 分钟线目录')
-    p.add_argument('--rebuild-phase2', action='store_true', help='若本地缺少 phase2_followup_11 30 份 JSON，自动重建并按 manifest 逐文件校验')
+    p.add_argument('--rebuild-phase2', action='store_true', help='若本地缺少 phase2_followup_11/12 JSON，自动重建并按 manifest 逐文件校验')
     p.add_argument('--run-tests', action='store_true', help='运行全部 34 项验证测试')
     args = p.parse_args()
 
@@ -59,31 +67,37 @@ def main():
         sys.exit(2)
     print(f'OK: 本地数据目录存在 ({args.std.name}, {args.minute.name})')
 
-    p2_dir = ROOT / 'backtest/output_yeren_replay/phase2_followup_11'
-    rep = verify_batch(p2_dir)
-    if rep['artifacts_match']:
-        print(f"OK: phase2_followup_11 本地 30 份核心产物完整 ({rep['summary']})")
+    p2_dirs = (
+        ROOT / 'backtest/output_yeren_replay/phase2_followup_11',
+        ROOT / 'backtest/output_yeren_replay/phase2_followup_12',
+    )
+    reps = [verify_batch(d) for d in p2_dirs]
+    if all(r['artifacts_match'] for r in reps):
+        print(f"OK: phase2_followup_11/12 本地 30 份核心产物均完整 ({reps[0]['summary']})")
     elif args.rebuild_phase2:
-        print('INFO: 本地缺少 phase2_followup_11 核心 JSON（Git 默认忽略大产物），开始安全重建...')
+        print('INFO: 本地缺少 phase2_followup_11/12 核心 JSON（Git 默认忽略大产物），开始安全重建...')
         with tempfile.TemporaryDirectory() as tmp:
             tmp_out = Path(tmp) / 'phase2_rebuild'
             subprocess.check_call([
                 sys.executable, '-m', 'backtest.yeren_replay.phase2.run',
                 '--out', str(tmp_out), '--std', str(args.std), '--minute', str(args.minute),
             ], cwd=str(ROOT))
-            for fp in tmp_out.glob('*.json'):
-                if fp.name in ('manifest.json', 'protocol.json'):
-                    continue
-                shutil.copy2(fp, p2_dir / fp.name)
-        rep2 = verify_batch(p2_dir)
-        if not rep2['artifacts_match']:
-            print(f'FAIL: 重建后仍与 manifest 不一致: {rep2}', file=sys.stderr)
-            sys.exit(1)
-        print(f"OK: phase2_followup_11 重建并校验通过 ({rep2['summary']})")
+            for target_dir in p2_dirs:
+                for fp in tmp_out.glob('*.json'):
+                    if fp.name in PRESERVE_TRACKED:
+                        continue
+                    shutil.copy2(fp, target_dir / fp.name)
+        for target_dir in p2_dirs:
+            rep2 = verify_batch(target_dir)
+            if not rep2['artifacts_match']:
+                print(f'FAIL: {target_dir.name} 重建后仍与 manifest 不一致: {rep2}', file=sys.stderr)
+                sys.exit(1)
+        print('OK: phase2_followup_11/12 全部 30/30 核心产物重建并逐字节校验通过')
     else:
+        miss_n = len(reps[0].get('missing_files', []))
         print(
-            f"WARN: phase2_followup_11 缺少 {len(rep.get('missing_files', []))} 份本地 JSON 产物（Git 不跟踪大产物）。\n"
-            f"请运行: python3 scripts/bootstrap_yeren_replay.py --rebuild-phase2 --run-tests",
+            f'WARN: phase2_followup_11/12 缺少 {miss_n} 份本地 JSON 产物（Git 不跟踪大产物）。\n'
+            f'请运行: python3 scripts/bootstrap_yeren_replay.py --rebuild-phase2 --run-tests',
             file=sys.stderr,
         )
         sys.exit(3)
