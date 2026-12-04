@@ -326,25 +326,40 @@ class Settlement(unittest.TestCase):
         self.assertEqual(st2, st1)
 
     def test_p2_orphan_bonus_uses_pre_ex_close_not_buy_price(self):
-        """[P2 回归] 登记日买入价 10.01、登记日与除权前一日均收 10.80，除权前卖出、送 20%，除权早盘缺报价时 1,940 股须按 9.00 元估值。"""
+        """[P2 回归] 登记日买入价 10.01、登记日收 10.20，除权前一日可成交止损卖出原股且收盘分别为 10.80/11.04，送 20% 缺早盘报价时 1,940 股须按 9.00/9.20 元估值。"""
         days = ['2025-08-25', '2025-08-26', '2025-08-27', '2025-08-28']
-        m = Market(days, {'A': {
-            days[0]: Bar(10.0, 10.85, 9.95, 10.80, 10000, 105000, 11.0, 9.0, True, 1.0),
-            days[1]: Bar(9.40, 10.85, 9.35, 10.80, 10000, 105000, 11.88, 9.72, True, 1.0),  # 盘中跳空止损卖出原股，收盘 10.80
-            days[2]: Bar(9.00, 9.10, 8.90, 9.00, 10000, 90000, 9.90, 8.10, True, 1.0),
-            days[3]: Bar(9.00, 9.10, 8.90, 9.00, 10000, 90000, 9.90, 8.10, True, 1.0),
-        }})
-        m.minute = {'A': {days[2]: []}}  # 除权日早盘 09:35 缺分钟报价
         act = dict(record_date=days[0], ex_date=days[2], pay_date=None, cash_per_share=0.0,
                    bonus_ratio=0.2, split_ratio=0.0, shares_credit_date=days[3], rights_ratio=0.0)
-        m.actions_by_record['A', days[0]] = [act]
-        m.actions['A', days[2]] = [act]
-        res = simulate(m, days[:3], {days[0]: [(0, 'A', days[0])]}, 'intraday', detail=True, snapshot_cut=(days[2], 0, '09:35'))
-        snap = res['snapshot_at_cut']
-        self.assertEqual(snap['pending_bonus_shares'], 1940)
-        self.assertAlmostEqual(snap['holdings']['A']['mtm_price'], 9.00, places=4)
-        self.assertAlmostEqual(snap['holdings']['A']['value'], 17460.00, places=2)
-        self.assertAlmostEqual(snap['mtm_equity'], res['nav'][2][4], places=2)
+        for pre_ex_close, expected_px, expected_val in ((10.80, 9.00, 17460.00), (11.04, 9.20, 17848.00)):
+            m = Market(days, {'A': {
+                days[0]: Bar(10.0, 10.30, 9.95, 10.20, 10000, 101500, 11.0, 9.0, True, 1.0),
+                days[1]: Bar(9.40, 11.10, 9.35, pre_ex_close, 10000, 105000, 11.22, 9.18, True, 1.0),  # 9.40 > 跌停 9.18 且 <= 止损 9.51，除权前可成交卖出
+                days[2]: Bar(expected_px, round(expected_px + 0.10, 2), round(expected_px - 0.10, 2), expected_px,
+                             10000, 90000, round(expected_px * 1.10, 2), round(expected_px * 0.90, 2), True, 1.0),
+                days[3]: Bar(expected_px, round(expected_px + 0.10, 2), round(expected_px - 0.10, 2), expected_px,
+                             10000, 90000, round(expected_px * 1.10, 2), round(expected_px * 0.90, 2), True, 1.0),
+            }})
+            m.minute = {'A': {days[2]: []}}  # 除权日早盘 09:35 缺分钟报价
+            m.actions_by_record['A', days[0]] = [act]
+            m.actions['A', days[2]] = [act]
+            res = simulate(m, days[:3], {days[0]: [(0, 'A', days[0])]}, 'intraday', detail=True, snapshot_cut=(days[2], 0, '09:35'))
+            # 先断言原股已在除权日前成交卖出且未进入跌停排队，确保命中独立红股定价分支
+            self.assertFalse(any(x[1] == 'EXIT_QUEUE' for x in res['ledger']))
+            sells = [x for x in res['ledger'] if x[1] == 'SELL']
+            self.assertEqual(len(sells), 1)
+            self.assertLess(sells[0][0], days[2])
+            self.assertEqual(sells[0][0], days[1])
+            ex_rights = [x for x in res['ledger'] if x[1] == 'EX_RIGHT']
+            self.assertEqual(len(ex_rights), 1)
+            self.assertFalse(ex_rights[0][5])
+            snap = res['snapshot_at_cut']
+            self.assertIsNone(snap['pos_sid'])
+            self.assertEqual(snap['sellable_shares'], 0)
+            self.assertEqual(snap['pending_bonus_shares'], 1940)
+            self.assertAlmostEqual(snap['holdings']['A']['mtm_price'], expected_px, places=4)
+            self.assertAlmostEqual(snap['holdings']['A']['value'], expected_val, places=2)
+            self.assertAlmostEqual(snap['mtm_equity'], res['nav'][2][4], places=2)
+            self.assertTrue(verify_invariants(res)['ok'])
 
     def test_corporate_actions_remaining_timelines(self):
         """验证登记日后买不享权益、原股+到账红股分批卖出、多行动同日、配股不足与停牌享权益。"""

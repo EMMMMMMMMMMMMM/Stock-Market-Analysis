@@ -1,0 +1,129 @@
+{
+  "schema_version": "research_reset_v1",
+  "batch_id": "research_reset_p3_v4_1",
+  "protocol_hash": "9112f81f50c5111bb7b227c773afb6212c0c4ee051b9729ee2cf0a9dcb7f15dc",
+  "source_hashes": {
+    "artifacts_sha256": {
+      "comparison_rows.jsonl": "d207bdadcc88eba3f9864cfe796b983f8bd4b17e9a36dbc823833215403a71cc",
+      "statistics.json": "ce686067e77fd4f07282c41c99c5df3df2aca642d0c95c86ef9a53f2730789b5",
+      "account_attribution.json": "2fb5a960227f7c1e794cea24cde4c200d393e64f796011771b18febcba1a218c"
+    }
+  },
+  "generated_at": "2026-12-04T17:13:35+08:00",
+  "timezone": "Asia/Shanghai",
+  "question_id": "Q1_Q3_Q4_Q5_M11B_P3_DECOMPOSITION",
+  "input_delta": "无新增外部数据；只读复用锁定 v4 基线（ds_20261128_v2 + phase2_followup_11）",
+  "code_delta": "新增 P3 分解模块（p3_statistics/p3_selection_season/p3_timing/p3_account）与独立入口",
+  "expected_decision": "查清 M11b 收益优势是否真实（E1 选股、E2 择时、E3 季节交互、E4 账户与 82/466 偏差）并给出明确去留结论",
+  "actual_decision": {
+    "overall_m11b_action": "STOP_TUNING_INSUFFICIENT_SUPPORT_AND_DATA_GAPS",
+    "overall_note": "当前四个 M11b 季节分支均未同时满足同分支正向统计显著与账户稳健性，维持暂停优化与 0/14 历史裁定；同时因对照侧与固定篮子存在显著未知权重，本结论表述为“缺乏足够支持且存在数据可识别缺口”，不宣称已无条件证伪。",
+    "by_branch": {
+      "E_intraday_season": {
+        "branch_id": "E_intraday_season",
+        "verdict": "PROXY_NOT_SUPPORTED_STOP_TUNING",
+        "reason": "同分支未同时满足正向统计显著与同分支账户集中度/成本稳健性门槛，停止调参。",
+        "checks": {
+          "e1_avg_pp": 0.1021,
+          "e1_positive_direction": true,
+          "e1_bh_q": 1.0,
+          "e1_stat_sig_positive": false,
+          "strict_complete_coverage_rate": 0.1867,
+          "account_main_delta_pp": 8.3,
+          "account_omit_top1_delta_pp": -25.01,
+          "account_omit_top3_delta_pp": -31.6,
+          "account_cost2_delta_pp": 9.12,
+          "account_robust": false
+        },
+        "supplementary_diagnostics": {
+          "e1_observable_subset_avg_pp": -0.3761,
+          "e1_cash_zero_both_sides_avg_pp": -0.265,
+          "e3_strict_interaction_pp": 0.6688,
+          "e3_obs_subset_interaction_pp": 0.1743,
+          "e2_strict_fixed_basket_season_days": 0,
+          "e2_observable_subset_season_avg_pp": 0.1188
+        }
+      },
+      "E_close_next_season": {
+        "branch_id": "E_close_next_season",
+        "verdict": "PROXY_NOT_SUPPORTED_STOP_TUNING",
+        "reason": "同分支未同时满足正向统计显著与同分支账户集中度/成本稳健性门槛，停止调参。",
+        "checks": {
+          "e1_avg_pp": 0.0124,
+          "e1_positive_direction": true,
+          "e1_bh_q": 1.0,
+          "e1_stat_sig_positive": false,
+          "strict_complete_coverage_rate": 0.1888,
+          "account_main_delta_pp": -38.75,
+          "account_omit_top1_delta_pp": -55.51,
+          "account_omit_top3_delta_pp": 13.32,
+          "account_cost2_delta_pp": -25.3,
+          "account_robust": false
+        },
+        "supplementary_diagnostics": {
+          "e1_observable_subset_avg_pp": -0.5014,
+          "e1_cash_zero_both_sides_avg_pp": -0.3996,
+          "e3_strict_interaction_pp": 0.6081,
+          "e3_obs_subset_interaction_pp": 0.2056,
+          "e2_strict_fixed_basket_season_days": 0,
+          "e2_observable_subset_season_avg_pp": 0.1188
+        }
+      },
+      "C_intraday_season": {
+        "branch_id": "C_intraday_season",
+        "verdict": "PROXY_NOT_SUPPORTED_STOP_TUNING",
+        "reason": "同分支未同时满足正向统计显著与同分支账户集中度/成本稳健性门槛，停止调参。",
+        "checks": {
+          "e1_avg_pp": 0.5921,
+          "e1_positive_direction": true,
+          "e1_bh_q": 1.0,
+          "e1_stat_sig_positive": false,
+          "strict_complete_coverage_rate": 0.1081,
+          "account_main_delta_pp": -2.53,
+          "account_omit_top1_delta_pp": -11.51,
+          "account_omit_top3_delta_pp": -4.8,
+          "account_cost2_delta_pp": -0.73,
+          "account_robust": false
+        },
+        "supplementary_diagnostics": {
+          "e1_observable_subset_avg_pp": 0.4396,
+          "e1_cash_zero_both_sides_avg_pp": 0.1961,
+          "e3_strict_interaction_pp": 4.4054,
+          "e3_obs_subset_interaction_pp": 0.5903,
+          "e2_strict_fixed_basket_season_days": 0,
+          "e2_observable_subset_season_avg_pp": 0.5018
+        }
+      },
+      "C_close_next_season": {
+        "branch_id": "C_close_next_season",
+        "verdict": "PROXY_NOT_SUPPORTED_STOP_TUNING",
+        "reason": "同分支未同时满足正向统计显著与同分支账户集中度/成本稳健性门槛，停止调参。",
+        "checks": {
+          "e1_avg_pp": 0.6943,
+          "e1_positive_direction": true,
+          "e1_bh_q": 1.0,
+          "e1_stat_sig_positive": false,
+          "strict_complete_coverage_rate": 0.1081,
+          "account_main_delta_pp": -0.76,
+          "account_omit_top1_delta_pp": -9.2,
+          "account_omit_top3_delta_pp": -2.52,
+          "account_cost2_delta_pp": 1.03,
+          "account_robust": false
+        },
+        "supplementary_diagnostics": {
+          "e1_observable_subset_avg_pp": 0.4476,
+          "e1_cash_zero_both_sides_avg_pp": 0.1123,
+          "e3_strict_interaction_pp": 5.0686,
+          "e3_obs_subset_interaction_pp": 0.7189,
+          "e2_strict_fixed_basket_season_days": 0,
+          "e2_observable_subset_season_avg_pp": 0.5018
+        }
+      }
+    }
+  },
+  "artifacts_sha256": {
+    "comparison_rows.jsonl": "d207bdadcc88eba3f9864cfe796b983f8bd4b17e9a36dbc823833215403a71cc",
+    "statistics.json": "ce686067e77fd4f07282c41c99c5df3df2aca642d0c95c86ef9a53f2730789b5",
+    "account_attribution.json": "2fb5a960227f7c1e794cea24cde4c200d393e64f796011771b18febcba1a218c"
+  }
+}

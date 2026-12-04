@@ -1,0 +1,41 @@
+{
+  "schema_version": "research_reset_v1",
+  "batch_id": "research_reset_p0_p2_v4_1",
+  "protocol_hash": "7210ea2683f0cd9d36613e36442ff4afb0b267af428547faf33b42303e49fc02",
+  "source_hashes": {
+    "artifacts_sha256": {
+      "baseline_receipt.json": "f1ddf1941bd28e22560c754222a00aacf447897104df270c07661e74fd52cdc3",
+      "question_registry.json": "57710497f032a01e131e15f1f765a1785d6f358289143f891cbaa808e6b5d0bc",
+      "coverage_rows.jsonl": "d042956915509faaaab818971e869715a20ec841b387fc9627e41a3db0681909",
+      "coverage_summary.json": "b7cd0e3080ae561b4edea8ea3a876fcd22bae8837d69d089ab2e766f1aa5c333",
+      "recognition_audit.json": "0a6ff29463b199077df2b282a1dfa3a9534277fbf4b985264acb9454426bc281"
+    }
+  },
+  "generated_at": "2026-12-04T15:51:44+08:00",
+  "timezone": "Asia/Shanghai",
+  "question_id": "Q2_Q4_DENOMINATOR_AND_TIMING_RESET",
+  "input_delta": "无新增外部数据；只读复用 ds_20261128_v2 + s12_minutes_v1 + phase2_followup_11/12",
+  "code_delta": "新增独立目录 backtest/yeren_replay/research_reset/（P0–P2），未修改冻结 phase2/m01_r2 或生产代码",
+  "expected_decision": "解释 13/13、0/0、82/466 三个关键数字，决定哪些分支关闭识别主张、哪些进入 P3/P4",
+  "actual_decision": {
+    "M01_B": {
+      "decision": "CLOSE_TIMING_ADVANTAGE_CLAIM",
+      "reason": "原 13/13(100%) 为 BUY 依赖分母产物；全波段代理覆盖 13/25 在按年循环平移安慰剂下均值 12.58、超越率 0.5345，且代理账户 -33.56% 落后随机，不支持继续对该代理做识别优势主张或调参。"
+    },
+    "M01_A": {
+      "decision": "DATA_LIMITED_GO_P4_FEASIBILITY",
+      "reason": "盘中决策时点独立可评价分母为 0（0/725 日，0/25 波段），无法估计严格召回率；历史代理信号覆盖 9/25（循环平移安慰剂均值 8.0675，超越率 0.3685），须进入 P4 先验证双人盲标一致性与数据补齐可行性。"
+    },
+    "M11b": {
+      "decision": "PROCEED_P3_DECOMPOSITION",
+      "reason": "已有完整日线支撑 E1/E2/E3/E4 分解与 5 日主期限/缺失敏感性诊断；82/466 完整配对筛选偏差将在 P3 以共同评价时点总权益口径重检。"
+    }
+  },
+  "artifacts_sha256": {
+    "baseline_receipt.json": "f1ddf1941bd28e22560c754222a00aacf447897104df270c07661e74fd52cdc3",
+    "question_registry.json": "57710497f032a01e131e15f1f765a1785d6f358289143f891cbaa808e6b5d0bc",
+    "coverage_rows.jsonl": "d042956915509faaaab818971e869715a20ec841b387fc9627e41a3db0681909",
+    "coverage_summary.json": "b7cd0e3080ae561b4edea8ea3a876fcd22bae8837d69d089ab2e766f1aa5c333",
+    "recognition_audit.json": "0a6ff29463b199077df2b282a1dfa3a9534277fbf4b985264acb9454426bc281"
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "schema_version": "research_reset_v1",
+  "batch_id": "research_reset_p0_p2_v4_1",
+  "protocol_hash": "7210ea2683f0cd9d36613e36442ff4afb0b267af428547faf33b42303e49fc02",
+  "source_hashes": {
+    "phase2_manifest_a_sha256": "72229e992cf23bb23de79a41991db28c82e98ab7b7094d2eab0283729a41283f",
+    "phase2_inputs_digest": "afc6b1ceff40c7afd7f1789b22fd6d452e179710f3051ece7be02f86b11f42cd",
+    "phase2_minute_inputs_digest": "a0da29e8e8a5216ce562be0e0dc748b27bee1469177fd0fad38c8ab49355320e",
+    "verifier_phase2_current_sha256": "b65d8f33655fef4b44094936511b564467bbc0899839f681558220ffa0858367",
+    "phase2_code_sha256": {
+      "account.py": "73fe9cdb839c57fa1782406f4ac3c9fd19c4d3800ba2be8f1338e542d0392925",
+      "audit.py": "36c5ec9c598df82d256d1f64372806cf0eb7eae80249d9daf4c336a185aeb820",
+      "comparison.py": "5304027ca9efe6246b6f2a5db1dfd91be59d6234865ce0eefac19536e54da976",
+      "compat.py": "f43396836d4e1b2a525323a6b865e48e14d434117b903cea2e4b8ed9512b2f66",
+      "daily_waves.py": "9401c4d020ae0776c173a66e8270b25ce55d136b16be2bcc49e5f0365c1afdd6",
+      "intraday.py": "7136d24ccf4ada65a3cc8f3590f918e2ce9d8195a381562e6fcd00f24d2b791b",
+      "manifest_io.py": "67db56d3a765c5cc2e172aa16b0345ac51fa47a6e114f35ea9542a49a91fa507",
+      "market.py": "7e75228bb3582897fb1a19f59a249fd6d3da314aabc14a0f9d98628df98d6f1b",
+      "run.py": "36a9a2e8891e1ded1eec45d66d1a0d02e98c0f24a5f28eaff66dcb7db1ca1bd0"
+    },
+    "frozen_scripts_sha256": {
+      "backtest/yeren_replay/m01_r2/decisions.py": "947597b960a86329553b64c310ad08121a23126e1297f88ac28599c95e4f7aaa",
+      "backtest/yeren_replay/m01_r2/loader.py": "343e5e69e98048883d60225e7586b38d6a2e01655ca33878eb611766f5e17844",
+      "backtest/yeren_replay/m01_r2/settlement.py": "c4881811d1e2b3bec3a4ab07b95625a027941a0ab6d947a24e753764ea3c91ea",
+      "backtest/yeren_replay/run_m01_power_5m_replay.py": "5b87420607df02a0ae347ab2fc9be88930f5c5f7807e9c038d9793e91b5e54b9",
+      "backtest/yeren_replay/run_m04_m07_m11b_local_replay.py": "6ea0111fa64ccbf8247cd71e0dcefe0268df0c38e1f04af8954e6dbe9ff226f3"
+    },
+    "research_reset_code_sha256": {
+      "backtest/yeren_replay/research_reset/__init__.py": "8cf1f8b1bfdec19cf1e5400824aeeb4594b3232399ff8c632590988dd2930673",
+      "backtest/yeren_replay/research_reset/baseline.py": "355de6fb6fb5d48cb5a335ffc4447c46034ce053060c49769dc8e968a682f565",
+      "backtest/yeren_replay/research_reset/coverage.py": "9895f680872dd24df9173342752b95f0e409937c72634937232b58729db6c02c",
+      "backtest/yeren_replay/research_reset/coverage_m11b.py": "3a45095ac5e9c50416aee33bf1bd0520dc142a93d7220877b5c6943dfc61fb9b",
+      "backtest/yeren_replay/research_reset/recognition.py": "cc1864eabf6254556cdeda517db4538a09984d97a9c93dcb602d461b956fbbd5",
+      "backtest/yeren_replay/research_reset/schema.py": "592050cbe0457b866a514eebe1e2689147f8b820d3f184707aa847251df0c08e",
+      "backtest/yeren_replay/research_reset/timing_null.py": "ea9b317f9c539401593fc66ad5e8e9799f2ee029a509caa9aa610e4a22c28351",
+      "scripts/run_yeren_research_reset.py": "c827fa0319d94141c55ab7dd25f0e2bada69190f970330afa4c3a46ceb62d286",
+      "scripts/verify_yeren_research_reset.py": "957df2f0ac6d5adf5383d606cf47b520814a7b6cc4728808ef4ddf4cfb7f2c2f"
+    }
+  },
+  "generated_at": "2026-12-04T15:51:44+08:00",
+  "timezone": "Asia/Shanghai",
+  "git_head": "0f7f347ccc1e5c68901c9193f5741af4013517cf",
+  "dirty_files": [
+    "M \"docs/\\345\\267\\262\\345\\256\\236\\347\\216\\260\\347\\232\\204\\350\\256\\241\\345\\210\\222/README.md\"",
+    " M \"docs/\\345\\276\\205\\345\\256\\236\\347\\216\\260\\347\\232\\204\\350\\256\\241\\345\\210\\222/README.md\"",
+    " M \"docs/\\345\\276\\205\\345\\256\\236\\347\\216\\260\\347\\232\\204\\350\\256\\241\\345\\210\\222/\\350\\256\\276\\350\\256\\241\\346\\226\\271\\346\\241\\210_\\351\\207\\216\\344\\272\\272\\344\\272\\244\\346\\230\\223\\346\\226\\271\\346\\263\\225\\350\\277\\230\\345\\216\\237\\344\\270\\216\\345\\255\\243\\350\\212\\202\\350\\275\\256\\345\\212\\250\\351\\252\\214\\350\\257\\201.md\"",
+    " M scripts/verify_yeren_phase2.py",
+    "?? backtest/yeren_replay/research_reset/",
+    "?? \"docs/\\345\\276\\205\\345\\256\\236\\347\\216\\260\\347\\232\\204\\350\\256\\241\\345\\210\\222/\\350\\256\\276\\350\\256\\241\\346\\226\\271\\346\\241\\210_\\351\\207\\216\\344\\272\\272\\347\\240\\224\\347\\251\\266\\351\\207\\215\\346\\225\\264\\344\\270\\216\\350\\257\\206\\345\\210\\253\\346\\213\\251\\346\\227\\266\\351\\252\\214\\350\\257\\201.md\"",
+    "?? scripts/run_yeren_research_reset.py",
+    "?? scripts/verify_yeren_research_reset.py"
+  ],
+  "python": "3.9.6",
+  "platform": "macOS-15.8.1-arm64-arm-64bit",
+  "windows_tested": false,
+  "untested_platforms": [
+    "Windows"
+  ],
+  "input_dirs": {
+    "std_rel": "backtest/data_seasonal_activation/ds_20261128_v2/standardized",
+    "minute_rel": "backtest/data_seasonal_activation/s12_minutes_v1"
+  },
+  "live_input_and_frozen_verification": {
+    "inputs_count_verified": 645,
+    "minute_inputs_count_verified": 470,
+    "unique_input_files_verified": 745,
+    "inputs_match": true,
+    "frozen_scripts_verified": 5,
+    "frozen_scripts_match": true
+  },
+  "historical_batch_verification": {
+    "primary_batch": "phase2_followup_11",
+    "artifacts_match": true,
+    "artifacts_checked": 30,
+    "phase2_run_code_match": true,
+    "verifier_version_diff_only": true,
+    "verifier_recorded_sha256": "b6e7dbce8e263158370ed04beb8297700b02f29176d05c9c5ba40dcf46d67b4f",
+    "verifier_current_sha256": "b65d8f33655fef4b44094936511b564467bbc0899839f681558220ffa0858367",
+    "verifier_diff_note": "scripts/verify_yeren_phase2.py 仅事后补正了红股回归测试路径，未改动 phase2 研究源码或历史产物",
+    "cross_batch_reproducibility": {
+      "batch_a": "phase2_followup_11",
+      "batch_b": "phase2_followup_12",
+      "manifest_a_sha256": "72229e992cf23bb23de79a41991db28c82e98ab7b7094d2eab0283729a41283f",
+      "manifest_b_sha256": "c261a2fb0155dcbe4bb97c866a436514a5a55e1e2523b612246d4f16800a0401",
+      "core_artifacts_matched": 30,
+      "byte_identical": true
+    }
+  },
+  "reused_verification_evidence": {
+    "phase2_unit_tests": "19/19 PASS (scripts/verify_yeren_phase2.py)",
+    "disk_prefix_cuts": [
+      "2023-06-30",
+      "2025-08-29"
+    ],
+    "intraday_prefix_cuts": "20/20 PASS (phase2_followup_11/intraday_prefix.json)",
+    "daily_high_perturbation_725d": "0/725 flips on M01_B 09:35 observability"
+  },
+  "reconciled_baseline_numbers": {
+    "historical_pass_count": 0,
+    "family_total_branches": 14,
+    "r6_started": false,
+    "primary_bh_min_q": 1.0,
+    "exploratory_mtm_min_q": 0.109375,
+    "exploratory_closed_draws_min_q": 0.4375,
+    "m01_a": {
+      "source_file": "M01_A.json",
+      "days_known": 0,
+      "days_total": 725,
+      "waves_known": 0,
+      "hit_known_day": 0,
+      "hit_all_waves": 9,
+      "all_waves": 25,
+      "signals": 39,
+      "trades": 28,
+      "complete_pairs": 0,
+      "all_attempts_mtm_pp": 1.1172
+    },
+    "m01_b": {
+      "source_file": "M01_B.json",
+      "days_known": 150,
+      "days_total": 725,
+      "waves_known": 13,
+      "hit_known_day": 13,
+      "hit_all_waves": 13,
+      "all_waves": 25,
+      "signals": 157,
+      "trades": 70,
+      "rule_return_pct": -33.56,
+      "all_attempts_mtm_pp": -0.5177
+    },
+    "m01_ab": {
+      "source_file": "M01_AB.json",
+      "days_known": 150,
+      "waves_known": 13,
+      "hit_known_day": 13,
+      "hit_all_waves": 13,
+      "all_waves": 25,
+      "signals": 196,
+      "trades": 88
+    },
+    "m11b_power_intraday_season": {
+      "source_file": "E_intraday_season.json",
+      "complete_pairs": 82,
+      "opportunities": 466,
+      "complete_pairs_avg_pp": 1.9596,
+      "all_attempts_mtm_pp": -0.3664,
+      "year_ci95_pp": [
+        -1.4537,
+        7.8081
+      ],
+      "account_delta_main_pp": 8.3,
+      "account_delta_omit_top1_pp": -25.02,
+      "account_delta_omit_top3_pp": -31.6
+    },
+    "m11b_power_close_next_season": {
+      "source_file": "E_close_next_season.json",
+      "complete_pairs": 82,
+      "opportunities": 466,
+      "complete_pairs_avg_pp": 2.0084,
+      "all_attempts_mtm_pp": -0.7008,
+      "account_delta_main_pp": -38.75
+    },
+    "m11b_coal_intraday_season": {
+      "source_file": "C_intraday_season.json",
+      "complete_pairs": 12,
+      "opportunities": 111,
+      "complete_pairs_avg_pp": -0.0718,
+      "all_attempts_mtm_pp": 0.1565
+    },
+    "m11b_coal_close_next_season": {
+      "source_file": "C_close_next_season.json",
+      "complete_pairs": 12,
+      "opportunities": 111,
+      "complete_pairs_avg_pp": -0.0425,
+      "all_attempts_mtm_pp": 0.2462
+    },
+    "m04": {
+      "source_file": "M04.json",
+      "n": 123,
+      "avg_pp": 0.1465,
+      "unknown": 2
+    },
+    "m07a": {
+      "source_file": "M07a.json",
+      "opportunities": 107,
+      "trades": 77,
+      "all_attempts_mtm_pp": -0.8174
+    },
+    "m07b": {
+      "source_file": "M07b.json",
+      "opportunities": 97,
+      "trades": 59,
+      "all_attempts_mtm_pp": -1.1835
+    }
+  }
+}

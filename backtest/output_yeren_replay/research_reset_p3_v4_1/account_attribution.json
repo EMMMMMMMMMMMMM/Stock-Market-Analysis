@@ -1,0 +1,3334 @@
+{
+  "schema_version": "research_reset_v1",
+  "batch_id": "research_reset_p3_v4_1",
+  "protocol_hash": "9112f81f50c5111bb7b227c773afb6212c0c4ee051b9729ee2cf0a9dcb7f15dc",
+  "source_hashes": {
+    "v4_baseline_receipt_sha256": "f1ddf1941bd28e22560c754222a00aacf447897104df270c07661e74fd52cdc3",
+    "phase2_inputs_digest": "afc6b1ceff40c7afd7f1789b22fd6d452e179710f3051ece7be02f86b11f42cd",
+    "frozen_scripts_sha256": {
+      "backtest/yeren_replay/m01_r2/decisions.py": "947597b960a86329553b64c310ad08121a23126e1297f88ac28599c95e4f7aaa",
+      "backtest/yeren_replay/m01_r2/loader.py": "343e5e69e98048883d60225e7586b38d6a2e01655ca33878eb611766f5e17844",
+      "backtest/yeren_replay/m01_r2/settlement.py": "c4881811d1e2b3bec3a4ab07b95625a027941a0ab6d947a24e753764ea3c91ea",
+      "backtest/yeren_replay/run_m01_power_5m_replay.py": "5b87420607df02a0ae347ab2fc9be88930f5c5f7807e9c038d9793e91b5e54b9",
+      "backtest/yeren_replay/run_m04_m07_m11b_local_replay.py": "6ea0111fa64ccbf8247cd71e0dcefe0268df0c38e1f04af8954e6dbe9ff226f3"
+    },
+    "comparison_rows_sha256": "d207bdadcc88eba3f9864cfe796b983f8bd4b17e9a36dbc823833215403a71cc"
+  },
+  "generated_at": "2026-12-04T17:13:35+08:00",
+  "timezone": "Asia/Shanghai",
+  "e4_account_attribution": {
+    "accounts": {
+      "E_intraday_annual": {
+        "account_id": "E_intraday_annual",
+        "group": "E",
+        "window": "annual",
+        "stop_mode": "intraday",
+        "period": [
+          "2020-01-02",
+          "2026-11-26"
+        ],
+        "cash_benchmark_note": "零息现金基准（未假设货币基金或真实无风险利率收益）",
+        "main_metrics": {
+          "rule_return_pct": 19.3,
+          "random100_mean_return_pct": 14.44,
+          "delta_vs_random_pp": 4.86,
+          "cagr_pct": 2.59,
+          "mdd_pct": 56.25,
+          "calmar": 0.046,
+          "cash_pf": 1.048,
+          "event_pf": 1.207,
+          "win_pct": 30.68,
+          "trades_n": 88,
+          "rejects_total": 1189,
+          "reject_rate": 0.9311,
+          "rejects_by_reason": {
+            "MISSING_PRICE_LIMIT": 61,
+            "OCCUPIED": 1128
+          },
+          "time_exposure": 0.6268,
+          "capital_exposure": 0.6128,
+          "unsettled_equity_end": {
+            "open_sid": null,
+            "pending_bonus_shares": 0,
+            "receivable_end": 0,
+            "pending_entitlements_count": 0
+          },
+          "estimated_1x_cost_drag_pp": 29.28
+        },
+        "top_contributors": [
+          {
+            "sid": "SSE_603105",
+            "net_pnl": 63363.48
+          },
+          {
+            "sid": "SSE_600021",
+            "net_pnl": 51338.44
+          },
+          {
+            "sid": "SSE_600578",
+            "net_pnl": 45608.05
+          },
+          {
+            "sid": "SZSE_000600",
+            "net_pnl": 34675.56
+          },
+          {
+            "sid": "SSE_605580",
+            "net_pnl": 26677.4
+          }
+        ],
+        "scenarios": {
+          "main": {
+            "scenario": "main",
+            "rule_return_pct": 19.3,
+            "random100_mean_return_pct": 14.44,
+            "delta_vs_random_pp": 4.86,
+            "rule_trades_n": 88,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 56.25,
+            "rule_cagr_pct": 2.59,
+            "rule_cash_pf": 1.048,
+            "rule_capital_exposure": 0.6128,
+            "capital_exposure_delta_vs_main": 0.0,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "cost2": {
+            "scenario": "cost2",
+            "rule_return_pct": -9.98,
+            "random100_mean_return_pct": -12.59,
+            "delta_vs_random_pp": 2.61,
+            "rule_trades_n": 89,
+            "trade_count_delta_vs_main": 1,
+            "rule_mdd_pct": 61.99,
+            "rule_cagr_pct": -1.51,
+            "rule_cash_pf": 0.973,
+            "rule_capital_exposure": 0.6099,
+            "capital_exposure_delta_vs_main": -0.0029,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "omit_top1": {
+            "scenario": "omit_top1",
+            "rule_return_pct": -24.3,
+            "random100_mean_return_pct": 5.56,
+            "delta_vs_random_pp": -29.86,
+            "rule_trades_n": 87,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 61.39,
+            "rule_cagr_pct": -3.96,
+            "rule_cash_pf": 0.922,
+            "rule_capital_exposure": 0.6079,
+            "capital_exposure_delta_vs_main": -0.0049,
+            "excluded_stocks": [
+              "SSE_603105"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2021-06-17",
+                "2021-07-15",
+                "SSE_603105",
+                17251.02,
+                19.841322511001504,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2021-06-18",
+                "2021-07-16",
+                "SSE_600098",
+                -1965.59,
+                -2.25434369947528,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_top3": {
+            "scenario": "omit_top3",
+            "rule_return_pct": -49.57,
+            "random100_mean_return_pct": 6.66,
+            "delta_vs_random_pp": -56.23,
+            "rule_trades_n": 87,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 56.88,
+            "rule_cagr_pct": -9.45,
+            "rule_cash_pf": 0.777,
+            "rule_capital_exposure": 0.6111,
+            "capital_exposure_delta_vs_main": -0.0017,
+            "excluded_stocks": [
+              "SSE_600021",
+              "SSE_600578",
+              "SSE_603105"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2021-03-02",
+                "2021-03-30",
+                "SSE_600578",
+                24863.81,
+                36.876488330068455,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2021-03-03",
+                "2021-03-31",
+                "SSE_600101",
+                6366.84,
+                9.420106625799312,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020": {
+            "scenario": "omit_2020",
+            "rule_return_pct": 54.9,
+            "random100_mean_return_pct": 33.04,
+            "delta_vs_random_pp": 21.86,
+            "rule_trades_n": 77,
+            "trade_count_delta_vs_main": -11,
+            "rule_mdd_pct": 56.36,
+            "rule_cagr_pct": 6.55,
+            "rule_cash_pf": 1.115,
+            "rule_capital_exposure": 0.532,
+            "capital_exposure_delta_vs_main": -0.0808,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-01-07",
+                "2020-01-17",
+                "SSE_600509",
+                -5204.78,
+                -5.31538464995002,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2021-01-14",
+                "2021-02-03",
+                "SZSE_003816",
+                -5199.01,
+                -5.306127989398787,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2021": {
+            "scenario": "omit_2021",
+            "rule_return_pct": -52.85,
+            "random100_mean_return_pct": -29.35,
+            "delta_vs_random_pp": -23.5,
+            "rule_trades_n": 79,
+            "trade_count_delta_vs_main": -9,
+            "rule_mdd_pct": 63.05,
+            "rule_cagr_pct": -10.32,
+            "rule_cash_pf": 0.69,
+            "rule_capital_exposure": 0.5338,
+            "capital_exposure_delta_vs_main": -0.079,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-01-14",
+                "2021-02-03",
+                "SZSE_003816",
+                -3985.42,
+                -5.306143533830723,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2022-01-05",
+                "2022-01-07",
+                "SSE_600509",
+                -3891.26,
+                -5.187834108656731,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020_2021": {
+            "scenario": "omit_2020_2021",
+            "rule_return_pct": -38.82,
+            "random100_mean_return_pct": -19.45,
+            "delta_vs_random_pp": -19.37,
+            "rule_trades_n": 68,
+            "trade_count_delta_vs_main": -20,
+            "rule_mdd_pct": 50.5,
+            "rule_cagr_pct": -6.87,
+            "rule_cash_pf": 0.78,
+            "rule_capital_exposure": 0.4539,
+            "capital_exposure_delta_vs_main": -0.159,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-01-07",
+                "2020-01-17",
+                "SSE_600509",
+                -5204.78,
+                -5.31538464995002,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2022-01-05",
+                "2022-01-07",
+                "SSE_600509",
+                -5058.62,
+                -5.187816340582601,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_best_year": {
+            "scenario": "omit_best_year",
+            "rule_return_pct": -52.85,
+            "random100_mean_return_pct": -29.35,
+            "delta_vs_random_pp": -23.5,
+            "rule_trades_n": 79,
+            "trade_count_delta_vs_main": -9,
+            "rule_mdd_pct": 63.05,
+            "rule_cagr_pct": -10.32,
+            "rule_cash_pf": 0.69,
+            "rule_capital_exposure": 0.5338,
+            "capital_exposure_delta_vs_main": -0.079,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-01-14",
+                "2021-02-03",
+                "SZSE_003816",
+                -3985.42,
+                -5.306143533830723,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2022-01-05",
+                "2022-01-07",
+                "SSE_600509",
+                -3891.26,
+                -5.187834108656731,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "capital30000": {
+            "scenario": "capital30000",
+            "rule_return_pct": 20.11,
+            "random100_mean_return_pct": 14.73,
+            "delta_vs_random_pp": 5.38,
+            "rule_trades_n": 88,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 56.03,
+            "rule_cagr_pct": 2.69,
+            "rule_cash_pf": 1.051,
+            "rule_capital_exposure": 0.6082,
+            "capital_exposure_delta_vs_main": -0.0046,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "capital300000": {
+            "scenario": "capital300000",
+            "rule_return_pct": 19.23,
+            "random100_mean_return_pct": 14.33,
+            "delta_vs_random_pp": 4.9,
+            "rule_trades_n": 88,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 56.33,
+            "rule_cagr_pct": 2.58,
+            "rule_cash_pf": 1.048,
+            "rule_capital_exposure": 0.6139,
+            "capital_exposure_delta_vs_main": 0.0011,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2024_2025": {
+            "scenario": "2024_2025",
+            "rule_return_pct": -0.32,
+            "random100_mean_return_pct": 6.26,
+            "delta_vs_random_pp": -6.58,
+            "rule_trades_n": 24,
+            "trade_count_delta_vs_main": -64,
+            "rule_mdd_pct": 28.92,
+            "rule_cagr_pct": -0.16,
+            "rule_cash_pf": 0.996,
+            "rule_capital_exposure": 0.5768,
+            "capital_exposure_delta_vs_main": -0.036,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2026"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2026": {
+            "scenario": "2026",
+            "rule_return_pct": 5.59,
+            "random100_mean_return_pct": -5.29,
+            "delta_vs_random_pp": 10.88,
+            "rule_trades_n": 14,
+            "trade_count_delta_vs_main": -74,
+            "rule_mdd_pct": 23.64,
+            "rule_cagr_pct": 6.31,
+            "rule_cash_pf": 1.091,
+            "rule_capital_exposure": 0.6121,
+            "capital_exposure_delta_vs_main": -0.0007,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          }
+        }
+      },
+      "E_intraday_season": {
+        "account_id": "E_intraday_season",
+        "group": "E",
+        "window": "season",
+        "stop_mode": "intraday",
+        "period": [
+          "2020-01-02",
+          "2026-11-26"
+        ],
+        "cash_benchmark_note": "零息现金基准（未假设货币基金或真实无风险利率收益）",
+        "main_metrics": {
+          "rule_return_pct": 25.43,
+          "random100_mean_return_pct": 17.13,
+          "delta_vs_random_pp": 8.3,
+          "cagr_pct": 3.34,
+          "mdd_pct": 45.65,
+          "calmar": 0.073,
+          "cash_pf": 1.172,
+          "event_pf": 1.311,
+          "win_pct": 34.21,
+          "trades_n": 38,
+          "rejects_total": 428,
+          "reject_rate": 0.9185,
+          "rejects_by_reason": {
+            "OCCUPIED": 402,
+            "MISSING_PRICE_LIMIT": 26
+          },
+          "time_exposure": 0.2859,
+          "capital_exposure": 0.2792,
+          "unsettled_equity_end": {
+            "open_sid": null,
+            "pending_bonus_shares": 0,
+            "receivable_end": 0,
+            "pending_entitlements_count": 0
+          },
+          "estimated_1x_cost_drag_pp": 12.44
+        },
+        "top_contributors": [
+          {
+            "sid": "SSE_603105",
+            "net_pnl": 23550.22
+          },
+          {
+            "sid": "SSE_605580",
+            "net_pnl": 22433.25
+          },
+          {
+            "sid": "SSE_600116",
+            "net_pnl": 20968.08
+          },
+          {
+            "sid": "SSE_600578",
+            "net_pnl": 20519.73
+          },
+          {
+            "sid": "SZSE_002479",
+            "net_pnl": 18891.22
+          }
+        ],
+        "scenarios": {
+          "main": {
+            "scenario": "main",
+            "rule_return_pct": 25.43,
+            "random100_mean_return_pct": 17.13,
+            "delta_vs_random_pp": 8.3,
+            "rule_trades_n": 38,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 45.65,
+            "rule_cagr_pct": 3.34,
+            "rule_cash_pf": 1.172,
+            "rule_capital_exposure": 0.2792,
+            "capital_exposure_delta_vs_main": 0.0,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "cost2": {
+            "scenario": "cost2",
+            "rule_return_pct": 12.99,
+            "random100_mean_return_pct": 3.87,
+            "delta_vs_random_pp": 9.12,
+            "rule_trades_n": 38,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 48.69,
+            "rule_cagr_pct": 1.79,
+            "rule_cash_pf": 1.088,
+            "rule_capital_exposure": 0.2786,
+            "capital_exposure_delta_vs_main": -0.0006,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "omit_top1": {
+            "scenario": "omit_top1",
+            "rule_return_pct": -9.56,
+            "random100_mean_return_pct": 15.45,
+            "delta_vs_random_pp": -25.01,
+            "rule_trades_n": 38,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 42.78,
+            "rule_cagr_pct": -1.45,
+            "rule_cash_pf": 0.928,
+            "rule_capital_exposure": 0.2791,
+            "capital_exposure_delta_vs_main": -0.0001,
+            "excluded_stocks": [
+              "SSE_603105"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2021-06-17",
+                "2021-07-15",
+                "SSE_603105",
+                18688.6,
+                19.841317027057553,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2021-06-18",
+                "2021-07-16",
+                "SSE_600098",
+                -2122.26,
+                -2.254335904823869,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_top3": {
+            "scenario": "omit_top3",
+            "rule_return_pct": -35.22,
+            "random100_mean_return_pct": -3.62,
+            "delta_vs_random_pp": -31.6,
+            "rule_trades_n": 38,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 50.84,
+            "rule_cagr_pct": -6.1,
+            "rule_cash_pf": 0.712,
+            "rule_capital_exposure": 0.2682,
+            "capital_exposure_delta_vs_main": -0.011,
+            "excluded_stocks": [
+              "SSE_600116",
+              "SSE_603105",
+              "SSE_605580"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2021-06-17",
+                "2021-07-15",
+                "SSE_603105",
+                18688.6,
+                19.841317027057553,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2021-06-18",
+                "2021-07-16",
+                "SSE_600098",
+                -2122.26,
+                -2.254335904823869,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020": {
+            "scenario": "omit_2020",
+            "rule_return_pct": 23.82,
+            "random100_mean_return_pct": 17.23,
+            "delta_vs_random_pp": 6.59,
+            "rule_trades_n": 34,
+            "trade_count_delta_vs_main": -4,
+            "rule_mdd_pct": 45.64,
+            "rule_cagr_pct": 3.14,
+            "rule_cash_pf": 1.176,
+            "rule_capital_exposure": 0.2452,
+            "capital_exposure_delta_vs_main": -0.034,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-04-17",
+                "2020-05-12",
+                "SSE_600795",
+                -5110.95,
+                -5.219934933502628,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2021-05-27",
+                "2021-06-15",
+                "SZSE_000601",
+                -5183.41,
+                -5.314919715992665,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2021": {
+            "scenario": "omit_2021",
+            "rule_return_pct": -5.98,
+            "random100_mean_return_pct": -12.25,
+            "delta_vs_random_pp": 6.27,
+            "rule_trades_n": 35,
+            "trade_count_delta_vs_main": -3,
+            "rule_mdd_pct": 45.64,
+            "rule_cagr_pct": -0.89,
+            "rule_cash_pf": 0.945,
+            "rule_capital_exposure": 0.2488,
+            "capital_exposure_delta_vs_main": -0.0304,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-05-27",
+                "2021-06-15",
+                "SZSE_000601",
+                -5273.3,
+                -5.314923825942872,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2022-04-07",
+                "2022-04-26",
+                "SSE_600025",
+                -5212.36,
+                -5.254616575577478,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020_2021": {
+            "scenario": "omit_2020_2021",
+            "rule_return_pct": -7.9,
+            "random100_mean_return_pct": -12.27,
+            "delta_vs_random_pp": 4.37,
+            "rule_trades_n": 31,
+            "trade_count_delta_vs_main": -7,
+            "rule_mdd_pct": 45.65,
+            "rule_cagr_pct": -1.19,
+            "rule_cash_pf": 0.919,
+            "rule_capital_exposure": 0.2147,
+            "capital_exposure_delta_vs_main": -0.0645,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-04-17",
+                "2020-05-12",
+                "SSE_600795",
+                -5110.95,
+                -5.219934933502628,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2022-04-07",
+                "2022-04-26",
+                "SSE_600025",
+                -5145.95,
+                -5.254606325990734,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_best_year": {
+            "scenario": "omit_best_year",
+            "rule_return_pct": -5.98,
+            "random100_mean_return_pct": -12.25,
+            "delta_vs_random_pp": 6.27,
+            "rule_trades_n": 35,
+            "trade_count_delta_vs_main": -3,
+            "rule_mdd_pct": 45.64,
+            "rule_cagr_pct": -0.89,
+            "rule_cash_pf": 0.945,
+            "rule_capital_exposure": 0.2488,
+            "capital_exposure_delta_vs_main": -0.0304,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-05-27",
+                "2021-06-15",
+                "SZSE_000601",
+                -5273.3,
+                -5.314923825942872,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2022-04-07",
+                "2022-04-26",
+                "SSE_600025",
+                -5212.36,
+                -5.254616575577478,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "capital30000": {
+            "scenario": "capital30000",
+            "rule_return_pct": 25.66,
+            "random100_mean_return_pct": 17.12,
+            "delta_vs_random_pp": 8.54,
+            "rule_trades_n": 38,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 45.45,
+            "rule_cagr_pct": 3.37,
+            "rule_cash_pf": 1.174,
+            "rule_capital_exposure": 0.2781,
+            "capital_exposure_delta_vs_main": -0.0011,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "capital300000": {
+            "scenario": "capital300000",
+            "rule_return_pct": 25.57,
+            "random100_mean_return_pct": 17.15,
+            "delta_vs_random_pp": 8.42,
+            "rule_trades_n": 38,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 45.77,
+            "rule_cagr_pct": 3.36,
+            "rule_cash_pf": 1.172,
+            "rule_capital_exposure": 0.2799,
+            "capital_exposure_delta_vs_main": 0.0007,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2024_2025": {
+            "scenario": "2024_2025",
+            "rule_return_pct": -11.42,
+            "random100_mean_return_pct": -11.86,
+            "delta_vs_random_pp": 0.44,
+            "rule_trades_n": 11,
+            "trade_count_delta_vs_main": -27,
+            "rule_mdd_pct": 19.19,
+            "rule_cagr_pct": -5.9,
+            "rule_cash_pf": 0.649,
+            "rule_capital_exposure": 0.2449,
+            "capital_exposure_delta_vs_main": -0.0344,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2026"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2026": {
+            "scenario": "2026",
+            "rule_return_pct": 18.61,
+            "random100_mean_return_pct": -1.0,
+            "delta_vs_random_pp": 19.61,
+            "rule_trades_n": 8,
+            "trade_count_delta_vs_main": -30,
+            "rule_mdd_pct": 19.02,
+            "rule_cagr_pct": 21.14,
+            "rule_cash_pf": 1.605,
+            "rule_capital_exposure": 0.304,
+            "capital_exposure_delta_vs_main": 0.0248,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          }
+        }
+      },
+      "E_close_next_annual": {
+        "account_id": "E_close_next_annual",
+        "group": "E",
+        "window": "annual",
+        "stop_mode": "close_next",
+        "period": [
+          "2020-01-02",
+          "2026-11-26"
+        ],
+        "cash_benchmark_note": "零息现金基准（未假设货币基金或真实无风险利率收益）",
+        "main_metrics": {
+          "rule_return_pct": 39.73,
+          "random100_mean_return_pct": 17.52,
+          "delta_vs_random_pp": 22.21,
+          "cagr_pct": 4.97,
+          "mdd_pct": 48.86,
+          "calmar": 0.102,
+          "cash_pf": 1.108,
+          "event_pf": 1.292,
+          "win_pct": 39.47,
+          "trades_n": 76,
+          "rejects_total": 1201,
+          "reject_rate": 0.9405,
+          "rejects_by_reason": {
+            "MISSING_PRICE_LIMIT": 58,
+            "OCCUPIED": 1143
+          },
+          "time_exposure": 0.6866,
+          "capital_exposure": 0.6704,
+          "unsettled_equity_end": {
+            "open_sid": null,
+            "pending_bonus_shares": 0,
+            "receivable_end": 0,
+            "pending_entitlements_count": 0
+          },
+          "estimated_1x_cost_drag_pp": 24.19
+        },
+        "top_contributors": [
+          {
+            "sid": "SSE_600021",
+            "net_pnl": 49129.73
+          },
+          {
+            "sid": "SSE_605580",
+            "net_pnl": 36236.78
+          },
+          {
+            "sid": "SZSE_000600",
+            "net_pnl": 36209.88
+          },
+          {
+            "sid": "SSE_603105",
+            "net_pnl": 35620.22
+          },
+          {
+            "sid": "SZSE_002479",
+            "net_pnl": 28758.51
+          }
+        ],
+        "scenarios": {
+          "main": {
+            "scenario": "main",
+            "rule_return_pct": 39.73,
+            "random100_mean_return_pct": 17.52,
+            "delta_vs_random_pp": 22.21,
+            "rule_trades_n": 76,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 48.86,
+            "rule_cagr_pct": 4.97,
+            "rule_cash_pf": 1.108,
+            "rule_capital_exposure": 0.6704,
+            "capital_exposure_delta_vs_main": 0.0,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "cost2": {
+            "scenario": "cost2",
+            "rule_return_pct": 15.54,
+            "random100_mean_return_pct": -10.99,
+            "delta_vs_random_pp": 26.53,
+            "rule_trades_n": 77,
+            "trade_count_delta_vs_main": 1,
+            "rule_mdd_pct": 51.97,
+            "rule_cagr_pct": 2.12,
+            "rule_cash_pf": 1.038,
+            "rule_capital_exposure": 0.6576,
+            "capital_exposure_delta_vs_main": -0.0128,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "omit_top1": {
+            "scenario": "omit_top1",
+            "rule_return_pct": 7.26,
+            "random100_mean_return_pct": 18.35,
+            "delta_vs_random_pp": -11.09,
+            "rule_trades_n": 76,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 48.42,
+            "rule_cagr_pct": 1.02,
+            "rule_cash_pf": 1.025,
+            "rule_capital_exposure": 0.6702,
+            "capital_exposure_delta_vs_main": -0.0002,
+            "excluded_stocks": [
+              "SSE_600021"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2021-09-02",
+                "2021-10-11",
+                "SSE_600021",
+                49129.73,
+                46.56890586640632,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2021-09-02",
+                "2021-10-11",
+                "SSE_600505",
+                12728.01,
+                12.077760294602987,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_top3": {
+            "scenario": "omit_top3",
+            "rule_return_pct": -39.51,
+            "random100_mean_return_pct": 7.73,
+            "delta_vs_random_pp": -47.24,
+            "rule_trades_n": 77,
+            "trade_count_delta_vs_main": 1,
+            "rule_mdd_pct": 57.99,
+            "rule_cagr_pct": -7.03,
+            "rule_cash_pf": 0.847,
+            "rule_capital_exposure": 0.6553,
+            "capital_exposure_delta_vs_main": -0.0151,
+            "excluded_stocks": [
+              "SSE_600021",
+              "SSE_605580",
+              "SZSE_000600"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2021-09-02",
+                "2021-10-11",
+                "SSE_600021",
+                49129.73,
+                46.56890586640632,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2021-09-02",
+                "2021-10-11",
+                "SSE_600505",
+                12728.01,
+                12.077760294602987,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020": {
+            "scenario": "omit_2020",
+            "rule_return_pct": 94.63,
+            "random100_mean_return_pct": 57.01,
+            "delta_vs_random_pp": 37.62,
+            "rule_trades_n": 66,
+            "trade_count_delta_vs_main": -10,
+            "rule_mdd_pct": 48.95,
+            "rule_cagr_pct": 10.13,
+            "rule_cash_pf": 1.207,
+            "rule_capital_exposure": 0.5869,
+            "capital_exposure_delta_vs_main": -0.0835,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-01-07",
+                "2020-01-20",
+                "SSE_600509",
+                -9035.95,
+                -9.227969275880227,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2021-01-14",
+                "2021-02-04",
+                "SZSE_003816",
+                -5891.41,
+                -6.012793877685157,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2021": {
+            "scenario": "omit_2021",
+            "rule_return_pct": -40.37,
+            "random100_mean_return_pct": -26.77,
+            "delta_vs_random_pp": -13.6,
+            "rule_trades_n": 68,
+            "trade_count_delta_vs_main": -8,
+            "rule_mdd_pct": 59.06,
+            "rule_cagr_pct": -7.22,
+            "rule_cash_pf": 0.764,
+            "rule_capital_exposure": 0.5889,
+            "capital_exposure_delta_vs_main": -0.0815,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-01-15",
+                "2021-02-02",
+                "SZSE_003816",
+                -3645.17,
+                -5.2199374266808425,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2022-01-05",
+                "2022-01-10",
+                "SSE_600509",
+                -4931.21,
+                -7.089928847808383,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020_2021": {
+            "scenario": "omit_2020_2021",
+            "rule_return_pct": -16.44,
+            "random100_mean_return_pct": -6.43,
+            "delta_vs_random_pp": -10.01,
+            "rule_trades_n": 58,
+            "trade_count_delta_vs_main": -18,
+            "rule_mdd_pct": 42.05,
+            "rule_cagr_pct": -2.57,
+            "rule_cash_pf": 0.911,
+            "rule_capital_exposure": 0.5043,
+            "capital_exposure_delta_vs_main": -0.1661,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-01-07",
+                "2020-01-20",
+                "SSE_600509",
+                -9035.95,
+                -9.227969275880227,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2022-01-05",
+                "2022-01-10",
+                "SSE_600509",
+                -6913.35,
+                -7.0899158462518885,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_best_year": {
+            "scenario": "omit_best_year",
+            "rule_return_pct": -40.37,
+            "random100_mean_return_pct": -26.77,
+            "delta_vs_random_pp": -13.6,
+            "rule_trades_n": 68,
+            "trade_count_delta_vs_main": -8,
+            "rule_mdd_pct": 59.06,
+            "rule_cagr_pct": -7.22,
+            "rule_cash_pf": 0.764,
+            "rule_capital_exposure": 0.5889,
+            "capital_exposure_delta_vs_main": -0.0815,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-01-15",
+                "2021-02-02",
+                "SZSE_003816",
+                -3645.17,
+                -5.2199374266808425,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2022-01-05",
+                "2022-01-10",
+                "SSE_600509",
+                -4931.21,
+                -7.089928847808383,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "capital30000": {
+            "scenario": "capital30000",
+            "rule_return_pct": 38.29,
+            "random100_mean_return_pct": 17.66,
+            "delta_vs_random_pp": 20.63,
+            "rule_trades_n": 76,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 48.59,
+            "rule_cagr_pct": 4.81,
+            "rule_cash_pf": 1.106,
+            "rule_capital_exposure": 0.6657,
+            "capital_exposure_delta_vs_main": -0.0047,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "capital300000": {
+            "scenario": "capital300000",
+            "rule_return_pct": 39.85,
+            "random100_mean_return_pct": 17.45,
+            "delta_vs_random_pp": 22.4,
+            "rule_trades_n": 76,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 48.97,
+            "rule_cagr_pct": 4.98,
+            "rule_cash_pf": 1.108,
+            "rule_capital_exposure": 0.6721,
+            "capital_exposure_delta_vs_main": 0.0017,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2024_2025": {
+            "scenario": "2024_2025",
+            "rule_return_pct": 7.57,
+            "random100_mean_return_pct": 3.01,
+            "delta_vs_random_pp": 4.56,
+            "rule_trades_n": 22,
+            "trade_count_delta_vs_main": -54,
+            "rule_mdd_pct": 28.95,
+            "rule_cagr_pct": 3.72,
+            "rule_cash_pf": 1.098,
+            "rule_capital_exposure": 0.6802,
+            "capital_exposure_delta_vs_main": 0.0098,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2026"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2026": {
+            "scenario": "2026",
+            "rule_return_pct": 3.75,
+            "random100_mean_return_pct": 7.18,
+            "delta_vs_random_pp": -3.43,
+            "rule_trades_n": 12,
+            "trade_count_delta_vs_main": -64,
+            "rule_mdd_pct": 30.6,
+            "rule_cagr_pct": 4.23,
+            "rule_cash_pf": 1.054,
+            "rule_capital_exposure": 0.6971,
+            "capital_exposure_delta_vs_main": 0.0267,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          }
+        }
+      },
+      "E_close_next_season": {
+        "account_id": "E_close_next_season",
+        "group": "E",
+        "window": "season",
+        "stop_mode": "close_next",
+        "period": [
+          "2020-01-02",
+          "2026-11-26"
+        ],
+        "cash_benchmark_note": "零息现金基准（未假设货币基金或真实无风险利率收益）",
+        "main_metrics": {
+          "rule_return_pct": 1.47,
+          "random100_mean_return_pct": 40.22,
+          "delta_vs_random_pp": -38.75,
+          "cagr_pct": 0.21,
+          "mdd_pct": 40.55,
+          "calmar": 0.005,
+          "cash_pf": 1.013,
+          "event_pf": 1.119,
+          "win_pct": 40.0,
+          "trades_n": 35,
+          "rejects_total": 431,
+          "reject_rate": 0.9249,
+          "rejects_by_reason": {
+            "OCCUPIED": 407,
+            "MISSING_PRICE_LIMIT": 24
+          },
+          "time_exposure": 0.32,
+          "capital_exposure": 0.3121,
+          "unsettled_equity_end": {
+            "open_sid": null,
+            "pending_bonus_shares": 0,
+            "receivable_end": 0,
+            "pending_entitlements_count": 0
+          },
+          "estimated_1x_cost_drag_pp": 6.01
+        },
+        "top_contributors": [
+          {
+            "sid": "SSE_605580",
+            "net_pnl": 18302.91
+          },
+          {
+            "sid": "SZSE_002479",
+            "net_pnl": 16529.82
+          },
+          {
+            "sid": "SSE_600116",
+            "net_pnl": 12593.7
+          },
+          {
+            "sid": "SZSE_002617",
+            "net_pnl": 9992.94
+          },
+          {
+            "sid": "SSE_600979",
+            "net_pnl": 6688.45
+          }
+        ],
+        "scenarios": {
+          "main": {
+            "scenario": "main",
+            "rule_return_pct": 1.47,
+            "random100_mean_return_pct": 40.22,
+            "delta_vs_random_pp": -38.75,
+            "rule_trades_n": 35,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 40.55,
+            "rule_cagr_pct": 0.21,
+            "rule_cash_pf": 1.013,
+            "rule_capital_exposure": 0.3121,
+            "capital_exposure_delta_vs_main": 0.0,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "cost2": {
+            "scenario": "cost2",
+            "rule_return_pct": -4.55,
+            "random100_mean_return_pct": 20.75,
+            "delta_vs_random_pp": -25.3,
+            "rule_trades_n": 36,
+            "trade_count_delta_vs_main": 1,
+            "rule_mdd_pct": 46.75,
+            "rule_cagr_pct": -0.67,
+            "rule_cash_pf": 0.968,
+            "rule_capital_exposure": 0.3,
+            "capital_exposure_delta_vs_main": -0.0121,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "omit_top1": {
+            "scenario": "omit_top1",
+            "rule_return_pct": -21.32,
+            "random100_mean_return_pct": 34.19,
+            "delta_vs_random_pp": -55.51,
+            "rule_trades_n": 35,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 45.7,
+            "rule_cagr_pct": -3.42,
+            "rule_cash_pf": 0.813,
+            "rule_capital_exposure": 0.3023,
+            "capital_exposure_delta_vs_main": -0.0099,
+            "excluded_stocks": [
+              "SSE_605580"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2026-05-27",
+                "2026-06-25",
+                "SSE_605580",
+                18302.91,
+                21.50487137138025,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2026-06-05",
+                "2026-06-10",
+                "SZSE_002480",
+                -5537.88,
+                -6.459274140543927,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_top3": {
+            "scenario": "omit_top3",
+            "rule_return_pct": 27.92,
+            "random100_mean_return_pct": 14.6,
+            "delta_vs_random_pp": 13.32,
+            "rule_trades_n": 34,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 42.21,
+            "rule_cagr_pct": 3.63,
+            "rule_cash_pf": 1.273,
+            "rule_capital_exposure": 0.2989,
+            "capital_exposure_delta_vs_main": -0.0132,
+            "excluded_stocks": [
+              "SSE_600116",
+              "SSE_605580",
+              "SZSE_002479"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2021-06-29",
+                "2021-07-27",
+                "SSE_600116",
+                -4214.04,
+                -4.481681063248001,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2021-06-29",
+                "2021-07-21",
+                "SSE_600578",
+                -5923.15,
+                -6.298267238823651,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020": {
+            "scenario": "omit_2020",
+            "rule_return_pct": 2.71,
+            "random100_mean_return_pct": 44.28,
+            "delta_vs_random_pp": -41.57,
+            "rule_trades_n": 31,
+            "trade_count_delta_vs_main": -4,
+            "rule_mdd_pct": 40.59,
+            "rule_cagr_pct": 0.39,
+            "rule_cash_pf": 1.026,
+            "rule_capital_exposure": 0.2761,
+            "capital_exposure_delta_vs_main": -0.036,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-04-17",
+                "2020-05-14",
+                "SSE_600795",
+                -6062.76,
+                -6.192041150361947,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2021-05-27",
+                "2021-06-25",
+                "SZSE_000601",
+                -2249.17,
+                -2.306234308615221,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2021": {
+            "scenario": "omit_2021",
+            "rule_return_pct": -8.24,
+            "random100_mean_return_pct": 6.77,
+            "delta_vs_random_pp": -15.01,
+            "rule_trades_n": 32,
+            "trade_count_delta_vs_main": -3,
+            "rule_mdd_pct": 40.58,
+            "rule_cagr_pct": -1.24,
+            "rule_cash_pf": 0.917,
+            "rule_capital_exposure": 0.277,
+            "capital_exposure_delta_vs_main": -0.0351,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-05-27",
+                "2021-06-25",
+                "SZSE_000601",
+                -2223.16,
+                -2.3062261133975768,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2022-04-07",
+                "2022-05-09",
+                "SSE_600025",
+                -5804.6,
+                -6.044147076675158,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020_2021": {
+            "scenario": "omit_2020_2021",
+            "rule_return_pct": -6.8,
+            "random100_mean_return_pct": 9.86,
+            "delta_vs_random_pp": -16.66,
+            "rule_trades_n": 28,
+            "trade_count_delta_vs_main": -7,
+            "rule_mdd_pct": 40.57,
+            "rule_cagr_pct": -1.02,
+            "rule_cash_pf": 0.922,
+            "rule_capital_exposure": 0.241,
+            "capital_exposure_delta_vs_main": -0.0712,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-04-17",
+                "2020-05-14",
+                "SSE_600795",
+                -6062.76,
+                -6.192041150361947,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2022-04-07",
+                "2022-05-09",
+                "SSE_600025",
+                -5919.17,
+                -6.044152804946526,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_best_year": {
+            "scenario": "omit_best_year",
+            "rule_return_pct": -15.4,
+            "random100_mean_return_pct": 20.66,
+            "delta_vs_random_pp": -36.06,
+            "rule_trades_n": 28,
+            "trade_count_delta_vs_main": -7,
+            "rule_mdd_pct": 40.55,
+            "rule_cagr_pct": -2.39,
+            "rule_cash_pf": 0.819,
+            "rule_capital_exposure": 0.2625,
+            "capital_exposure_delta_vs_main": -0.0496,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2026"
+            ],
+            "first_divergence": {
+              "base_len": 35,
+              "scenario_len": 28
+            },
+            "invariants_ok": true
+          },
+          "capital30000": {
+            "scenario": "capital30000",
+            "rule_return_pct": 1.96,
+            "random100_mean_return_pct": 39.81,
+            "delta_vs_random_pp": -37.85,
+            "rule_trades_n": 35,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 40.42,
+            "rule_cagr_pct": 0.28,
+            "rule_cash_pf": 1.017,
+            "rule_capital_exposure": 0.3095,
+            "capital_exposure_delta_vs_main": -0.0026,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "capital300000": {
+            "scenario": "capital300000",
+            "rule_return_pct": 1.2,
+            "random100_mean_return_pct": 40.34,
+            "delta_vs_random_pp": -39.14,
+            "rule_trades_n": 35,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 40.66,
+            "rule_cagr_pct": 0.17,
+            "rule_cash_pf": 1.01,
+            "rule_capital_exposure": 0.3127,
+            "capital_exposure_delta_vs_main": 0.0006,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2024_2025": {
+            "scenario": "2024_2025",
+            "rule_return_pct": 0.39,
+            "random100_mean_return_pct": -9.12,
+            "delta_vs_random_pp": 9.51,
+            "rule_trades_n": 10,
+            "trade_count_delta_vs_main": -25,
+            "rule_mdd_pct": 22.02,
+            "rule_cagr_pct": 0.19,
+            "rule_cash_pf": 1.014,
+            "rule_capital_exposure": 0.2979,
+            "capital_exposure_delta_vs_main": -0.0143,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2026"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2026": {
+            "scenario": "2026",
+            "rule_return_pct": 19.68,
+            "random100_mean_return_pct": 18.61,
+            "delta_vs_random_pp": 1.07,
+            "rule_trades_n": 7,
+            "trade_count_delta_vs_main": -28,
+            "rule_mdd_pct": 21.39,
+            "rule_cagr_pct": 22.38,
+            "rule_cash_pf": 1.553,
+            "rule_capital_exposure": 0.3815,
+            "capital_exposure_delta_vs_main": 0.0694,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          }
+        }
+      },
+      "C_intraday_annual": {
+        "account_id": "C_intraday_annual",
+        "group": "C",
+        "window": "annual",
+        "stop_mode": "intraday",
+        "period": [
+          "2020-01-02",
+          "2026-11-26"
+        ],
+        "cash_benchmark_note": "零息现金基准（未假设货币基金或真实无风险利率收益）",
+        "main_metrics": {
+          "rule_return_pct": -1.86,
+          "random100_mean_return_pct": 68.31,
+          "delta_vs_random_pp": -70.17,
+          "cagr_pct": -0.27,
+          "mdd_pct": 33.66,
+          "calmar": -0.008,
+          "cash_pf": 0.979,
+          "event_pf": 1.075,
+          "win_pct": 42.42,
+          "trades_n": 33,
+          "rejects_total": 270,
+          "reject_rate": 0.8911,
+          "rejects_by_reason": {
+            "OCCUPIED": 202,
+            "MISSING_PRICE_LIMIT": 67,
+            "LIMIT_UP_QUEUE": 1
+          },
+          "time_exposure": 0.2913,
+          "capital_exposure": 0.2843,
+          "unsettled_equity_end": {
+            "open_sid": null,
+            "pending_bonus_shares": 0,
+            "receivable_end": 0,
+            "pending_entitlements_count": 0
+          },
+          "estimated_1x_cost_drag_pp": 12.15
+        },
+        "top_contributors": [
+          {
+            "sid": "SSE_601666",
+            "net_pnl": 19767.23
+          },
+          {
+            "sid": "SZSE_000937",
+            "net_pnl": 13852.22
+          },
+          {
+            "sid": "SSE_600508",
+            "net_pnl": 9131.33
+          },
+          {
+            "sid": "SSE_601225",
+            "net_pnl": 2352.59
+          },
+          {
+            "sid": "SZSE_002128",
+            "net_pnl": 1087.32
+          }
+        ],
+        "scenarios": {
+          "main": {
+            "scenario": "main",
+            "rule_return_pct": -1.86,
+            "random100_mean_return_pct": 68.31,
+            "delta_vs_random_pp": -70.17,
+            "rule_trades_n": 33,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 33.66,
+            "rule_cagr_pct": -0.27,
+            "rule_cash_pf": 0.979,
+            "rule_capital_exposure": 0.2843,
+            "capital_exposure_delta_vs_main": 0.0,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "cost2": {
+            "scenario": "cost2",
+            "rule_return_pct": -14.01,
+            "random100_mean_return_pct": 52.27,
+            "delta_vs_random_pp": -66.28,
+            "rule_trades_n": 34,
+            "trade_count_delta_vs_main": 1,
+            "rule_mdd_pct": 34.77,
+            "rule_cagr_pct": -2.16,
+            "rule_cash_pf": 0.844,
+            "rule_capital_exposure": 0.2872,
+            "capital_exposure_delta_vs_main": 0.0029,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "omit_top1": {
+            "scenario": "omit_top1",
+            "rule_return_pct": -11.88,
+            "random100_mean_return_pct": 77.4,
+            "delta_vs_random_pp": -89.28,
+            "rule_trades_n": 33,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 34.39,
+            "rule_cagr_pct": -1.82,
+            "rule_cash_pf": 0.858,
+            "rule_capital_exposure": 0.285,
+            "capital_exposure_delta_vs_main": 0.0007,
+            "excluded_stocks": [
+              "SSE_601666"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2023-02-20",
+                "2023-03-13",
+                "SSE_601666",
+                -4883.51,
+                -5.255569078440782,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2023-02-21",
+                "2023-03-16",
+                "SSE_600985",
+                -4879.5,
+                -5.2515367162004765,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_top3": {
+            "scenario": "omit_top3",
+            "rule_return_pct": -33.59,
+            "random100_mean_return_pct": 46.22,
+            "delta_vs_random_pp": -79.81,
+            "rule_trades_n": 32,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 41.74,
+            "rule_cagr_pct": -5.76,
+            "rule_cash_pf": 0.562,
+            "rule_capital_exposure": 0.2636,
+            "capital_exposure_delta_vs_main": -0.0207,
+            "excluded_stocks": [
+              "SSE_600508",
+              "SSE_601666",
+              "SZSE_000937"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2022-02-11",
+                "2022-03-11",
+                "SZSE_000937",
+                13852.22,
+                15.31436344413812,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2022-02-21",
+                "2022-02-25",
+                "SSE_600395",
+                -4753.78,
+                -5.2738882192370475,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020": {
+            "scenario": "omit_2020",
+            "rule_return_pct": -9.96,
+            "random100_mean_return_pct": 51.75,
+            "delta_vs_random_pp": -61.71,
+            "rule_trades_n": 28,
+            "trade_count_delta_vs_main": -5,
+            "rule_mdd_pct": 33.4,
+            "rule_cagr_pct": -1.51,
+            "rule_cash_pf": 0.859,
+            "rule_capital_exposure": 0.24,
+            "capital_exposure_delta_vs_main": -0.0443,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-01-03",
+                "2020-01-22",
+                "SSE_601101",
+                -5091.67,
+                -5.219941180613572,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2021-02-23",
+                "2021-03-23",
+                "SSE_600123",
+                -725.13,
+                -0.7404713066730442,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2021": {
+            "scenario": "omit_2021",
+            "rule_return_pct": 10.3,
+            "random100_mean_return_pct": 60.35,
+            "delta_vs_random_pp": -50.05,
+            "rule_trades_n": 29,
+            "trade_count_delta_vs_main": -4,
+            "rule_mdd_pct": 33.51,
+            "rule_cagr_pct": 1.43,
+            "rule_cash_pf": 1.124,
+            "rule_capital_exposure": 0.2553,
+            "capital_exposure_delta_vs_main": -0.029,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-02-23",
+                "2021-03-23",
+                "SSE_600123",
+                -791.04,
+                -0.7404611014078065,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2022-01-14",
+                "2022-01-28",
+                "SSE_600985",
+                -5531.96,
+                -5.207729373095746,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020_2021": {
+            "scenario": "omit_2020_2021",
+            "rule_return_pct": 0.96,
+            "random100_mean_return_pct": 36.99,
+            "delta_vs_random_pp": -36.03,
+            "rule_trades_n": 24,
+            "trade_count_delta_vs_main": -9,
+            "rule_mdd_pct": 33.65,
+            "rule_cagr_pct": 0.14,
+            "rule_cash_pf": 1.014,
+            "rule_capital_exposure": 0.2115,
+            "capital_exposure_delta_vs_main": -0.0728,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-01-03",
+                "2020-01-22",
+                "SSE_601101",
+                -5091.67,
+                -5.219941180613572,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2022-01-14",
+                "2022-01-28",
+                "SSE_600985",
+                -5096.85,
+                -5.207717621209696,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_best_year": {
+            "scenario": "omit_best_year",
+            "rule_return_pct": -9.96,
+            "random100_mean_return_pct": 51.75,
+            "delta_vs_random_pp": -61.71,
+            "rule_trades_n": 28,
+            "trade_count_delta_vs_main": -5,
+            "rule_mdd_pct": 33.4,
+            "rule_cagr_pct": -1.51,
+            "rule_cash_pf": 0.859,
+            "rule_capital_exposure": 0.24,
+            "capital_exposure_delta_vs_main": -0.0443,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-01-03",
+                "2020-01-22",
+                "SSE_601101",
+                -5091.67,
+                -5.219941180613572,
+                "STOP_TOUCH"
+              ],
+              "scenario": [
+                "2021-02-23",
+                "2021-03-23",
+                "SSE_600123",
+                -725.13,
+                -0.7404713066730442,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "capital30000": {
+            "scenario": "capital30000",
+            "rule_return_pct": -1.7,
+            "random100_mean_return_pct": 67.89,
+            "delta_vs_random_pp": -69.59,
+            "rule_trades_n": 33,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 32.88,
+            "rule_cagr_pct": -0.25,
+            "rule_cash_pf": 0.98,
+            "rule_capital_exposure": 0.2805,
+            "capital_exposure_delta_vs_main": -0.0038,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "capital300000": {
+            "scenario": "capital300000",
+            "rule_return_pct": -1.9,
+            "random100_mean_return_pct": 68.45,
+            "delta_vs_random_pp": -70.35,
+            "rule_trades_n": 33,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 33.77,
+            "rule_cagr_pct": -0.28,
+            "rule_cash_pf": 0.978,
+            "rule_capital_exposure": 0.285,
+            "capital_exposure_delta_vs_main": 0.0007,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2024_2025": {
+            "scenario": "2024_2025",
+            "rule_return_pct": 1.63,
+            "random100_mean_return_pct": 4.41,
+            "delta_vs_random_pp": -2.78,
+            "rule_trades_n": 8,
+            "trade_count_delta_vs_main": -25,
+            "rule_mdd_pct": 16.8,
+            "rule_cagr_pct": 0.81,
+            "rule_cash_pf": 1.106,
+            "rule_capital_exposure": 0.2289,
+            "capital_exposure_delta_vs_main": -0.0554,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2026"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2026": {
+            "scenario": "2026",
+            "rule_return_pct": -8.81,
+            "random100_mean_return_pct": -2.96,
+            "delta_vs_random_pp": -5.85,
+            "rule_trades_n": 4,
+            "trade_count_delta_vs_main": -29,
+            "rule_mdd_pct": 16.06,
+            "rule_cagr_pct": -9.85,
+            "rule_cash_pf": 0.415,
+            "rule_capital_exposure": 0.2554,
+            "capital_exposure_delta_vs_main": -0.0289,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          }
+        }
+      },
+      "C_intraday_season": {
+        "account_id": "C_intraday_season",
+        "group": "C",
+        "window": "season",
+        "stop_mode": "intraday",
+        "period": [
+          "2020-01-02",
+          "2026-11-26"
+        ],
+        "cash_benchmark_note": "零息现金基准（未假设货币基金或真实无风险利率收益）",
+        "main_metrics": {
+          "rule_return_pct": 25.71,
+          "random100_mean_return_pct": 28.25,
+          "delta_vs_random_pp": -2.53,
+          "cagr_pct": 3.37,
+          "mdd_pct": 19.58,
+          "calmar": 0.172,
+          "cash_pf": 1.861,
+          "event_pf": 2.178,
+          "win_pct": 53.85,
+          "trades_n": 13,
+          "rejects_total": 98,
+          "reject_rate": 0.8829,
+          "rejects_by_reason": {
+            "OCCUPIED": 61,
+            "MISSING_PRICE_LIMIT": 37
+          },
+          "time_exposure": 0.1304,
+          "capital_exposure": 0.1272,
+          "unsettled_equity_end": {
+            "open_sid": null,
+            "pending_bonus_shares": 0,
+            "receivable_end": 0,
+            "pending_entitlements_count": 0
+          },
+          "estimated_1x_cost_drag_pp": 4.8
+        },
+        "top_contributors": [
+          {
+            "sid": "SSE_601666",
+            "net_pnl": 30264.28
+          },
+          {
+            "sid": "SSE_600508",
+            "net_pnl": 11134.45
+          },
+          {
+            "sid": "SSE_600123",
+            "net_pnl": 5530.31
+          },
+          {
+            "sid": "SSE_600985",
+            "net_pnl": 2126.2
+          },
+          {
+            "sid": "SSE_600925",
+            "net_pnl": -3616.98
+          }
+        ],
+        "scenarios": {
+          "main": {
+            "scenario": "main",
+            "rule_return_pct": 25.71,
+            "random100_mean_return_pct": 28.25,
+            "delta_vs_random_pp": -2.54,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.58,
+            "rule_cagr_pct": 3.37,
+            "rule_cash_pf": 1.861,
+            "rule_capital_exposure": 0.1272,
+            "capital_exposure_delta_vs_main": 0.0,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "cost2": {
+            "scenario": "cost2",
+            "rule_return_pct": 20.91,
+            "random100_mean_return_pct": 21.64,
+            "delta_vs_random_pp": -0.73,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.65,
+            "rule_cagr_pct": 2.79,
+            "rule_cash_pf": 1.673,
+            "rule_capital_exposure": 0.127,
+            "capital_exposure_delta_vs_main": -0.0002,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "omit_top1": {
+            "scenario": "omit_top1",
+            "rule_return_pct": 12.91,
+            "random100_mean_return_pct": 24.42,
+            "delta_vs_random_pp": -11.51,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.58,
+            "rule_cagr_pct": 1.78,
+            "rule_cash_pf": 1.471,
+            "rule_capital_exposure": 0.127,
+            "capital_exposure_delta_vs_main": -0.0001,
+            "excluded_stocks": [
+              "SSE_601666"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2023-08-24",
+                "2023-09-21",
+                "SSE_601666",
+                30264.28,
+                30.35489847842765,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2023-08-29",
+                "2023-09-26",
+                "SSE_600188",
+                16818.9,
+                16.9456722688102,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_top3": {
+            "scenario": "omit_top3",
+            "rule_return_pct": 14.14,
+            "random100_mean_return_pct": 18.94,
+            "delta_vs_random_pp": -4.8,
+            "rule_trades_n": 12,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 19.44,
+            "rule_cagr_pct": 1.94,
+            "rule_cash_pf": 1.459,
+            "rule_capital_exposure": 0.1169,
+            "capital_exposure_delta_vs_main": -0.0103,
+            "excluded_stocks": [
+              "SSE_600123",
+              "SSE_600508",
+              "SSE_601666"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2020-07-03",
+                "2020-07-31",
+                "SSE_600123",
+                5484.96,
+                5.607080531859745,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2020-07-03",
+                "2020-07-31",
+                "SSE_601225",
+                7890.94,
+                8.093138154334067,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020": {
+            "scenario": "omit_2020",
+            "rule_return_pct": 19.11,
+            "random100_mean_return_pct": 25.54,
+            "delta_vs_random_pp": -6.43,
+            "rule_trades_n": 12,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 19.51,
+            "rule_cagr_pct": 2.57,
+            "rule_cash_pf": 1.676,
+            "rule_capital_exposure": 0.1154,
+            "capital_exposure_delta_vs_main": -0.0118,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-07-03",
+                "2020-07-31",
+                "SSE_600123",
+                5484.96,
+                5.607080531859745,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2021-12-06",
+                "2022-01-04",
+                "SSE_601001",
+                -349.18,
+                -0.35943777911551006,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2021": {
+            "scenario": "omit_2021",
+            "rule_return_pct": 26.17,
+            "random100_mean_return_pct": 31.97,
+            "delta_vs_random_pp": -5.8,
+            "rule_trades_n": 12,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 19.53,
+            "rule_cagr_pct": 3.43,
+            "rule_cash_pf": 1.886,
+            "rule_capital_exposure": 0.1155,
+            "capital_exposure_delta_vs_main": -0.0117,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-12-06",
+                "2022-01-04",
+                "SSE_601001",
+                -370.34,
+                -0.35943544739687366,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2022-08-17",
+                "2022-09-01",
+                "SZSE_002128",
+                -5398.13,
+                -5.2620420169492546,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020_2021": {
+            "scenario": "omit_2020_2021",
+            "rule_return_pct": 19.63,
+            "random100_mean_return_pct": 23.47,
+            "delta_vs_random_pp": -3.84,
+            "rule_trades_n": 11,
+            "trade_count_delta_vs_main": -2,
+            "rule_mdd_pct": 19.45,
+            "rule_cagr_pct": 2.63,
+            "rule_cash_pf": 1.701,
+            "rule_capital_exposure": 0.1036,
+            "capital_exposure_delta_vs_main": -0.0236,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-07-03",
+                "2020-07-31",
+                "SSE_600123",
+                5484.96,
+                5.607080531859745,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2022-08-17",
+                "2022-09-01",
+                "SZSE_002128",
+                -5094.01,
+                -5.2620422695906095,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_best_year": {
+            "scenario": "omit_best_year",
+            "rule_return_pct": -3.18,
+            "random100_mean_return_pct": 3.07,
+            "delta_vs_random_pp": -6.25,
+            "rule_trades_n": 9,
+            "trade_count_delta_vs_main": -4,
+            "rule_mdd_pct": 23.28,
+            "rule_cagr_pct": -0.47,
+            "rule_cash_pf": 0.852,
+            "rule_capital_exposure": 0.0804,
+            "capital_exposure_delta_vs_main": -0.0468,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2023"
+            ],
+            "first_divergence": {
+              "base": [
+                "2023-07-04",
+                "2023-08-01",
+                "SSE_600985",
+                2126.2,
+                2.195449527635538,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2024-09-03",
+                "2024-09-06",
+                "SSE_600123",
+                -5006.99,
+                -5.158067209533635,
+                "STOP_TOUCH"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "capital30000": {
+            "scenario": "capital30000",
+            "rule_return_pct": 25.66,
+            "random100_mean_return_pct": 27.93,
+            "delta_vs_random_pp": -2.27,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.36,
+            "rule_cagr_pct": 3.37,
+            "rule_cash_pf": 1.866,
+            "rule_capital_exposure": 0.1263,
+            "capital_exposure_delta_vs_main": -0.0009,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "capital300000": {
+            "scenario": "capital300000",
+            "rule_return_pct": 25.76,
+            "random100_mean_return_pct": 28.33,
+            "delta_vs_random_pp": -2.57,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.58,
+            "rule_cagr_pct": 3.38,
+            "rule_cash_pf": 1.861,
+            "rule_capital_exposure": 0.1275,
+            "capital_exposure_delta_vs_main": 0.0003,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2024_2025": {
+            "scenario": "2024_2025",
+            "rule_return_pct": 7.79,
+            "random100_mean_return_pct": 12.26,
+            "delta_vs_random_pp": -4.47,
+            "rule_trades_n": 4,
+            "trade_count_delta_vs_main": -9,
+            "rule_mdd_pct": 11.74,
+            "rule_cagr_pct": 3.83,
+            "rule_cash_pf": 2.543,
+            "rule_capital_exposure": 0.1259,
+            "capital_exposure_delta_vs_main": -0.0013,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2026"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2026": {
+            "scenario": "2026",
+            "rule_return_pct": -9.99,
+            "random100_mean_return_pct": -10.08,
+            "delta_vs_random_pp": 0.09,
+            "rule_trades_n": 2,
+            "trade_count_delta_vs_main": -11,
+            "rule_mdd_pct": 16.17,
+            "rule_cagr_pct": -11.15,
+            "rule_cash_pf": 0.0,
+            "rule_capital_exposure": 0.1081,
+            "capital_exposure_delta_vs_main": -0.0191,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          }
+        }
+      },
+      "C_close_next_annual": {
+        "account_id": "C_close_next_annual",
+        "group": "C",
+        "window": "annual",
+        "stop_mode": "close_next",
+        "period": [
+          "2020-01-02",
+          "2026-11-26"
+        ],
+        "cash_benchmark_note": "零息现金基准（未假设货币基金或真实无风险利率收益）",
+        "main_metrics": {
+          "rule_return_pct": -18.72,
+          "random100_mean_return_pct": 51.97,
+          "delta_vs_random_pp": -70.7,
+          "cagr_pct": -2.96,
+          "mdd_pct": 36.35,
+          "calmar": -0.081,
+          "cash_pf": 0.798,
+          "event_pf": 0.913,
+          "win_pct": 45.45,
+          "trades_n": 33,
+          "rejects_total": 270,
+          "reject_rate": 0.8911,
+          "rejects_by_reason": {
+            "OCCUPIED": 202,
+            "MISSING_PRICE_LIMIT": 67,
+            "LIMIT_UP_QUEUE": 1
+          },
+          "time_exposure": 0.3176,
+          "capital_exposure": 0.3092,
+          "unsettled_equity_end": {
+            "open_sid": null,
+            "pending_bonus_shares": 0,
+            "receivable_end": 0,
+            "pending_entitlements_count": 0
+          },
+          "estimated_1x_cost_drag_pp": 8.33
+        },
+        "top_contributors": [
+          {
+            "sid": "SSE_601666",
+            "net_pnl": 11611.4
+          },
+          {
+            "sid": "SZSE_000937",
+            "net_pnl": 11368.38
+          },
+          {
+            "sid": "SSE_600508",
+            "net_pnl": 7128.21
+          },
+          {
+            "sid": "SSE_600575",
+            "net_pnl": 4848.28
+          },
+          {
+            "sid": "SSE_601225",
+            "net_pnl": 2050.97
+          }
+        ],
+        "scenarios": {
+          "main": {
+            "scenario": "main",
+            "rule_return_pct": -18.72,
+            "random100_mean_return_pct": 51.97,
+            "delta_vs_random_pp": -70.69,
+            "rule_trades_n": 33,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 36.35,
+            "rule_cagr_pct": -2.96,
+            "rule_cash_pf": 0.798,
+            "rule_capital_exposure": 0.3092,
+            "capital_exposure_delta_vs_main": 0.0,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "cost2": {
+            "scenario": "cost2",
+            "rule_return_pct": -27.05,
+            "random100_mean_return_pct": 33.82,
+            "delta_vs_random_pp": -60.87,
+            "rule_trades_n": 33,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 39.96,
+            "rule_cagr_pct": -4.47,
+            "rule_cash_pf": 0.711,
+            "rule_capital_exposure": 0.3092,
+            "capital_exposure_delta_vs_main": -0.0001,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "omit_top1": {
+            "scenario": "omit_top1",
+            "rule_return_pct": -23.48,
+            "random100_mean_return_pct": 61.02,
+            "delta_vs_random_pp": -84.5,
+            "rule_trades_n": 33,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 33.84,
+            "rule_cagr_pct": -3.8,
+            "rule_cash_pf": 0.733,
+            "rule_capital_exposure": 0.3085,
+            "capital_exposure_delta_vs_main": -0.0007,
+            "excluded_stocks": [
+              "SSE_601666"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2023-02-20",
+                "2023-03-17",
+                "SSE_601666",
+                -7913.94,
+                -10.323488723844582,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2023-02-21",
+                "2023-03-17",
+                "SSE_600985",
+                -4279.93,
+                -5.61125310639726,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_top3": {
+            "scenario": "omit_top3",
+            "rule_return_pct": -44.94,
+            "random100_mean_return_pct": 44.68,
+            "delta_vs_random_pp": -89.62,
+            "rule_trades_n": 32,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 50.7,
+            "rule_cagr_pct": -8.29,
+            "rule_cash_pf": 0.463,
+            "rule_capital_exposure": 0.2944,
+            "capital_exposure_delta_vs_main": -0.0149,
+            "excluded_stocks": [
+              "SSE_600508",
+              "SSE_601666",
+              "SZSE_000937"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2022-02-11",
+                "2022-03-11",
+                "SZSE_000937",
+                11368.38,
+                15.314373314437976,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2022-02-21",
+                "2022-03-16",
+                "SSE_600395",
+                -7256.5,
+                -9.819754425621838,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020": {
+            "scenario": "omit_2020",
+            "rule_return_pct": -10.56,
+            "random100_mean_return_pct": 48.61,
+            "delta_vs_random_pp": -59.17,
+            "rule_trades_n": 28,
+            "trade_count_delta_vs_main": -5,
+            "rule_mdd_pct": 36.32,
+            "rule_cagr_pct": -1.6,
+            "rule_cash_pf": 0.858,
+            "rule_capital_exposure": 0.2619,
+            "capital_exposure_delta_vs_main": -0.0473,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-01-03",
+                "2020-02-03",
+                "SSE_601101",
+                -17734.54,
+                -18.18131490556902,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2021-02-23",
+                "2021-03-23",
+                "SSE_600123",
+                -725.13,
+                -0.7404713066730442,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2021": {
+            "scenario": "omit_2021",
+            "rule_return_pct": -7.11,
+            "random100_mean_return_pct": 47.0,
+            "delta_vs_random_pp": -54.11,
+            "rule_trades_n": 29,
+            "trade_count_delta_vs_main": -4,
+            "rule_mdd_pct": 36.27,
+            "rule_cagr_pct": -1.06,
+            "rule_cash_pf": 0.92,
+            "rule_capital_exposure": 0.279,
+            "capital_exposure_delta_vs_main": -0.0303,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-02-23",
+                "2021-03-23",
+                "SSE_600123",
+                -659.2,
+                -0.7404610875454827,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2022-01-14",
+                "2022-02-07",
+                "SSE_600985",
+                -4082.78,
+                -4.622571547291919,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020_2021": {
+            "scenario": "omit_2020_2021",
+            "rule_return_pct": 2.08,
+            "random100_mean_return_pct": 34.7,
+            "delta_vs_random_pp": -32.62,
+            "rule_trades_n": 24,
+            "trade_count_delta_vs_main": -9,
+            "rule_mdd_pct": 36.35,
+            "rule_cagr_pct": 0.3,
+            "rule_cash_pf": 1.029,
+            "rule_capital_exposure": 0.2319,
+            "capital_exposure_delta_vs_main": -0.0774,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-01-03",
+                "2020-02-03",
+                "SSE_601101",
+                -17734.54,
+                -18.18131490556902,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2022-01-14",
+                "2022-02-07",
+                "SSE_600985",
+                -4524.16,
+                -4.622570362708743,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_best_year": {
+            "scenario": "omit_best_year",
+            "rule_return_pct": -22.32,
+            "random100_mean_return_pct": 23.72,
+            "delta_vs_random_pp": -46.04,
+            "rule_trades_n": 30,
+            "trade_count_delta_vs_main": -3,
+            "rule_mdd_pct": 38.79,
+            "rule_cagr_pct": -3.6,
+            "rule_cash_pf": 0.731,
+            "rule_capital_exposure": 0.2837,
+            "capital_exposure_delta_vs_main": -0.0256,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2022"
+            ],
+            "first_divergence": {
+              "base": [
+                "2022-01-14",
+                "2022-02-07",
+                "SSE_600985",
+                -3586.23,
+                -4.622577121257528,
+                "PENDING_CLOSE_STOP"
+              ],
+              "scenario": [
+                "2023-01-12",
+                "2023-02-13",
+                "SSE_600188",
+                -4184.77,
+                -5.4153301216568694,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "capital30000": {
+            "scenario": "capital30000",
+            "rule_return_pct": -17.73,
+            "random100_mean_return_pct": 51.74,
+            "delta_vs_random_pp": -69.47,
+            "rule_trades_n": 33,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 35.01,
+            "rule_cagr_pct": -2.79,
+            "rule_cash_pf": 0.806,
+            "rule_capital_exposure": 0.302,
+            "capital_exposure_delta_vs_main": -0.0072,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "capital300000": {
+            "scenario": "capital300000",
+            "rule_return_pct": -19.02,
+            "random100_mean_return_pct": 52.07,
+            "delta_vs_random_pp": -71.09,
+            "rule_trades_n": 33,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 36.53,
+            "rule_cagr_pct": -3.01,
+            "rule_cash_pf": 0.796,
+            "rule_capital_exposure": 0.3106,
+            "capital_exposure_delta_vs_main": 0.0014,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2024_2025": {
+            "scenario": "2024_2025",
+            "rule_return_pct": -3.6,
+            "random100_mean_return_pct": -0.02,
+            "delta_vs_random_pp": -3.58,
+            "rule_trades_n": 8,
+            "trade_count_delta_vs_main": -25,
+            "rule_mdd_pct": 20.57,
+            "rule_cagr_pct": -1.82,
+            "rule_cash_pf": 0.822,
+            "rule_capital_exposure": 0.2348,
+            "capital_exposure_delta_vs_main": -0.0744,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2026"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2026": {
+            "scenario": "2026",
+            "rule_return_pct": 0.89,
+            "random100_mean_return_pct": -1.54,
+            "delta_vs_random_pp": 2.43,
+            "rule_trades_n": 4,
+            "trade_count_delta_vs_main": -29,
+            "rule_mdd_pct": 17.42,
+            "rule_cagr_pct": 1.01,
+            "rule_cash_pf": 1.069,
+            "rule_capital_exposure": 0.3187,
+            "capital_exposure_delta_vs_main": 0.0094,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          }
+        }
+      },
+      "C_close_next_season": {
+        "account_id": "C_close_next_season",
+        "group": "C",
+        "window": "season",
+        "stop_mode": "close_next",
+        "period": [
+          "2020-01-02",
+          "2026-11-26"
+        ],
+        "cash_benchmark_note": "零息现金基准（未假设货币基金或真实无风险利率收益）",
+        "main_metrics": {
+          "rule_return_pct": 23.03,
+          "random100_mean_return_pct": 23.8,
+          "delta_vs_random_pp": -0.76,
+          "cagr_pct": 3.05,
+          "mdd_pct": 19.73,
+          "calmar": 0.155,
+          "cash_pf": 1.708,
+          "event_pf": 2.008,
+          "win_pct": 53.85,
+          "trades_n": 13,
+          "rejects_total": 98,
+          "reject_rate": 0.8829,
+          "rejects_by_reason": {
+            "OCCUPIED": 61,
+            "MISSING_PRICE_LIMIT": 37
+          },
+          "time_exposure": 0.1364,
+          "capital_exposure": 0.1331,
+          "unsettled_equity_end": {
+            "open_sid": null,
+            "pending_bonus_shares": 0,
+            "receivable_end": 0,
+            "pending_entitlements_count": 0
+          },
+          "estimated_1x_cost_drag_pp": 5.0
+        },
+        "top_contributors": [
+          {
+            "sid": "SSE_601666",
+            "net_pnl": 30264.28
+          },
+          {
+            "sid": "SSE_600508",
+            "net_pnl": 11134.45
+          },
+          {
+            "sid": "SSE_600123",
+            "net_pnl": 4598.17
+          },
+          {
+            "sid": "SSE_600985",
+            "net_pnl": 2126.2
+          },
+          {
+            "sid": "SSE_600925",
+            "net_pnl": -3632.71
+          }
+        ],
+        "scenarios": {
+          "main": {
+            "scenario": "main",
+            "rule_return_pct": 23.03,
+            "random100_mean_return_pct": 23.8,
+            "delta_vs_random_pp": -0.77,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.73,
+            "rule_cagr_pct": 3.05,
+            "rule_cash_pf": 1.708,
+            "rule_capital_exposure": 0.1331,
+            "capital_exposure_delta_vs_main": 0.0,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "cost2": {
+            "scenario": "cost2",
+            "rule_return_pct": 18.04,
+            "random100_mean_return_pct": 17.01,
+            "delta_vs_random_pp": 1.03,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.63,
+            "rule_cagr_pct": 2.43,
+            "rule_cash_pf": 1.533,
+            "rule_capital_exposure": 0.1331,
+            "capital_exposure_delta_vs_main": 0.0,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "omit_top1": {
+            "scenario": "omit_top1",
+            "rule_return_pct": 10.56,
+            "random100_mean_return_pct": 19.76,
+            "delta_vs_random_pp": -9.2,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.73,
+            "rule_cagr_pct": 1.47,
+            "rule_cash_pf": 1.355,
+            "rule_capital_exposure": 0.133,
+            "capital_exposure_delta_vs_main": -0.0,
+            "excluded_stocks": [
+              "SSE_601666"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2023-08-24",
+                "2023-09-21",
+                "SSE_601666",
+                30264.28,
+                30.35489847842765,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2023-08-29",
+                "2023-09-26",
+                "SSE_600188",
+                16818.9,
+                16.9456722688102,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_top3": {
+            "scenario": "omit_top3",
+            "rule_return_pct": 12.35,
+            "random100_mean_return_pct": 14.87,
+            "delta_vs_random_pp": -2.52,
+            "rule_trades_n": 12,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 20.39,
+            "rule_cagr_pct": 1.7,
+            "rule_cash_pf": 1.379,
+            "rule_capital_exposure": 0.1226,
+            "capital_exposure_delta_vs_main": -0.0104,
+            "excluded_stocks": [
+              "SSE_600123",
+              "SSE_600508",
+              "SSE_601666"
+            ],
+            "excluded_entry_years": [],
+            "first_divergence": {
+              "base": [
+                "2020-07-03",
+                "2020-07-31",
+                "SSE_600123",
+                5484.96,
+                5.607080531859745,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2020-07-03",
+                "2020-07-31",
+                "SSE_601225",
+                7890.94,
+                8.093138154334067,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020": {
+            "scenario": "omit_2020",
+            "rule_return_pct": 16.73,
+            "random100_mean_return_pct": 23.0,
+            "delta_vs_random_pp": -6.27,
+            "rule_trades_n": 12,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 19.65,
+            "rule_cagr_pct": 2.27,
+            "rule_cash_pf": 1.542,
+            "rule_capital_exposure": 0.1213,
+            "capital_exposure_delta_vs_main": -0.0118,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-07-03",
+                "2020-07-31",
+                "SSE_600123",
+                5484.96,
+                5.607080531859745,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2021-12-06",
+                "2022-01-04",
+                "SSE_601001",
+                -349.18,
+                -0.35943777911551006,
+                "HOLD20"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2021": {
+            "scenario": "omit_2021",
+            "rule_return_pct": 23.37,
+            "random100_mean_return_pct": 27.51,
+            "delta_vs_random_pp": -4.14,
+            "rule_trades_n": 12,
+            "trade_count_delta_vs_main": -1,
+            "rule_mdd_pct": 19.67,
+            "rule_cagr_pct": 3.09,
+            "rule_cash_pf": 1.725,
+            "rule_capital_exposure": 0.1214,
+            "capital_exposure_delta_vs_main": -0.0117,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2021-12-06",
+                "2022-01-04",
+                "SSE_601001",
+                -370.34,
+                -0.35943544739687366,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2022-08-17",
+                "2022-09-05",
+                "SZSE_002128",
+                -5114.8,
+                -4.98585482533619,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_2020_2021": {
+            "scenario": "omit_2020_2021",
+            "rule_return_pct": 17.1,
+            "random100_mean_return_pct": 20.03,
+            "delta_vs_random_pp": -2.93,
+            "rule_trades_n": 11,
+            "trade_count_delta_vs_main": -2,
+            "rule_mdd_pct": 19.59,
+            "rule_cagr_pct": 2.31,
+            "rule_cash_pf": 1.56,
+            "rule_capital_exposure": 0.1097,
+            "capital_exposure_delta_vs_main": -0.0234,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021"
+            ],
+            "first_divergence": {
+              "base": [
+                "2020-07-03",
+                "2020-07-31",
+                "SSE_600123",
+                5484.96,
+                5.607080531859745,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2022-08-17",
+                "2022-09-05",
+                "SZSE_002128",
+                -4826.63,
+                -4.98584240699844,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "omit_best_year": {
+            "scenario": "omit_best_year",
+            "rule_return_pct": -5.24,
+            "random100_mean_return_pct": -0.91,
+            "delta_vs_random_pp": -4.33,
+            "rule_trades_n": 9,
+            "trade_count_delta_vs_main": -4,
+            "rule_mdd_pct": 23.64,
+            "rule_cagr_pct": -0.78,
+            "rule_cash_pf": 0.778,
+            "rule_capital_exposure": 0.0863,
+            "capital_exposure_delta_vs_main": -0.0467,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2023"
+            ],
+            "first_divergence": {
+              "base": [
+                "2023-07-04",
+                "2023-08-01",
+                "SSE_600985",
+                2126.2,
+                2.195449527635538,
+                "HOLD20"
+              ],
+              "scenario": [
+                "2024-09-03",
+                "2024-09-09",
+                "SSE_600123",
+                -5745.29,
+                -5.867620499215851,
+                "PENDING_CLOSE_STOP"
+              ]
+            },
+            "invariants_ok": true
+          },
+          "capital30000": {
+            "scenario": "capital30000",
+            "rule_return_pct": 23.02,
+            "random100_mean_return_pct": 23.52,
+            "delta_vs_random_pp": -0.5,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.5,
+            "rule_cagr_pct": 3.05,
+            "rule_cash_pf": 1.715,
+            "rule_capital_exposure": 0.1319,
+            "capital_exposure_delta_vs_main": -0.0011,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "capital300000": {
+            "scenario": "capital300000",
+            "rule_return_pct": 23.1,
+            "random100_mean_return_pct": 23.88,
+            "delta_vs_random_pp": -0.78,
+            "rule_trades_n": 13,
+            "trade_count_delta_vs_main": 0,
+            "rule_mdd_pct": 19.73,
+            "rule_cagr_pct": 3.06,
+            "rule_cash_pf": 1.709,
+            "rule_capital_exposure": 0.1333,
+            "capital_exposure_delta_vs_main": 0.0003,
+            "excluded_stocks": [],
+            "excluded_entry_years": [],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2024_2025": {
+            "scenario": "2024_2025",
+            "rule_return_pct": 7.06,
+            "random100_mean_return_pct": 8.07,
+            "delta_vs_random_pp": -1.01,
+            "rule_trades_n": 4,
+            "trade_count_delta_vs_main": -9,
+            "rule_mdd_pct": 11.8,
+            "rule_cagr_pct": 3.48,
+            "rule_cash_pf": 2.23,
+            "rule_capital_exposure": 0.1282,
+            "capital_exposure_delta_vs_main": -0.0048,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2026"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          },
+          "2026": {
+            "scenario": "2026",
+            "rule_return_pct": -11.47,
+            "random100_mean_return_pct": -10.96,
+            "delta_vs_random_pp": -0.51,
+            "rule_trades_n": 2,
+            "trade_count_delta_vs_main": -11,
+            "rule_mdd_pct": 17.55,
+            "rule_cagr_pct": -12.79,
+            "rule_cash_pf": 0.0,
+            "rule_capital_exposure": 0.1395,
+            "capital_exposure_delta_vs_main": 0.0064,
+            "excluded_stocks": [],
+            "excluded_entry_years": [
+              "2020",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            "first_divergence": null,
+            "invariants_ok": true
+          }
+        }
+      }
+    },
+    "capital_efficiency_annual_vs_season": {
+      "E_intraday": {
+        "annual_return_pct": 19.3,
+        "season_return_pct": 25.43,
+        "annual_capital_exposure": 0.6128,
+        "season_capital_exposure": 0.2792,
+        "annual_return_per_unit_exposure": 31.49,
+        "season_return_per_unit_exposure": 91.08,
+        "annual_delta_vs_random_pp": 4.86,
+        "season_delta_vs_random_pp": 8.3
+      },
+      "E_close_next": {
+        "annual_return_pct": 39.73,
+        "season_return_pct": 1.47,
+        "annual_capital_exposure": 0.6704,
+        "season_capital_exposure": 0.3121,
+        "annual_return_per_unit_exposure": 59.26,
+        "season_return_per_unit_exposure": 4.71,
+        "annual_delta_vs_random_pp": 22.21,
+        "season_delta_vs_random_pp": -38.75
+      },
+      "C_intraday": {
+        "annual_return_pct": -1.86,
+        "season_return_pct": 25.71,
+        "annual_capital_exposure": 0.2843,
+        "season_capital_exposure": 0.1272,
+        "annual_return_per_unit_exposure": -6.54,
+        "season_return_per_unit_exposure": 202.12,
+        "annual_delta_vs_random_pp": -70.17,
+        "season_delta_vs_random_pp": -2.53
+      },
+      "C_close_next": {
+        "annual_return_pct": -18.72,
+        "season_return_pct": 23.03,
+        "annual_capital_exposure": 0.3092,
+        "season_capital_exposure": 0.1331,
+        "annual_return_per_unit_exposure": -60.54,
+        "season_return_per_unit_exposure": 173.03,
+        "annual_delta_vs_random_pp": -70.7,
+        "season_delta_vs_random_pp": -0.76
+      }
+    },
+    "m01_off_season_note": "M01 缺少 4–8 月窗外 5 分钟数据，E3 季节交互标为 UNVERIFIED_MISSING_OFF_SEASON_5M。"
+  },
+  "m11b_p3_decisions": {
+    "overall_m11b_action": "STOP_TUNING_INSUFFICIENT_SUPPORT_AND_DATA_GAPS",
+    "overall_note": "当前四个 M11b 季节分支均未同时满足同分支正向统计显著与账户稳健性，维持暂停优化与 0/14 历史裁定；同时因对照侧与固定篮子存在显著未知权重，本结论表述为“缺乏足够支持且存在数据可识别缺口”，不宣称已无条件证伪。",
+    "by_branch": {
+      "E_intraday_season": {
+        "branch_id": "E_intraday_season",
+        "verdict": "PROXY_NOT_SUPPORTED_STOP_TUNING",
+        "reason": "同分支未同时满足正向统计显著与同分支账户集中度/成本稳健性门槛，停止调参。",
+        "checks": {
+          "e1_avg_pp": 0.1021,
+          "e1_positive_direction": true,
+          "e1_bh_q": 1.0,
+          "e1_stat_sig_positive": false,
+          "strict_complete_coverage_rate": 0.1867,
+          "account_main_delta_pp": 8.3,
+          "account_omit_top1_delta_pp": -25.01,
+          "account_omit_top3_delta_pp": -31.6,
+          "account_cost2_delta_pp": 9.12,
+          "account_robust": false
+        },
+        "supplementary_diagnostics": {
+          "e1_observable_subset_avg_pp": -0.3761,
+          "e1_cash_zero_both_sides_avg_pp": -0.265,
+          "e3_strict_interaction_pp": 0.6688,
+          "e3_obs_subset_interaction_pp": 0.1743,
+          "e2_strict_fixed_basket_season_days": 0,
+          "e2_observable_subset_season_avg_pp": 0.1188
+        }
+      },
+      "E_close_next_season": {
+        "branch_id": "E_close_next_season",
+        "verdict": "PROXY_NOT_SUPPORTED_STOP_TUNING",
+        "reason": "同分支未同时满足正向统计显著与同分支账户集中度/成本稳健性门槛，停止调参。",
+        "checks": {
+          "e1_avg_pp": 0.0124,
+          "e1_positive_direction": true,
+          "e1_bh_q": 1.0,
+          "e1_stat_sig_positive": false,
+          "strict_complete_coverage_rate": 0.1888,
+          "account_main_delta_pp": -38.75,
+          "account_omit_top1_delta_pp": -55.51,
+          "account_omit_top3_delta_pp": 13.32,
+          "account_cost2_delta_pp": -25.3,
+          "account_robust": false
+        },
+        "supplementary_diagnostics": {
+          "e1_observable_subset_avg_pp": -0.5014,
+          "e1_cash_zero_both_sides_avg_pp": -0.3996,
+          "e3_strict_interaction_pp": 0.6081,
+          "e3_obs_subset_interaction_pp": 0.2056,
+          "e2_strict_fixed_basket_season_days": 0,
+          "e2_observable_subset_season_avg_pp": 0.1188
+        }
+      },
+      "C_intraday_season": {
+        "branch_id": "C_intraday_season",
+        "verdict": "PROXY_NOT_SUPPORTED_STOP_TUNING",
+        "reason": "同分支未同时满足正向统计显著与同分支账户集中度/成本稳健性门槛，停止调参。",
+        "checks": {
+          "e1_avg_pp": 0.5921,
+          "e1_positive_direction": true,
+          "e1_bh_q": 1.0,
+          "e1_stat_sig_positive": false,
+          "strict_complete_coverage_rate": 0.1081,
+          "account_main_delta_pp": -2.53,
+          "account_omit_top1_delta_pp": -11.51,
+          "account_omit_top3_delta_pp": -4.8,
+          "account_cost2_delta_pp": -0.73,
+          "account_robust": false
+        },
+        "supplementary_diagnostics": {
+          "e1_observable_subset_avg_pp": 0.4396,
+          "e1_cash_zero_both_sides_avg_pp": 0.1961,
+          "e3_strict_interaction_pp": 4.4054,
+          "e3_obs_subset_interaction_pp": 0.5903,
+          "e2_strict_fixed_basket_season_days": 0,
+          "e2_observable_subset_season_avg_pp": 0.5018
+        }
+      },
+      "C_close_next_season": {
+        "branch_id": "C_close_next_season",
+        "verdict": "PROXY_NOT_SUPPORTED_STOP_TUNING",
+        "reason": "同分支未同时满足正向统计显著与同分支账户集中度/成本稳健性门槛，停止调参。",
+        "checks": {
+          "e1_avg_pp": 0.6943,
+          "e1_positive_direction": true,
+          "e1_bh_q": 1.0,
+          "e1_stat_sig_positive": false,
+          "strict_complete_coverage_rate": 0.1081,
+          "account_main_delta_pp": -0.76,
+          "account_omit_top1_delta_pp": -9.2,
+          "account_omit_top3_delta_pp": -2.52,
+          "account_cost2_delta_pp": 1.03,
+          "account_robust": false
+        },
+        "supplementary_diagnostics": {
+          "e1_observable_subset_avg_pp": 0.4476,
+          "e1_cash_zero_both_sides_avg_pp": 0.1123,
+          "e3_strict_interaction_pp": 5.0686,
+          "e3_obs_subset_interaction_pp": 0.7189,
+          "e2_strict_fixed_basket_season_days": 0,
+          "e2_observable_subset_season_avg_pp": 0.5018
+        }
+      }
+    }
+  },
+  "other_branches_status": {
+    "M01_B": "CLOSED_TIMING_ADVANTAGE_CLAIM (P2 已关闭)",
+    "M01_A": "PENDING_P4_BLIND_AND_DATA_FEASIBILITY (待 P4 双人盲标与补数可行性)",
+    "M04": "OBSERVATION_ONLY",
+    "M07a_M07b": "STOPPED_PROXY_NEGATIVE"
+  }
+}
